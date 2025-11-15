@@ -1,0 +1,492 @@
+version: '3.9'
+
+services:
+  # ============================================================================
+  # Development Agents
+  # ============================================================================
+
+  # GamMatrix Core - Player Account Management
+  agent-gammatrix:
+    build:
+      context: ./agents/gammatrix-core
+      dockerfile: Dockerfile
+    container_name: nexus-agent-gammatrix
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=gammatrix-core
+      - AGENT_ID=gammatrix
+      - API_PORT=8001
+      - API_ENDPOINT=http://localhost:8001
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/gammatrix
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=gammatrix
+    volumes:
+      - ./agents/gammatrix-core:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8001:8001"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Casino Engine - Game Integration
+  agent-casino:
+    build:
+      context: ./agents/casino-engine
+      dockerfile: Dockerfile
+    container_name: nexus-agent-casino
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=casino-engine
+      - AGENT_ID=casino
+      - API_PORT=8002
+      - API_ENDPOINT=http://localhost:8002
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/casino
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=casino
+    volumes:
+      - ./agents/casino-engine:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8002:8002"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Odds Matrix - Sports Betting
+  agent-odds:
+    build:
+      context: ./agents/odds-matrix
+      dockerfile: Dockerfile
+    container_name: nexus-agent-odds
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=odds-matrix
+      - AGENT_ID=odds
+      - API_PORT=8003
+      - API_ENDPOINT=http://localhost:8003
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/odds
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=odds
+    volumes:
+      - ./agents/odds-matrix:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8003:8003"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Bonus Engine - Promotions & Bonuses
+  agent-bonus:
+    build:
+      context: ./agents/bonus-engine
+      dockerfile: Dockerfile
+    container_name: nexus-agent-bonus
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=bonus-engine
+      - AGENT_ID=bonus
+      - API_PORT=8004
+      - API_ENDPOINT=http://localhost:8004
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/bonus
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=bonus
+    volumes:
+      - ./agents/bonus-engine:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8004:8004"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Money Matrix - Payment Processing
+  agent-money:
+    build:
+      context: ./agents/money-matrix
+      dockerfile: Dockerfile
+    container_name: nexus-agent-money
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=money-matrix
+      - AGENT_ID=money
+      - API_PORT=8005
+      - API_ENDPOINT=http://localhost:8005
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/money
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=money
+    volumes:
+      - ./agents/money-matrix:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8005:8005"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Partner Matrix - Affiliate Management
+  agent-partner:
+    build:
+      context: ./agents/partner-matrix
+      dockerfile: Dockerfile
+    container_name: nexus-agent-partner
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=partner-matrix
+      - AGENT_ID=partner
+      - API_PORT=8006
+      - API_ENDPOINT=http://localhost:8006
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/partner
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=partner
+    volumes:
+      - ./agents/partner-matrix:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8006:8006"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Data Hub - Analytics & Reporting
+  agent-datahub:
+    build:
+      context: ./agents/data-hub
+      dockerfile: Dockerfile
+    container_name: nexus-agent-datahub
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=data-hub
+      - AGENT_ID=datahub
+      - API_PORT=8007
+      - API_ENDPOINT=http://localhost:8007
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/datahub
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=datahub
+    volumes:
+      - ./agents/data-hub:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8007:8007"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Compliance Engine - Regulatory Compliance
+  agent-compliance:
+    build:
+      context: ./agents/compliance-engine
+      dockerfile: Dockerfile
+    container_name: nexus-agent-compliance
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=compliance-engine
+      - AGENT_ID=compliance
+      - API_PORT=8008
+      - API_ENDPOINT=http://localhost:8008
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/compliance
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=compliance
+    volumes:
+      - ./agents/compliance-engine:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8008:8008"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Analytics Platform - Business Intelligence
+  agent-analytics:
+    build:
+      context: ./agents/analytics-platform
+      dockerfile: Dockerfile
+    container_name: nexus-agent-analytics
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=analytics-platform
+      - AGENT_ID=analytics
+      - API_PORT=8009
+      - API_ENDPOINT=http://localhost:8009
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/analytics
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=analytics
+    volumes:
+      - ./agents/analytics-platform:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8009:8009"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-datahub
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8009/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # White Label Engine - Multi-brand Management
+  agent-whitelabel:
+    build:
+      context: ./agents/white-label-engine
+      dockerfile: Dockerfile
+    container_name: nexus-agent-whitelabel
+    environment:
+      - NODE_ENV=development
+      - AGENT_NAME=white-label-engine
+      - AGENT_ID=whitelabel
+      - API_PORT=8010
+      - API_ENDPOINT=http://localhost:8010
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/whitelabel
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_CLIENT_ID=whitelabel
+    volumes:
+      - ./agents/white-label-engine:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "8010:8010"
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - agent-gammatrix
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8010/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ============================================================================
+  # Shared Services
+  # ============================================================================
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: nexus-postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_MULTIPLE_DATABASES=gammatrix,casino,odds,bonus,money,partner,datahub,compliance,analytics,whitelabel
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-multiple-databases.sh:/docker-entrypoint-initdb.d/init-multiple-databases.sh
+    ports:
+      - "5432:5432"
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: nexus-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka Message Broker
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: nexus-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+    networks:
+      - nexus-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: nexus-kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    ports:
+      - "29092:29092"
+    networks:
+      - nexus-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Kafka UI for monitoring
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: nexus-kafka-ui
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: nexus
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    ports:
+      - "8080:8080"
+    networks:
+      - nexus-network
+
+  # Agent Coordinator Dashboard
+  coordinator:
+    build:
+      context: ./infrastructure/coordinator
+      dockerfile: Dockerfile
+    container_name: nexus-coordinator
+    environment:
+      - NODE_ENV=development
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKERS=kafka:9092
+    volumes:
+      - ./infrastructure/coordinator:/app
+      - /app/node_modules
+      - ./shared:/app/shared
+    ports:
+      - "9000:9000"
+    depends_on:
+      - redis
+      - kafka
+    networks:
+      - nexus-network
+
+networks:
+  nexus-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
+  zookeeper-data:
+  zookeeper-logs:

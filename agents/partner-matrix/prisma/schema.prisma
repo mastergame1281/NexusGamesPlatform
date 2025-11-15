@@ -1,0 +1,519 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AffiliateType {
+  AFFILIATE
+  AGENT
+  MASTER_AGENT
+}
+
+enum AffiliateStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum DealType {
+  REVENUE_SHARE
+  CPA
+  HYBRID
+  TURNOVER
+  CUSTOM
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum MarketingMaterialType {
+  BANNER
+  LANDING_PAGE
+  EMAIL_TEMPLATE
+  SOCIAL_MEDIA
+}
+
+enum TrackingEventType {
+  CLICK
+  IMPRESSION
+  REGISTRATION
+  DEPOSIT
+  CONVERSION
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  PAYPAL
+  SKRILL
+  NETELLER
+  CRYPTO
+  WIRE
+}
+
+model Affiliate {
+  id              String          @id @default(uuid())
+  code            String          @unique
+  type            AffiliateType
+  parentId        String?         @map("parent_id")
+  parent          Affiliate?      @relation("AffiliateHierarchy", fields: [parentId], references: [id])
+  children        Affiliate[]     @relation("AffiliateHierarchy")
+
+  companyName     String          @map("company_name")
+  contactEmail    String          @map("contact_email")
+  contactPhone    String?         @map("contact_phone")
+  website         String?
+
+  status          AffiliateStatus
+  tierLevel       Int             @default(1) @map("tier_level")
+  kycStatus       String          @map("kyc_status")
+
+  // Authentication
+  passwordHash    String?         @map("password_hash")
+  apiKey          String?         @unique @map("api_key")
+
+  // Settings
+  defaultCurrency String          @default("USD") @map("default_currency")
+  timezone        String          @default("UTC")
+  language        String          @default("en")
+
+  // Metadata
+  metadata        Json?
+  tags            Json?
+
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  activatedAt     DateTime?       @map("activated_at")
+
+  // Relations
+  deals           CommissionDeal[]
+  clicks          TrackingClick[]
+  attributions    PlayerAttribution[]
+  commissions     Commission[]
+  agentCredit     AgentCredit?
+  materials       MarketingMaterial[]
+  campaigns       Campaign[]
+  payments        Payment[]
+  messages        Message[]
+  notifications   Notification[]
+
+  @@map("affiliates")
+}
+
+model CommissionDeal {
+  id                    String    @id @default(uuid())
+  affiliateId           String    @map("affiliate_id")
+  affiliate             Affiliate @relation(fields: [affiliateId], references: [id])
+
+  name                  String
+  dealType              DealType  @map("deal_type")
+
+  // Revenue Share
+  revSharePercentage    Decimal?  @map("rev_share_percentage") @db.Decimal(5, 2)
+  tieredRates           Json?     @map("tiered_rates")
+
+  // CPA
+  cpaAmount             Decimal?  @map("cpa_amount") @db.Decimal(10, 2)
+
+  // Hybrid
+  hybridConfig          Json?     @map("hybrid_config")
+
+  // Turnover
+  turnoverPercentage    Decimal?  @map("turnover_percentage") @db.Decimal(5, 2)
+
+  currency              String
+
+  // Settings
+  negativeCarryover     Boolean   @default(false) @map("negative_carryover")
+  highRollerExclusion   Boolean   @default(false) @map("high_roller_exclusion")
+  highRollerThreshold   Decimal?  @map("high_roller_threshold") @db.Decimal(10, 2)
+
+  // Product specific rates
+  productRates          Json?     @map("product_rates")
+
+  // Deductions
+  deductions            Json?
+
+  // Validity
+  validFrom             DateTime  @map("valid_from")
+  validTo               DateTime? @map("valid_to")
+
+  isActive              Boolean   @default(true) @map("is_active")
+
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@map("commission_deals")
+}
+
+model TrackingClick {
+  id                String    @id @default(uuid())
+  clickId           String    @unique @map("click_id")
+
+  affiliateId       String    @map("affiliate_id")
+  affiliate         Affiliate @relation(fields: [affiliateId], references: [id])
+
+  campaignId        String?   @map("campaign_id")
+  campaign          Campaign? @relation(fields: [campaignId], references: [id])
+
+  source            String?
+  medium            String?
+  term              String?
+  content           String?
+
+  ipAddress         String    @map("ip_address")
+  userAgent         String    @map("user_agent")
+  deviceFingerprint String?   @map("device_fingerprint")
+
+  country           String?
+  region            String?
+  city              String?
+
+  referrer          String?
+  landingPage       String    @map("landing_page")
+
+  timestamp         DateTime  @default(now())
+
+  // Conversion tracking
+  converted         Boolean   @default(false)
+  convertedAt       DateTime? @map("converted_at")
+
+  @@index([clickId])
+  @@index([affiliateId, timestamp])
+  @@index([ipAddress, timestamp])
+  @@map("tracking_clicks")
+}
+
+model TrackingImpression {
+  id          String    @id @default(uuid())
+  affiliateId String    @map("affiliate_id")
+  campaignId  String?   @map("campaign_id")
+  materialId  String?   @map("material_id")
+
+  ipAddress   String    @map("ip_address")
+  userAgent   String    @map("user_agent")
+
+  timestamp   DateTime  @default(now())
+
+  @@index([affiliateId, timestamp])
+  @@map("tracking_impressions")
+}
+
+model PlayerAttribution {
+  playerId            String    @id @map("player_id")
+
+  affiliateId         String    @map("affiliate_id")
+  affiliate           Affiliate @relation(fields: [affiliateId], references: [id])
+
+  clickId             String?   @map("click_id")
+  attributionType     String    @map("attribution_type")
+
+  registrationDate    DateTime  @map("registration_date")
+  firstDepositDate    DateTime? @map("first_deposit_date")
+
+  // Sub-affiliate chain
+  attributionChain    Json      @map("attribution_chain")
+
+  // Tracking data
+  source              String?
+  medium              String?
+  campaign            String?
+
+  tags                Json?
+  metadata            Json?
+
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  commissions         Commission[]
+
+  @@index([affiliateId])
+  @@map("player_attribution")
+}
+
+model Commission {
+  id                String           @id @default(uuid())
+
+  affiliateId       String           @map("affiliate_id")
+  affiliate         Affiliate        @relation(fields: [affiliateId], references: [id])
+
+  playerId          String           @map("player_id")
+  playerAttribution PlayerAttribution @relation(fields: [playerId], references: [playerId])
+
+  calculationDate   DateTime         @map("calculation_date") @db.Date
+  period            String
+
+  commissionType    String           @map("commission_type")
+
+  // Revenue data
+  grossRevenue      Decimal          @map("gross_revenue") @db.Decimal(15, 2)
+  netRevenue        Decimal          @map("net_revenue") @db.Decimal(15, 2)
+  deductions        Decimal          @default(0) @db.Decimal(15, 2)
+
+  // Commission calculation
+  commissionRate    Decimal          @map("commission_rate") @db.Decimal(5, 2)
+  commissionAmount  Decimal          @map("commission_amount") @db.Decimal(15, 2)
+
+  currency          String
+
+  // Product breakdown
+  productBreakdown  Json             @map("product_breakdown")
+
+  // Status
+  status            CommissionStatus
+
+  // Payment
+  paymentId         String?          @map("payment_id")
+  paidAt            DateTime?        @map("paid_at")
+
+  // Carryover
+  carryoverAmount   Decimal          @default(0) @map("carryover_amount") @db.Decimal(15, 2)
+
+  notes             String?
+  metadata          Json?
+
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  @@index([affiliateId, calculationDate])
+  @@index([playerId])
+  @@index([status])
+  @@map("commissions")
+}
+
+model AgentCredit {
+  id              String    @id @default(uuid())
+
+  agentId         String    @unique @map("agent_id")
+  agent           Affiliate @relation(fields: [agentId], references: [id])
+
+  creditLimit     Decimal   @map("credit_limit") @db.Decimal(15, 2)
+  usedCredit      Decimal   @map("used_credit") @db.Decimal(15, 2)
+  availableCredit Decimal   @map("available_credit") @db.Decimal(15, 2)
+
+  currency        String
+
+  lastSettlement  DateTime? @map("last_settlement") @db.Date
+
+  // Risk settings
+  riskLevel       String    @default("MEDIUM") @map("risk_level")
+  autoApproval    Boolean   @default(false) @map("auto_approval")
+
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("agent_credits")
+}
+
+model MarketingMaterial {
+  id              String                @id @default(uuid())
+
+  affiliateId     String?               @map("affiliate_id")
+  affiliate       Affiliate?            @relation(fields: [affiliateId], references: [id])
+
+  type            MarketingMaterialType
+  name            String
+  description     String?
+
+  // Content
+  trackingUrl     String                @map("tracking_url")
+  embedCode       String?               @map("embed_code")
+  imageUrl        String?               @map("image_url")
+
+  // Dimensions (for banners)
+  width           Int?
+  height          Int?
+
+  // Performance
+  impressions     Int                   @default(0)
+  clicks          Int                   @default(0)
+  conversions     Int                   @default(0)
+
+  performanceStats Json?                @map("performance_stats")
+
+  isActive        Boolean               @default(true) @map("is_active")
+
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  @@map("marketing_materials")
+}
+
+model Campaign {
+  id          String    @id @default(uuid())
+
+  affiliateId String    @map("affiliate_id")
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id])
+
+  name        String
+  description String?
+
+  startDate   DateTime  @map("start_date")
+  endDate     DateTime? @map("end_date")
+
+  budget      Decimal?  @db.Decimal(10, 2)
+  currency    String?
+
+  // Tracking
+  utmSource   String?   @map("utm_source")
+  utmMedium   String?   @map("utm_medium")
+  utmCampaign String?   @map("utm_campaign")
+
+  // Performance
+  impressions Int       @default(0)
+  clicks      Int       @default(0)
+  conversions Int       @default(0)
+  revenue     Decimal   @default(0) @db.Decimal(15, 2)
+
+  isActive    Boolean   @default(true) @map("is_active")
+
+  metadata    Json?
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  trackingClicks TrackingClick[]
+
+  @@map("campaigns")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+
+  affiliateId     String        @map("affiliate_id")
+  affiliate       Affiliate     @relation(fields: [affiliateId], references: [id])
+
+  amount          Decimal       @db.Decimal(15, 2)
+  currency        String
+
+  paymentMethod   PaymentMethod @map("payment_method")
+  status          PaymentStatus
+
+  // Commission period
+  periodStart     DateTime      @map("period_start") @db.Date
+  periodEnd       DateTime      @map("period_end") @db.Date
+
+  // Payment details
+  accountDetails  Json          @map("account_details")
+  transactionId   String?       @map("transaction_id")
+
+  // Fees
+  processingFee   Decimal       @default(0) @map("processing_fee") @db.Decimal(10, 2)
+  netAmount       Decimal       @map("net_amount") @db.Decimal(15, 2)
+
+  notes           String?
+
+  processedAt     DateTime?     @map("processed_at")
+  completedAt     DateTime?     @map("completed_at")
+
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@index([affiliateId, status])
+  @@map("payments")
+}
+
+model Message {
+  id          String    @id @default(uuid())
+
+  senderId    String?   @map("sender_id")
+  recipientId String    @map("recipient_id")
+  recipient   Affiliate @relation(fields: [recipientId], references: [id])
+
+  subject     String
+  body        String
+
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+
+  attachments Json?
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([recipientId, isRead])
+  @@map("messages")
+}
+
+model Notification {
+  id          String    @id @default(uuid())
+
+  affiliateId String    @map("affiliate_id")
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id])
+
+  type        String
+  title       String
+  message     String
+
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+
+  data        Json?
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([affiliateId, isRead])
+  @@map("notifications")
+}
+
+model FraudLog {
+  id          String   @id @default(uuid())
+
+  type        String
+  severity    String
+
+  affiliateId String?  @map("affiliate_id")
+  playerId    String?  @map("player_id")
+
+  ipAddress   String   @map("ip_address")
+
+  description String
+  data        Json
+
+  actionTaken String?  @map("action_taken")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([type, createdAt])
+  @@index([affiliateId])
+  @@map("fraud_logs")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+
+  action      String
+  userId      String?  @map("user_id")
+
+  before      Json?
+  after       Json?
+
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

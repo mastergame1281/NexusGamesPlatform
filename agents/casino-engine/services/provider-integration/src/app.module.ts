@@ -1,0 +1,26 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { HttpModule } from '@nestjs/axios';
+import { ConfigModule } from '@nestjs/config';
+import { ProviderModule } from './provider/provider.module';
+import { AdapterModule } from './adapter/adapter.module';
+import { WalletModule } from './wallet/wallet.module';
+import { HealthModule } from './health/health.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    TypeOrmModule.forRoot({
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      entities: [__dirname + '/**/*.entity{.ts,.js}'],
+      synchronize: false
+    }),
+    HttpModule,
+    ProviderModule,
+    AdapterModule,
+    WalletModule,
+    HealthModule
+  ]
+})
+export class AppModule {}

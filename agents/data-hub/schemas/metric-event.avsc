@@ -1,0 +1,60 @@
+{
+  "type": "record",
+  "name": "MetricEvent",
+  "namespace": "com.nexusgames.events",
+  "doc": "Real-time metric aggregation event",
+  "fields": [
+    {
+      "name": "metricId",
+      "type": "string"
+    },
+    {
+      "name": "metricName",
+      "type": "string"
+    },
+    {
+      "name": "timestamp",
+      "type": "long"
+    },
+    {
+      "name": "value",
+      "type": "double"
+    },
+    {
+      "name": "aggregationType",
+      "type": {
+        "type": "enum",
+        "name": "AggregationType",
+        "symbols": ["SUM", "AVG", "MIN", "MAX", "COUNT", "PERCENTILE"]
+      }
+    },
+    {
+      "name": "windowType",
+      "type": {
+        "type": "enum",
+        "name": "WindowType",
+        "symbols": ["TUMBLING", "SLIDING", "SESSION"]
+      }
+    },
+    {
+      "name": "windowSizeMs",
+      "type": "long"
+    },
+    {
+      "name": "dimensions",
+      "type": {
+        "type": "map",
+        "values": "string"
+      },
+      "doc": "Dimensions for grouping (e.g., gameId, partnerId)"
+    },
+    {
+      "name": "tags",
+      "type": {
+        "type": "array",
+        "items": "string"
+      },
+      "default": []
+    }
+  ]
+}

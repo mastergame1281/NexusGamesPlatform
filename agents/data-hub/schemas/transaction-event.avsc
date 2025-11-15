@@ -1,0 +1,78 @@
+{
+  "type": "record",
+  "name": "TransactionEvent",
+  "namespace": "com.nexusgames.events",
+  "doc": "Financial transaction event",
+  "fields": [
+    {
+      "name": "transactionId",
+      "type": "string"
+    },
+    {
+      "name": "transactionType",
+      "type": {
+        "type": "enum",
+        "name": "TransactionType",
+        "symbols": [
+          "DEPOSIT",
+          "WITHDRAWAL",
+          "BET",
+          "WIN",
+          "REFUND",
+          "ADJUSTMENT",
+          "BONUS_CREDIT"
+        ]
+      }
+    },
+    {
+      "name": "timestamp",
+      "type": "long"
+    },
+    {
+      "name": "playerId",
+      "type": "string"
+    },
+    {
+      "name": "partnerId",
+      "type": "string"
+    },
+    {
+      "name": "currency",
+      "type": "string"
+    },
+    {
+      "name": "amount",
+      "type": "long",
+      "doc": "Amount in cents"
+    },
+    {
+      "name": "balanceBefore",
+      "type": "long"
+    },
+    {
+      "name": "balanceAfter",
+      "type": "long"
+    },
+    {
+      "name": "status",
+      "type": {
+        "type": "enum",
+        "name": "TransactionStatus",
+        "symbols": ["PENDING", "COMPLETED", "FAILED", "REVERSED"]
+      }
+    },
+    {
+      "name": "referenceId",
+      "type": ["null", "string"],
+      "default": null
+    },
+    {
+      "name": "metadata",
+      "type": {
+        "type": "map",
+        "values": "string"
+      },
+      "default": {}
+    }
+  ]
+}

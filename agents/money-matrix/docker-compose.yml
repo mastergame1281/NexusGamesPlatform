@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:14-alpine
+    container_name: moneymatrix-postgres
+    environment:
+      POSTGRES_DB: moneymatrix
+      POSTGRES_USER: moneymatrix
+      POSTGRES_PASSWORD: moneymatrix_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moneymatrix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: moneymatrix-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  moneymatrix:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: moneymatrix-app
+    environment:
+      NODE_ENV: development
+      PORT: 3005
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: moneymatrix
+      DB_PASSWORD: moneymatrix_dev_password
+      DB_DATABASE: moneymatrix
+      DB_SSL: false
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: dev_jwt_secret_change_in_production
+      ENCRYPTION_KEY: dev_encryption_key_32_chars!!!
+      FRAUD_SCORE_THRESHOLD: 75
+    ports:
+      - "3005:3005"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: npm run start:dev
+
+volumes:
+  postgres_data:
+  redis_data:

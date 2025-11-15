@@ -1,0 +1,149 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: casino_engine
+      POSTGRES_USER: casino
+      POSTGRES_PASSWORD: casino_dev_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+
+  game-catalog:
+    build:
+      context: .
+      dockerfile: services/game-catalog/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+      - redis
+
+  provider-integration:
+    build:
+      context: .
+      dockerfile: services/provider-integration/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      PORT: 3002
+    ports:
+      - "3002:3002"
+    depends_on:
+      - postgres
+      - redis
+
+  lobby-service:
+    build:
+      context: .
+      dockerfile: services/lobby-service/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      GAME_CATALOG_URL: http://game-catalog:3001
+      PORT: 3003
+    ports:
+      - "3003:3003"
+    depends_on:
+      - game-catalog
+      - redis
+
+  session-service:
+    build:
+      context: .
+      dockerfile: services/session-service/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      PROVIDER_SERVICE_URL: http://provider-integration:3002
+      PORT: 3004
+    ports:
+      - "3004:3004"
+    depends_on:
+      - provider-integration
+      - redis
+
+  free-rounds:
+    build:
+      context: .
+      dockerfile: services/free-rounds/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      PROVIDER_SERVICE_URL: http://provider-integration:3002
+      PORT: 3005
+    ports:
+      - "3005:3005"
+    depends_on:
+      - provider-integration
+      - postgres
+
+  content-service:
+    build:
+      context: .
+      dockerfile: services/content-service/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      PORT: 3006
+    ports:
+      - "3006:3006"
+    depends_on:
+      - postgres
+      - minio
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      GAME_CATALOG_URL: http://game-catalog:3001
+      LOBBY_SERVICE_URL: http://lobby-service:3003
+      SESSION_SERVICE_URL: http://session-service:3004
+      FREE_ROUNDS_URL: http://free-rounds:3005
+      CONTENT_SERVICE_URL: http://content-service:3006
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - game-catalog
+      - lobby-service
+      - session-service
+      - free-rounds
+      - content-service
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

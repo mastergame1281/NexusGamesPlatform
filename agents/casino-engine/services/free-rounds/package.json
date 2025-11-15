@@ -1,0 +1,23 @@
+{
+  "name": "@casino-engine/free-rounds",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main"
+  },
+  "dependencies": {
+    "@casino-engine/types": "*",
+    "@nestjs/common": "^10.3.0",
+    "@nestjs/core": "^10.3.0",
+    "@nestjs/platform-fastify": "^10.3.0",
+    "@nestjs/typeorm": "^10.0.2",
+    "@nestjs/schedule": "^4.0.0",
+    "typeorm": "^0.3.19",
+    "pg": "^8.11.3"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.2.1",
+    "typescript": "^5.3.3"
+  }
+}
