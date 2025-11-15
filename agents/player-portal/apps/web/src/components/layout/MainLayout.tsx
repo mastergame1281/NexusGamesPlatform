@@ -1,6 +1,7 @@
 import Header from './Header';
 import Footer from './Footer';
 import Sidebar from './Sidebar';
+import ToastContainer from '@/components/common/Toast';
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -18,6 +19,7 @@ export default function MainLayout({ children, showSidebar = true }: MainLayoutP
         </main>
       </div>
       <Footer />
+      <ToastContainer />
     </div>
   );
 }
