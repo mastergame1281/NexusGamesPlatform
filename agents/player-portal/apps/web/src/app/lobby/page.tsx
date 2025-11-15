@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import MainLayout from '@/components/layout/MainLayout';
 import GameCard from '@/components/games/GameCard';
 import GameFilters from '@/components/games/GameFilters';
+import GameLaunchModal from '@/components/games/GameLaunchModal';
 import { api } from '@/lib/api';
+import { useFavorites } from '@/hooks/useFavorites';
 
 // Mock data for development
 const mockGames = Array.from({ length: 24 }, (_, i) => ({
@@ -28,6 +30,17 @@ export default function LobbyPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedProvider, setSelectedProvider] = useState('All Providers');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Game launch state
+  const [launchModalOpen, setLaunchModalOpen] = useState(false);
+  const [launchingGame, setLaunchingGame] = useState<{
+    id: string;
+    name: string;
+    url: string;
+    mode: 'real' | 'demo';
+  } | null>(null);
+
+  const { addToRecentlyPlayed } = useFavorites();
 
   useEffect(() => {
     filterGames();
@@ -58,15 +71,29 @@ export default function LobbyPage() {
     setFilteredGames(filtered);
   };
 
-  const handlePlayGame = async (gameId: string) => {
+  const handlePlayGame = async (gameId: string, mode: 'real' | 'demo') => {
+    const game = games.find((g) => g.id === gameId);
+    if (!game) return;
+
     try {
-      const response = await api.launchGame(gameId, 'real');
-      // Open game in new window or iframe
-      window.open(response.gameUrl, '_blank');
+      // In production, this would call the API
+      // const response = await api.launchGame(gameId, mode);
+      // For demo, use a placeholder URL
+      const mockUrl = `https://demo.example.com/game/${gameId}?mode=${mode}`;
+
+      setLaunchingGame({
+        id: gameId,
+        name: game.name,
+        url: mockUrl,
+        mode,
+      });
+      setLaunchModalOpen(true);
+
+      // Track recently played
+      addToRecentlyPlayed(gameId);
     } catch (error) {
       console.error('Failed to launch game:', error);
-      // Fallback for demo
-      router.push(`/game/${gameId}`);
+      alert('Failed to launch game. Please try again.');
     }
   };
 
@@ -138,6 +165,21 @@ export default function LobbyPage() {
           </div>
         )}
       </div>
+
+      {/* Game Launch Modal */}
+      {launchingGame && (
+        <GameLaunchModal
+          isOpen={launchModalOpen}
+          onClose={() => {
+            setLaunchModalOpen(false);
+            setLaunchingGame(null);
+          }}
+          gameId={launchingGame.id}
+          gameName={launchingGame.name}
+          gameUrl={launchingGame.url}
+          mode={launchingGame.mode}
+        />
+      )}
     </MainLayout>
   );
 }

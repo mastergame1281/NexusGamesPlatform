@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
+import { useFavorites } from '@/hooks/useFavorites';
 
 interface GameCardProps {
   game: {
@@ -14,12 +15,13 @@ interface GameCardProps {
     popular?: boolean;
     new?: boolean;
   };
-  onPlay: (gameId: string) => void;
+  onPlay: (gameId: string, mode: 'real' | 'demo') => void;
 }
 
 export default function GameCard({ game, onPlay }: GameCardProps) {
-  const [isFavorite, setIsFavorite] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const { toggleFavorite, isFavorite: checkFavorite } = useFavorites();
+  const isFavorite = checkFavorite(game.id);
 
   return (
     <div className="group relative bg-white/5 rounded-lg overflow-hidden border border-white/10 hover:border-primary-500 transition-all duration-300 hover:scale-105">
@@ -41,12 +43,21 @@ export default function GameCard({ game, onPlay }: GameCardProps) {
         {/* Overlay */}
         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
-            onClick={() => onPlay(game.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(game.id, 'real');
+            }}
             className="px-6 py-2 bg-primary-500 hover:bg-primary-600 text-white rounded-lg font-semibold transition-colors"
           >
             Play
           </button>
-          <button className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(game.id, 'demo');
+            }}
+            className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors"
+          >
             Demo
           </button>
         </div>
@@ -67,7 +78,10 @@ export default function GameCard({ game, onPlay }: GameCardProps) {
 
         {/* Favorite Button */}
         <button
-          onClick={() => setIsFavorite(!isFavorite)}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavorite(game.id);
+          }}
           className="absolute top-2 right-2 w-8 h-8 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors"
         >
           <span className="text-lg">{isFavorite ? '❤️' : '🤍'}</span>

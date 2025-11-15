@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import MainLayout from '@/components/layout/MainLayout';
+import DepositModal from '@/components/wallet/DepositModal';
+import WithdrawalModal from '@/components/wallet/WithdrawalModal';
 
 const transactions = [
   { id: '1', type: 'deposit', amount: 100, status: 'completed', date: '2025-11-15T10:30:00Z' },
@@ -113,6 +115,17 @@ export default function WalletPage() {
           </div>
         </div>
       </div>
+
+      {/* Modals */}
+      <DepositModal
+        isOpen={showDepositModal}
+        onClose={() => setShowDepositModal(false)}
+      />
+      <WithdrawalModal
+        isOpen={showWithdrawModal}
+        onClose={() => setShowWithdrawModal(false)}
+        availableBalance={balance.main}
+      />
     </MainLayout>
   );
 }
