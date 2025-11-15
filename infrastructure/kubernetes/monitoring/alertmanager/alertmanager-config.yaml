@@ -1,0 +1,266 @@
+---
+# AlertManager ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+  labels:
+    app: alertmanager
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+      smtp_from: 'alerts@nexusgames.io'
+      smtp_smarthost: 'smtp.sendgrid.net:587'
+      smtp_auth_username: 'apikey'
+      smtp_auth_password: '${SENDGRID_API_KEY}'
+      smtp_require_tls: true
+      slack_api_url: '${SLACK_WEBHOOK_URL}'
+      pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+    # Templates for notifications
+    templates:
+    - '/etc/alertmanager/templates/*.tmpl'
+
+    # Route tree
+    route:
+      receiver: 'default'
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      routes:
+      # Critical alerts go to PagerDuty and Slack
+      - match:
+          severity: critical
+        receiver: 'critical-alerts'
+        continue: true
+
+      # Database alerts
+      - match:
+          team: database
+        receiver: 'database-team'
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+
+      # Backend alerts
+      - match:
+          team: backend
+        receiver: 'backend-team'
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+
+      # DevOps alerts
+      - match:
+          team: devops
+        receiver: 'devops-team'
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+
+      # Payment alerts (critical)
+      - match:
+          team: payments
+        receiver: 'payments-team'
+        group_wait: 10s
+        group_interval: 2m
+        repeat_interval: 1h
+
+      # Business/Product alerts
+      - match:
+          team: product
+        receiver: 'product-team'
+        group_wait: 1m
+        group_interval: 10m
+        repeat_interval: 24h
+
+      # SRE alerts
+      - match:
+          team: sre
+        receiver: 'sre-team'
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 2h
+
+    # Inhibition rules (suppress alerts based on other alerts)
+    inhibit_rules:
+    # Inhibit warnings if critical alert is firing
+    - source_match:
+        severity: 'critical'
+      target_match:
+        severity: 'warning'
+      equal: ['alertname', 'instance']
+
+    # Inhibit pod alerts if node is down
+    - source_match:
+        alertname: 'NodeDown'
+      target_match_re:
+        alertname: '^Pod.*'
+      equal: ['instance']
+
+    # Inhibit replica alerts if deployment is down
+    - source_match:
+        alertname: 'PodDown'
+      target_match:
+        alertname: 'DeploymentReplicasMismatch'
+      equal: ['deployment']
+
+    # Receivers (notification integrations)
+    receivers:
+    # Default receiver
+    - name: 'default'
+      slack_configs:
+      - channel: '#alerts-general'
+        title: 'Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+
+    # Critical alerts (PagerDuty + Slack)
+    - name: 'critical-alerts'
+      pagerduty_configs:
+      - service_key: '${PAGERDUTY_SERVICE_KEY}'
+        description: '{{ .GroupLabels.alertname }}: {{ .GroupLabels.instance }}'
+        severity: 'critical'
+      slack_configs:
+      - channel: '#alerts-critical'
+        title: ':rotating_light: CRITICAL: {{ .GroupLabels.alertname }}'
+        text: |
+          {{ range .Alerts }}
+          *Alert:* {{ .Labels.alertname }}
+          *Severity:* {{ .Labels.severity }}
+          *Summary:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          *Instance:* {{ .Labels.instance }}
+          {{ end }}
+        send_resolved: true
+        color: 'danger'
+
+    # Database team
+    - name: 'database-team'
+      email_configs:
+      - to: 'database-team@nexusgames.io'
+        headers:
+          Subject: '[{{ .Status | toUpper }}] Database Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-database'
+        title: 'Database Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+
+    # Backend team
+    - name: 'backend-team'
+      email_configs:
+      - to: 'backend-team@nexusgames.io'
+        headers:
+          Subject: '[{{ .Status | toUpper }}] Backend Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-backend'
+        title: 'Backend Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+
+    # DevOps team
+    - name: 'devops-team'
+      email_configs:
+      - to: 'devops-team@nexusgames.io'
+        headers:
+          Subject: '[{{ .Status | toUpper }}] Infrastructure Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-devops'
+        title: 'Infrastructure Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+
+    # Payments team (high priority)
+    - name: 'payments-team'
+      pagerduty_configs:
+      - service_key: '${PAGERDUTY_PAYMENTS_KEY}'
+        description: 'Payment Alert: {{ .GroupLabels.alertname }}'
+        severity: 'error'
+      email_configs:
+      - to: 'payments-team@nexusgames.io'
+        headers:
+          Subject: '[URGENT] Payment Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-payments'
+        title: ':moneybag: Payment Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+        color: 'warning'
+
+    # Product team
+    - name: 'product-team'
+      email_configs:
+      - to: 'product-team@nexusgames.io'
+        headers:
+          Subject: '[{{ .Status | toUpper }}] Business Metric Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-product'
+        title: 'Business Metric: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+
+    # SRE team
+    - name: 'sre-team'
+      email_configs:
+      - to: 'sre-team@nexusgames.io'
+        headers:
+          Subject: '[{{ .Status | toUpper }}] SLA/SLO Alert: {{ .GroupLabels.alertname }}'
+        html: '{{ template "email.default.html" . }}'
+        send_resolved: true
+      slack_configs:
+      - channel: '#alerts-sre'
+        title: 'SLA/SLO Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+        send_resolved: true
+        color: 'warning'
+
+  # Email template
+  email.tmpl: |
+    {{ define "email.default.html" }}
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; }
+        .alert { margin: 20px; padding: 15px; border-radius: 5px; }
+        .critical { background-color: #f8d7da; border: 1px solid #f5c6cb; }
+        .warning { background-color: #fff3cd; border: 1px solid #ffeaa7; }
+        .info { background-color: #d1ecf1; border: 1px solid #bee5eb; }
+        .resolved { background-color: #d4edda; border: 1px solid #c3e6cb; }
+        h2 { margin-top: 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f2f2f2; }
+      </style>
+    </head>
+    <body>
+      {{ range .Alerts }}
+      <div class="alert {{ if eq .Labels.severity "critical" }}critical{{ else if eq .Labels.severity "warning" }}warning{{ else }}info{{ end }}">
+        <h2>{{ .Labels.alertname }}</h2>
+        <table>
+          <tr><th>Severity</th><td>{{ .Labels.severity }}</td></tr>
+          <tr><th>Summary</th><td>{{ .Annotations.summary }}</td></tr>
+          <tr><th>Description</th><td>{{ .Annotations.description }}</td></tr>
+          <tr><th>Instance</th><td>{{ .Labels.instance }}</td></tr>
+          <tr><th>Started At</th><td>{{ .StartsAt }}</td></tr>
+          {{ if .EndsAt }}<tr><th>Ended At</th><td>{{ .EndsAt }}</td></tr>{{ end }}
+        </table>
+      </div>
+      {{ end }}
+    </body>
+    </html>
+    {{ end }}

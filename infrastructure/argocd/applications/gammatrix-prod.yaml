@@ -1,0 +1,127 @@
+---
+# GamMatrix Core Production Application
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gammatrix-core-prod
+  namespace: argocd
+  labels:
+    app: gammatrix-core
+    environment: production
+  # Finalizer ensures proper cleanup
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  # Project this application belongs to
+  project: nexusgames
+
+  # Source repository
+  source:
+    repoURL: https://github.com/nexusgames/infrastructure
+    targetRevision: main
+    path: infrastructure/helm/nexusgames-service
+    helm:
+      releaseName: gammatrix-core
+      values: |
+        image:
+          repository: ghcr.io/nexusgames/gammatrix-core
+          tag: latest
+          pullPolicy: Always
+
+        replicaCount: 3
+
+        service:
+          type: ClusterIP
+          port: 8001
+          targetPort: 8001
+          metricsPort: 9090
+
+        ingress:
+          enabled: true
+          className: nginx
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            nginx.ingress.kubernetes.io/ssl-redirect: "true"
+            nginx.ingress.kubernetes.io/rate-limit: "1000"
+          hosts:
+            - host: api.nexusgames.io
+              paths:
+                - path: /api/v1/core
+                  pathType: Prefix
+          tls:
+            - secretName: nexusgames-tls
+              hosts:
+                - api.nexusgames.io
+
+        resources:
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+          requests:
+            cpu: 1000m
+            memory: 2Gi
+
+        autoscaling:
+          enabled: true
+          minReplicas: 3
+          maxReplicas: 50
+          targetCPUUtilizationPercentage: 70
+          targetMemoryUtilizationPercentage: 80
+
+        podDisruptionBudget:
+          enabled: true
+          minAvailable: 2
+
+        env:
+          - name: NODE_ENV
+            value: production
+          - name: AGENT_NAME
+            value: gammatrix-core
+          - name: API_PORT
+            value: "8001"
+
+        envFrom:
+          - secretRef:
+              name: postgres-credentials
+          - secretRef:
+              name: redis-credentials
+
+        monitoring:
+          enabled: true
+          serviceMonitor:
+            enabled: true
+            interval: 30s
+
+  # Destination cluster and namespace
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nexusgames-prod
+
+  # Sync policy
+  syncPolicy:
+    automated:
+      prune: true      # Delete resources that are no longer in git
+      selfHeal: true   # Automatically sync when cluster state differs
+      allowEmpty: false
+    syncOptions:
+    - CreateNamespace=false
+    - PrunePropagationPolicy=foreground
+    - PruneLast=true
+    - ApplyOutOfSyncOnly=true
+    - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Health assessment
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    jsonPointers:
+    - /spec/replicas  # Ignore replicas as HPA manages this
+
+  # Revision history limit
+  revisionHistoryLimit: 10

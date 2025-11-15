@@ -1,0 +1,67 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexusgames-prod
+  labels:
+    name: nexusgames-prod
+    environment: production
+    monitoring: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexusgames-staging
+  labels:
+    name: nexusgames-staging
+    environment: staging
+    monitoring: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexusgames-dev
+  labels:
+    name: nexusgames-dev
+    environment: development
+    monitoring: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    name: monitoring
+    purpose: observability
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging
+  labels:
+    name: logging
+    purpose: centralized-logs
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: security
+  labels:
+    name: security
+    purpose: security-tools
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels:
+    name: data
+    purpose: databases
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: messaging
+  labels:
+    name: messaging
+    purpose: event-streaming

@@ -1,0 +1,171 @@
+---
+# Kafka Topics Configuration Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics-setup
+  namespace: messaging
+  labels:
+    app: kafka-topics
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: kafka-topics
+        image: confluentinc/cp-kafka:7.5.3
+        command:
+        - sh
+        - -c
+        - |
+          # Wait for Kafka to be ready
+          echo "Waiting for Kafka brokers..."
+          until kafka-broker-api-versions --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092; do
+            sleep 5
+          done
+          echo "Kafka is ready!"
+
+          # Create topics
+
+          # Game Events Topic - High throughput
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic game.events \
+            --partitions 12 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=604800000 \
+            --config compression.type=lz4 \
+            --config segment.ms=3600000
+
+          # Player Actions Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic player.actions \
+            --partitions 12 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=2592000000 \
+            --config compression.type=lz4
+
+          # Transactions Topic - Financial data
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic transactions \
+            --partitions 6 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=15552000000 \
+            --config cleanup.policy=compact \
+            --config compression.type=snappy
+
+          # Payment Events Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic payment.events \
+            --partitions 6 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=31536000000 \
+            --config compression.type=snappy
+
+          # User Sessions Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic user.sessions \
+            --partitions 12 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=604800000 \
+            --config compression.type=lz4
+
+          # Bonus Events Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic bonus.events \
+            --partitions 6 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=2592000000 \
+            --config compression.type=lz4
+
+          # Analytics Events Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic analytics.events \
+            --partitions 12 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=2592000000 \
+            --config compression.type=lz4
+
+          # Compliance Logs Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic compliance.logs \
+            --partitions 3 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=63072000000 \
+            --config cleanup.policy=compact,delete \
+            --config compression.type=snappy
+
+          # Audit Trail Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic audit.trail \
+            --partitions 6 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=94608000000 \
+            --config cleanup.policy=compact,delete \
+            --config compression.type=snappy
+
+          # Dead Letter Queue Topic
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+            --create --if-not-exists \
+            --topic dlq \
+            --partitions 3 \
+            --replication-factor 3 \
+            --config min.insync.replicas=2 \
+            --config retention.ms=2592000000
+
+          echo "All topics created successfully!"
+
+          # List all topics
+          kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 --list
+---
+# Kafka Topics CronJob (daily verification)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kafka-topics-verify
+  namespace: messaging
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: verify
+            image: confluentinc/cp-kafka:7.5.3
+            command:
+            - sh
+            - -c
+            - |
+              echo "Verifying Kafka topics..."
+              kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 --list
+
+              echo "Checking under-replicated partitions..."
+              kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+                --describe --under-replicated-partitions
+
+              echo "Checking unavailable partitions..."
+              kafka-topics --bootstrap-server kafka-0.kafka-headless.messaging.svc.cluster.local:9092 \
+                --describe --unavailable-partitions
+
+              echo "Topic verification complete!"

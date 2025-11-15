@@ -1,0 +1,174 @@
+---
+# Main Ingress Gateway for NexusGames
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: nexusgames-gateway
+  namespace: nexusgames-prod
+spec:
+  selector:
+    istio: ingressgateway  # Use Istio default ingress gateway
+  servers:
+  # HTTPS traffic
+  - port:
+      number: 443
+      name: https
+      protocol: HTTPS
+    tls:
+      mode: SIMPLE
+      credentialName: nexusgames-tls  # Kubernetes secret in istio-system
+    hosts:
+    - "api.nexusgames.io"
+    - "*.nexusgames.io"
+
+  # HTTP traffic (redirect to HTTPS)
+  - port:
+      number: 80
+      name: http
+      protocol: HTTP
+    hosts:
+    - "api.nexusgames.io"
+    - "*.nexusgames.io"
+    tls:
+      httpsRedirect: true
+---
+# WebSocket Gateway
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: nexusgames-websocket-gateway
+  namespace: nexusgames-prod
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+  - port:
+      number: 443
+      name: https-ws
+      protocol: HTTPS
+    tls:
+      mode: SIMPLE
+      credentialName: nexusgames-ws-tls
+    hosts:
+    - "ws.nexusgames.io"
+---
+# Monitoring Gateway (Grafana, Prometheus, etc.)
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: monitoring-gateway
+  namespace: monitoring
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+  - port:
+      number: 443
+      name: https-monitoring
+      protocol: HTTPS
+    tls:
+      mode: SIMPLE
+      credentialName: monitoring-tls
+    hosts:
+    - "grafana.nexusgames.io"
+    - "prometheus.nexusgames.io"
+    - "alertmanager.nexusgames.io"
+    - "jaeger.nexusgames.io"
+---
+# Egress Gateway for External Services
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: egress-gateway
+  namespace: nexusgames-prod
+spec:
+  selector:
+    istio: egressgateway
+  servers:
+  # Allow HTTPS to external payment providers
+  - port:
+      number: 443
+      name: https-payment
+      protocol: HTTPS
+    hosts:
+    - "*.stripe.com"
+    - "*.paypal.com"
+    - "api.payment-provider.com"
+    tls:
+      mode: PASSTHROUGH
+
+  # Allow HTTPS to game providers
+  - port:
+      number: 443
+      name: https-game-providers
+      protocol: HTTPS
+    hosts:
+    - "*.evolution.com"
+    - "*.pragmaticplay.net"
+    - "api.game-provider.com"
+    tls:
+      mode: PASSTHROUGH
+
+  # Allow HTTPS to CDN and storage
+  - port:
+      number: 443
+      name: https-cdn
+      protocol: HTTPS
+    hosts:
+    - "*.cloudflare.com"
+    - "*.amazonaws.com"
+    - "storage.googleapis.com"
+    tls:
+      mode: PASSTHROUGH
+---
+# ServiceEntry for External Payment Providers
+apiVersion: networking.istio.io/v1beta1
+kind: ServiceEntry
+metadata:
+  name: external-payment-providers
+  namespace: nexusgames-prod
+spec:
+  hosts:
+  - "*.stripe.com"
+  - "*.paypal.com"
+  - "api.payment-provider.com"
+  ports:
+  - number: 443
+    name: https
+    protocol: HTTPS
+  location: MESH_EXTERNAL
+  resolution: DNS
+---
+# ServiceEntry for Game Providers
+apiVersion: networking.istio.io/v1beta1
+kind: ServiceEntry
+metadata:
+  name: external-game-providers
+  namespace: nexusgames-prod
+spec:
+  hosts:
+  - "*.evolution.com"
+  - "*.pragmaticplay.net"
+  - "api.game-provider.com"
+  ports:
+  - number: 443
+    name: https
+    protocol: HTTPS
+  location: MESH_EXTERNAL
+  resolution: DNS
+---
+# ServiceEntry for AWS S3
+apiVersion: networking.istio.io/v1beta1
+kind: ServiceEntry
+metadata:
+  name: aws-s3
+  namespace: nexusgames-prod
+spec:
+  hosts:
+  - "*.amazonaws.com"
+  ports:
+  - number: 443
+    name: https
+    protocol: HTTPS
+  location: MESH_EXTERNAL
+  resolution: DNS
