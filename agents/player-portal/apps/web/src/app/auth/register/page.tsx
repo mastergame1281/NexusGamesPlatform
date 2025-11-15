@@ -119,6 +119,18 @@ export default function RegisterPage() {
             ))}
           </div>
 
+          {/* Demo Mode Banner */}
+          {!process.env.NEXT_PUBLIC_API_URL && (
+            <div className="mb-6 p-4 bg-primary-500/20 border border-primary-500/50 rounded-lg">
+              <p className="text-primary-300 text-sm font-medium">
+                🎮 Demo Mode Active
+              </p>
+              <p className="text-primary-200/80 text-xs mt-1">
+                Enter any details to register and explore the platform
+              </p>
+            </div>
+          )}
+
           {error && (
             <div className="mb-6 p-4 bg-red-500/10 border border-red-500/50 rounded-lg">
               <p className="text-red-400 text-sm">{error}</p>

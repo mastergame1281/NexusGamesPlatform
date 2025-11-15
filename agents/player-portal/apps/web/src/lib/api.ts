@@ -1,7 +1,9 @@
 import axios, { AxiosInstance } from 'axios';
 import { useAuthStore } from '@/store/authStore';
+import { mockApi } from './mockApi';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+const USE_MOCK_API = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL;
 
 class ApiClient {
   private client: AxiosInstance;
@@ -42,6 +44,7 @@ class ApiClient {
 
   // Auth endpoints
   async login(email: string, password: string) {
+    if (USE_MOCK_API) return mockApi.login(email, password);
     const { data } = await this.client.post('/api/auth/login', { email, password });
     return data;
   }
@@ -52,26 +55,31 @@ class ApiClient {
     username: string;
     currency: string;
   }) {
+    if (USE_MOCK_API) return mockApi.register(userData);
     const { data } = await this.client.post('/api/auth/register', userData);
     return data;
   }
 
   async logout() {
+    if (USE_MOCK_API) return mockApi.logout();
     await this.client.post('/api/auth/logout');
   }
 
   async getProfile() {
+    if (USE_MOCK_API) return mockApi.getProfile();
     const { data } = await this.client.get('/api/auth/profile');
     return data;
   }
 
   // Wallet endpoints
   async getBalance() {
+    if (USE_MOCK_API) return mockApi.getBalance();
     const { data } = await this.client.get('/api/wallet/balance');
     return data;
   }
 
   async deposit(amount: number, paymentMethod: string) {
+    if (USE_MOCK_API) return mockApi.deposit(amount, paymentMethod);
     const { data } = await this.client.post('/api/wallet/deposit', {
       amount,
       paymentMethod,
@@ -80,6 +88,7 @@ class ApiClient {
   }
 
   async withdraw(amount: number, paymentMethod: string) {
+    if (USE_MOCK_API) return mockApi.withdraw(amount, paymentMethod);
     const { data } = await this.client.post('/api/wallet/withdraw', {
       amount,
       paymentMethod,
@@ -95,27 +104,32 @@ class ApiClient {
     page?: number;
     limit?: number;
   }) {
+    if (USE_MOCK_API) return mockApi.getGames(filters);
     const { data } = await this.client.get('/api/games', { params: filters });
     return data;
   }
 
   async getGame(id: string) {
+    if (USE_MOCK_API) return mockApi.getGame(id);
     const { data } = await this.client.get(`/api/games/${id}`);
     return data;
   }
 
   async launchGame(id: string, mode: 'real' | 'demo' = 'real') {
+    if (USE_MOCK_API) return mockApi.launchGame(id, mode);
     const { data } = await this.client.post(`/api/games/${id}/launch`, { mode });
     return data;
   }
 
   // Bonuses endpoints
   async getBonuses() {
+    if (USE_MOCK_API) return mockApi.getBonuses();
     const { data } = await this.client.get('/api/bonuses');
     return data;
   }
 
   async claimBonus(bonusId: string) {
+    if (USE_MOCK_API) return mockApi.claimBonus(bonusId);
     const { data } = await this.client.post(`/api/bonuses/${bonusId}/claim`);
     return data;
   }
