@@ -1,0 +1,187 @@
+---
+# Kibana ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kibana-config
+  namespace: logging
+  labels:
+    app: kibana
+data:
+  kibana.yml: |
+    server.name: kibana
+    server.host: "0.0.0.0"
+    server.port: 5601
+    server.publicBaseUrl: "https://kibana.nexusgames.io"
+
+    elasticsearch.hosts: ["http://elasticsearch:9200"]
+    elasticsearch.username: "elastic"
+    elasticsearch.password: "${ELASTICSEARCH_PASSWORD}"
+    elasticsearch.requestTimeout: 90000
+    elasticsearch.shardTimeout: 30000
+
+    # Monitoring
+    monitoring.enabled: true
+    monitoring.ui.enabled: true
+    monitoring.kibana.collection.enabled: true
+
+    # Security
+    xpack.security.enabled: true
+    xpack.security.encryptionKey: "${KIBANA_ENCRYPTION_KEY}"
+
+    # Reporting
+    xpack.reporting.enabled: true
+    xpack.reporting.encryptionKey: "${KIBANA_REPORTING_KEY}"
+
+    # APM
+    apm_oss.apmAgentConfigurationIndex: ".apm-agent-configuration"
+    apm_oss.indexPattern: "apm-*"
+
+    # Logging
+    logging.dest: stdout
+    logging.json: true
+    logging.verbose: false
+    logging.quiet: false
+
+    # Performance
+    ops.interval: 5000
+
+    # Time zone
+    i18n.locale: "en"
+---
+# Kibana Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+  namespace: logging
+  labels:
+    app: kibana
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kibana
+  template:
+    metadata:
+      labels:
+        app: kibana
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - kibana
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: kibana
+        image: docker.elastic.co/kibana/kibana:8.12.0
+        ports:
+        - containerPort: 5601
+          name: http
+        env:
+        - name: ELASTICSEARCH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: elasticsearch-credentials
+              key: password
+        - name: KIBANA_ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: kibana-credentials
+              key: encryption-key
+        - name: KIBANA_REPORTING_KEY
+          valueFrom:
+            secretKeyRef:
+              name: kibana-credentials
+              key: reporting-key
+        - name: NODE_OPTIONS
+          value: "--max-old-space-size=2048"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "2Gi"
+          limits:
+            cpu: "1000m"
+            memory: "4Gi"
+        volumeMounts:
+        - name: kibana-config
+          mountPath: /usr/share/kibana/config/kibana.yml
+          subPath: kibana.yml
+        livenessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 120
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+      volumes:
+      - name: kibana-config
+        configMap:
+          name: kibana-config
+---
+# Kibana Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+  namespace: logging
+  labels:
+    app: kibana
+spec:
+  type: ClusterIP
+  selector:
+    app: kibana
+  ports:
+  - port: 5601
+    targetPort: 5601
+    name: http
+  sessionAffinity: ClientIP
+---
+# Kibana Ingress
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kibana
+  namespace: logging
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+  labels:
+    app: kibana
+spec:
+  tls:
+  - hosts:
+    - kibana.nexusgames.io
+    secretName: kibana-tls
+  rules:
+  - host: kibana.nexusgames.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: kibana
+            port:
+              number: 5601
