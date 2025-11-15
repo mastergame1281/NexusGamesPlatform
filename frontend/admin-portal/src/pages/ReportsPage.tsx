@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import type { FC } from 'react';
 import { Box, Typography, Grid } from '@mui/material';
 import ReportBuilder from '../components/reports/ReportBuilder';
 import ScheduledReports from '../components/reports/ScheduledReports';

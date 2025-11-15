@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import type { FC } from 'react';
 import { Box, Typography, Grid } from '@mui/material';
 import GameCatalog from '../components/games/GameCatalog';
 import GameProviders from '../components/games/GameProviders';

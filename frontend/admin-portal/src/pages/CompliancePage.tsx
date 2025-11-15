@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import type { FC } from 'react';
 import { Box, Typography, Grid } from '@mui/material';
 import KYCReviewQueue from '../components/compliance/KYCReviewQueue';
 import ResponsibleGambling from '../components/compliance/ResponsibleGambling';

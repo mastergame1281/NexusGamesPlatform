@@ -1,7 +1,10 @@
-import { FC, useState } from 'react';
+import { useState } from 'react';
+import type { FC } from 'react';
 import { Box, Typography, Paper, TablePagination } from '@mui/material';
-import PlayerTable, { Player } from '../components/players/PlayerTable';
-import PlayerFiltersComponent, { PlayerFilters } from '../components/players/PlayerFilters';
+import PlayerTable from '../components/players/PlayerTable';
+import type { Player } from '../components/players/PlayerTable';
+import PlayerFiltersComponent from '../components/players/PlayerFilters';
+import type { PlayerFilters } from '../components/players/PlayerFilters';
 
 // Mock data
 const mockPlayers: Player[] = [

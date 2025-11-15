@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import type { FC } from 'react';
 import { Grid } from '@mui/material';
 import { AccountBalance, TrendingUp, TrendingDown, SwapHoriz } from '@mui/icons-material';
 import MetricCard from '../dashboard/MetricCard';

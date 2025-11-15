@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import type { FC } from 'react';
 import { Box, Typography, Grid } from '@mui/material';
 import FinancialStats from '../components/financial/FinancialStats';
 import TransactionMonitor from '../components/financial/TransactionMonitor';
