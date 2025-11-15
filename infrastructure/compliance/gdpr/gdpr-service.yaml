@@ -1,0 +1,432 @@
+# GDPR Compliance Service
+# Handles user data requests: export, deletion, consent management
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gdpr-config
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-service
+data:
+  config.yaml: |
+    gdpr:
+      # Data retention periods (days)
+      retention:
+        user_data: 2555  # 7 years for regulatory compliance
+        session_logs: 90
+        analytics: 730   # 2 years
+        audit_logs: 2555 # 7 years
+        marketing: 730   # 2 years
+
+      # Data export settings
+      export:
+        format: "json"  # json, csv, xml
+        include_metadata: true
+        encryption: true
+        max_size_mb: 100
+
+      # Data deletion settings
+      deletion:
+        verification_required: true
+        grace_period_days: 30
+        soft_delete: true  # Mark as deleted, actual deletion after grace period
+        cascade: true      # Delete related data
+
+      # Consent management
+      consent:
+        required_consents:
+          - essential      # Required for service
+          - analytics      # Optional
+          - marketing      # Optional
+          - third_party    # Optional
+        granular: true     # Allow per-purpose consent
+        revocable: true
+
+      # Privacy settings
+      privacy:
+        data_minimization: true
+        pseudonymization: true
+        encryption_at_rest: true
+        encryption_in_transit: true
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gdpr-service
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-service
+    version: v1
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: gdpr-service
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: gdpr-service
+        version: v1
+        vault-access: "true"
+    spec:
+      serviceAccountName: gdpr-service
+
+      # Anti-affinity for HA
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app: gdpr-service
+              topologyKey: kubernetes.io/hostname
+
+      volumes:
+      - name: config
+        configMap:
+          name: gdpr-config
+      - name: vault-secrets
+        csi:
+          driver: secrets-store.csi.k8s.io
+          readOnly: true
+          volumeAttributes:
+            secretProviderClass: "compliance-vault-secrets"
+      - name: vault-tls
+        secret:
+          secretName: vault-ca-cert
+
+      containers:
+      - name: gdpr-service
+        image: nexusgames/gdpr-service:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+        - name: vault-secrets
+          mountPath: /mnt/secrets-store
+          readOnly: true
+        - name: vault-tls
+          mountPath: /vault/tls
+          readOnly: true
+
+        env:
+        # Database credentials from Vault
+        - name: DATABASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: compliance-db-secret
+              key: username
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: compliance-db-secret
+              key: password
+        - name: DATABASE_HOST
+          value: "postgres.data.svc.cluster.local"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_NAME
+          value: "nexusgames"
+
+        # Encryption keys from Vault
+        - name: VAULT_ADDR
+          value: "https://vault.security.svc.cluster.local:8200"
+        - name: VAULT_ROLE
+          value: "compliance"
+        - name: ENCRYPTION_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: compliance-audit-secret
+              key: audit-key
+
+        # Kafka for event streaming
+        - name: KAFKA_BROKERS
+          value: "kafka-0.kafka-headless.messaging.svc.cluster.local:9092,kafka-1.kafka-headless.messaging.svc.cluster.local:9092,kafka-2.kafka-headless.messaging.svc.cluster.local:9092"
+        - name: KAFKA_TOPIC_GDPR_REQUESTS
+          value: "compliance.gdpr-requests"
+        - name: KAFKA_TOPIC_AUDIT
+          value: "audit.trail"
+
+        # S3 for data exports
+        - name: S3_BUCKET
+          value: "nexusgames-gdpr-exports"
+        - name: S3_REGION
+          value: "us-east-1"
+
+        # Application settings
+        - name: LOG_LEVEL
+          value: "info"
+        - name: ENVIRONMENT
+          value: "production"
+
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gdpr-service
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-service
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: metrics
+  selector:
+    app: gdpr-service
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gdpr-service
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-service
+
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gdpr-service-hpa
+  namespace: nexusgames-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: gdpr-service
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+      - type: Pods
+        value: 2
+        periodSeconds: 60
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+      selectPolicy: Min
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gdpr-service-pdb
+  namespace: nexusgames-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: gdpr-service
+
+---
+# CronJob for automated data retention cleanup
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gdpr-data-retention
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-data-retention
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: gdpr-data-retention
+        spec:
+          serviceAccountName: gdpr-service
+          restartPolicy: OnFailure
+
+          volumes:
+          - name: vault-secrets
+            csi:
+              driver: secrets-store.csi.k8s.io
+              readOnly: true
+              volumeAttributes:
+                secretProviderClass: "compliance-vault-secrets"
+
+          containers:
+          - name: data-retention
+            image: nexusgames/gdpr-service:latest
+            command: ["/app/gdpr-retention"]
+            args:
+            - "--mode=cleanup"
+            - "--dry-run=false"
+
+            volumeMounts:
+            - name: vault-secrets
+              mountPath: /mnt/secrets-store
+              readOnly: true
+
+            env:
+            - name: DATABASE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-db-secret
+                  key: username
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-db-secret
+                  key: password
+            - name: DATABASE_HOST
+              value: "postgres.data.svc.cluster.local"
+            - name: KAFKA_BROKERS
+              value: "kafka-0.kafka-headless.messaging.svc.cluster.local:9092"
+            - name: KAFKA_TOPIC_AUDIT
+              value: "audit.trail"
+
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "250m"
+              limits:
+                memory: "1Gi"
+                cpu: "1000m"
+
+---
+# CronJob for GDPR compliance reporting
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gdpr-compliance-report
+  namespace: nexusgames-prod
+  labels:
+    app: gdpr-compliance-report
+spec:
+  schedule: "0 0 1 * *"  # Monthly on the 1st
+  successfulJobsHistoryLimit: 12
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: gdpr-compliance-report
+        spec:
+          serviceAccountName: gdpr-service
+          restartPolicy: OnFailure
+
+          volumes:
+          - name: vault-secrets
+            csi:
+              driver: secrets-store.csi.k8s.io
+              readOnly: true
+              volumeAttributes:
+                secretProviderClass: "compliance-vault-secrets"
+
+          containers:
+          - name: compliance-report
+            image: nexusgames/gdpr-service:latest
+            command: ["/app/gdpr-report"]
+            args:
+            - "--format=pdf"
+            - "--email=compliance@nexusgames.io"
+            - "--s3-bucket=nexusgames-compliance-reports"
+
+            volumeMounts:
+            - name: vault-secrets
+              mountPath: /mnt/secrets-store
+              readOnly: true
+
+            env:
+            - name: DATABASE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-db-secret
+                  key: username
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-db-secret
+                  key: password
+            - name: S3_BUCKET
+              value: "nexusgames-compliance-reports"
+
+            resources:
+              requests:
+                memory: "512Mi"
+                cpu: "500m"
+              limits:
+                memory: "2Gi"
+                cpu: "2000m"

@@ -1,0 +1,193 @@
+---
+# Grafana ConfigMap for datasources
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: monitoring
+  labels:
+    app: grafana
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+    - name: Prometheus
+      type: prometheus
+      access: proxy
+      url: http://prometheus:9090
+      isDefault: true
+      editable: false
+      jsonData:
+        timeInterval: 15s
+        queryTimeout: 60s
+        httpMethod: POST
+
+    - name: Loki
+      type: loki
+      access: proxy
+      url: http://loki:3100
+      editable: false
+      jsonData:
+        maxLines: 1000
+
+    - name: Jaeger
+      type: jaeger
+      access: proxy
+      url: http://jaeger-query:16686
+      editable: false
+
+    - name: Elasticsearch
+      type: elasticsearch
+      access: proxy
+      url: http://elasticsearch:9200
+      database: "logs-*"
+      editable: false
+      jsonData:
+        timeField: "@timestamp"
+        esVersion: "8.0.0"
+        logMessageField: message
+        logLevelField: level
+---
+# Grafana ConfigMap for dashboards
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-config
+  namespace: monitoring
+  labels:
+    app: grafana
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+    - name: 'default'
+      orgId: 1
+      folder: ''
+      type: file
+      disableDeletion: false
+      updateIntervalSeconds: 30
+      allowUiUpdates: true
+      options:
+        path: /var/lib/grafana/dashboards
+
+    - name: 'kubernetes'
+      orgId: 1
+      folder: 'Kubernetes'
+      type: file
+      disableDeletion: false
+      updateIntervalSeconds: 30
+      allowUiUpdates: true
+      options:
+        path: /var/lib/grafana/dashboards/kubernetes
+
+    - name: 'applications'
+      orgId: 1
+      folder: 'Applications'
+      type: file
+      disableDeletion: false
+      updateIntervalSeconds: 30
+      allowUiUpdates: true
+      options:
+        path: /var/lib/grafana/dashboards/applications
+---
+# Grafana Main Config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-config
+  namespace: monitoring
+  labels:
+    app: grafana
+data:
+  grafana.ini: |
+    [server]
+    protocol = http
+    http_port = 3000
+    domain = grafana.nexusgames.io
+    root_url = https://grafana.nexusgames.io
+    enable_gzip = true
+
+    [database]
+    type = postgres
+    host = postgres.data.svc.cluster.local:5432
+    name = grafana
+    user = grafana
+    password = ${GRAFANA_DB_PASSWORD}
+    ssl_mode = disable
+
+    [session]
+    provider = redis
+    provider_config = addr=redis.data.svc.cluster.local:6379,pool_size=100,db=0,password=${REDIS_PASSWORD}
+
+    [security]
+    admin_user = admin
+    admin_password = ${GRAFANA_ADMIN_PASSWORD}
+    secret_key = ${GRAFANA_SECRET_KEY}
+    disable_gravatar = true
+    cookie_secure = true
+    cookie_samesite = lax
+    allow_embedding = false
+    strict_transport_security = true
+    x_content_type_options = true
+    x_xss_protection = true
+
+    [users]
+    allow_sign_up = false
+    allow_org_create = false
+    auto_assign_org = true
+    auto_assign_org_role = Viewer
+    viewers_can_edit = false
+    editors_can_admin = false
+
+    [auth]
+    disable_login_form = false
+    disable_signout_menu = false
+    oauth_auto_login = false
+
+    [auth.anonymous]
+    enabled = false
+
+    [smtp]
+    enabled = true
+    host = smtp.sendgrid.net:587
+    user = apikey
+    password = ${SENDGRID_API_KEY}
+    from_address = alerts@nexusgames.io
+    from_name = NexusGames Grafana
+
+    [alerting]
+    enabled = true
+    execute_alerts = true
+
+    [unified_alerting]
+    enabled = true
+    min_interval = 10s
+
+    [metrics]
+    enabled = true
+    interval_seconds = 10
+
+    [log]
+    mode = console
+    level = info
+
+    [log.console]
+    format = json
+
+    [paths]
+    data = /var/lib/grafana
+    logs = /var/log/grafana
+    plugins = /var/lib/grafana/plugins
+    provisioning = /etc/grafana/provisioning
+
+    [analytics]
+    reporting_enabled = false
+    check_for_updates = false
+
+    [snapshots]
+    external_enabled = false
+
+    [dashboards]
+    versions_to_keep = 20
+    min_refresh_interval = 5s
+    default_home_dashboard_path = /var/lib/grafana/dashboards/overview.json

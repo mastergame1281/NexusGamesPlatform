@@ -1,0 +1,300 @@
+# Example Deployment Using Vault CSI Driver
+# Shows how to mount secrets from Vault into application pods
+
+---
+# Example: GamMatrix Core with Vault CSI
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core-vault-example
+  namespace: nexusgames-prod
+  labels:
+    app: gammatrix-core
+    version: v1
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: gammatrix-core
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: gammatrix-core
+        version: v1
+    spec:
+      serviceAccountName: gammatrix-core
+
+      volumes:
+      # Vault CSI volume
+      - name: vault-secrets
+        csi:
+          driver: secrets-store.csi.k8s.io
+          readOnly: true
+          volumeAttributes:
+            secretProviderClass: "gammatrix-vault-secrets"
+
+      # Vault TLS CA certificate
+      - name: vault-tls
+        secret:
+          secretName: vault-ca-cert
+          items:
+          - key: ca.crt
+            path: ca.crt
+
+      containers:
+      - name: gammatrix-core
+        image: nexusgames/gammatrix-core:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+
+        # Mount Vault secrets
+        volumeMounts:
+        - name: vault-secrets
+          mountPath: "/mnt/secrets-store"
+          readOnly: true
+        - name: vault-tls
+          mountPath: "/vault/tls"
+          readOnly: true
+
+        # Environment variables from Vault secrets
+        env:
+        - name: DATABASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-db-secret  # Created by CSI driver
+              key: username
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-db-secret
+              key: password
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-api-secret
+              key: api-key
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-api-secret
+              key: jwt-secret
+
+        # Regular environment variables
+        - name: DATABASE_HOST
+          value: "postgres.data.svc.cluster.local"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_NAME
+          value: "nexusgames"
+        - name: REDIS_HOST
+          value: "redis.data.svc.cluster.local"
+        - name: VAULT_ADDR
+          value: "https://vault.security.svc.cluster.local:8200"
+
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
+---
+# Example: Money Matrix with Transit Encryption
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: money-matrix-vault-example
+  namespace: nexusgames-prod
+  labels:
+    app: money-matrix
+    version: v1
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: money-matrix
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: money-matrix
+        version: v1
+    spec:
+      serviceAccountName: money-matrix
+
+      volumes:
+      - name: vault-secrets
+        csi:
+          driver: secrets-store.csi.k8s.io
+          readOnly: true
+          volumeAttributes:
+            secretProviderClass: "money-vault-secrets"
+      - name: vault-tls
+        secret:
+          secretName: vault-ca-cert
+          items:
+          - key: ca.crt
+            path: ca.crt
+
+      containers:
+      - name: money-matrix
+        image: nexusgames/money-matrix:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+
+        volumeMounts:
+        - name: vault-secrets
+          mountPath: "/mnt/secrets-store"
+          readOnly: true
+        - name: vault-tls
+          mountPath: "/vault/tls"
+          readOnly: true
+
+        env:
+        # Database credentials (dynamic from Vault)
+        - name: DATABASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: money-db-secret
+              key: username
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: money-db-secret
+              key: password
+
+        # Payment gateway credentials
+        - name: STRIPE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: money-payment-secret
+              key: stripe-api-key
+        - name: STRIPE_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: money-payment-secret
+              key: stripe-webhook-secret
+        - name: PAYPAL_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: money-payment-secret
+              key: paypal-client-id
+        - name: PAYPAL_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: money-payment-secret
+              key: paypal-client-secret
+
+        # Vault Transit encryption
+        - name: VAULT_ADDR
+          value: "https://vault.security.svc.cluster.local:8200"
+        - name: VAULT_TRANSIT_KEY
+          value: "payment-data"
+        - name: VAULT_ROLE
+          value: "money"
+
+        # Database connection
+        - name: DATABASE_HOST
+          value: "postgres.data.svc.cluster.local"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_NAME
+          value: "nexusgames"
+        - name: DATABASE_SSLMODE
+          value: "require"
+
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "4000m"
+
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
+---
+# ServiceAccount with Vault annotations
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gammatrix-core
+  namespace: nexusgames-prod
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: money-matrix
+  namespace: nexusgames-prod
+
+---
+# Example: Pod with Vault Agent Injector (alternative to CSI)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vault-agent-injector-example
+  namespace: nexusgames-prod
+  annotations:
+    # Vault agent injector annotations
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/role: "gammatrix"
+    vault.hashicorp.com/agent-inject-secret-database: "database/creds/gammatrix"
+    vault.hashicorp.com/agent-inject-template-database: |
+      {{- with secret "database/creds/gammatrix" -}}
+      export DATABASE_USERNAME="{{ .Data.username }}"
+      export DATABASE_PASSWORD="{{ .Data.password }}"
+      {{- end }}
+    vault.hashicorp.com/agent-inject-secret-api: "secret/data/gammatrix/api"
+    vault.hashicorp.com/agent-inject-template-api: |
+      {{- with secret "secret/data/gammatrix/api" -}}
+      export API_KEY="{{ .Data.data.key }}"
+      {{- end }}
+spec:
+  serviceAccountName: gammatrix-core
+  containers:
+  - name: app
+    image: nexusgames/gammatrix-core:latest
+    command: ["/bin/sh", "-c"]
+    args:
+    - |
+      # Source Vault secrets
+      source /vault/secrets/database
+      source /vault/secrets/api
+
+      # Start application
+      exec /app/gammatrix-core

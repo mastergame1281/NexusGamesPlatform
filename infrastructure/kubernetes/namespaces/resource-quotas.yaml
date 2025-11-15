@@ -1,0 +1,128 @@
+---
+# Production Resource Quota
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute-quota
+  namespace: nexusgames-prod
+spec:
+  hard:
+    requests.cpu: "200"
+    requests.memory: "400Gi"
+    limits.cpu: "400"
+    limits.memory: "800Gi"
+    persistentvolumeclaims: "50"
+    pods: "200"
+    services: "50"
+    services.loadbalancers: "10"
+---
+# Staging Resource Quota
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute-quota
+  namespace: nexusgames-staging
+spec:
+  hard:
+    requests.cpu: "50"
+    requests.memory: "100Gi"
+    limits.cpu: "100"
+    limits.memory: "200Gi"
+    persistentvolumeclaims: "20"
+    pods: "50"
+    services: "20"
+    services.loadbalancers: "3"
+---
+# Development Resource Quota
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute-quota
+  namespace: nexusgames-dev
+spec:
+  hard:
+    requests.cpu: "20"
+    requests.memory: "40Gi"
+    limits.cpu: "40"
+    limits.memory: "80Gi"
+    persistentvolumeclaims: "10"
+    pods: "30"
+    services: "15"
+    services.loadbalancers: "2"
+---
+# Pod Disruption Budget for GamMatrix Core
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gammatrix-pdb
+  namespace: nexusgames-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: gammatrix-core
+---
+# Pod Disruption Budget for Casino Engine
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: casino-pdb
+  namespace: nexusgames-prod
+spec:
+  minAvailable: 3
+  selector:
+    matchLabels:
+      app: casino-engine
+---
+# Pod Disruption Budget for Money Matrix
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: money-pdb
+  namespace: nexusgames-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: money-matrix
+---
+# Pod Disruption Budget for Data Hub
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: datahub-pdb
+  namespace: nexusgames-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: data-hub
+---
+# Limit Range for Production
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: limit-range
+  namespace: nexusgames-prod
+spec:
+  limits:
+  - max:
+      cpu: "8"
+      memory: "16Gi"
+    min:
+      cpu: "100m"
+      memory: "128Mi"
+    default:
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:
+      cpu: "250m"
+      memory: "256Mi"
+    type: Container
+  - max:
+      cpu: "32"
+      memory: "64Gi"
+    min:
+      cpu: "100m"
+      memory: "128Mi"
+    type: Pod

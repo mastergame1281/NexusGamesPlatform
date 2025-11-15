@@ -1,0 +1,308 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alert-rules
+  namespace: monitoring
+  labels:
+    app: prometheus
+data:
+  alert-rules.yml: |
+    groups:
+    # Infrastructure Alerts
+    - name: infrastructure
+      interval: 30s
+      rules:
+      - alert: NodeDown
+        expr: up{job="kubernetes-nodes"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: devops
+        annotations:
+          summary: "Node {{ $labels.instance }} is down"
+          description: "Kubernetes node {{ $labels.instance }} has been down for more than 5 minutes."
+
+      - alert: NodeHighCPU
+        expr: (100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 80
+        for: 10m
+        labels:
+          severity: warning
+          team: devops
+        annotations:
+          summary: "Node {{ $labels.instance }} high CPU usage"
+          description: "CPU usage is above 80% (current value: {{ $value }}%)"
+
+      - alert: NodeHighMemory
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          team: devops
+        annotations:
+          summary: "Node {{ $labels.instance }} high memory usage"
+          description: "Memory usage is above 85% (current value: {{ $value }}%)"
+
+      - alert: NodeDiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes / node_filesystem_size_bytes)) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          team: devops
+        annotations:
+          summary: "Node {{ $labels.instance }} disk space low"
+          description: "Disk usage is above 85% on {{ $labels.mountpoint }}"
+
+    # Application Alerts
+    - name: applications
+      interval: 30s
+      rules:
+      - alert: PodDown
+        expr: kube_pod_status_phase{phase!="Running",namespace="nexusgames-prod"} > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Pod {{ $labels.pod }} in {{ $labels.namespace }} is not running"
+          description: "Pod has been in {{ $labels.phase }} state for more than 5 minutes"
+
+      - alert: PodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total{namespace="nexusgames-prod"}[15m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Pod {{ $labels.pod }} is crash looping"
+          description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last 15 minutes"
+
+      - alert: DeploymentReplicasMismatch
+        expr: kube_deployment_spec_replicas{namespace="nexusgames-prod"} != kube_deployment_status_replicas_available{namespace="nexusgames-prod"}
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} replicas mismatch"
+          description: "Deployment has {{ $value }} replicas available but {{ $labels.spec_replicas }} specified"
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "High error rate on {{ $labels.service }}"
+          description: "Error rate is {{ $value | humanizePercentage }}"
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High latency on {{ $labels.service }}"
+          description: "95th percentile latency is {{ $value }}s"
+
+    # Database Alerts
+    - name: database
+      interval: 30s
+      rules:
+      - alert: PostgreSQLDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: database
+        annotations:
+          summary: "PostgreSQL instance {{ $labels.instance }} is down"
+          description: "PostgreSQL has been down for more than 1 minute"
+
+      - alert: PostgreSQLReplicationLag
+        expr: pg_replication_lag > 30
+        for: 5m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "PostgreSQL replication lag on {{ $labels.instance }}"
+          description: "Replication lag is {{ $value }} seconds"
+
+      - alert: PostgreSQLTooManyConnections
+        expr: sum(pg_stat_activity_count) by (instance) > (pg_settings_max_connections * 0.8)
+        for: 5m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "PostgreSQL {{ $labels.instance }} has too many connections"
+          description: "Current connections: {{ $value }}"
+
+      - alert: PostgreSQLSlowQueries
+        expr: rate(pg_stat_activity_max_tx_duration[5m]) > 300
+        for: 5m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "PostgreSQL slow queries detected"
+          description: "Queries taking more than 5 minutes detected"
+
+      - alert: PostgreSQLDeadlocks
+        expr: rate(pg_stat_database_deadlocks[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "PostgreSQL deadlocks detected"
+          description: "Deadlocks detected at rate {{ $value }}/sec"
+
+    # Redis Alerts
+    - name: redis
+      interval: 30s
+      rules:
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: database
+        annotations:
+          summary: "Redis instance {{ $labels.instance }} is down"
+          description: "Redis has been down for more than 1 minute"
+
+      - alert: RedisHighMemoryUsage
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "Redis {{ $labels.instance }} high memory usage"
+          description: "Memory usage is {{ $value | humanizePercentage }}"
+
+      - alert: RedisRejectedConnections
+        expr: rate(redis_rejected_connections_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: database
+        annotations:
+          summary: "Redis {{ $labels.instance }} rejecting connections"
+          description: "Redis is rejecting connections (rate: {{ $value }}/sec)"
+
+      - alert: RedisMasterDown
+        expr: redis_master_link_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: database
+        annotations:
+          summary: "Redis master link down on {{ $labels.instance }}"
+          description: "Redis replica has lost connection to master"
+
+    # Kafka Alerts (for Week 3)
+    - name: kafka
+      interval: 30s
+      rules:
+      - alert: KafkaBrokerDown
+        expr: kafka_brokers_count < 3
+        for: 5m
+        labels:
+          severity: critical
+          team: messaging
+        annotations:
+          summary: "Kafka broker down"
+          description: "Only {{ $value }} brokers available (expected 3)"
+
+      - alert: KafkaUnderReplicatedPartitions
+        expr: kafka_topic_partition_under_replicated_partition > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: messaging
+        annotations:
+          summary: "Kafka under-replicated partitions"
+          description: "{{ $value }} partitions are under-replicated"
+
+      - alert: KafkaConsumerLag
+        expr: kafka_consumergroup_lag > 10000
+        for: 10m
+        labels:
+          severity: warning
+          team: messaging
+        annotations:
+          summary: "Kafka consumer lag high"
+          description: "Consumer group {{ $labels.consumergroup }} lag: {{ $value }}"
+
+    # Business Metrics
+    - name: business
+      interval: 1m
+      rules:
+      - alert: LowGameEngagement
+        expr: rate(game_sessions_total[5m]) < 100
+        for: 10m
+        labels:
+          severity: warning
+          team: product
+        annotations:
+          summary: "Low game engagement detected"
+          description: "Game session rate is {{ $value }}/sec (threshold: 100/sec)"
+
+      - alert: PaymentProcessingFailures
+        expr: rate(payment_failures_total[5m]) / rate(payment_attempts_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "High payment failure rate"
+          description: "Payment failure rate is {{ $value | humanizePercentage }}"
+
+      - alert: UnusualTrafficSpike
+        expr: rate(http_requests_total[5m]) > (avg_over_time(http_requests_total[1h]) * 2)
+        for: 5m
+        labels:
+          severity: warning
+          team: devops
+        annotations:
+          summary: "Unusual traffic spike detected"
+          description: "Traffic is {{ $value }}x normal levels"
+
+    # SLA/SLO Alerts
+    - name: sla
+      interval: 1m
+      rules:
+      - alert: HighErrorBudgetBurn
+        expr: (1 - (sum(rate(http_requests_total{status!~"5.."}[1h])) / sum(rate(http_requests_total[1h])))) > 0.001
+        for: 1h
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "High error budget burn rate"
+          description: "Error budget burning at {{ $value | humanizePercentage }}/hour (threshold: 0.1%)"
+
+      - alert: AvailabilityBelowSLA
+        expr: (sum(rate(http_requests_total{status!~"5.."}[24h])) / sum(rate(http_requests_total[24h]))) < 0.9999
+        for: 5m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "Service availability below SLA"
+          description: "24h availability: {{ $value | humanizePercentage }} (SLA: 99.99%)"
+
+      - alert: LatencySLOViolation
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "Latency SLO violation"
+          description: "P95 latency {{ $value }}s exceeds 100ms SLO"
