@@ -1,0 +1,250 @@
+---
+# Enable Strict mTLS for entire mesh
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default-mtls-strict
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+# Permissive mTLS for specific services (during migration)
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: permissive-mtls
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: legacy-service
+  mtls:
+    mode: PERMISSIVE
+---
+# Disable mTLS for health checks
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: health-check-no-mtls
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: health-checker
+  portLevelMtls:
+    8080:
+      mode: DISABLE
+---
+# Authorization Policy: Deny all by default
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: nexusgames-prod
+spec:
+  {}  # Empty spec denies all
+---
+# Allow ingress gateway to all services
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-ingress-gateway
+  namespace: nexusgames-prod
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"]
+---
+# Allow GamMatrix to access Database
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-gammatrix-to-db
+  namespace: data
+spec:
+  selector:
+    matchLabels:
+      app: postgres
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        namespaces: ["nexusgames-prod"]
+        principals: ["cluster.local/ns/nexusgames-prod/sa/gammatrix-core"]
+    to:
+    - operation:
+        ports: ["5432"]
+---
+# Allow all services to access Redis
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-services-to-redis
+  namespace: data
+spec:
+  selector:
+    matchLabels:
+      app: redis
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        namespaces: ["nexusgames-prod", "nexusgames-staging"]
+    to:
+    - operation:
+        ports: ["6379"]
+---
+# Allow specific services to Kafka
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-services-to-kafka
+  namespace: messaging
+spec:
+  selector:
+    matchLabels:
+      app: kafka
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        namespaces: ["nexusgames-prod", "nexusgames-staging"]
+        principals:
+        - "cluster.local/ns/nexusgames-prod/sa/gammatrix-core"
+        - "cluster.local/ns/nexusgames-prod/sa/casino-engine"
+        - "cluster.local/ns/nexusgames-prod/sa/analytics-platform"
+    to:
+    - operation:
+        ports: ["9092", "9093"]
+---
+# Money Matrix specific authorization (high security)
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: money-matrix-strict
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: money-matrix
+  action: ALLOW
+  rules:
+  # Only allow from API Gateway with specific JWT claims
+  - from:
+    - source:
+        principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"]
+    when:
+    - key: request.auth.claims[role]
+      values: ["admin", "payment-processor"]
+    to:
+    - operation:
+        methods: ["POST", "PUT"]
+        paths: ["/api/v1/payments/*"]
+  # Allow read-only operations from other services
+  - from:
+    - source:
+        namespaces: ["nexusgames-prod"]
+    to:
+    - operation:
+        methods: ["GET"]
+        paths: ["/api/v1/payments/status/*"]
+---
+# Rate Limiting for Payment Service
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: rate-limit-payments
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: money-matrix
+  action: CUSTOM
+  provider:
+    name: envoy-ratelimit
+  rules:
+  - to:
+    - operation:
+        paths: ["/api/v1/payments/*"]
+---
+# Egress Policy: Allow only whitelisted external services
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: egress-allow-payment-providers
+  namespace: istio-system
+spec:
+  selector:
+    matchLabels:
+      istio: egressgateway
+  action: ALLOW
+  rules:
+  - to:
+    - operation:
+        hosts:
+        - "*.stripe.com"
+        - "*.paypal.com"
+        - "api.payment-provider.com"
+        ports: ["443"]
+---
+# Request Authentication with JWT
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+  name: jwt-auth
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: api-gateway
+  jwtRules:
+  - issuer: "https://auth.nexusgames.io"
+    jwksUri: "https://auth.nexusgames.io/.well-known/jwks.json"
+    audiences:
+    - "nexusgames-api"
+    forwardOriginalToken: true
+---
+# Require JWT for specific endpoints
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: require-jwt
+  namespace: nexusgames-prod
+spec:
+  selector:
+    matchLabels:
+      app: gammatrix-core
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        requestPrincipals: ["*"]
+    to:
+    - operation:
+        paths: ["/api/v1/core/protected/*"]
+  - to:
+    - operation:
+        paths: ["/api/v1/core/public/*"]  # Public endpoints don't require JWT
+---
+# Audit Policy: Log all financial transactions
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: audit-financial-transactions
+  namespace: nexusgames-prod
+  annotations:
+    audit.istio.io/enabled: "true"
+    audit.istio.io/level: "request-response"
+spec:
+  selector:
+    matchLabels:
+      app: money-matrix
+  action: AUDIT
+  rules:
+  - to:
+    - operation:
+        methods: ["POST", "PUT", "DELETE"]
+        paths: ["/api/v1/payments/*", "/api/v1/transactions/*"]

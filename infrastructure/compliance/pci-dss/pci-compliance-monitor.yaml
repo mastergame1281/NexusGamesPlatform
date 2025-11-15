@@ -1,0 +1,565 @@
+# PCI DSS Compliance Monitoring
+# Continuous monitoring and alerting for PCI DSS requirements
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pci-compliance-config
+  namespace: monitoring
+  labels:
+    app: pci-compliance-monitor
+data:
+  pci-alert-rules.yaml: |
+    groups:
+    # ========================================
+    # PCI DSS Requirement 1: Firewall Configuration
+    # ========================================
+    - name: pci_requirement_1_network_security
+      interval: 30s
+      rules:
+      # Alert on network policy violations
+      - alert: PCINetworkPolicyViolation
+        expr: |
+          increase(istio_tcp_connections_closed_total{
+            destination_service_namespace="pci-cde",
+            response_flags=~".*UH.*|.*UF.*"
+          }[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "1.1"
+          compliance: pci-dss
+        annotations:
+          summary: "Unauthorized network connection attempt to PCI CDE"
+          description: "Detected {{ $value }} unauthorized connection attempts to CDE in the last 5 minutes"
+
+      # Alert on missing network policies
+      - alert: PCIMissingNetworkPolicy
+        expr: |
+          count(kube_namespace_labels{label_pci_dss="true"})
+          unless
+          count(kube_networkpolicy_created{namespace=~"pci-.*"})
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "1.2"
+        annotations:
+          summary: "PCI namespace missing network policies"
+
+    # ========================================
+    # PCI DSS Requirement 2: Secure Configuration
+    # ========================================
+    - name: pci_requirement_2_configuration
+      interval: 30s
+      rules:
+      # Alert on default passwords/credentials
+      - alert: PCIDefaultCredentialsDetected
+        expr: |
+          vault_secret_lease_creation{path=~".*default.*|.*admin.*"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "2.1"
+        annotations:
+          summary: "Default credentials detected in PCI environment"
+
+      # Alert on unencrypted traffic
+      - alert: PCIUnencryptedTraffic
+        expr: |
+          istio_requests_total{
+            destination_service_namespace="pci-cde",
+            connection_security_policy!="mutual_tls"
+          } > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "2.3"
+        annotations:
+          summary: "Unencrypted traffic detected in PCI CDE"
+
+    # ========================================
+    # PCI DSS Requirement 3: Protect Cardholder Data
+    # ========================================
+    - name: pci_requirement_3_data_protection
+      interval: 30s
+      rules:
+      # Alert on unencrypted cardholder data
+      - alert: PCIUnencryptedCardholderData
+        expr: |
+          rate(vault_core_unsealed[5m]) == 0
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "3.4"
+        annotations:
+          summary: "Vault is sealed - cardholder data encryption unavailable"
+
+      # Alert on excessive failed decryption attempts
+      - alert: PCIFailedDecryptionAttempts
+        expr: |
+          rate(vault_transit_decrypt_error[5m]) > 0.01
+        for: 2m
+        labels:
+          severity: warning
+          pci_requirement: "3.5"
+        annotations:
+          summary: "High rate of failed decryption attempts"
+
+      # Alert on data at rest encryption issues
+      - alert: PCIDataAtRestEncryptionFailure
+        expr: |
+          kube_persistentvolume_info{
+            namespace="pci-cde",
+            storageclass!~".*encrypted.*"
+          } > 0
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "3.4"
+        annotations:
+          summary: "Unencrypted persistent volume in PCI CDE"
+
+    # ========================================
+    # PCI DSS Requirement 4: Encrypt Transmission
+    # ========================================
+    - name: pci_requirement_4_transmission
+      interval: 30s
+      rules:
+      # Alert on weak TLS versions
+      - alert: PCIWeakTLSVersion
+        expr: |
+          sum(rate(istio_request_duration_seconds_count{
+            destination_service_namespace="pci-cde",
+            connection_security_policy!~".*tls_1_3.*|.*tls_1_2.*"
+          }[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "4.1"
+        annotations:
+          summary: "Weak TLS version detected in PCI CDE"
+
+      # Alert on unencrypted external connections
+      - alert: PCIUnencryptedExternalConnection
+        expr: |
+          rate(istio_tcp_connections_opened_total{
+            destination_service_namespace="pci-cde",
+            source_workload_namespace!~".*nexusgames.*|.*pci-cde.*",
+            connection_security_policy!="mutual_tls"
+          }[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "4.2"
+        annotations:
+          summary: "Unencrypted external connection to PCI CDE"
+
+    # ========================================
+    # PCI DSS Requirement 5: Anti-Malware
+    # ========================================
+    - name: pci_requirement_5_malware
+      interval: 300s  # 5 minutes
+      rules:
+      # Alert on container image vulnerabilities
+      - alert: PCIContainerVulnerabilities
+        expr: |
+          trivy_image_vulnerabilities{
+            namespace="pci-cde",
+            severity="CRITICAL"
+          } > 0
+        for: 10m
+        labels:
+          severity: critical
+          pci_requirement: "5.1"
+        annotations:
+          summary: "Critical vulnerabilities found in PCI CDE containers"
+
+    # ========================================
+    # PCI DSS Requirement 6: Secure Systems
+    # ========================================
+    - name: pci_requirement_6_secure_systems
+      interval: 60s
+      rules:
+      # Alert on vulnerable components
+      - alert: PCIVulnerableComponents
+        expr: |
+          trivy_image_vulnerabilities{
+            namespace="pci-cde",
+            severity=~"HIGH|CRITICAL"
+          } > 5
+        for: 1h
+        labels:
+          severity: warning
+          pci_requirement: "6.2"
+        annotations:
+          summary: "Multiple high/critical vulnerabilities in PCI CDE"
+
+      # Alert on SQL injection attempts
+      - alert: PCISQLInjectionAttempt
+        expr: |
+          rate(nginx_ingress_controller_requests{
+            namespace="pci-cde",
+            status=~"400|403",
+            path=~".*'.*|.*;.*|.*--.*"
+          }[5m]) > 1
+        for: 2m
+        labels:
+          severity: critical
+          pci_requirement: "6.5"
+        annotations:
+          summary: "Potential SQL injection attack detected"
+
+    # ========================================
+    # PCI DSS Requirement 7: Access Control
+    # ========================================
+    - name: pci_requirement_7_access_control
+      interval: 30s
+      rules:
+      # Alert on unauthorized access attempts
+      - alert: PCIUnauthorizedAccess
+        expr: |
+          rate(istio_requests_total{
+            destination_service_namespace="pci-cde",
+            response_code="403"
+          }[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+          pci_requirement: "7.1"
+        annotations:
+          summary: "Multiple unauthorized access attempts to PCI CDE"
+
+      # Alert on privilege escalation attempts
+      - alert: PCIPrivilegeEscalation
+        expr: |
+          rate(kube_pod_container_status_restarts_total{
+            namespace="pci-cde"
+          }[5m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "7.2"
+        annotations:
+          summary: "Suspicious pod restarts (potential privilege escalation)"
+
+    # ========================================
+    # PCI DSS Requirement 8: User Authentication
+    # ========================================
+    - name: pci_requirement_8_authentication
+      interval: 30s
+      rules:
+      # Alert on failed authentication attempts
+      - alert: PCIFailedAuthenticationAttempts
+        expr: |
+          rate(vault_core_handle_login_request{
+            error="true"
+          }[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+          pci_requirement: "8.1"
+        annotations:
+          summary: "High rate of failed authentication attempts"
+
+      # Alert on weak password usage (if detected)
+      - alert: PCIWeakPasswordDetected
+        expr: |
+          vault_identity_entity_count{
+            auth_method="userpass",
+            password_strength="weak"
+          } > 0
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "8.2"
+        annotations:
+          summary: "Weak passwords detected in PCI environment"
+
+      # Alert on concurrent sessions (shared credentials)
+      - alert: PCISharedCredentials
+        expr: |
+          count(vault_token_lookup_self) by (entity_id) > 3
+        for: 5m
+        labels:
+          severity: warning
+          pci_requirement: "8.3"
+        annotations:
+          summary: "Multiple concurrent sessions detected (possible shared credentials)"
+
+    # ========================================
+    # PCI DSS Requirement 9: Physical Access
+    # ========================================
+    - name: pci_requirement_9_physical
+      interval: 300s
+      rules:
+      # Alert on node access (physical security)
+      - alert: PCINodeDirectAccess
+        expr: |
+          rate(node_network_receive_bytes_total{
+            device!~"lo|veth.*|docker.*|cali.*"
+          }[5m]) > 1000000  # 1MB/s unusual direct access
+        for: 5m
+        labels:
+          severity: warning
+          pci_requirement: "9.1"
+        annotations:
+          summary: "Unusual direct node access detected"
+
+    # ========================================
+    # PCI DSS Requirement 10: Logging and Monitoring
+    # ========================================
+    - name: pci_requirement_10_logging
+      interval: 30s
+      rules:
+      # Alert on missing audit logs
+      - alert: PCIAuditLogFailure
+        expr: |
+          rate(fluentd_output_status_num_errors{
+            namespace="pci-cde"
+          }[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+          pci_requirement: "10.1"
+        annotations:
+          summary: "Audit logging failure in PCI CDE"
+
+      # Alert on log tampering attempts
+      - alert: PCILogTamperingAttempt
+        expr: |
+          rate(elasticsearch_indices_deleted_total{
+            index=~".*pci.*|.*audit.*"
+          }[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "10.5"
+        annotations:
+          summary: "Attempt to delete PCI audit logs detected"
+
+      # Alert on excessive privilege usage
+      - alert: PCIExcessivePrivilegeUsage
+        expr: |
+          rate(kube_pod_container_status_running{
+            namespace="pci-cde",
+            container=~".*root.*"
+          }[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          pci_requirement: "10.2"
+        annotations:
+          summary: "Containers running as root in PCI CDE"
+
+    # ========================================
+    # PCI DSS Requirement 11: Security Testing
+    # ========================================
+    - name: pci_requirement_11_testing
+      interval: 3600s  # 1 hour
+      rules:
+      # Alert on missing vulnerability scans
+      - alert: PCIMissingVulnerabilityScan
+        expr: |
+          time() - trivy_last_scan_timestamp{namespace="pci-cde"} > 86400
+        for: 1h
+        labels:
+          severity: warning
+          pci_requirement: "11.2"
+        annotations:
+          summary: "Vulnerability scan overdue for PCI CDE"
+
+      # Alert on intrusion detection
+      - alert: PCIIntrusionDetected
+        expr: |
+          rate(falco_events_total{
+            priority="Critical",
+            namespace="pci-cde"
+          }[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          pci_requirement: "11.4"
+        annotations:
+          summary: "Intrusion attempt detected in PCI CDE"
+
+    # ========================================
+    # PCI DSS Requirement 12: Security Policy
+    # ========================================
+    - name: pci_requirement_12_policy
+      interval: 3600s
+      rules:
+      # Alert on policy violations
+      - alert: PCIPolicyViolation
+        expr: |
+          kube_pod_labels{
+            namespace="pci-cde",
+            label_pci_compliant!="true"
+          } > 0
+        for: 10m
+        labels:
+          severity: warning
+          pci_requirement: "12.1"
+        annotations:
+          summary: "Non-compliant pods detected in PCI CDE"
+
+---
+# Prometheus ServiceMonitor for PCI CDE
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pci-cde-monitor
+  namespace: monitoring
+  labels:
+    app: pci-compliance
+spec:
+  namespaceSelector:
+    matchNames:
+    - pci-cde
+  selector:
+    matchLabels:
+      pci-dss: "true"
+  endpoints:
+  - port: metrics
+    interval: 15s
+    path: /metrics
+
+---
+# CronJob: Daily PCI Compliance Report
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pci-compliance-report
+  namespace: monitoring
+spec:
+  schedule: "0 6 * * *"  # Daily at 6 AM
+  successfulJobsHistoryLimit: 30  # Keep 30 days
+  failedJobsHistoryLimit: 7
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: pci-compliance-reporter
+          restartPolicy: OnFailure
+          containers:
+          - name: compliance-report
+            image: nexusgames/pci-compliance-reporter:latest
+            command: ["/app/generate-report"]
+            args:
+            - "--format=pdf"
+            - "--output=/reports/pci-compliance-$(date +%Y%m%d).pdf"
+            - "--email=security@nexusgames.io,compliance@nexusgames.io"
+            env:
+            - name: PROMETHEUS_URL
+              value: "http://prometheus.monitoring.svc.cluster.local:9090"
+            - name: ELASTICSEARCH_URL
+              value: "http://elasticsearch.logging.svc.cluster.local:9200"
+            - name: REPORT_DATE
+              value: "$(date +%Y-%m-%d)"
+            volumeMounts:
+            - name: reports
+              mountPath: /reports
+          volumes:
+          - name: reports
+            persistentVolumeClaim:
+              claimName: pci-compliance-reports
+
+---
+# PVC for compliance reports
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pci-compliance-reports
+  namespace: monitoring
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: fast-ssd
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# ServiceAccount for compliance reporter
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pci-compliance-reporter
+  namespace: monitoring
+
+---
+# ClusterRole for compliance reporter
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pci-compliance-reporter
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "namespaces", "persistentvolumes", "persistentvolumeclaims"]
+  verbs: ["get", "list"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["networkpolicies"]
+  verbs: ["get", "list"]
+- apiGroups: ["security.istio.io"]
+  resources: ["peerauthentications", "authorizationpolicies"]
+  verbs: ["get", "list"]
+
+---
+# ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pci-compliance-reporter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pci-compliance-reporter
+subjects:
+- kind: ServiceAccount
+  name: pci-compliance-reporter
+  namespace: monitoring
+
+---
+# Grafana Dashboard ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pci-dss-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  pci-dss-compliance.json: |
+    {
+      "dashboard": {
+        "title": "PCI DSS Compliance Dashboard",
+        "tags": ["pci-dss", "compliance", "security"],
+        "panels": [
+          {
+            "title": "Network Policy Violations (Req 1)",
+            "targets": [{
+              "expr": "rate(istio_tcp_connections_closed_total{destination_service_namespace=\"pci-cde\",response_flags=~\".*UH.*|.*UF.*\"}[5m])"
+            }]
+          },
+          {
+            "title": "Unencrypted Traffic (Req 4)",
+            "targets": [{
+              "expr": "istio_requests_total{destination_service_namespace=\"pci-cde\",connection_security_policy!=\"mutual_tls\"}"
+            }]
+          },
+          {
+            "title": "Failed Authentication Attempts (Req 8)",
+            "targets": [{
+              "expr": "rate(vault_core_handle_login_request{error=\"true\"}[5m])"
+            }]
+          },
+          {
+            "title": "Audit Log Status (Req 10)",
+            "targets": [{
+              "expr": "fluentd_output_status_num_errors{namespace=\"pci-cde\"}"
+            }]
+          }
+        ]
+      }
+    }

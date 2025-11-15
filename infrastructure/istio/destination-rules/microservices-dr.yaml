@@ -1,0 +1,225 @@
+---
+# GamMatrix Core Destination Rule
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: gammatrix-core-dr
+  namespace: nexusgames-prod
+spec:
+  host: gammatrix-core.nexusgames-prod.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      consistentHash:
+        httpHeaderName: x-user-id  # Session affinity based on user ID
+    connectionPool:
+      tcp:
+        maxConnections: 1000
+        connectTimeout: 10s
+        tcpKeepalive:
+          time: 7200s
+          interval: 75s
+      http:
+        http1MaxPendingRequests: 1024
+        http2MaxRequests: 1024
+        maxRequestsPerConnection: 100
+        maxRetries: 3
+    outlierDetection:
+      consecutiveErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+      minHealthPercent: 50
+  subsets:
+  - name: v1
+    labels:
+      version: v1
+---
+# Casino Engine Destination Rule (with Canary)
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: casino-engine-dr
+  namespace: nexusgames-prod
+spec:
+  host: casino-engine.nexusgames-prod.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST  # Route to least loaded instance
+    connectionPool:
+      tcp:
+        maxConnections: 2000
+        connectTimeout: 5s
+      http:
+        http1MaxPendingRequests: 2048
+        http2MaxRequests: 2048
+        maxRequestsPerConnection: 50
+        idleTimeout: 300s
+    outlierDetection:
+      consecutiveErrors: 3
+      interval: 10s
+      baseEjectionTime: 60s
+      maxEjectionPercent: 30
+  subsets:
+  - name: v1
+    labels:
+      version: v1
+    trafficPolicy:
+      loadBalancer:
+        simple: ROUND_ROBIN
+  - name: v2
+    labels:
+      version: v2
+    trafficPolicy:
+      loadBalancer:
+        simple: ROUND_ROBIN
+---
+# Money Matrix Destination Rule (Critical - Strict Settings)
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: money-matrix-dr
+  namespace: nexusgames-prod
+spec:
+  host: money-matrix.nexusgames-prod.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      consistentHash:
+        httpHeaderName: x-transaction-id  # Session affinity for transactions
+    connectionPool:
+      tcp:
+        maxConnections: 500  # Conservative limit
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 512
+        http2MaxRequests: 512
+        maxRequestsPerConnection: 10
+        idleTimeout: 600s
+    outlierDetection:
+      consecutiveErrors: 2  # Aggressive ejection
+      interval: 5s
+      baseEjectionTime: 120s
+      maxEjectionPercent: 25
+      minHealthPercent: 75
+    tls:
+      mode: ISTIO_MUTUAL  # Enforce mTLS
+---
+# Data Hub Destination Rule
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: data-hub-dr
+  namespace: nexusgames-prod
+spec:
+  host: data-hub.nexusgames-prod.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      simple: RANDOM
+    connectionPool:
+      tcp:
+        maxConnections: 1500
+      http:
+        http2MaxRequests: 1500
+        maxRequestsPerConnection: 200
+    outlierDetection:
+      consecutiveErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+---
+# PostgreSQL Destination Rule (Read/Write Split)
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: postgres-dr
+  namespace: data
+spec:
+  host: postgres.data.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+    connectionPool:
+      tcp:
+        maxConnections: 100
+        connectTimeout: 30s
+        tcpKeepalive:
+          time: 300s
+          interval: 60s
+  subsets:
+  - name: primary
+    labels:
+      role: primary
+    trafficPolicy:
+      loadBalancer:
+        simple: LEAST_CONN
+  - name: replica
+    labels:
+      role: replica
+    trafficPolicy:
+      loadBalancer:
+        simple: ROUND_ROBIN
+---
+# Redis Destination Rule
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: redis-dr
+  namespace: data
+spec:
+  host: redis.data.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      consistentHash:
+        httpHeaderName: x-cache-key
+    connectionPool:
+      tcp:
+        maxConnections: 500
+        connectTimeout: 3s
+        tcpKeepalive:
+          time: 7200s
+    outlierDetection:
+      consecutiveErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+---
+# Kafka Destination Rule
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: kafka-dr
+  namespace: messaging
+spec:
+  host: kafka.messaging.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 10s
+      http:
+        http2MaxRequests: 500
+    outlierDetection:
+      consecutiveErrors: 3
+      interval: 30s
+      baseEjectionTime: 60s
+---
+# Circuit Breaker for External Payment Services
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: external-payment-dr
+  namespace: nexusgames-prod
+spec:
+  host: "*.stripe.com"
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+        connectTimeout: 30s
+      http:
+        http1MaxPendingRequests: 100
+        maxRetries: 3
+    outlierDetection:
+      consecutiveErrors: 5
+      interval: 60s
+      baseEjectionTime: 300s
+      maxEjectionPercent: 50
