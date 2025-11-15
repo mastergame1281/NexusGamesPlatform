@@ -4,6 +4,10 @@ import { CssBaseline, ThemeProvider, createTheme } from '@mui/material';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import PlayersPage from './pages/PlayersPage';
+import FinancialPage from './pages/FinancialPage';
+import GamesPage from './pages/GamesPage';
+import CompliancePage from './pages/CompliancePage';
+import ReportsPage from './pages/ReportsPage';
 import DashboardLayout from './components/layout/DashboardLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
 
@@ -37,10 +41,10 @@ const App: FC = () => {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="players" element={<PlayersPage />} />
-            <Route path="games" element={<div>Games Page</div>} />
-            <Route path="financial" element={<div>Financial Page</div>} />
-            <Route path="compliance" element={<div>Compliance Page</div>} />
-            <Route path="reports" element={<div>Reports Page</div>} />
+            <Route path="games" element={<GamesPage />} />
+            <Route path="financial" element={<FinancialPage />} />
+            <Route path="compliance" element={<CompliancePage />} />
+            <Route path="reports" element={<ReportsPage />} />
             <Route path="settings" element={<div>Settings Page</div>} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
