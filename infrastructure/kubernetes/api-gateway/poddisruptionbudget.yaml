@@ -1,0 +1,15 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-gateway-pdb
+  namespace: nexus-gateway
+  labels:
+    app: api-gateway
+    component: availability
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: api-gateway
+      component: gateway
+  unhealthyPodEvictionPolicy: AlwaysAllow
