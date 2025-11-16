@@ -1,0 +1,98 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gammatrix-core
+  namespace: applications
+spec:
+  type: NodePort
+  ports:
+  - port: 8001
+    targetPort: 3000
+    nodePort: 30001
+  selector:
+    app: gammatrix-core
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core
+  namespace: applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gammatrix-core
+  template:
+    metadata:
+      labels:
+        app: gammatrix-core
+    spec:
+      containers:
+      - name: gammatrix-core
+        image: nexusgames/gammatrix-core:local
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+        env:
+        - name: NODE_ENV
+          value: "development"
+        - name: AGENT_NAME
+          value: "gammatrix-core"
+        - name: PORT
+          value: "3000"
+        # Database configuration (individual variables)
+        - name: DB_HOST
+          value: "postgres.data.svc.cluster.local"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_USERNAME
+          value: "postgres"
+        - name: DB_PASSWORD
+          value: "postgres"
+        - name: DB_DATABASE
+          value: "gammatrix"
+        - name: DB_SCHEMA
+          value: "public"
+        - name: DB_SYNC
+          value: "false"
+        - name: DB_LOGGING
+          value: "true"
+        # JWT Configuration
+        - name: JWT_SECRET
+          value: "dev-jwt-secret-key-change-in-production"
+        - name: JWT_EXPIRES_IN
+          value: "15m"
+        - name: JWT_REFRESH_SECRET
+          value: "dev-refresh-secret-key-change-in-production"
+        - name: JWT_REFRESH_EXPIRES_IN
+          value: "7d"
+        # Legacy DATABASE_URL for compatibility
+        - name: DATABASE_URL
+          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/gammatrix"
+        - name: REDIS_URL
+          value: "redis://redis.data.svc.cluster.local:6379"
+        - name: KAFKA_BROKERS
+          value: "kafka.messaging.svc.cluster.local:9092"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        # Health probes temporarily disabled - /health endpoint may not exist
+        # livenessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 3000
+        #   initialDelaySeconds: 30
+        #   periodSeconds: 10
+        #   failureThreshold: 3
+        # readinessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 3000
+        #   initialDelaySeconds: 10
+        #   periodSeconds: 5
+        #   failureThreshold: 3
