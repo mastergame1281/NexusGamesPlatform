@@ -13,11 +13,14 @@ COPY agents/casino-engine/package*.json ./
 # Install dependencies
 RUN npm ci
 
-# Copy shared libraries
+# Copy shared libraries from root
 COPY shared /app/shared
 
-# Copy application code
+# Copy application code (includes casino-engine/shared folder)
 COPY agents/casino-engine/ .
+
+# Install shared common package dependencies
+RUN if [ -d "./shared/common" ]; then cd ./shared/common && npm install --no-package-lock; fi
 
 # Build application
 RUN npm run build 2>/dev/null || echo "Build step skipped - no build script"
