@@ -1,0 +1,178 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { LoyaltyTier } from './entities/loyalty-tier.entity';
+import { PlayerLoyalty } from './entities/player-loyalty.entity';
+
+@Injectable()
+export class LoyaltyService {
+  constructor(
+    @InjectRepository(LoyaltyTier)
+    private tierRepo: Repository<LoyaltyTier>,
+    @InjectRepository(PlayerLoyalty)
+    private playerLoyaltyRepo: Repository<PlayerLoyalty>,
+    private eventEmitter: EventEmitter2,
+  ) {}
+
+  async initializePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+    const existingLoyalty = await this.playerLoyaltyRepo.findOne({ where: { playerId } });
+    if (existingLoyalty) return existingLoyalty;
+
+    const basicTier = await this.tierRepo.findOne({ where: { level: 1 } });
+    if (!basicTier) throw new Error('No basic loyalty tier found');
+
+    const playerLoyalty = this.playerLoyaltyRepo.create({
+      playerId,
+      tierId: basicTier.id,
+      loyaltyPoints: 0,
+      lifetimePoints: 0,
+    });
+
+    return this.playerLoyaltyRepo.save(playerLoyalty);
+  }
+
+  async awardLoyaltyPoints(playerId: string, points: number, source: string): Promise<PlayerLoyalty> {
+    let playerLoyalty = await this.playerLoyaltyRepo.findOne({
+      where: { playerId },
+      relations: ['tier'],
+    });
+
+    if (!playerLoyalty) {
+      playerLoyalty = await this.initializePlayerLoyalty(playerId);
+      playerLoyalty = await this.playerLoyaltyRepo.findOne({
+        where: { playerId },
+        relations: ['tier'],
+      });
+      if (!playerLoyalty) throw new Error('Failed to initialize player loyalty');
+    }
+
+    const multipliedPoints = points * playerLoyalty.tier.pointsMultiplier;
+    playerLoyalty.loyaltyPoints += multipliedPoints;
+    playerLoyalty.lifetimePoints += multipliedPoints;
+
+    const upgraded = await this.checkTierUpgrade(playerLoyalty);
+
+    await this.playerLoyaltyRepo.save(playerLoyalty);
+
+    this.eventEmitter.emit('loyalty.pointsAwarded', {
+      playerId,
+      points: multipliedPoints,
+      source,
+      tierUpgraded: upgraded,
+    });
+
+    return playerLoyalty;
+  }
+
+  async calculateCashback(playerId: string, wageringAmount: number): Promise<number> {
+    const playerLoyalty = await this.playerLoyaltyRepo.findOne({
+      where: { playerId },
+      relations: ['tier'],
+    });
+
+    if (!playerLoyalty) return 0;
+
+    const cashback = (wageringAmount * playerLoyalty.tier.cashbackRate) / 100;
+    playerLoyalty.cashbackEarned += cashback;
+    await this.playerLoyaltyRepo.save(playerLoyalty);
+
+    return cashback;
+  }
+
+  async redeemCashback(playerId: string): Promise<number> {
+    const playerLoyalty = await this.playerLoyaltyRepo.findOne({ where: { playerId } });
+    if (!playerLoyalty) throw new NotFoundException('Player loyalty not found');
+
+    const available = playerLoyalty.cashbackEarned - playerLoyalty.cashbackRedeemed;
+    if (available <= 0) return 0;
+
+    playerLoyalty.cashbackRedeemed += available;
+    await this.playerLoyaltyRepo.save(playerLoyalty);
+
+    this.eventEmitter.emit('loyalty.cashbackRedeemed', {
+      playerId,
+      amount: available,
+    });
+
+    return available;
+  }
+
+  async getPlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+    const playerLoyalty = await this.playerLoyaltyRepo.findOne({
+      where: { playerId },
+      relations: ['tier'],
+    });
+
+    if (!playerLoyalty) {
+      return this.initializePlayerLoyalty(playerId);
+    }
+
+    return playerLoyalty;
+  }
+
+  async getAllTiers(): Promise<LoyaltyTier[]> {
+    return this.tierRepo.find({ order: { level: 'ASC' } });
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  async processDailyBenefits() {
+    const allPlayers = await this.playerLoyaltyRepo.find({ relations: ['tier'] });
+
+    for (const player of allPlayers) {
+      if (player.tier.benefits.monthlyBonus) {
+        this.eventEmitter.emit('loyalty.dailyBenefit', {
+          playerId: player.playerId,
+          benefit: 'monthly_bonus',
+          tierId: player.tierId,
+        });
+      }
+    }
+  }
+
+  async processBirthdayBonus(playerId: string): Promise<number> {
+    const playerLoyalty = await this.playerLoyaltyRepo.findOne({
+      where: { playerId },
+      relations: ['tier'],
+    });
+
+    if (!playerLoyalty) return 0;
+
+    const birthdayBonus = playerLoyalty.tier.benefits.birthdayBonus || 0;
+
+    if (birthdayBonus > 0) {
+      this.eventEmitter.emit('loyalty.birthdayBonus', {
+        playerId,
+        amount: birthdayBonus,
+        tierId: playerLoyalty.tierId,
+      });
+    }
+
+    return birthdayBonus;
+  }
+
+  private async checkTierUpgrade(playerLoyalty: PlayerLoyalty): Promise<boolean> {
+    const nextTier = await this.tierRepo.findOne({
+      where: { level: playerLoyalty.tier.level + 1 },
+    });
+
+    if (!nextTier) return false;
+
+    if (playerLoyalty.lifetimePoints >= nextTier.pointsRequired) {
+      playerLoyalty.tierId = nextTier.id;
+      playerLoyalty.lastTierUpgrade = new Date();
+
+      this.eventEmitter.emit('loyalty.tierUpgraded', {
+        playerId: playerLoyalty.playerId,
+        oldTier: playerLoyalty.tier.name,
+        newTier: nextTier.name,
+        newLevel: nextTier.level,
+      });
+
+      return true;
+    }
+
+    return false;
+  }
+}

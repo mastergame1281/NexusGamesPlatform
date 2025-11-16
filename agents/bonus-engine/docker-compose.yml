@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  bonus-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bonus-engine
+    ports:
+      - '8004:8004'
+    environment:
+      NODE_ENV: development
+      PORT: 8004
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: bonus_engine
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+    volumes:
+      - ./src:/app/src
+    networks:
+      - nexusgames
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: bonus-engine-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: bonus_engine
+    ports:
+      - '5436:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - nexusgames
+
+  redis:
+    image: redis:7-alpine
+    container_name: bonus-engine-redis
+    ports:
+      - '6383:6379'
+    volumes:
+      - redis_data:/data
+    networks:
+      - nexusgames
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: bonus-engine-kafka
+    ports:
+      - '9095:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    networks:
+      - nexusgames
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: bonus-engine-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - nexusgames
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  nexusgames:
+    driver: bridge
