@@ -1,0 +1,82 @@
+apiVersion: skaffold/v4beta6
+kind: Config
+metadata:
+  name: nexusgames-local
+
+build:
+  artifacts:
+    - image: nexusgames/gammatrix-core
+      context: agents/gammatrix-core
+      docker:
+        dockerfile: Dockerfile
+    - image: nexusgames/casino-engine
+      context: agents/casino-engine
+      docker:
+        dockerfile: Dockerfile
+    - image: nexusgames/money-matrix
+      context: agents/money-matrix
+      docker:
+        dockerfile: Dockerfile
+    - image: nexusgames/partner-matrix
+      context: agents/partner-matrix
+      docker:
+        dockerfile: Dockerfile
+    - image: nexusgames/data-hub
+      context: agents/data-hub
+      docker:
+        dockerfile: Dockerfile
+  tagPolicy:
+    gitCommit: {}
+  local:
+    push: false
+    useBuildkit: true
+
+deploy:
+  kubectl:
+    manifests:
+      - infrastructure/local/storage/*.yaml
+      - infrastructure/local/data/*.yaml
+      - infrastructure/local/messaging/*.yaml
+      - infrastructure/local/agents/*.yaml
+
+portForward:
+  - resourceType: service
+    resourceName: gammatrix-core
+    namespace: applications
+    port: 8001
+    localPort: 8001
+  - resourceType: service
+    resourceName: kafka-ui
+    namespace: messaging
+    port: 8080
+    localPort: 8080
+
+profiles:
+  # Development profile - hot reload enabled
+  - name: dev
+    activation:
+      - command: dev
+    build:
+      artifacts:
+        - image: nexusgames/gammatrix-core
+          context: agents/gammatrix-core
+          sync:
+            manual:
+              - src: "src/**/*.ts"
+                dest: /app/src
+    deploy:
+      kubectl:
+        flags:
+          apply:
+            - --force
+
+  # Production-like profile
+  - name: prod
+    build:
+      tagPolicy:
+        sha256: {}
+    deploy:
+      kubectl:
+        flags:
+          apply:
+            - --validate=true
