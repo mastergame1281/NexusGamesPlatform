@@ -18,6 +18,7 @@
     "seed": "turbo run seed"
   },
   "devDependencies": {
+    "@nestjs/cli": "^10.2.1",
     "turbo": "^1.11.2",
     "typescript": "^5.3.3"
   }

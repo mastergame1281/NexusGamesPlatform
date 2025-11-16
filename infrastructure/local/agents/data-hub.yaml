@@ -1,0 +1,79 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-hub
+  namespace: applications
+spec:
+  type: NodePort
+  ports:
+  - port: 8007
+    targetPort: 8007
+    nodePort: 30007
+  selector:
+    app: data-hub
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-hub
+  namespace: applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: data-hub
+  template:
+    metadata:
+      labels:
+        app: data-hub
+    spec:
+      containers:
+      - name: data-hub
+        image: nexusgames/data-hub:local
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8007
+        env:
+        - name: NODE_ENV
+          value: "development"
+        - name: AGENT_NAME
+          value: "data-hub"
+        - name: PORT
+          value: "8007"
+        - name: KAFKA_BROKERS
+          value: "kafka.messaging.svc.cluster.local:9092"
+        - name: REDIS_URL
+          value: "redis://redis.data.svc.cluster.local:6379"
+        - name: MINIO_ENDPOINT
+          value: "minio.data.svc.cluster.local"
+        - name: MINIO_PORT
+          value: "9000"
+        - name: MINIO_ACCESS_KEY
+          value: "minioadmin"
+        - name: MINIO_SECRET_KEY
+          value: "minioadmin123"
+        - name: MINIO_USE_SSL
+          value: "false"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        # Health probes temporarily disabled - will be added later
+        # livenessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8007
+        #   initialDelaySeconds: 30
+        #   periodSeconds: 10
+        #   failureThreshold: 3
+        # readinessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8007
+        #   initialDelaySeconds: 10
+        #   periodSeconds: 5
+        #   failureThreshold: 3
