@@ -14,6 +14,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { KycModule } from './modules/kyc/kyc.module';
 import { BonusModule } from './modules/bonus/bonus.module';
+import { HealthModule } from './modules/health/health.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -55,6 +56,7 @@ import { KafkaModule } from './shared/kafka/kafka.module';
     DatabaseModule,
     // RedisModule,  // Disabled for local dev
     // KafkaModule,  // Disabled for local dev
+    HealthModule,
     AuthModule,
     PlayerModule,
     WalletModule,
