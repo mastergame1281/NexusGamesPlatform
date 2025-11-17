@@ -54,8 +54,10 @@ spec:
           value: "gammatrix"
         - name: DB_SCHEMA
           value: "public"
+        - name: DB_DROP_SCHEMA
+          value: "true"
         - name: DB_SYNC
-          value: "false"
+          value: "true"
         - name: DB_LOGGING
           value: "true"
         # JWT Configuration
@@ -85,13 +87,13 @@ spec:
           httpGet:
             path: /api/v1/health/live
             port: 3000
-          initialDelaySeconds: 30
+          initialDelaySeconds: 180
           periodSeconds: 10
-          failureThreshold: 3
+          failureThreshold: 5
         readinessProbe:
           httpGet:
             path: /api/v1/health/ready
             port: 3000
-          initialDelaySeconds: 10
+          initialDelaySeconds: 150
           periodSeconds: 5
-          failureThreshold: 3
+          failureThreshold: 5
