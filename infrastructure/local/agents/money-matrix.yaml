@@ -41,9 +41,25 @@ spec:
           value: "money-matrix"
         - name: PORT
           value: "8005"
-        # Database configuration
+        # Database configuration (individual variables)
+        - name: DB_HOST
+          value: "postgres.data.svc.cluster.local"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_USERNAME
+          value: "postgres"
+        - name: DB_PASSWORD
+          value: "postgres"
+        - name: DB_DATABASE
+          value: "money"
+        # Legacy DATABASE_URL for compatibility
         - name: DATABASE_URL
-          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/moneymatrix"
+          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/money"
+        # Redis configuration
+        - name: REDIS_HOST
+          value: "redis.data.svc.cluster.local"
+        - name: REDIS_PORT
+          value: "6379"
         resources:
           requests:
             memory: "256Mi"
