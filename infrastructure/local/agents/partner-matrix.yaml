@@ -43,7 +43,12 @@ spec:
           value: "8006"
         # Database configuration
         - name: DATABASE_URL
-          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/partnermatrix"
+          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/partner"
+        # Prisma binary target for Alpine Linux
+        - name: PRISMA_QUERY_ENGINE_LIBRARY
+          value: "/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node"
+        - name: PRISMA_QUERY_ENGINE_BINARY
+          value: "/app/node_modules/@prisma/engines/libquery_engine-linux-musl-openssl-3.0.x.so.node"
         resources:
           requests:
             memory: "256Mi"

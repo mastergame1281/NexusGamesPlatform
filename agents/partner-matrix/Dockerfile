@@ -1,11 +1,12 @@
 # Development Dockerfile for Partner Matrix Agent
-FROM node:20-alpine
+# Use Alpine 3.19 which has better OpenSSL 1.1 support for Prisma
+FROM node:20-alpine3.19
 
 # Set working directory
 WORKDIR /app
 
-# Install dependencies for building native modules
-RUN apk add --no-cache python3 make g++ curl
+# Install dependencies for building native modules and OpenSSL for Prisma
+RUN apk add --no-cache python3 make g++ curl openssl-dev
 
 # Copy package files (only package.json, not lock file to force fresh install)
 COPY agents/partner-matrix/package.json ./
@@ -20,6 +21,10 @@ COPY shared /app/shared
 # Copy application code (excluding node_modules which was already installed)
 COPY agents/partner-matrix/src ./src
 COPY agents/partner-matrix/*.json ./
+COPY agents/partner-matrix/prisma ./prisma
+
+# Generate Prisma Client
+RUN npx prisma generate
 
 # Build application
 RUN npm run build

@@ -13,7 +13,7 @@ export class ReportingService {
       },
     });
 
-    const withDeposits = players.filter(p => p.firstDepositDate).length;
+    const withDeposits = players.filter((p: any) => p.firstDepositDate).length;
 
     return {
       totalPlayers: players.length,
@@ -27,8 +27,8 @@ export class ReportingService {
       where: { affiliateId, period },
     });
 
-    const total = commissions.reduce((sum, c) => sum + parseFloat(c.commissionAmount.toString()), 0);
-    const byType = commissions.reduce((acc, c) => {
+    const total = commissions.reduce((sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()), 0);
+    const byType = commissions.reduce((acc: any, c: any) => {
       acc[c.commissionType] = (acc[c.commissionType] || 0) + parseFloat(c.commissionAmount.toString());
       return acc;
     }, {} as Record<string, number>);
@@ -43,7 +43,7 @@ export class ReportingService {
       this.prisma.commission.findMany({ where: { affiliateId, period } }),
     ]);
 
-    const totalCommission = commissions.reduce((sum, c) => sum + parseFloat(c.commissionAmount.toString()), 0);
+    const totalCommission = commissions.reduce((sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()), 0);
 
     return {
       totalPlayers: players,
