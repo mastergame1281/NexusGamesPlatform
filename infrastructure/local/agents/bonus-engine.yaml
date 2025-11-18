@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bonus-engine
+  namespace: applications
+spec:
+  selector:
+    app: bonus-engine
+  ports:
+    - port: 8004
+      targetPort: 8004
+      nodePort: 30004
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bonus-engine
+  namespace: applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bonus-engine
+  template:
+    metadata:
+      labels:
+        app: bonus-engine
+    spec:
+      containers:
+      - name: bonus-engine
+        image: nexusgames/bonus-engine:v2
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8004
+        env:
+        - name: NODE_ENV
+          value: "development"
+        - name: PORT
+          value: "8004"
+        - name: DB_HOST
+          value: "postgres.data"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: "bonus_engine"
+        - name: DB_USER
+          value: "postgres"
+        - name: DB_PASSWORD
+          value: "postgres"
+        - name: REDIS_HOST
+          value: "redis.data"
+        - name: REDIS_PORT
+          value: "6379"
+        - name: KAFKA_BROKER
+          value: "kafka.messaging:9092"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"

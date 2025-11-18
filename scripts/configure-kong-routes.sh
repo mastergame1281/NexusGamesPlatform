@@ -1,0 +1,38 @@
+#!/bin/bash
+# Configure Kong Gateway routes for all microservices
+
+KONG_ADMIN="http://kong-gateway.gateway:8001"
+
+echo "Configuring Kong Gateway routes..."
+
+# BonusEngine
+kubectl run kong-cfg-bonus --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=bonus-engine -d url=http://bonus-engine.applications:8004 && \
+  curl -s -X POST $KONG_ADMIN/services/bonus-engine/routes -d 'paths[]=/bonus' -d 'strip_path=false'"
+
+# Casino Engine
+kubectl run kong-cfg-casino --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=casino-engine -d url=http://casino-engine.applications:3001 && \
+  curl -s -X POST $KONG_ADMIN/services/casino-engine/routes -d 'paths[]=/casino' -d 'strip_path=false'"
+
+# GamMatrix Core
+kubectl run kong-cfg-gamma --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=gammatrix-core -d url=http://gammatrix-core.applications:8001 && \
+  curl -s -X POST $KONG_ADMIN/services/gammatrix-core/routes -d 'paths[]=/gammatrix' -d 'strip_path=false'"
+
+# Money Matrix
+kubectl run kong-cfg-money --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=money-matrix -d url=http://money-matrix.applications:8005 && \
+  curl -s -X POST $KONG_ADMIN/services/money-matrix/routes -d 'paths[]=/money' -d 'strip_path=false'"
+
+# Partner Matrix
+kubectl run kong-cfg-partner --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=partner-matrix -d url=http://partner-matrix.applications:8006 && \
+  curl -s -X POST $KONG_ADMIN/services/partner-matrix/routes -d 'paths[]=/partner' -d 'strip_path=false'"
+
+# Data Hub
+kubectl run kong-cfg-data --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=data-hub -d url=http://data-hub.applications:8007 && \
+  curl -s -X POST $KONG_ADMIN/services/data-hub/routes -d 'paths[]=/data' -d 'strip_path=false'"
+
+echo "Kong routes configured successfully!"
