@@ -15,65 +15,34 @@ export class GameService {
     const { page = 1, limit = 20, sort = 'popularity_score', order = 'desc', query, ...filters } = dto;
     const skip = (page - 1) * limit;
 
-    const queryBuilder = this.gameRepository
-      .createQueryBuilder('game')
-      .leftJoinAndSelect('game.provider', 'provider')
-      .leftJoinAndSelect('game.categories', 'categories')
-      .where('game.status = :status', { status: 'active' });
+    // Build where conditions
+    const where: any = { status: 'active' };
 
-    // Text search
-    if (query) {
-      queryBuilder.andWhere(
-        '(game.name ILIKE :query OR game.description ILIKE :query)',
-        { query: `%${query}%` }
-      );
-    }
+    if (filters.type) where.type = filters.type;
+    if (filters.providerId) where.provider = { id: filters.providerId };
+    if (filters.volatility) where.volatility = filters.volatility;
+    if (filters.isMobile !== undefined) where.isMobile = filters.isMobile;
+    if (filters.isNew !== undefined) where.isNew = filters.isNew;
+    if (filters.isFeatured !== undefined) where.isFeatured = filters.isFeatured;
 
-    // Filters
-    if (filters.type) {
-      queryBuilder.andWhere('game.type = :type', { type: filters.type });
-    }
+    // Build order
+    const validSortFields: Record<string, any> = {
+      'popularity_score': { popularityScore: order.toUpperCase() },
+      'name': { name: order.toUpperCase() },
+      'created_at': { createdAt: order.toUpperCase() },
+      'launch_date': { launchDate: order.toUpperCase() },
+      'rtp': { rtp: order.toUpperCase() }
+    };
+    const orderBy = validSortFields[sort] || validSortFields['popularity_score'];
 
-    if (filters.providerId) {
-      queryBuilder.andWhere('game.provider_id = :providerId', { providerId: filters.providerId });
-    }
-
-    if (filters.categoryId) {
-      queryBuilder.andWhere('categories.id = :categoryId', { categoryId: filters.categoryId });
-    }
-
-    if (filters.volatility) {
-      queryBuilder.andWhere('game.volatility = :volatility', { volatility: filters.volatility });
-    }
-
-    if (filters.minRtp !== undefined) {
-      queryBuilder.andWhere('game.rtp >= :minRtp', { minRtp: filters.minRtp });
-    }
-
-    if (filters.maxRtp !== undefined) {
-      queryBuilder.andWhere('game.rtp <= :maxRtp', { maxRtp: filters.maxRtp });
-    }
-
-    if (filters.isMobile !== undefined) {
-      queryBuilder.andWhere('game.is_mobile = :isMobile', { isMobile: filters.isMobile });
-    }
-
-    if (filters.isNew !== undefined) {
-      queryBuilder.andWhere('game.is_new = :isNew', { isNew: filters.isNew });
-    }
-
-    if (filters.isFeatured !== undefined) {
-      queryBuilder.andWhere('game.is_featured = :isFeatured', { isFeatured: filters.isFeatured });
-    }
-
-    // Sorting
-    queryBuilder.orderBy(`game.${sort}`, order.toUpperCase() as 'ASC' | 'DESC');
-
-    // Pagination
-    const [games, total] = await queryBuilder
-      .skip(skip)
-      .take(limit)
-      .getManyAndCount();
+    // Simple find with relations
+    const [games, total] = await this.gameRepository.findAndCount({
+      where,
+      relations: ['provider', 'categories'],
+      order: orderBy,
+      skip,
+      take: limit
+    });
 
     return {
       games,

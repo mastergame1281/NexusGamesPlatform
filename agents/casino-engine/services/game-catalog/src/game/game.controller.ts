@@ -16,32 +16,37 @@ export class GameController {
 
   @Get('featured')
   @ApiOperation({ summary: 'Get featured games' })
-  async getFeatured(@Query('limit') limit: number = 10) {
-    return this.gameService.findFeatured(limit);
+  async getFeatured(@Query('limit') limit?: string) {
+    const numLimit = limit ? parseInt(limit, 10) : 10;
+    return this.gameService.findFeatured(numLimit);
   }
 
   @Get('new')
   @ApiOperation({ summary: 'Get new games' })
-  async getNew(@Query('limit') limit: number = 10) {
-    return this.gameService.findNew(limit);
+  async getNew(@Query('limit') limit?: string) {
+    const numLimit = limit ? parseInt(limit, 10) : 10;
+    return this.gameService.findNew(numLimit);
   }
 
   @Get('popular')
   @ApiOperation({ summary: 'Get popular games' })
-  async getPopular(@Query('limit') limit: number = 10) {
-    return this.gameService.findPopular(limit);
+  async getPopular(@Query('limit') limit?: string) {
+    const numLimit = limit ? parseInt(limit, 10) : 10;
+    return this.gameService.findPopular(numLimit);
   }
 
   @Get('provider/:providerId')
   @ApiOperation({ summary: 'Get games by provider' })
-  async getByProvider(@Param('providerId') providerId: string, @Query('limit') limit: number = 20) {
-    return this.gameService.findByProvider(providerId, limit);
+  async getByProvider(@Param('providerId') providerId: string, @Query('limit') limit?: string) {
+    const numLimit = limit ? parseInt(limit, 10) : 20;
+    return this.gameService.findByProvider(providerId, numLimit);
   }
 
   @Get('category/:categoryId')
   @ApiOperation({ summary: 'Get games by category' })
-  async getByCategory(@Param('categoryId') categoryId: string, @Query('limit') limit: number = 20) {
-    return this.gameService.findByCategory(categoryId, limit);
+  async getByCategory(@Param('categoryId') categoryId: string, @Query('limit') limit?: string) {
+    const numLimit = limit ? parseInt(limit, 10) : 20;
+    return this.gameService.findByCategory(categoryId, numLimit);
   }
 
   @Get(':id')

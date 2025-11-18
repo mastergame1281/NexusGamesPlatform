@@ -7,9 +7,10 @@ metadata:
 spec:
   type: NodePort
   ports:
-  - port: 8002
-    targetPort: 8002
+  - port: 3001
+    targetPort: 3001
     nodePort: 30002
+    name: game-catalog
   selector:
     app: casino-engine
 ---
@@ -33,14 +34,13 @@ spec:
         image: nexusgames/casino-engine:local
         imagePullPolicy: Never
         ports:
-        - containerPort: 8002
+        - containerPort: 3001
+          name: game-catalog
         env:
         - name: NODE_ENV
           value: "development"
         - name: AGENT_NAME
           value: "casino-engine"
-        - name: API_GATEWAY_PORT
-          value: "8002"
         - name: DATABASE_URL
           value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/casino"
         - name: REDIS_URL

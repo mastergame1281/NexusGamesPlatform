@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, ManyToMany, JoinTable, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, ManyToMany, JoinTable, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { Provider } from '../provider/provider.entity';
 import { Category } from '../category/category.entity';
 
@@ -11,6 +11,7 @@ export class Game {
   providerId: string;
 
   @ManyToOne(() => Provider)
+  @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 
   @Column({ name: 'external_id' })
