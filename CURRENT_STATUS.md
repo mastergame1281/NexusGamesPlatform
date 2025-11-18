@@ -1,21 +1,77 @@
 # NexusGames Microservices - Deployment Status
 
 **Date**: 2025-11-18
-**Status**: ✅ **ALL SERVICES OPERATIONAL**
+**Status**: ✅ **ALL SERVICES OPERATIONAL WITH KONG GATEWAY**
 
 ## Success Summary
 
-All 5 NexusGames microservices are now fully deployed and operational in Minikube!
+All 5 NexusGames microservices + Kong API Gateway are now fully deployed and operational in Minikube!
 
 ### Service Status Overview
 
 | Service | Status | Age | Restarts | Port | Health |
 |---------|--------|-----|----------|------|--------|
+| **kong-gateway** | ✅ Running | 2h | 0 | 8000/8001 | Healthy |
 | **gammatrix-core** | ✅ Running | 11h | 2 | 8001 | Healthy |
 | **money-matrix** | ✅ Running | 10h | 1 | 8002 | Healthy |
 | **partner-matrix** | ✅ Running | 23m | 0 | 8003 | Healthy |
-| **casino-engine** | ✅ Running | 4m | 0 | 8004 | Healthy |
+| **casino-engine** | ✅ Running | 30m | 0 | 3001 | Healthy |
 | **data-hub** | ✅ Running | 15m | 0 | 8007 | Healthy |
+
+---
+
+## 0. Kong API Gateway
+
+**Status**: ✅ **OPERATIONAL** (Stable - 2h runtime)
+
+### What Was Deployed
+- **Version**: Kong Gateway 3.4 (OSS)
+- **Database**: PostgreSQL backend for configuration
+- **Namespace**: gateway
+- **Deployment**: Kubernetes with NodePort services
+
+### What Was Fixed
+- **Resource Limits**: Increased memory from 1Gi to 2Gi to prevent OOM kills
+- **Health Probes**: Extended initialDelaySeconds to 90s (readiness) and 120s (liveness)
+- **Routes Configured**:
+  - `/casino/*` → `casino-engine.applications.svc.cluster.local:3001`
+
+### What's Working
+- Admin API responding on port 8001
+- Proxy API responding on port 8000
+- PostgreSQL connection pool healthy
+- Casino routes configured and operational
+- All health checks passing
+
+### Access
+```bash
+# Via Minikube service
+minikube service kong-gateway -n gateway --url
+# Returns: http://127.0.0.1:58773 (proxy) and http://127.0.0.1:58774 (admin)
+
+# Test casino routes
+curl http://127.0.0.1:58773/casino/games/featured
+curl http://127.0.0.1:58773/casino/games/popular
+curl http://127.0.0.1:58773/casino/games/new
+
+# Admin API
+curl http://127.0.0.1:58774/services
+curl http://127.0.0.1:58774/routes
+```
+
+### Kong Configuration
+```yaml
+Resources:
+  requests: { memory: "1Gi", cpu: "250m" }
+  limits: { memory: "2Gi", cpu: "1500m" }
+
+Environment:
+  KONG_DATABASE: postgres
+  KONG_PG_HOST: postgres.data.svc.cluster.local
+  KONG_PG_DATABASE: kong
+  KONG_PROXY_LISTEN: 0.0.0.0:8000
+  KONG_ADMIN_LISTEN: 0.0.0.0:8001
+```
 
 ---
 
@@ -111,26 +167,68 @@ Swagger: http://localhost:8003/api/docs
 
 ## 4. Casino-Engine
 
-**Status**: ✅ **OPERATIONAL** (Recently deployed - 4m runtime)
+**Status**: ✅ **OPERATIONAL** (Stable - 30m runtime, 0 restarts)
 
 ### What Was Fixed
-- Parallel deployment with data-hub fixes
-- Entity registration and configuration updates
+
+**Root Cause**: TypeORM entity mapping issues causing "column does not exist" errors
+- **Location**: Entity definitions missing `@JoinColumn` decorators
+- **Impact**: SQL queries using camelCase (`providerId`) instead of snake_case (`provider_id`)
+- **Files Modified**:
+  - `game.entity.ts:14` - Added `@JoinColumn({ name: 'provider_id' })` to provider relation
+  - `category.entity.ts:18` - Added `@JoinColumn({ name: 'parent_id' })` to parent relation
+  - `game.controller.ts:20,27,34,41,48` - Fixed query parameter type conversion (string → number)
+  - `game.service.ts:22` - Rewrote search() to use `findAndCount()` instead of query builder
+
+**Architecture Changes**:
+- Removed internal API gateway service from casino-engine
+- All routing now through Kong Gateway at `/casino/*`
+- Updated deployment to expose game-catalog service on port 3001
+
+**Database Setup**:
+- Created casino database with 4 tables (games, providers, categories, game_categories)
+- Seeded with 12 test games across 5 providers (Pragmatic Play, Evolution, NetEnt, Play'n GO, Microgaming)
+- 6 categories configured (Slots, Table Games, Live Casino, Jackpots, New Games, Popular)
 
 ### What's Working
-- Game engine core running
-- Casino game integrations active
-- RNG and game logic functional
-- Provider integrations responding
+- Game catalog service operational on port 3001
+- All API endpoints returning data via Kong Gateway:
+  - `GET /casino/games/featured` - 7 featured games
+  - `GET /casino/games/new` - 2 new games
+  - `GET /casino/games/popular` - 12 popular games
+  - `GET /casino/games` - Search with pagination
+  - `GET /casino/games/slug/:slug` - Get game by slug
+- TypeORM entity relations properly mapped
+- Provider and category data loading correctly
+- Database queries executing without errors
 
 ### Access
 ```bash
-# Port forward
-kubectl port-forward -n applications svc/casino-engine 8004:8004
+# Via Kong Gateway (Recommended)
+curl http://127.0.0.1:58773/casino/games/featured
+curl http://127.0.0.1:58773/casino/games/new
+curl http://127.0.0.1:58773/casino/games/popular
+curl http://127.0.0.1:58773/casino/games?page=1&limit=5
+curl http://127.0.0.1:58773/casino/games/slug/crazy-time
 
-# Endpoints
-Health: http://localhost:8004/api/v1/health/live
-Swagger: http://localhost:8004/api/docs
+# Direct port forward (for debugging)
+kubectl port-forward -n applications svc/casino-engine 3001:3001
+curl http://localhost:3001/games/featured
+```
+
+### Database Information
+```bash
+Host: postgres.data.svc.cluster.local
+Port: 5432
+Database: casino
+Tables: 4 (games, providers, categories, game_categories)
+Sample Games:
+  - Crazy Time (Evolution Gaming)
+  - Gates of Olympus (Pragmatic Play)
+  - Starburst (NetEnt)
+  - Book of Dead (Play'n GO)
+  - Mega Moolah (Microgaming)
+Status: ✅ Schema created, data seeded
 ```
 
 ---
@@ -217,6 +315,10 @@ WebSocket: ws://localhost:8007:3001
 
 ### Infrastructure Services
 ```bash
+# Gateway namespace
+kong-gateway.gateway.svc.cluster.local:8000  ✅ Running (Proxy API)
+kong-gateway.gateway.svc.cluster.local:8001  ✅ Running (Admin API)
+
 # Data namespace
 postgres.data.svc.cluster.local:5432    ✅ Running
 redis.data.svc.cluster.local:6379       ✅ Running
@@ -230,8 +332,9 @@ kafka.messaging.svc.cluster.local:9092  ✅ Running (4 restarts, stable)
 ```bash
 Cluster: minikube
 Context: minikube
-Namespaces: applications, data, messaging
-Total Pods Running: 5/5 application services
+Namespaces: applications, data, messaging, gateway
+Total Pods Running: 6/6 (5 application services + 1 gateway)
+API Gateway: Kong 3.4 with PostgreSQL backend
 ```
 
 ---
@@ -282,6 +385,15 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-agents-local.ps1
 
 ## Database Information
 
+### Kong Gateway Database
+```bash
+Host: postgres.data.svc.cluster.local
+Port: 5432
+Database: kong
+Purpose: Kong configuration storage
+Status: ✅ Active with connection pooling
+```
+
 ### GamMatrix Core Database
 ```bash
 Host: postgres.data.svc.cluster.local
@@ -305,6 +417,16 @@ Host: postgres.data.svc.cluster.local
 Port: 5432
 Database: partner_matrix
 Status: ✅ Schema synchronized
+```
+
+### Casino-Engine Database
+```bash
+Host: postgres.data.svc.cluster.local
+Port: 5432
+Database: casino
+Tables: 4 (games, providers, categories, game_categories)
+Records: 12 games, 5 providers, 6 categories
+Status: ✅ Schema created and seeded
 ```
 
 ---
@@ -351,12 +473,22 @@ readinessProbe.initialDelaySeconds: 30
 - Database configuration updates
 - Health probe timing adjustments
 
-### Session 3: Casino-Engine & Data-Hub (Current)
+### Session 3: Casino-Engine & Data-Hub
 - **Data-Hub**: Non-blocking Kafka startup with retry logic
 - **Data-Hub**: Fixed port configuration (8007→3000)
 - **Data-Hub**: Enabled health probes with appropriate timing
 - **Money-Matrix**: Fixed 20 TypeScript build errors
 - **All Services**: Verified stability and health checks
+
+### Session 4: Kong Gateway & Casino-Engine TypeORM (Current)
+- **Kong Gateway**: Deployed Kong 3.4 with PostgreSQL backend
+- **Kong Gateway**: Increased memory limits to prevent OOM (1Gi→2Gi)
+- **Kong Gateway**: Configured routes for casino services
+- **Casino-Engine**: Fixed TypeORM entity mappings with @JoinColumn decorators
+- **Casino-Engine**: Fixed query parameter type conversion in controllers
+- **Casino-Engine**: Removed internal API gateway, routing through Kong
+- **Casino-Engine**: Created and seeded casino database with test data
+- **Casino-Engine**: All game catalog API endpoints operational
 
 ---
 
