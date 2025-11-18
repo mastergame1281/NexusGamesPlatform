@@ -123,25 +123,14 @@ services:
     volumes:
       - minio_data:/data
 
-  api-gateway:
-    build:
-      context: .
-      dockerfile: services/api-gateway/Dockerfile
-    environment:
-      GAME_CATALOG_URL: http://game-catalog:3001
-      LOBBY_SERVICE_URL: http://lobby-service:3003
-      SESSION_SERVICE_URL: http://session-service:3004
-      FREE_ROUNDS_URL: http://free-rounds:3005
-      CONTENT_SERVICE_URL: http://content-service:3006
-      PORT: 3000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - game-catalog
-      - lobby-service
-      - session-service
-      - free-rounds
-      - content-service
+  # api-gateway removed - use Kong gateway at localhost:8000/casino
+  # Direct service access (for debugging):
+  #   - game-catalog: http://localhost:3001
+  #   - provider-integration: http://localhost:3002
+  #   - lobby-service: http://localhost:3003
+  #   - session-service: http://localhost:3004
+  #   - free-rounds: http://localhost:3005
+  #   - content-service: http://localhost:3006
 
 volumes:
   postgres_data:

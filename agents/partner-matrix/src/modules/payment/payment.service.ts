@@ -81,7 +81,7 @@ export class PaymentService {
       orderBy: { completedAt: 'desc' },
     });
 
-    const total = payments.reduce((sum, p) => sum + parseFloat(p.amount.toString()), 0);
+    const total = payments.reduce((sum: number, p: any) => sum + parseFloat(p.amount.toString()), 0);
 
     return { payments, totalPaid: total };
   }

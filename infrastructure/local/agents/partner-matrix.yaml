@@ -1,0 +1,73 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: partner-matrix
+  namespace: applications
+spec:
+  type: NodePort
+  ports:
+  - port: 8006
+    targetPort: 8006
+    nodePort: 30006
+  selector:
+    app: partner-matrix
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: partner-matrix
+  namespace: applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: partner-matrix
+  template:
+    metadata:
+      labels:
+        app: partner-matrix
+    spec:
+      containers:
+      - name: partner-matrix
+        image: nexusgames/partner-matrix:local
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8006
+        env:
+        - name: NODE_ENV
+          value: "development"
+        - name: AGENT_NAME
+          value: "partner-matrix"
+        - name: PORT
+          value: "8006"
+        # Database configuration
+        - name: DATABASE_URL
+          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/partner"
+        # Prisma binary target for Alpine Linux
+        - name: PRISMA_QUERY_ENGINE_LIBRARY
+          value: "/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node"
+        - name: PRISMA_QUERY_ENGINE_BINARY
+          value: "/app/node_modules/@prisma/engines/libquery_engine-linux-musl-openssl-3.0.x.so.node"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        # Health probes temporarily disabled - will be added later
+        # livenessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8006
+        #   initialDelaySeconds: 30
+        #   periodSeconds: 10
+        #   failureThreshold: 3
+        # readinessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8006
+        #   initialDelaySeconds: 10
+        #   periodSeconds: 5
+        #   failureThreshold: 3

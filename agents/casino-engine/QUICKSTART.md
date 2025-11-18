@@ -9,13 +9,18 @@
 ```bash
 # 1. Start Docker Desktop first
 
-# 2. Start services
-cd agents/casino-engine
+# 2. Start Kong Gateway (if not running)
+cd agents/api-gateway
+docker-compose up -d
+npm run configure-kong
+
+# 3. Start casino services
+cd ../casino-engine
 docker-compose up -d
 
-# 3. Access services
-# API Gateway: http://localhost:3000
-# Game Catalog Docs: http://localhost:3001/api/docs
+# 4. Access services via Kong
+# Casino APIs: http://localhost:8000/casino/*
+# Game Catalog Direct: http://localhost:3001 (debugging only)
 ```
 
 ## Option 2: Single Service Demo (No Docker)
@@ -51,9 +56,8 @@ curl http://localhost:3001/games/featured
 cd shared/types && npm install && npm run build
 cd ../common && npm install && npm run build
 
-# Then install each service
+# Then install and run services
 cd ../../services/game-catalog && npm install && npm run dev
-cd ../../services/api-gateway && npm install && npm run dev
 ```
 
 ## Troubleshooting
@@ -70,15 +74,21 @@ cd ../../services/api-gateway && npm install && npm run dev
 
 ## Quick Test
 
-Once running, test the API:
+Once running, test the API via Kong:
 
 ```bash
 # Get featured games
-curl http://localhost:3000/api/games/featured
+curl http://localhost:8000/casino/games/featured
 
 # Search games
-curl "http://localhost:3000/api/games?query=slot&limit=10"
+curl "http://localhost:8000/casino/games?query=slot&limit=10"
 
 # Get recommendations
-curl http://localhost:3000/api/recommendations/trending
+curl http://localhost:8000/casino/recommendations/trending
+```
+
+**Direct Service Testing (Debugging):**
+```bash
+# Game Catalog direct access
+curl http://localhost:3001/games/featured
 ```

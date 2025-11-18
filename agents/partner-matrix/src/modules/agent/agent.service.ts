@@ -219,7 +219,7 @@ export class AgentService {
     });
 
     const totalCommission = commissions.reduce(
-      (sum, c) => sum + parseFloat(c.commissionAmount.toString()),
+      (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
       0,
     );
 
@@ -235,7 +235,7 @@ export class AgentService {
     });
 
     const totalDownlineCommission = downlineCommissions.reduce(
-      (sum, c) => sum + parseFloat(c.commissionAmount.toString()),
+      (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
       0,
     );
 

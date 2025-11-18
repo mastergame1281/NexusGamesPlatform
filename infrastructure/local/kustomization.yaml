@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: default
+
+resources:
+  # Storage
+  - storage/storage-classes.yaml
+
+  # Data Layer
+  - data/postgres.yaml
+  - data/redis.yaml
+
+  # Messaging
+  - messaging/zookeeper.yaml
+  - messaging/kafka.yaml
+
+commonLabels:
+  environment: local
+  platform: minikube
+  project: nexusgames
+
+commonAnnotations:
+  managed-by: kustomize
+  environment: development

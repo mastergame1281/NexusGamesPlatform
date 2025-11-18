@@ -1,0 +1,260 @@
+{
+	"info": {
+		"_postman_id": "money-matrix-api-collection",
+		"name": "MoneyMatrix Payment API",
+		"description": "Complete API collection for MoneyMatrix Payment Platform - PCI DSS Level 1 compliant payment processing system.\n\nFeatures:\n- Multi-provider transaction processing\n- Fraud detection and prevention\n- KYC/AML compliance\n- Smart payment routing\n- Reconciliation\n- Real-time analytics",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Transactions",
+			"item": [
+				{
+					"name": "Create Deposit Transaction",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": \"{{user_id}}\",\n  \"amount\": 100.00,\n  \"currency\": \"USD\",\n  \"type\": \"deposit\",\n  \"paymentMethod\": \"card\",\n  \"paymentDetails\": {\n    \"cardNumber\": \"4111111111111111\",\n    \"cardHolder\": \"John Doe\",\n    \"expiryMonth\": \"12\",\n    \"expiryYear\": \"2025\",\n    \"cvv\": \"123\"\n  },\n  \"metadata\": {\n    \"source\": \"web\",\n    \"campaign\": \"welcome_bonus\"\n  }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions"]
+						},
+						"description": "Create a new deposit transaction. The system will:\n1. Validate the transaction\n2. Route to appropriate payment provider\n3. Perform fraud checks\n4. Calculate fees\n5. Return transaction details"
+					},
+					"response": []
+				},
+				{
+					"name": "Create Withdrawal Transaction",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": \"{{user_id}}\",\n  \"amount\": 50.00,\n  \"currency\": \"USD\",\n  \"type\": \"withdrawal\",\n  \"paymentMethod\": \"bank_transfer\",\n  \"paymentDetails\": {\n    \"accountNumber\": \"1234567890\",\n    \"routingNumber\": \"021000021\",\n    \"accountHolder\": \"John Doe\",\n    \"bankName\": \"Test Bank\"\n  }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions"]
+						},
+						"description": "Create a withdrawal transaction to send funds to user's bank account."
+					},
+					"response": []
+				},
+				{
+					"name": "Create Crypto Deposit",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": \"{{user_id}}\",\n  \"amount\": 0.001,\n  \"currency\": \"BTC\",\n  \"type\": \"deposit\",\n  \"paymentMethod\": \"crypto\",\n  \"paymentDetails\": {\n    \"walletAddress\": \"bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh\",\n    \"network\": \"bitcoin\"\n  }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions"]
+						},
+						"description": "Create a cryptocurrency deposit transaction."
+					},
+					"response": []
+				},
+				{
+					"name": "Process Transaction",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions/{{transaction_id}}/process",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions", "{{transaction_id}}", "process"]
+						},
+						"description": "Process a pending transaction. This will:\n1. Route to payment provider\n2. Execute the payment\n3. Update transaction status\n4. Perform reconciliation"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Transaction by ID",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions/{{transaction_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions", "{{transaction_id}}"]
+						},
+						"description": "Retrieve detailed information about a specific transaction."
+					},
+					"response": []
+				},
+				{
+					"name": "Get User Transactions",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions/user/{{user_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions", "user", "{{user_id}}"]
+						},
+						"description": "Get all transactions for a specific user."
+					},
+					"response": []
+				},
+				{
+					"name": "Get User Transaction Stats",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions/user/{{user_id}}/stats",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions", "user", "{{user_id}}", "stats"]
+						},
+						"description": "Get transaction statistics for a user:\n- Total deposits\n- Total withdrawals\n- Net balance\n- Transaction count\n- Success rate"
+					},
+					"response": []
+				}
+			],
+			"description": "Transaction management endpoints for creating, processing, and retrieving payment transactions."
+		},
+		{
+			"name": "Payment Providers",
+			"item": [
+				{
+					"name": "List Payment Providers (Mock)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/providers",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "providers"]
+						},
+						"description": "Note: This endpoint may not exist yet in the current implementation.\n\nLists all configured payment providers with their status, supported currencies, and fee structures."
+					},
+					"response": []
+				}
+			],
+			"description": "Payment provider management (endpoints may be added in future versions)"
+		},
+		{
+			"name": "Fraud Detection",
+			"item": [
+				{
+					"name": "Get Fraud Check (Mock)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/fraud/transaction/{{transaction_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "fraud", "transaction", "{{transaction_id}}"]
+						},
+						"description": "Note: This endpoint may not exist yet in the current implementation.\n\nRetrieve fraud check results for a transaction."
+					},
+					"response": []
+				}
+			],
+			"description": "Fraud detection and risk scoring (endpoints may be added in future versions)"
+		},
+		{
+			"name": "Compliance (KYC)",
+			"item": [
+				{
+					"name": "Get KYC Status (Mock)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/kyc/user/{{user_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "kyc", "user", "{{user_id}}"]
+						},
+						"description": "Note: This endpoint may not exist yet in the current implementation.\n\nGet KYC verification status for a user."
+					},
+					"response": []
+				}
+			],
+			"description": "KYC/AML compliance endpoints (endpoints may be added in future versions)"
+		},
+		{
+			"name": "Test Data Setup",
+			"item": [
+				{
+					"name": "Create Test User Transactions",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// Save the first transaction ID for later use",
+									"if (pm.response.code === 200 || pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    pm.environment.set(\"transaction_id\", jsonData.id);",
+									"    console.log(\"Transaction ID saved: \" + jsonData.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": \"test-user-123\",\n  \"amount\": 100.00,\n  \"currency\": \"USD\",\n  \"type\": \"deposit\",\n  \"paymentMethod\": \"card\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/transactions",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "transactions"]
+						},
+						"description": "Quick test to create a transaction and save its ID for use in other requests."
+					},
+					"response": []
+				}
+			],
+			"description": "Helper requests to set up test data"
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Set default user_id if not set",
+					"if (!pm.environment.get(\"user_id\")) {",
+					"    pm.environment.set(\"user_id\", \"test-user-123\");",
+					"}"
+				]
+			}
+		}
+	]
+}

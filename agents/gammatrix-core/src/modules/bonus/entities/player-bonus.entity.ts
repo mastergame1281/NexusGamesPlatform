@@ -28,7 +28,6 @@ export class PlayerBonus {
   bonusTemplateId: string;
 
   @Column({ name: 'campaign_id', nullable: true })
-  @Index()
   campaignId: string;
 
   @Column({ type: 'enum', enum: PlayerBonusStatus, default: PlayerBonusStatus.PENDING })

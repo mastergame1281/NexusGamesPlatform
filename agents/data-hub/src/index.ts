@@ -38,8 +38,8 @@ class DataHubApplication {
       // Start WebSocket server
       await wsServer.start();
 
-      // Start event consumer
-      await this.consumer.start();
+      // Start event consumer with retry in background (non-blocking)
+      this.startEventConsumerWithRetry();
 
       // Register event handlers
       this.registerEventHandlers();
@@ -54,6 +54,27 @@ class DataHubApplication {
     } catch (error) {
       logger.error('Failed to start DataHub application:', error);
       process.exit(1);
+    }
+  }
+
+  private async startEventConsumerWithRetry(): Promise<void> {
+    const maxRetries = 10;
+    const retryDelay = 5000; // 5 seconds
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.consumer.start();
+        logger.info('Event consumer connected successfully');
+        return;
+      } catch (error) {
+        logger.warn(`Failed to connect event consumer (attempt ${attempt}/${maxRetries}):`, error);
+
+        if (attempt < maxRetries) {
+          await new Promise(resolve => setTimeout(resolve, retryDelay));
+        } else {
+          logger.error('Event consumer failed to connect after max retries - continuing without consumer');
+        }
+      }
     }
   }
 

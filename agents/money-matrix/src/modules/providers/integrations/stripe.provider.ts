@@ -23,8 +23,8 @@ export class StripeProvider {
         },
       };
     } else {
-      const errorCodes = ['card_declined', 'insufficient_funds', 'expired_card', 'invalid_cvc'];
-      const errorMessages = {
+      const errorCodes = ['card_declined', 'insufficient_funds', 'expired_card', 'invalid_cvc'] as const;
+      const errorMessages: Record<string, string> = {
         card_declined: 'Your card was declined',
         insufficient_funds: 'Insufficient funds in account',
         expired_card: 'Your card has expired',

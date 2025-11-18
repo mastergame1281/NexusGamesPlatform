@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { FraudCheck, FraudCheckResult } from '../entities/fraud-check.entity';
-import { Transaction } from '@modules/transactions/entities/transaction.entity';
+import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
 import { ConfigService } from '@nestjs/config';
 import Decimal from 'decimal.js';
 
@@ -136,7 +136,7 @@ export class FraudService {
     const failedTransactions = await this.transactionRepo.count({
       where: {
         deviceFingerprint: transaction.deviceFingerprint,
-        status: 'failed',
+        status: TransactionStatus.FAILED,
       },
     });
 

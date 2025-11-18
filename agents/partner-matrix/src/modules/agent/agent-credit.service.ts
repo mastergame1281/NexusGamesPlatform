@@ -114,7 +114,7 @@ export class AgentCreditService {
     }
 
     // Transfer credits in a transaction
-    await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx: any) => {
       // Deduct from master agent
       await tx.agentCredit.update({
         where: { agentId: masterAgentId },
@@ -154,7 +154,7 @@ export class AgentCreditService {
       throw new BadRequestException('Insufficient credit for transfer');
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx: any) => {
       // Deduct from source
       await tx.agentCredit.update({
         where: { agentId: fromAgentId },
