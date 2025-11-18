@@ -85,15 +85,15 @@ export class Bonus {
   freeBetAmount: number;
 
   @Column({ type: 'jsonb', nullable: true })
-  @Field(() => String, { nullable: true })
+  @Field(() => Object, { nullable: true })
   eligibilityCriteria: Record<string, any>;
 
   @Column({ type: 'jsonb', nullable: true })
-  @Field(() => String, { nullable: true })
+  @Field(() => Object, { nullable: true })
   gameContributions: Record<string, number>;
 
   @Column({ type: 'jsonb', nullable: true })
-  @Field(() => String, { nullable: true })
+  @Field(() => Object, { nullable: true })
   termsAndConditions: Record<string, any>;
 
   @Column({ type: 'int', default: 0 })

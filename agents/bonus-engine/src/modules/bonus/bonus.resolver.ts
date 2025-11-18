@@ -3,7 +3,10 @@ import { BonusService } from './bonus.service';
 import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
+import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
+import { BonusFiltersInput } from './dto/bonus-filters.dto';
+import { PlayerBonusFiltersInput } from './dto/player-bonus-filters.dto';
 
 @Resolver(() => Bonus)
 export class BonusResolver {
@@ -15,16 +18,28 @@ export class BonusResolver {
   }
 
   @Query(() => [Bonus])
-  async bonuses(
-    @Args('status', { nullable: true }) status?: BonusStatus,
-    @Args('type', { nullable: true }) type?: BonusType,
-  ) {
-    return this.bonusService.findAll({ status, type });
+  async bonuses(@Args('filters', { type: () => BonusFiltersInput, nullable: true }) filters?: BonusFiltersInput) {
+    if (!filters) {
+      return this.bonusService.findAll({});
+    }
+
+    return this.bonusService.findAll({
+      status: filters.status as BonusStatus,
+      type: filters.type as BonusType,
+    });
   }
 
   @Query(() => Bonus)
   async bonus(@Args('id') id: string) {
     return this.bonusService.findOne(id);
+  }
+
+  @Mutation(() => Bonus)
+  async updateBonus(
+    @Args('id') id: string,
+    @Args('input') dto: UpdateBonusDto,
+  ) {
+    return this.bonusService.updateBonus(id, dto);
   }
 
   @Mutation(() => PlayerBonus)
@@ -33,11 +48,11 @@ export class BonusResolver {
   }
 
   @Query(() => [PlayerBonus])
-  async playerBonuses(
-    @Args('playerId') playerId: string,
-    @Args('status', { nullable: true }) status?: PlayerBonusStatus,
-  ) {
-    return this.bonusService.getPlayerBonuses(playerId, status);
+  async playerBonuses(@Args('filters', { type: () => PlayerBonusFiltersInput }) filters: PlayerBonusFiltersInput) {
+    return this.bonusService.getPlayerBonuses(
+      filters.playerId,
+      filters.status ? (filters.status as PlayerBonusStatus) : undefined
+    );
   }
 
   @Mutation(() => PlayerBonus)

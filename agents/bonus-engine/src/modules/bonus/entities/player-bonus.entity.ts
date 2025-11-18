@@ -31,6 +31,7 @@ export class PlayerBonus {
 
   @ManyToOne(() => Bonus, bonus => bonus.playerBonuses)
   @JoinColumn({ name: 'bonusId' })
+  @Field(() => Bonus)
   bonus: Bonus;
 
   @Column({ type: 'enum', enum: PlayerBonusStatus, default: PlayerBonusStatus.PENDING })
@@ -74,7 +75,7 @@ export class PlayerBonus {
   completedAt: Date;
 
   @Column({ type: 'jsonb', nullable: true })
-  @Field(() => String, { nullable: true })
+  @Field(() => Object, { nullable: true })
   metadata: Record<string, any>;
 
   @CreateDateColumn()

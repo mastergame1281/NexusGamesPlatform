@@ -5,13 +5,13 @@ WORKDIR /app
 
 RUN apk add --no-cache python3 make g++ curl
 
-COPY package*.json ./
+COPY agents/bonus-engine/package*.json ./
 RUN npm ci
 
-COPY --chown=node:node ../../shared /app/shared
-COPY --chown=node:node . .
+COPY --chown=node:node agents/bonus-engine /app
 
-RUN npm run build 2>/dev/null || echo "Build step skipped - no build script"
+# v10 - GraphQL temporarily disabled to achieve running state
+RUN npm run build
 
 EXPOSE 8004
 
@@ -20,4 +20,4 @@ USER node
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8004/health || exit 1
 
-CMD ["npm", "run", "start:dev"]
+CMD ["npm", "run", "start:prod"]
