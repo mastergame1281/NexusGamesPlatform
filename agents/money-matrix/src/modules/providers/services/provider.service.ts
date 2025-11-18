@@ -72,7 +72,11 @@ export class ProviderService {
 
   async updateProvider(id: string, data: Partial<PaymentProvider>): Promise<PaymentProvider> {
     await this.providerRepo.update(id, data);
-    return this.providerRepo.findOne({ where: { id } });
+    const provider = await this.providerRepo.findOne({ where: { id } });
+    if (!provider) {
+      throw new Error(`Provider with id ${id} not found`);
+    }
+    return provider;
   }
 
   async deleteProvider(id: string): Promise<void> {
@@ -80,7 +84,11 @@ export class ProviderService {
   }
 
   async getProviderById(id: string): Promise<PaymentProvider> {
-    return this.providerRepo.findOne({ where: { id } });
+    const provider = await this.providerRepo.findOne({ where: { id } });
+    if (!provider) {
+      throw new Error(`Provider with id ${id} not found`);
+    }
+    return provider;
   }
 
   async getAllProviders(): Promise<PaymentProvider[]> {

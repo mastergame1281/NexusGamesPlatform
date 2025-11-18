@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, CreateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
 
 @Entity('categories')
 export class Category {
@@ -15,6 +15,7 @@ export class Category {
   parentId: string;
 
   @ManyToOne(() => Category, { nullable: true })
+  @JoinColumn({ name: 'parent_id' })
   parent: Category;
 
   @Column({ nullable: true })

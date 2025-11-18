@@ -90,15 +90,23 @@ export class RoutingService {
   private async getProvidersFromRule(rule: RoutingRule, transaction: Transaction): Promise<PaymentProvider[]> {
     const providerIds = rule.providerOrder.map(p => p.providerId);
 
-    const providers = await this.providerRepo.findByIds(providerIds, {
+    const providers = await this.providerRepo.find({
       where: {
+        id: providerIds.length > 0 ? providerIds[0] : undefined,
         isActive: true,
         status: ProviderStatus.ACTIVE,
       },
     });
 
+    // Get all providers matching the IDs (since TypeORM find doesn't support IN directly in this format)
+    const allProviders = await this.providerRepo.createQueryBuilder('provider')
+      .where('provider.id IN (:...ids)', { ids: providerIds })
+      .andWhere('provider.isActive = :isActive', { isActive: true })
+      .andWhere('provider.status = :status', { status: ProviderStatus.ACTIVE })
+      .getMany();
+
     // Filter by currency support
-    return providers.filter(p =>
+    return allProviders.filter(p =>
       p.supportedCurrencies.includes(transaction.currency)
     );
   }
@@ -192,7 +200,11 @@ export class RoutingService {
 
   async updateRoutingRule(id: string, data: Partial<RoutingRule>): Promise<RoutingRule> {
     await this.routingRuleRepo.update(id, data);
-    return this.routingRuleRepo.findOne({ where: { id } });
+    const rule = await this.routingRuleRepo.findOne({ where: { id } });
+    if (!rule) {
+      throw new Error(`Routing rule with id ${id} not found`);
+    }
+    return rule;
   }
 
   async deleteRoutingRule(id: string): Promise<void> {

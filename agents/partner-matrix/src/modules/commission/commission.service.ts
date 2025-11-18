@@ -32,7 +32,7 @@ export class CommissionService {
     const calculations = [];
 
     // Get active deal for affiliate
-    const activeDeal = attribution.affiliate.deals.find((d) => d.isActive);
+    const activeDeal = attribution.affiliate.deals.find((d: any) => d.isActive);
     if (!activeDeal) {
       return { success: false, reason: 'No active deal' };
     }
@@ -182,16 +182,16 @@ export class CommissionService {
     });
 
     const total = commissions.reduce(
-      (sum, c) => sum + parseFloat(c.commissionAmount.toString()),
+      (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
       0,
     );
 
-    const byType = commissions.reduce((acc, c) => {
+    const byType = commissions.reduce((acc: any, c: any) => {
       acc[c.commissionType] = (acc[c.commissionType] || 0) + parseFloat(c.commissionAmount.toString());
       return acc;
     }, {} as Record<string, number>);
 
-    const byStatus = commissions.reduce((acc, c) => {
+    const byStatus = commissions.reduce((acc: any, c: any) => {
       acc[c.status] = (acc[c.status] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);

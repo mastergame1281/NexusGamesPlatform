@@ -67,7 +67,7 @@ export class TransactionService {
         transaction.errorMessage = 'Failed fraud check';
         transaction.fraudScore = fraudCheck.score;
         transaction.isFlagged = true;
-        transaction.flaggedReason = fraudCheck.reason;
+        transaction.flaggedReason = fraudCheck.reason || 'Unknown reason';
         await this.transactionRepo.save(transaction);
 
         this.eventEmitter.emit('transaction.failed', transaction);
@@ -93,19 +93,19 @@ export class TransactionService {
 
       if (result.success) {
         transaction.status = TransactionStatus.SUCCESS;
-        transaction.externalTransactionId = result.externalId;
+        transaction.externalTransactionId = result.externalId || '';
         transaction.completedAt = new Date();
       } else {
         // Try cascading to next provider
         const cascadeResult = await this.cascadeToNextProvider(transaction);
         if (cascadeResult) {
           transaction.status = TransactionStatus.SUCCESS;
-          transaction.externalTransactionId = cascadeResult.externalId;
+          transaction.externalTransactionId = cascadeResult.externalId || '';
           transaction.completedAt = new Date();
         } else {
           transaction.status = TransactionStatus.FAILED;
-          transaction.errorCode = result.errorCode;
-          transaction.errorMessage = result.errorMessage;
+          transaction.errorCode = result.errorCode || 'UNKNOWN_ERROR';
+          transaction.errorMessage = result.errorMessage || 'Unknown error occurred';
         }
       }
 
