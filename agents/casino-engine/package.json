@@ -4,7 +4,12 @@
   "description": "Casino content aggregation platform with 30,000+ games",
   "private": true,
   "workspaces": [
-    "services/*",
+    "services/game-catalog",
+    "services/provider-integration",
+    "services/lobby-service",
+    "services/session-service",
+    "services/free-rounds",
+    "services/content-service",
     "shared/*"
   ],
   "scripts": {

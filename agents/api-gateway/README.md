@@ -133,6 +133,34 @@ curl http://localhost:3000/api/proxy/analytics/stats
 curl http://localhost:8000/analytics/stats
 ```
 
+### Casino-Engine Routing
+
+Kong routes casino requests directly to casino-engine (no internal gateway):
+
+**Route Configuration:**
+- Path: `/casino/*`
+- Target: `http://casino-engine:8004` (local) or `http://casino-engine.applications.svc.cluster.local:8004` (k8s)
+- Plugins: JWT auth, rate limiting, CORS
+
+**Example Requests:**
+```bash
+# Get games (with JWT if auth enabled)
+curl http://localhost:8000/casino/games
+
+# Search games
+curl "http://localhost:8000/casino/games?query=slot&limit=10"
+
+# Health check (no auth required)
+curl http://localhost:8000/casino/health
+```
+
+**Internal Casino Services** (proxied by casino-engine:8004):
+- `/games` → game-catalog:3001
+- `/lobby` → lobby-service:3003
+- `/sessions` → session-service:3004
+- `/free-rounds` → free-rounds:3005
+- `/content` → content-service:3006
+
 ### GraphQL Federation
 
 ```bash
