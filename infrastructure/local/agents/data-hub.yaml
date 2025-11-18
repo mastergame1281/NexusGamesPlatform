@@ -8,7 +8,7 @@ spec:
   type: NodePort
   ports:
   - port: 8007
-    targetPort: 8007
+    targetPort: 3000
     nodePort: 30007
   selector:
     app: data-hub
@@ -33,14 +33,23 @@ spec:
         image: nexusgames/data-hub:local
         imagePullPolicy: Never
         ports:
-        - containerPort: 8007
+        - containerPort: 3000
+          name: http
+        - containerPort: 3001
+          name: websocket
+        - containerPort: 9090
+          name: metrics
         env:
         - name: NODE_ENV
           value: "development"
         - name: AGENT_NAME
           value: "data-hub"
-        - name: PORT
-          value: "8007"
+        - name: API_PORT
+          value: "3000"
+        - name: WS_PORT
+          value: "3001"
+        - name: METRICS_PORT
+          value: "9090"
         - name: KAFKA_BROKERS
           value: "kafka.messaging.svc.cluster.local:9092"
         - name: REDIS_URL
@@ -62,18 +71,19 @@ spec:
           limits:
             memory: "512Mi"
             cpu: "500m"
-        # Health probes temporarily disabled - will be added later
-        # livenessProbe:
-        #   httpGet:
-        #     path: /health
-        #     port: 8007
-        #   initialDelaySeconds: 30
-        #   periodSeconds: 10
-        #   failureThreshold: 3
-        # readinessProbe:
-        #   httpGet:
-        #     path: /health
-        #     port: 8007
-        #   initialDelaySeconds: 10
-        #   periodSeconds: 5
-        #   failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          failureThreshold: 5
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 5

@@ -10,14 +10,14 @@ RUN apk add --no-cache python3 make g++ curl
 # Copy package files
 COPY agents/casino-engine/package*.json ./
 
-# Install dependencies
-RUN npm ci
+# Copy application code first to install workspace dependencies
+COPY agents/casino-engine/ .
+
+# Install all dependencies (root + workspaces)
+RUN npm install
 
 # Copy shared libraries from root
 COPY shared /app/shared
-
-# Copy application code (includes casino-engine/shared folder)
-COPY agents/casino-engine/ .
 
 # Install shared common package dependencies
 RUN if [ -d "./shared/common" ]; then cd ./shared/common && npm install --no-package-lock; fi

@@ -41,13 +41,17 @@ spec:
           value: "casino-engine"
         - name: PORT
           value: "8002"
+        - name: DATABASE_URL
+          value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/casino"
+        - name: REDIS_URL
+          value: "redis://localhost:6379"
         resources:
           requests:
-            memory: "256Mi"
-            cpu: "250m"
+            memory: "2Gi"
+            cpu: "1000m"
           limits:
-            memory: "512Mi"
-            cpu: "500m"
+            memory: "4Gi"
+            cpu: "2000m"
         # Health probes temporarily disabled - will be added later
         # livenessProbe:
         #   httpGet:

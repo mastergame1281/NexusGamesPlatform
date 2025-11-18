@@ -55,7 +55,7 @@ export class ReconciliationService {
 
     for (const transaction of transactions) {
       const providerTx = providerStatement.transactions.find(
-        pt => pt.externalId === transaction.externalTransactionId
+        (pt: any) => pt.externalId === transaction.externalTransactionId
       );
 
       if (providerTx) {
@@ -156,7 +156,11 @@ export class ReconciliationService {
       notes,
     });
 
-    return this.reconciliationRepo.findOne({ where: { id: reconciliationId } });
+    const reconciliation = await this.reconciliationRepo.findOne({ where: { id: reconciliationId } });
+    if (!reconciliation) {
+      throw new Error(`Reconciliation with id ${reconciliationId} not found`);
+    }
+    return reconciliation;
   }
 
   private async getProviderStatement(providerId: string, date: Date): Promise<any> {
@@ -217,7 +221,12 @@ export class ReconciliationService {
         (sum, r) => sum.plus(r.differenceAmount),
         new Decimal(0)
       ).toString(),
-      byProvider: {},
+      byProvider: {} as Record<string, {
+        reconciliations: number;
+        matched: number;
+        unmatched: number;
+        totalDifference: string;
+      }>,
     };
 
     // Group by provider

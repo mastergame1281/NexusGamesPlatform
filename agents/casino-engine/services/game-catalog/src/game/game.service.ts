@@ -86,17 +86,25 @@ export class GameService {
   }
 
   async findById(id: string): Promise<Game> {
-    return this.gameRepository.findOne({
+    const game = await this.gameRepository.findOne({
       where: { id },
       relations: ['provider', 'categories']
     });
+    if (!game) {
+      throw new Error(`Game with id ${id} not found`);
+    }
+    return game;
   }
 
   async findBySlug(slug: string): Promise<Game> {
-    return this.gameRepository.findOne({
+    const game = await this.gameRepository.findOne({
       where: { slug },
       relations: ['provider', 'categories']
     });
+    if (!game) {
+      throw new Error(`Game with slug ${slug} not found`);
+    }
+    return game;
   }
 
   async findFeatured(limit: number = 10): Promise<Game[]> {
