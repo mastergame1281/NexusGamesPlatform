@@ -1,52 +1,21 @@
-import axios, { AxiosInstance } from 'axios';
-import { useAuthStore } from '@/store/authStore';
+/**
+ * Backward-compatible API wrapper
+ *
+ * This file maintains backward compatibility with existing code
+ * while delegating to the new apiClient for real backend integration
+ */
+
 import { mockApi } from './mockApi';
+import { apiClient } from './apiClient';
+import { useAuthStore } from '@/store/authStore';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-const USE_MOCK_API = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || !process.env.NEXT_PUBLIC_API_URL;
+const USE_MOCK_API = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-class ApiClient {
-  private client: AxiosInstance;
-
-  constructor() {
-    this.client = axios.create({
-      baseURL: API_URL,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      timeout: 30000,
-    });
-
-    // Request interceptor
-    this.client.interceptors.request.use(
-      (config) => {
-        const token = useAuthStore.getState().token;
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
-        return config;
-      },
-      (error) => Promise.reject(error)
-    );
-
-    // Response interceptor
-    this.client.interceptors.response.use(
-      (response) => response,
-      (error) => {
-        if (error.response?.status === 401) {
-          useAuthStore.getState().logout();
-          window.location.href = '/auth/login';
-        }
-        return Promise.reject(error);
-      }
-    );
-  }
-
+class ApiWrapper {
   // Auth endpoints
   async login(email: string, password: string) {
     if (USE_MOCK_API) return mockApi.login(email, password);
-    const { data } = await this.client.post('/api/auth/login', { email, password });
-    return data;
+    return apiClient.login(email, password);
   }
 
   async register(userData: {
@@ -54,46 +23,41 @@ class ApiClient {
     password: string;
     username: string;
     currency: string;
+    firstName?: string;
+    lastName?: string;
   }) {
     if (USE_MOCK_API) return mockApi.register(userData);
-    const { data } = await this.client.post('/api/auth/register', userData);
-    return data;
+    return apiClient.register(userData);
   }
 
   async logout() {
     if (USE_MOCK_API) return mockApi.logout();
-    await this.client.post('/api/auth/logout');
+    return apiClient.logout();
   }
 
   async getProfile() {
     if (USE_MOCK_API) return mockApi.getProfile();
-    const { data } = await this.client.get('/api/auth/profile');
-    return data;
+    return apiClient.getProfile();
   }
 
   // Wallet endpoints
   async getBalance() {
     if (USE_MOCK_API) return mockApi.getBalance();
-    const { data } = await this.client.get('/api/wallet/balance');
-    return data;
+
+    const user = useAuthStore.getState().user;
+    if (!user) throw new Error('User not authenticated');
+
+    return apiClient.getBalance(user.id);
   }
 
   async deposit(amount: number, paymentMethod: string) {
     if (USE_MOCK_API) return mockApi.deposit(amount, paymentMethod);
-    const { data } = await this.client.post('/api/wallet/deposit', {
-      amount,
-      paymentMethod,
-    });
-    return data;
+    return apiClient.deposit(amount, paymentMethod);
   }
 
   async withdraw(amount: number, paymentMethod: string) {
     if (USE_MOCK_API) return mockApi.withdraw(amount, paymentMethod);
-    const { data } = await this.client.post('/api/wallet/withdraw', {
-      amount,
-      paymentMethod,
-    });
-    return data;
+    return apiClient.withdraw(amount, paymentMethod);
   }
 
   // Games endpoints
@@ -105,34 +69,45 @@ class ApiClient {
     limit?: number;
   }) {
     if (USE_MOCK_API) return mockApi.getGames(filters);
-    const { data } = await this.client.get('/api/games', { params: filters });
-    return data;
+    return apiClient.getGames(filters);
   }
 
   async getGame(id: string) {
     if (USE_MOCK_API) return mockApi.getGame(id);
-    const { data } = await this.client.get(`/api/games/${id}`);
-    return data;
+    return apiClient.getGame(id);
   }
 
   async launchGame(id: string, mode: 'real' | 'demo' = 'real') {
     if (USE_MOCK_API) return mockApi.launchGame(id, mode);
-    const { data } = await this.client.post(`/api/games/${id}/launch`, { mode });
-    return data;
+    return apiClient.launchGame(id, mode);
   }
 
   // Bonuses endpoints
   async getBonuses() {
     if (USE_MOCK_API) return mockApi.getBonuses();
-    const { data } = await this.client.get('/api/bonuses');
-    return data;
+    return apiClient.getBonuses();
   }
 
   async claimBonus(bonusId: string) {
     if (USE_MOCK_API) return mockApi.claimBonus(bonusId);
-    const { data } = await this.client.post(`/api/bonuses/${bonusId}/claim`);
-    return data;
+    return apiClient.claimBonus(bonusId);
+  }
+
+  // Additional methods for new features
+  async getFeaturedGames() {
+    if (USE_MOCK_API) return mockApi.getGames({ category: 'featured' });
+    return apiClient.getFeaturedGames();
+  }
+
+  async getPopularGames() {
+    if (USE_MOCK_API) return mockApi.getGames({ category: 'popular' });
+    return apiClient.getPopularGames();
+  }
+
+  async getNewGames() {
+    if (USE_MOCK_API) return mockApi.getGames({ category: 'new' });
+    return apiClient.getNewGames();
   }
 }
 
-export const api = new ApiClient();
+export const api = new ApiWrapper();

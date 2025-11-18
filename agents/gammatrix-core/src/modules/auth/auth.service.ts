@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Player } from '../player/entities/player.entity';
 import { Session, SessionStatus } from '../session/entities/session.entity';
+import { Admin, AdminStatus } from './entities/admin.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 
@@ -16,6 +17,8 @@ export class AuthService {
     private playerRepo: Repository<Player>,
     @InjectRepository(Session)
     private sessionRepo: Repository<Session>,
+    @InjectRepository(Admin)
+    private adminRepo: Repository<Admin>,
     private jwtService: JwtService,
     private config: ConfigService,
   ) {}
@@ -145,5 +148,85 @@ export class AuthService {
     });
 
     return this.sessionRepo.save(session);
+  }
+
+  // ==================== ADMIN AUTHENTICATION ====================
+
+  async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
+    const admin = await this.validateAdmin(dto.email, dto.password);
+
+    const payload = {
+      sub: admin.id,
+      email: admin.email,
+      role: admin.role,
+      permissions: admin.permissions,
+      type: 'admin',
+    };
+
+    const accessToken = this.jwtService.sign(payload);
+    const refreshToken = this.jwtService.sign(payload, {
+      secret: this.config.get('JWT_REFRESH_SECRET'),
+      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
+    });
+
+    await this.adminRepo.update(admin.id, {
+      lastLoginAt: new Date(),
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      admin: {
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role,
+        permissions: admin.permissions,
+      },
+    };
+  }
+
+  async validateAdmin(email: string, password: string): Promise<Admin> {
+    const admin = await this.adminRepo.findOne({
+      where: { email, status: AdminStatus.ACTIVE },
+      select: ['id', 'email', 'password', 'name', 'role', 'permissions', 'status'],
+    });
+
+    if (!admin) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, admin.password);
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    return admin;
+  }
+
+  async adminRefreshToken(refreshToken: string) {
+    try {
+      const payload = this.jwtService.verify(refreshToken, {
+        secret: this.config.get('JWT_REFRESH_SECRET'),
+      });
+
+      if (payload.type !== 'admin') {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      const newPayload = {
+        sub: payload.sub,
+        email: payload.email,
+        role: payload.role,
+        permissions: payload.permissions,
+        type: 'admin',
+      };
+
+      const accessToken = this.jwtService.sign(newPayload);
+
+      return { accessToken };
+    } catch (error) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
   }
 }

@@ -5,38 +5,46 @@ import {
   Button,
   TextField,
   Alert,
+  CircularProgress,
 } from '@mui/material';
 import { useAppDispatch } from '../../hooks/useAppDispatch';
-import { setCredentials } from './authSlice';
+import { setCredentials, setLoading } from './authSlice';
+import authService from '../../services/authService';
 
 const LoginForm: FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoadingState] = useState(false);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setLoadingState(true);
+    dispatch(setLoading(true));
 
-    // Demo login (replace with actual API call)
-    if (email && password) {
+    try {
+      // Call real backend API
+      const response = await authService.login({ email, password });
+
+      // Update Redux store with authenticated user
       dispatch(
         setCredentials({
-          user: {
-            id: '1',
-            email,
-            name: 'Admin User',
-            role: 'admin',
-            permissions: ['all'],
-          },
-          token: 'demo-token-' + Date.now(),
+          user: response.user,
+          token: response.token,
         })
       );
+
+      // Navigate to dashboard on success
       navigate('/dashboard');
-    } else {
-      setError('Please enter email and password');
+    } catch (err: any) {
+      console.error('[LoginForm] Login error:', err);
+      setError(err.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoadingState(false);
+      dispatch(setLoading(false));
     }
   };
 
@@ -72,8 +80,9 @@ const LoginForm: FC = () => {
         fullWidth
         variant="contained"
         sx={{ mt: 3, mb: 2 }}
+        disabled={loading}
       >
-        Sign In
+        {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
       </Button>
     </Box>
   );
