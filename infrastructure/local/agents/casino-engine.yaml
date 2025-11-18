@@ -39,7 +39,7 @@ spec:
           value: "development"
         - name: AGENT_NAME
           value: "casino-engine"
-        - name: PORT
+        - name: API_GATEWAY_PORT
           value: "8002"
         - name: DATABASE_URL
           value: "postgresql://postgres:postgres@postgres.data.svc.cluster.local:5432/casino"

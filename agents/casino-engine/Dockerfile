@@ -16,6 +16,9 @@ COPY agents/casino-engine/ .
 # Install all dependencies (root + workspaces)
 RUN npm install
 
+# Install workspace dependencies for each service
+RUN npm install --workspaces
+
 # Copy shared libraries from root
 COPY shared /app/shared
 
