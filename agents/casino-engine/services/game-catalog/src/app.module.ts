@@ -14,7 +14,7 @@ import { RecommendationModule } from './recommendation/recommendation.module';
       type: 'postgres',
       url: process.env.DATABASE_URL || 'postgresql://localhost:5432/casino_engine',
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
-      synchronize: false,
+      synchronize: true,
       logging: process.env.NODE_ENV === 'development',
       retryAttempts: 10,
       retryDelay: 3000,
