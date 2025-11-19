@@ -4,6 +4,7 @@ import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { AdminRegisterDto } from './dto/admin-register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @ApiTags('auth')
@@ -41,6 +42,12 @@ export class AuthController {
   }
 
   // ==================== ADMIN AUTHENTICATION ====================
+
+  @Post('admin/register')
+  @ApiOperation({ summary: 'Register new admin' })
+  async adminRegister(@Body() dto: AdminRegisterDto) {
+    return this.authService.adminRegister(dto);
+  }
 
   @Post('admin/login')
   @ApiOperation({ summary: 'Admin login' })

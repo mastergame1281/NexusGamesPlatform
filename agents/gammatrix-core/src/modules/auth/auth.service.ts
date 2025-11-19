@@ -9,6 +9,7 @@ import { Session, SessionStatus } from '../session/entities/session.entity';
 import { Admin, AdminStatus } from './entities/admin.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { AdminRegisterDto } from './dto/admin-register.dto';
 
 @Injectable()
 export class AuthService {
@@ -151,6 +152,27 @@ export class AuthService {
   }
 
   // ==================== ADMIN AUTHENTICATION ====================
+
+  async adminRegister(dto: AdminRegisterDto): Promise<Admin> {
+    const existing = await this.adminRepo.findOne({ where: { email: dto.email } });
+    if (existing) {
+      throw new UnauthorizedException('Email already registered');
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10);
+
+    const admin = this.adminRepo.create({
+      email: dto.email,
+      password: hashedPassword,
+      name: dto.name,
+      role: dto.role,
+      permissions: dto.permissions || [],
+    });
+
+    const saved = await this.adminRepo.save(admin);
+    const { password: _, ...result } = saved;
+    return result as Admin;
+  }
 
   async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
     const admin = await this.validateAdmin(dto.email, dto.password);
