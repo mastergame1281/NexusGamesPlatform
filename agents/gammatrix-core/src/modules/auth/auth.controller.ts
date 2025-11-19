@@ -39,4 +39,29 @@ export class AuthController {
   async logout(@Req() req: any) {
     return this.authService.logout(req.user.id, req.headers.authorization?.split(' ')[1]);
   }
+
+  // ==================== ADMIN AUTHENTICATION ====================
+
+  @Post('admin/login')
+  @ApiOperation({ summary: 'Admin login' })
+  async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
+    const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
+    const userAgent = req.headers['user-agent'] || '';
+    return this.authService.adminLogin(dto, ip, userAgent);
+  }
+
+  @Post('admin/refresh')
+  @ApiOperation({ summary: 'Refresh admin access token' })
+  async adminRefresh(@Body('refreshToken') refreshToken: string) {
+    return this.authService.adminRefreshToken(refreshToken);
+  }
+
+  @Post('admin/logout')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Admin logout' })
+  async adminLogout(@Req() req: any) {
+    // For now, just return success. Can add admin session tracking later
+    return { message: 'Logged out successfully' };
+  }
 }

@@ -93,13 +93,13 @@ const PlayerTable: FC<PlayerTableProps> = ({ players, onView, onEdit, onBlock })
               </TableCell>
               <TableCell>{player.email}</TableCell>
               <TableCell>
-                <Chip label={player.status} size="small" color={getStatusColor(player.status) as any} />
+                <Chip label={player.status} size="small" color={getStatusColor(player.status)} />
               </TableCell>
               <TableCell align="right">${player.balance.toLocaleString()}</TableCell>
               <TableCell align="right">${player.totalDeposits.toLocaleString()}</TableCell>
               <TableCell align="right">${player.totalWithdrawals.toLocaleString()}</TableCell>
               <TableCell>
-                <Chip label={player.kycStatus} size="small" color={getKYCColor(player.kycStatus) as any} />
+                <Chip label={player.kycStatus} size="small" color={getKYCColor(player.kycStatus)} />
               </TableCell>
               <TableCell>{player.joinedDate}</TableCell>
               <TableCell align="center">

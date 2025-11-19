@@ -1,71 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { FC } from 'react';
-import { Box, Typography, Paper, TablePagination } from '@mui/material';
+import { Box, Typography, Paper, TablePagination, CircularProgress, Alert } from '@mui/material';
 import PlayerTable from '../components/players/PlayerTable';
 import type { Player } from '../components/players/PlayerTable';
 import PlayerFiltersComponent from '../components/players/PlayerFilters';
 import type { PlayerFilters } from '../components/players/PlayerFilters';
-
-// Mock data
-const mockPlayers: Player[] = [
-  {
-    id: '1',
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    status: 'Active',
-    balance: 1250,
-    totalDeposits: 5000,
-    totalWithdrawals: 3750,
-    joinedDate: '2024-01-15',
-    kycStatus: 'Verified',
-  },
-  {
-    id: '2',
-    name: 'Jane Smith',
-    email: 'jane.smith@example.com',
-    status: 'Active',
-    balance: 3420,
-    totalDeposits: 10000,
-    totalWithdrawals: 6580,
-    joinedDate: '2024-02-20',
-    kycStatus: 'Verified',
-  },
-  {
-    id: '3',
-    name: 'Bob Wilson',
-    email: 'bob.wilson@example.com',
-    status: 'Suspended',
-    balance: 0,
-    totalDeposits: 2000,
-    totalWithdrawals: 2000,
-    joinedDate: '2024-03-10',
-    kycStatus: 'Pending',
-  },
-  {
-    id: '4',
-    name: 'Alice Brown',
-    email: 'alice.brown@example.com',
-    status: 'Active',
-    balance: 5670,
-    totalDeposits: 15000,
-    totalWithdrawals: 9330,
-    joinedDate: '2024-01-05',
-    kycStatus: 'Verified',
-  },
-  {
-    id: '5',
-    name: 'Charlie Davis',
-    email: 'charlie.davis@example.com',
-    status: 'Pending',
-    balance: 100,
-    totalDeposits: 100,
-    totalWithdrawals: 0,
-    joinedDate: '2024-11-14',
-    kycStatus: 'Pending',
-  },
-];
+import adminApiClient from '../services/apiClient';
 
 const PlayersPage: FC = () => {
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [totalCount, setTotalCount] = useState(0);
   const [filters, setFilters] = useState<PlayerFilters>({
     search: '',
     status: '',
@@ -76,13 +22,54 @@ const PlayersPage: FC = () => {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
+  const fetchPlayers = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await adminApiClient.getPlayers({
+        page: page + 1,
+        limit: rowsPerPage,
+        status: filters.status || undefined,
+        search: filters.search || undefined,
+      });
+
+      // Transform API response to match Player interface
+      const transformedPlayers: Player[] = data.players.map((p: { id: string; firstName: string; lastName: string; email: string; status: string; createdAt: string }) => ({
+        id: p.id,
+        name: `${p.firstName} ${p.lastName}`,
+        email: p.email,
+        status: p.status as 'Active' | 'Suspended' | 'Pending',
+        balance: 0, // Will be fetched from wallet service
+        totalDeposits: 0,
+        totalWithdrawals: 0,
+        joinedDate: new Date(p.createdAt).toLocaleDateString(),
+        kycStatus: 'Pending' as 'Verified' | 'Pending' | 'Rejected',
+      }));
+
+      setPlayers(transformedPlayers);
+      setTotalCount(data.total || transformedPlayers.length);
+    } catch (err) {
+      console.error('[PlayersPage] Failed to fetch players:', err);
+      const errorMessage = err instanceof Error ? err.message : 'Failed to load players';
+      setError(errorMessage);
+      setPlayers([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPlayers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, rowsPerPage]);
+
   const handleFilterChange = (newFilters: PlayerFilters) => {
     setFilters(newFilters);
   };
 
   const handleSearch = () => {
-    // Implement search logic
-    console.log('Searching with filters:', filters);
+    setPage(0);
+    fetchPlayers();
   };
 
   const handleReset = () => {
@@ -116,11 +103,25 @@ const PlayersPage: FC = () => {
     setPage(0);
   };
 
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   return (
     <Box>
       <Typography variant="h4" gutterBottom sx={{ mb: 3 }}>
         Player Management
       </Typography>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
+      )}
 
       <Paper sx={{ p: 3, mb: 3 }}>
         <PlayerFiltersComponent
@@ -132,7 +133,7 @@ const PlayersPage: FC = () => {
       </Paper>
 
       <PlayerTable
-        players={mockPlayers.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)}
+        players={players}
         onView={handleView}
         onEdit={handleEdit}
         onBlock={handleBlock}
@@ -141,7 +142,7 @@ const PlayersPage: FC = () => {
       <Paper sx={{ mt: 2 }}>
         <TablePagination
           component="div"
-          count={mockPlayers.length}
+          count={totalCount}
           page={page}
           onPageChange={handleChangePage}
           rowsPerPage={rowsPerPage}

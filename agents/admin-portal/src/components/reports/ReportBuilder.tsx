@@ -1,4 +1,5 @@
-import { FC, useState } from 'react';
+import { useState } from 'react';
+import type { FC } from 'react';
 import {
   Card,
   CardContent,
@@ -60,7 +61,7 @@ const ReportBuilder: FC = () => {
         </Typography>
 
         <Grid container spacing={3}>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <TextField
               fullWidth
               select
@@ -74,7 +75,7 @@ const ReportBuilder: FC = () => {
             </TextField>
           </Grid>
 
-          <Grid item xs={12} md={3}>
+          <Grid size={{ xs: 12, md: 3 }}>
             <TextField
               fullWidth
               select
@@ -91,7 +92,7 @@ const ReportBuilder: FC = () => {
             </TextField>
           </Grid>
 
-          <Grid item xs={12} md={3}>
+          <Grid size={{ xs: 12, md: 3 }}>
             <TextField
               fullWidth
               select
@@ -105,7 +106,7 @@ const ReportBuilder: FC = () => {
             </TextField>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <Typography variant="subtitle2" gutterBottom>
               Select Metrics
             </Typography>
@@ -126,7 +127,7 @@ const ReportBuilder: FC = () => {
           </Grid>
 
           {config.metrics.length > 0 && (
-            <Grid item xs={12}>
+            <Grid size={{ xs: 12 }}>
               <Box sx={{ mb: 2 }}>
                 <Typography variant="subtitle2" gutterBottom>Selected Metrics:</Typography>
                 {config.metrics.map(metric => (
@@ -141,7 +142,7 @@ const ReportBuilder: FC = () => {
             </Grid>
           )}
 
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <Box sx={{ display: 'flex', gap: 2 }}>
               <Button variant="contained" startIcon={<Download />}>
                 Generate Report

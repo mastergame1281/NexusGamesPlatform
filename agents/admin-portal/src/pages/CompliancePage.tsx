@@ -11,10 +11,10 @@ const CompliancePage: FC = () => {
       </Typography>
 
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <KYCReviewQueue />
         </Grid>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <ResponsibleGambling />
         </Grid>
       </Grid>

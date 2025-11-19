@@ -12,19 +12,19 @@ const GamesPage: FC = () => {
       </Typography>
 
       <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <GamePerformance />
         </Grid>
       </Grid>
 
       <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <GameProviders />
         </Grid>
       </Grid>
 
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={{ xs: 12 }}>
           <GameCatalog />
         </Grid>
       </Grid>

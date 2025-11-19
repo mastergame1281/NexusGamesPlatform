@@ -15,6 +15,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { KycModule } from './modules/kyc/kyc.module';
 import { BonusModule } from './modules/bonus/bonus.module';
 import { HealthModule } from './modules/health/health.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -40,6 +41,7 @@ import { PlayerLoyalty } from './modules/bonus/entities/player-loyalty.entity';
 import { Mission } from './modules/bonus/entities/mission.entity';
 import { PlayerMission } from './modules/bonus/entities/player-mission.entity';
 import { Notification } from './modules/bonus/entities/notification.entity';
+import { Admin } from './modules/auth/entities/admin.entity';
 
 @Module({
   imports: [
@@ -78,6 +80,7 @@ import { Notification } from './modules/bonus/entities/notification.entity';
           Mission,
           PlayerMission,
           Notification,
+          Admin,
         ],
         dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
         synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
@@ -106,6 +109,7 @@ import { Notification } from './modules/bonus/entities/notification.entity';
     AuditModule,
     KycModule,
     BonusModule,
+    AdminModule,
   ],
 })
 export class AppModule {}

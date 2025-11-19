@@ -1,4 +1,5 @@
-import { FC, useState } from 'react';
+import { useState, useEffect } from 'react';
+import type { FC } from 'react';
 import {
   Card,
   CardContent,
@@ -13,8 +14,11 @@ import {
   TextField,
   MenuItem,
   Box,
+  CircularProgress,
+  Alert,
 } from '@mui/material';
 import { Edit, BarChart } from '@mui/icons-material';
+import adminApiClient from '../../services/apiClient';
 
 interface Game {
   id: string;
@@ -27,17 +31,58 @@ interface Game {
   popularity: number;
 }
 
-const mockGames: Game[] = [
-  { id: '1', name: 'Mega Fortune', provider: 'NetEnt', category: 'Slots', rtp: 96.5, enabled: true, thumbnail: 'https://via.placeholder.com/300x200/1976d2/fff?text=Mega+Fortune', popularity: 95 },
-  { id: '2', name: 'Blackjack Pro', provider: 'Evolution', category: 'Table', rtp: 99.5, enabled: true, thumbnail: 'https://via.placeholder.com/300x200/2e7d32/fff?text=Blackjack+Pro', popularity: 88 },
-  { id: '3', name: 'Roulette Live', provider: 'Pragmatic', category: 'Live', rtp: 97.3, enabled: true, thumbnail: 'https://via.placeholder.com/300x200/d32f2f/fff?text=Roulette+Live', popularity: 92 },
-  { id: '4', name: 'Book of Dead', provider: 'Play\'n GO', category: 'Slots', rtp: 94.2, enabled: false, thumbnail: 'https://via.placeholder.com/300x200/ed6c02/fff?text=Book+of+Dead', popularity: 85 },
-  { id: '5', name: 'Lightning Roulette', provider: 'Evolution', category: 'Live', rtp: 97.3, enabled: true, thumbnail: 'https://via.placeholder.com/300x200/9c27b0/fff?text=Lightning+Roulette', popularity: 98 },
-  { id: '6', name: 'Starburst', provider: 'NetEnt', category: 'Slots', rtp: 96.1, enabled: true, thumbnail: 'https://via.placeholder.com/300x200/0288d1/fff?text=Starburst', popularity: 90 },
-];
-
 const GameCatalog: FC = () => {
+  const [games, setGames] = useState<Game[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [filter, setFilter] = useState({ category: '', provider: '', search: '' });
+
+  useEffect(() => {
+    const fetchGames = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await adminApiClient.getGames({
+          provider: filter.provider || undefined,
+        });
+
+        // Transform API response to match Game interface
+        const transformedGames: Game[] = data.games.map((g: { id: string; name: string; provider: { name: string }; categories: string[]; status: string; thumbnail: string; featured: boolean }) => ({
+          id: g.id,
+          name: g.name,
+          provider: g.provider.name,
+          category: g.categories[0] || 'Other',
+          rtp: 96.0, // Default RTP, real value would come from game config
+          enabled: g.status === 'ACTIVE',
+          thumbnail: g.thumbnail || 'https://via.placeholder.com/300x200/1976d2/fff?text=Game',
+          popularity: g.featured ? 95 : 75,
+        }));
+
+        setGames(transformedGames);
+      } catch (err) {
+        console.error('[GameCatalog] Failed to fetch games:', err);
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load games';
+        setError(errorMessage);
+        setGames([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchGames();
+  }, [filter.provider]);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
+            <CircularProgress />
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -46,8 +91,14 @@ const GameCatalog: FC = () => {
           Game Catalog
         </Typography>
 
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }}>
+            {error}
+          </Alert>
+        )}
+
         <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               label="Search Games"
@@ -55,7 +106,7 @@ const GameCatalog: FC = () => {
               onChange={(e) => setFilter({ ...filter, search: e.target.value })}
             />
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               select
@@ -69,7 +120,7 @@ const GameCatalog: FC = () => {
               <MenuItem value="Live">Live Casino</MenuItem>
             </TextField>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               select
@@ -87,8 +138,8 @@ const GameCatalog: FC = () => {
         </Grid>
 
         <Grid container spacing={3}>
-          {mockGames.map((game) => (
-            <Grid item xs={12} sm={6} md={4} key={game.id}>
+          {games.map((game) => (
+            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={game.id}>
               <Card variant="outlined">
                 <CardMedia
                   component="img"

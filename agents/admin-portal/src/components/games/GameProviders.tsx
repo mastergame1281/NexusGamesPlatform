@@ -73,7 +73,7 @@ const GameProviders: FC = () => {
                   <TableCell align="right">{provider.gamesCount}</TableCell>
                   <TableCell>{provider.integration}</TableCell>
                   <TableCell>
-                    <Chip label={provider.status} size="small" color={getStatusColor(provider.status) as any} />
+                    <Chip label={provider.status} size="small" color={getStatusColor(provider.status)} />
                   </TableCell>
                   <TableCell>
                     <Switch checked={provider.enabled} size="small" />

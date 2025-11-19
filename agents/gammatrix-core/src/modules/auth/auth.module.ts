@@ -9,6 +9,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { Player } from '../player/entities/player.entity';
 import { Session } from '../session/entities/session.entity';
+import { Admin } from './entities/admin.entity';
 import { PlayerModule } from '../player/player.module';
 import { SessionModule } from '../session/session.module';
 
@@ -26,7 +27,7 @@ import { SessionModule } from '../session/session.module';
         },
       }),
     }),
-    TypeOrmModule.forFeature([Player, Session]),
+    TypeOrmModule.forFeature([Player, Session, Admin]),
     PlayerModule,
     SessionModule,
   ],
