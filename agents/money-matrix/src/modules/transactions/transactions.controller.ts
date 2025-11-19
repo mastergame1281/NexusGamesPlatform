@@ -1,10 +1,21 @@
-import { Controller, Post, Get, Param, Body, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Param, Body, UseGuards, Req, Query } from '@nestjs/common';
 import { TransactionService } from './services/transaction.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 
 @Controller('transactions')
 export class TransactionsController {
   constructor(private readonly transactionService: TransactionService) {}
+
+  @Get()
+  async getAllTransactions(
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string
+  ) {
+    return this.transactionService.findAll(
+      limit ? parseInt(limit, 10) : 50,
+      offset ? parseInt(offset, 10) : 0
+    );
+  }
 
   @Post()
   async createTransaction(@Body() dto: CreateTransactionDto) {

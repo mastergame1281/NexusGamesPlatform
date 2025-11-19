@@ -165,6 +165,17 @@ export class TransactionService {
     return transaction;
   }
 
+  async findAll(limit = 50, offset = 0): Promise<{ transactions: Transaction[]; total: number }> {
+    const [transactions, total] = await this.transactionRepo.findAndCount({
+      order: { createdAt: 'DESC' },
+      take: limit,
+      skip: offset,
+      relations: ['provider']
+    });
+
+    return { transactions, total };
+  }
+
   async findByUserId(userId: string, limit = 50): Promise<Transaction[]> {
     return this.transactionRepo.find({
       where: { userId },
