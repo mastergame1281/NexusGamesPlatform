@@ -34,9 +34,9 @@ function Test-Prerequisites {
     foreach ($check in $checks.GetEnumerator()) {
         try {
             & $check.Value
-            Write-Host "✓ $($check.Key)" -ForegroundColor Green
+            Write-Host "[OK] $($check.Key)" -ForegroundColor Green
         } catch {
-            Write-Error "✗ $($check.Key) not available"
+            Write-Error "[FAIL] $($check.Key) not available"
         }
     }
 }
@@ -84,7 +84,7 @@ function Find-ExistingInfrastructure {
 }
 
 function Deploy-ExistingInfrastructure {
-    Write-Host "`n📦 Deploying from existing infrastructure..." -ForegroundColor Green
+    Write-Host "`nDeploying from existing infrastructure..." -ForegroundColor Green
     
     # Order of deployment
     $deployOrder = @(
@@ -101,7 +101,7 @@ function Deploy-ExistingInfrastructure {
     foreach ($component in $deployOrder) {
         $path = Join-Path $Config.InfraPath $component
         if (Test-Path $path) {
-            Write-Host "→ Deploying $component" -ForegroundColor Yellow
+            Write-Host "-> Deploying $component" -ForegroundColor Yellow
             Get-ChildItem "$path\*.yaml" -ErrorAction SilentlyContinue | ForEach-Object {
                 # Modify for local PostgreSQL if needed
                 if ($UseLocalPostgres -and $_.Name -match "postgres") {
@@ -116,7 +116,7 @@ function Deploy-ExistingInfrastructure {
     
     # Apply PostgreSQL external service for local instance
     if ($UseLocalPostgres) {
-        Write-Host "→ Configuring local PostgreSQL connection" -ForegroundColor Yellow
+        Write-Host "-> Configuring local PostgreSQL connection" -ForegroundColor Yellow
         $pgService = @"
 apiVersion: v1
 kind: Service
@@ -133,26 +133,27 @@ spec:
     }
 }
 
+
 function Build-DockerImages {
     if ($SkipBuild) {
         Write-Host "Skipping image builds" -ForegroundColor DarkGray
         return
     }
     
-    Write-Host "`n🔨 Building Docker images..." -ForegroundColor Green
+    Write-Host "`nBuilding Docker images..." -ForegroundColor Green
     
     $agents = Get-ChildItem -Path $Config.AgentsPath -Directory
     foreach ($agent in $agents) {
         $dockerfile = Join-Path $agent.FullName "Dockerfile"
         if (Test-Path $dockerfile) {
             $imageName = "nexusgames/$($agent.Name):latest"
-            Write-Host "→ Building $imageName" -ForegroundColor Yellow
-            
+            Write-Host "-> Building $imageName" -ForegroundColor Yellow
+
             docker build -t $imageName $agent.FullName --quiet
             if ($LASTEXITCODE -eq 0) {
-                Write-Host "  ✓ Built successfully" -ForegroundColor Green
+                Write-Host "  [OK] Built successfully" -ForegroundColor Green
             } else {
-                Write-Host "  ✗ Build failed" -ForegroundColor Red
+                Write-Host "  [FAIL] Build failed" -ForegroundColor Red
             }
         }
     }
@@ -161,7 +162,7 @@ function Build-DockerImages {
 function Initialize-LocalDatabase {
     if (-not $UseLocalPostgres) { return }
     
-    Write-Host "`n🗄️ Initializing local PostgreSQL..." -ForegroundColor Green
+    Write-Host "`nInitializing local PostgreSQL..." -ForegroundColor Green
     
     $databases = @("nexusgames", "gammatrix", "casino", "odds", "bonus", "money", "partner", "datahub", "compliance", "analytics", "whitelabel")
     
@@ -170,7 +171,7 @@ function Initialize-LocalDatabase {
         $exists = psql -U postgres -tAc $query 2>$null
         
         if (-not $exists) {
-            Write-Host "→ Creating database: $db" -ForegroundColor Yellow
+            Write-Host "-> Creating database: $db" -ForegroundColor Yellow
             psql -U postgres -c "CREATE DATABASE $db" 2>$null
         } else {
             Write-Host "  Database exists: $db" -ForegroundColor Gray
@@ -179,7 +180,7 @@ function Initialize-LocalDatabase {
 }
 
 function Show-Status {
-    Write-Host "`n📊 Deployment Status" -ForegroundColor Cyan
+    Write-Host "`nDeployment Status" -ForegroundColor Cyan
     
     # Check pods
     $pods = kubectl get pods -n $Config.Namespace --no-headers 2>$null
@@ -225,16 +226,16 @@ Write-Host "`nProject Path: $ProjectPath" -ForegroundColor Yellow
 Write-Host "PostgreSQL: $(if ($UseLocalPostgres) { 'Local (postgres/postgres)' } else { 'Container' })" -ForegroundColor Yellow
 
 # Prerequisites
-Write-Host "`n🔍 Checking prerequisites..." -ForegroundColor Green
+Write-Host "`nChecking prerequisites..." -ForegroundColor Green
 Test-Prerequisites
 
 # Find existing infrastructure
-Write-Host "`n🔍 Scanning existing infrastructure..." -ForegroundColor Green
+Write-Host "`nScanning existing infrastructure..." -ForegroundColor Green
 $existing = Find-ExistingInfrastructure
 
 # Clean if requested
 if ($Clean) {
-    Write-Host "`n🧹 Cleaning existing deployment..." -ForegroundColor Yellow
+    Write-Host "`nCleaning existing deployment..." -ForegroundColor Yellow
     kubectl delete namespace $Config.Namespace --ignore-not-found 2>$null
     Start-Sleep -Seconds 3
 }
@@ -259,14 +260,14 @@ if ($existing.KubernetesConfigs) {
 }
 
 # Wait for stability
-Write-Host "`n⏳ Waiting for services to stabilize..." -ForegroundColor Yellow
+Write-Host "`nWaiting for services to stabilize..." -ForegroundColor Yellow
 Start-Sleep -Seconds 10
 
 # Show final status
 Show-Status
 
 # Display access URLs
-Write-Host "`n🔗 Access URLs:" -ForegroundColor Cyan
+Write-Host "`nAccess URLs:" -ForegroundColor Cyan
 @"
   API Gateway:    http://localhost:30300
   GraphQL:        http://localhost:30400/graphql
@@ -276,10 +277,10 @@ Write-Host "`n🔗 Access URLs:" -ForegroundColor Cyan
   Kafka UI:       http://localhost:30880
 "@ | Write-Host -ForegroundColor White
 
-Write-Host "`n✅ Deployment complete!" -ForegroundColor Green
+Write-Host "`nDeployment complete!" -ForegroundColor Green
 
 # Useful commands
-Write-Host "`n💡 Useful commands:" -ForegroundColor Yellow
+Write-Host "`nUseful commands:" -ForegroundColor Yellow
 @"
   View logs:      kubectl logs -f deploy/api-gateway -n nexusgames
   Port forward:   kubectl port-forward svc/api-gateway 3000:3000 -n nexusgames
