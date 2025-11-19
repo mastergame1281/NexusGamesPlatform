@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
 import { AggregatorService } from '../aggregator/aggregator.service';
 import { AggregatorGameMapping } from '../entities/aggregator-game-mapping.entity';
 import { GscSyncStatus, SyncStatus } from '../entities/gsc-sync-status.entity';
@@ -256,8 +257,8 @@ export class GameSyncService {
 
         internalGameId = game.id;
       } else {
-        // Generate placeholder ID if no external repository
-        internalGameId = `gsc_${gscGame.gameCode}`;
+        // Generate placeholder UUID if no external repository
+        internalGameId = randomUUID();
       }
 
       // Create mapping

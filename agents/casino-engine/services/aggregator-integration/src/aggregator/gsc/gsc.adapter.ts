@@ -153,15 +153,60 @@ export class GscAdapter extends BaseAggregatorAdapter {
       ...(gameType && { game_type: gameType })
     };
 
-    const response = await this.request<GscGameListResponse>(
+    this.logger.debug(`Getting games for product ${productCode} with params: ${JSON.stringify(queryParams)}`);
+
+    const response = await this.request<GscGameListResponse | any[]>(
       'GET',
       GSC_API_PATHS.GAME_LIST,
       undefined,
       queryParams
     );
 
+    const isArray = Array.isArray(response);
+    this.logger.debug(`Games response type: ${isArray ? 'array' : typeof response}`);
+
+    // Handle direct array response
+    if (isArray) {
+      this.logger.log(`Successfully fetched ${response.length} games for product ${productCode}`);
+      return response.map((g: any) => ({
+        gameCode: g.game_code,
+        gameName: g.game_name || g.game_title,
+        productCode: g.product_code || productCode,
+        gameType: g.game_type,
+        status: g.status,
+        supportCurrency: g.support_currency || [],
+        allowFreeRound: g.allow_free_round || false,
+        metadata: {
+          langName: g.lang_name,
+          langIcon: g.lang_icon
+        }
+      }));
+    }
+
+    // Handle actual GSC response format: { code, message, provider_games }
+    const anyResponse = response as any;
+    if (anyResponse.provider_games !== undefined) {
+      const games = anyResponse.provider_games;
+      this.logger.log(`Successfully fetched ${games.length} games for product ${productCode}`);
+      return games.map((g: any) => ({
+        gameCode: g.game_code,
+        gameName: g.game_name || g.game_title,
+        productCode: g.product_code || productCode,
+        gameType: g.game_type,
+        status: g.status,
+        supportCurrency: g.support_currency ? [g.support_currency] : [],
+        allowFreeRound: g.allow_free_round || false,
+        metadata: {
+          langName: g.lang_name,
+          langIcon: g.lang_icon,
+          imageUrl: g.image_url
+        }
+      }));
+    }
+
+    // Handle wrapped response (documented format with game_list)
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
-      throw new Error(`Failed to get games: ${response.message}`);
+      throw new Error(`Failed to get games: ${response.message || JSON.stringify(response)}`);
     }
 
     return response.data.game_list.map(g => ({
