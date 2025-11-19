@@ -10,12 +10,12 @@
 ## 📦 Package Contents
 
 ### Core Files
-- **[master-deploy.ps1](computer:///mnt/user-data/outputs/master-deploy.ps1)** - Intelligent deployment using existing infrastructure
-- **[nexusgames-optimized.yaml](computer:///mnt/user-data/outputs/nexusgames-optimized.yaml)** - Optimized K8s config with local PostgreSQL
-- **[docker-compose.optimized.yml](computer:///mnt/user-data/outputs/docker-compose.optimized.yml)** - Docker Compose alternative
-- **[deploy-optimized.ps1](computer:///mnt/user-data/outputs/deploy-optimized.ps1)** - Simplified deployment script
-- **[init-local.sql](computer:///mnt/user-data/outputs/init-local.sql)** - PostgreSQL initialization
-- **[README-OPTIMIZED.md](computer:///mnt/user-data/outputs/README-OPTIMIZED.md)** - Complete documentation
+- **master-deploy.ps1** - Intelligent deployment using existing infrastructure
+- **nexusgames-optimized.yaml** - Optimized K8s config with host PostgreSQL
+- **docker-compose.optimized.yml** - Docker Compose alternative
+- **kustomization.yaml** - Kustomize overlay configuration
+- **data/postgres.yaml** - ExternalName service for host PostgreSQL
+- **agents/*.yaml** - Individual agent deployments
 
 ## ⚡ Key Optimizations
 
@@ -26,9 +26,9 @@
 - **Minimal documentation** - Tables over paragraphs
 
 ### Infrastructure
-- **Local PostgreSQL** - Uses existing postgres/postgres
+- **Host PostgreSQL** - Uses host machine's postgres via ExternalName service
 - **Simplified networking** - host.docker.internal
-- **Smart detection** - Finds and uses existing configs
+- **Kustomize support** - Modular configs in agents/, data/, messaging/
 - **Efficient builds** - Parallel Docker builds
 
 ### Development Speed
