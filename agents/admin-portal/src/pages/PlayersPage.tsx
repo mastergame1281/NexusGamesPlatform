@@ -34,7 +34,8 @@ const PlayersPage: FC = () => {
       });
 
       // Transform API response to match Player interface
-      const transformedPlayers: Player[] = data.players.map((p: { id: string; firstName: string; lastName: string; email: string; status: string; createdAt: string }) => ({
+      const playersData = data.data || data.players || [];
+      const transformedPlayers: Player[] = playersData.map((p: { id: string; firstName: string; lastName: string; email: string; status: string; createdAt: string }) => ({
         id: p.id,
         name: `${p.firstName} ${p.lastName}`,
         email: p.email,
