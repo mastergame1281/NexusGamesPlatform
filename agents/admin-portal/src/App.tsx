@@ -8,6 +8,7 @@ import FinancialPage from './pages/FinancialPage';
 import GamesPage from './pages/GamesPage';
 import CompliancePage from './pages/CompliancePage';
 import ReportsPage from './pages/ReportsPage';
+import AggregatorsPage from './pages/AggregatorsPage';
 import DashboardLayout from './components/layout/DashboardLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
 
@@ -45,6 +46,7 @@ const App: FC = () => {
             <Route path="financial" element={<FinancialPage />} />
             <Route path="compliance" element={<CompliancePage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="aggregators" element={<AggregatorsPage />} />
             <Route path="settings" element={<div>Settings Page</div>} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

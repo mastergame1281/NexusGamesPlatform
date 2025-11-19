@@ -489,6 +489,144 @@ class AdminApiClient {
     });
     return data;
   }
+
+  // ==================== GSC AGGREGATOR ====================
+
+  /**
+   * Get GSC products list
+   * GET /aggregator/sync/products -> aggregator-integration
+   */
+  async getGscProducts() {
+    const { data } = await this.client.get('/aggregator/sync/products');
+    return data;
+  }
+
+  /**
+   * Get GSC sync status
+   * GET /aggregator/sync/status -> aggregator-integration
+   */
+  async getGscSyncStatus() {
+    const { data } = await this.client.get('/aggregator/sync/status');
+    return data;
+  }
+
+  /**
+   * Sync GSC product games
+   * POST /aggregator/sync/product/:productCode -> aggregator-integration
+   */
+  async syncGscProduct(productCode: number) {
+    const { data } = await this.client.post(`/aggregator/sync/product/${productCode}`);
+    return data;
+  }
+
+  /**
+   * Sync all GSC products
+   * POST /aggregator/sync/all -> aggregator-integration
+   */
+  async syncAllGscProducts() {
+    const { data } = await this.client.post('/aggregator/sync/all');
+    return data;
+  }
+
+  /**
+   * Preview GSC games for a product
+   * GET /aggregator/sync/preview/:productCode -> aggregator-integration
+   */
+  async previewGscGames(productCode: number, page?: number, limit?: number) {
+    const { data } = await this.client.get(`/aggregator/sync/preview/${productCode}`, {
+      params: { page, limit }
+    });
+    return data;
+  }
+
+  /**
+   * Run GSC reconciliation
+   * POST /aggregator/reconciliation/run -> aggregator-integration
+   */
+  async runGscReconciliation(startTime: number, endTime: number) {
+    const { data } = await this.client.post('/aggregator/reconciliation/run', {
+      startTime,
+      endTime
+    });
+    return data;
+  }
+
+  /**
+   * Run GSC reconciliation for last N hours
+   * POST /aggregator/reconciliation/run/hours/:hours -> aggregator-integration
+   */
+  async runGscReconciliationHours(hours: number) {
+    const { data } = await this.client.post(`/aggregator/reconciliation/run/hours/${hours}`);
+    return data;
+  }
+
+  /**
+   * Get GSC reconciliation stats
+   * GET /aggregator/reconciliation/stats -> aggregator-integration
+   */
+  async getGscReconciliationStats(startDate: string, endDate: string) {
+    const { data } = await this.client.get('/aggregator/reconciliation/stats', {
+      params: { startDate, endDate }
+    });
+    return data;
+  }
+
+  /**
+   * Get unreconciled GSC transactions
+   * GET /aggregator/reconciliation/unreconciled -> aggregator-integration
+   */
+  async getGscUnreconciledTransactions(limit?: number) {
+    const { data } = await this.client.get('/aggregator/reconciliation/unreconciled', {
+      params: { limit }
+    });
+    return data;
+  }
+
+  /**
+   * Mark GSC transaction as reconciled
+   * POST /aggregator/reconciliation/mark-reconciled -> aggregator-integration
+   */
+  async markGscTransactionReconciled(wagerCode: string, notes?: string) {
+    const { data } = await this.client.post('/aggregator/reconciliation/mark-reconciled', {
+      wagerCode,
+      notes
+    });
+    return data;
+  }
+
+  /**
+   * Get GSC aggregator health
+   * GET /aggregator/health/aggregators -> aggregator-integration
+   */
+  async getGscHealth() {
+    const { data } = await this.client.get('/aggregator/health/aggregators');
+    return data;
+  }
+
+  /**
+   * Save GSC configuration
+   * POST /aggregator/config -> aggregator-integration
+   */
+  async saveGscConfig(config: {
+    environment: 'staging' | 'production';
+    operatorCode: string;
+    secretKey: string;
+    callbackUrl: string;
+    defaultCurrency: string;
+    ipWhitelist: string;
+  }) {
+    const { data } = await this.client.post('/aggregator/config', config);
+    return data;
+  }
+
+  /**
+   * Test GSC connection
+   * POST /aggregator/config/test -> aggregator-integration
+   */
+  async testGscConnection() {
+    const { data } = await this.client.post('/aggregator/config/test');
+    return data;
+  }
 }
 
 // Export singleton instance

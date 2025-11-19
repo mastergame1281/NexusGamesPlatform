@@ -25,6 +25,7 @@ import {
   Assessment as ReportsIcon,
   Settings as SettingsIcon,
   Logout as LogoutIcon,
+  Hub as AggregatorsIcon,
 } from '@mui/icons-material';
 import { useAppDispatch } from '../../hooks/useAppDispatch';
 import { logout } from '../../features/auth/authSlice';
@@ -41,6 +42,7 @@ const menuItems: MenuItem[] = [
   { text: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard' },
   { text: 'Players', icon: <PeopleIcon />, path: '/players' },
   { text: 'Games', icon: <GamesIcon />, path: '/games' },
+  { text: 'Aggregators', icon: <AggregatorsIcon />, path: '/aggregators' },
   { text: 'Financial', icon: <FinancialIcon />, path: '/financial' },
   { text: 'Compliance', icon: <ComplianceIcon />, path: '/compliance' },
   { text: 'Reports', icon: <ReportsIcon />, path: '/reports' },

@@ -1,0 +1,264 @@
+import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
+import { AggregatorService } from '../aggregator/aggregator.service';
+import { PlayerMappingService } from '../callback/player-mapping.service';
+import { GameSyncService } from '../sync/game-sync.service';
+import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
+import { GSC_LANGUAGE_MAP } from '../aggregator/gsc/gsc.config';
+import { AggregatorLaunchParams } from '../aggregator/base-aggregator.adapter';
+
+export interface LaunchOptions {
+  language?: string;
+  platform?: string;
+  playerIp: string;
+  returnUrl?: string;
+  isDemo?: boolean;
+}
+
+export interface LaunchResult {
+  url: string;
+  sessionId: string;
+}
+
+// Interface for external player service
+export interface PlayerServiceClient {
+  findById(playerId: string): Promise<PlayerData>;
+}
+
+// Interface for external session service
+export interface SessionServiceClient {
+  create(data: SessionData): Promise<{ id: string }>;
+}
+
+export interface PlayerData {
+  id: string;
+  username: string;
+  currency: string;
+  tenantId?: string;
+}
+
+export interface SessionData {
+  playerId: string;
+  gameId: string;
+  metadata: Record<string, any>;
+}
+
+@Injectable()
+export class GameLaunchService {
+  private readonly logger = new Logger(GameLaunchService.name);
+
+  private playerService: PlayerServiceClient | null = null;
+  private sessionService: SessionServiceClient | null = null;
+
+  constructor(
+    private configService: ConfigService,
+    private aggregatorService: AggregatorService,
+    private playerMappingService: PlayerMappingService,
+    private gameSyncService: GameSyncService,
+    private currencyService: GscCurrencyService
+  ) {}
+
+  /**
+   * Set player service client
+   */
+  setPlayerService(service: PlayerServiceClient): void {
+    this.playerService = service;
+  }
+
+  /**
+   * Set session service client
+   */
+  setSessionService(service: SessionServiceClient): void {
+    this.sessionService = service;
+  }
+
+  /**
+   * Launch a game for a player
+   */
+  async launchGame(
+    playerId: string,
+    gameId: string,
+    options: LaunchOptions
+  ): Promise<LaunchResult> {
+    // Get game mapping
+    let gameMapping = await this.gameSyncService.getGameMapping(gameId);
+    if (!gameMapping) {
+      // Try by internal ID
+      gameMapping = await this.gameSyncService.getGameMappingByInternalId(gameId);
+      if (!gameMapping) {
+        throw new NotFoundException('Game not available via GSC');
+      }
+    }
+
+    // Get member account
+    const memberAccount = await this.playerMappingService.getOrCreateMemberAccount(playerId);
+
+    // Get player details
+    let player: PlayerData = {
+      id: playerId,
+      username: memberAccount,
+      currency: 'USD'
+    };
+
+    if (this.playerService) {
+      player = await this.playerService.findById(playerId);
+    }
+
+    // Create session
+    let sessionId: string = crypto.randomUUID();
+
+    if (this.sessionService) {
+      const session = await this.sessionService.create({
+        playerId,
+        gameId: gameMapping.internalGameId,
+        metadata: {
+          aggregator: 'GSC',
+          productCode: gameMapping.productCode,
+          externalGameId: gameMapping.externalId
+        }
+      });
+      sessionId = session.id;
+    }
+
+    // Generate session password
+    const password = this.generateSessionPassword(sessionId);
+
+    // Convert currency
+    const gscCurrency = this.currencyService.toGscCurrency(player.currency);
+
+    // Build launch params
+    const launchParams: AggregatorLaunchParams = {
+      memberAccount,
+      password,
+      nickname: player.username,
+      currency: gscCurrency,
+      gameCode: gameMapping.externalId,
+      productCode: gameMapping.productCode,
+      gameType: gameMapping.gameType?.toUpperCase() || 'SLOT',
+      languageCode: this.mapLanguage(options.language),
+      ip: options.playerIp,
+      platform: this.mapPlatform(options.platform),
+      operatorLobbyUrl: options.returnUrl || this.configService.get('DEFAULT_LOBBY_URL')
+    };
+
+    // Launch game via GSC
+    const gscAdapter = this.aggregatorService.getGscAdapter();
+    const gameUrl = await gscAdapter.launchGame(launchParams);
+
+    this.logger.log(`Launched game ${gameMapping.externalId} for player ${playerId}`);
+
+    return {
+      url: gameUrl,
+      sessionId
+    };
+  }
+
+  /**
+   * Launch super lobby
+   */
+  async launchSuperLobby(
+    playerId: string,
+    options: LaunchOptions
+  ): Promise<LaunchResult> {
+    // Get member account
+    const memberAccount = await this.playerMappingService.getOrCreateMemberAccount(playerId);
+
+    // Get player details
+    let player: PlayerData = {
+      id: playerId,
+      username: memberAccount,
+      currency: 'USD'
+    };
+
+    if (this.playerService) {
+      player = await this.playerService.findById(playerId);
+    }
+
+    // Create session
+    let sessionId: string = crypto.randomUUID();
+
+    if (this.sessionService) {
+      const session = await this.sessionService.create({
+        playerId,
+        gameId: 'super-lobby',
+        metadata: {
+          aggregator: 'GSC',
+          type: 'super-lobby'
+        }
+      });
+      sessionId = session.id;
+    }
+
+    // Generate session password
+    const password = this.generateSessionPassword(sessionId);
+
+    // Convert currency
+    const gscCurrency = this.currencyService.toGscCurrency(player.currency);
+
+    // Launch super lobby via GSC
+    const gscAdapter = this.aggregatorService.getGscAdapter();
+    const lobbyUrl = await gscAdapter.launchSuperLobby({
+      memberAccount,
+      password,
+      nickname: player.username,
+      currency: gscCurrency,
+      languageCode: this.mapLanguage(options.language),
+      ip: options.playerIp,
+      platform: this.mapPlatform(options.platform),
+      operatorLobbyUrl: options.returnUrl || this.configService.get('DEFAULT_LOBBY_URL')
+    });
+
+    this.logger.log(`Launched super lobby for player ${playerId}`);
+
+    return {
+      url: lobbyUrl,
+      sessionId
+    };
+  }
+
+  /**
+   * Get game history URL
+   */
+  async getGameHistory(wagerCode: string): Promise<string> {
+    const gscAdapter = this.aggregatorService.getGscAdapter();
+    return gscAdapter.getGameHistory(wagerCode);
+  }
+
+  /**
+   * Generate session password
+   */
+  private generateSessionPassword(sessionId: string): string {
+    const secretKey = this.configService.get<string>('GSC_SECRET_KEY', '');
+    return crypto
+      .createHash('md5')
+      .update(`${sessionId}${secretKey}`)
+      .digest('hex')
+      .substring(0, 16);
+  }
+
+  /**
+   * Map language code to GSC format
+   */
+  private mapLanguage(language?: string): string {
+    if (!language) return 'en-US';
+    return GSC_LANGUAGE_MAP[language] || 'en-US';
+  }
+
+  /**
+   * Map platform to GSC format
+   */
+  private mapPlatform(platform?: string): string {
+    const mapping: Record<string, string> = {
+      'web': 'WEB',
+      'desktop': 'WEB',
+      'mobile': 'MOBILE',
+      'mobile-web': 'MOBILE_WEB',
+      'app': 'APP',
+      'ios': 'APP',
+      'android': 'APP'
+    };
+
+    return mapping[platform?.toLowerCase() || 'web'] || 'WEB';
+  }
+}

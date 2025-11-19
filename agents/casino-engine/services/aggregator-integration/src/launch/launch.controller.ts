@@ -1,0 +1,345 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Param,
+  Query,
+  Logger,
+  HttpException,
+  HttpStatus
+} from '@nestjs/common';
+import { GameLaunchService, LaunchOptions } from './game-launch.service';
+import { GscFreeRoundService } from './gsc-freeround.service';
+import { GscWageringService } from './gsc-wagering.service';
+import { IsString, IsNumber, IsArray, IsOptional, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+
+// DTOs
+class LaunchGameDto {
+  @IsString()
+  playerId: string;
+
+  @IsString()
+  gameId: string;
+
+  @IsString()
+  @IsOptional()
+  language?: string;
+
+  @IsString()
+  @IsOptional()
+  platform?: string;
+
+  @IsString()
+  playerIp: string;
+
+  @IsString()
+  @IsOptional()
+  returnUrl?: string;
+}
+
+class LaunchSuperLobbyDto {
+  @IsString()
+  playerId: string;
+
+  @IsString()
+  @IsOptional()
+  language?: string;
+
+  @IsString()
+  @IsOptional()
+  platform?: string;
+
+  @IsString()
+  playerIp: string;
+
+  @IsString()
+  @IsOptional()
+  returnUrl?: string;
+}
+
+class BetValueDto {
+  @IsNumber()
+  coinValue: number;
+
+  @IsNumber()
+  betLevel: number;
+}
+
+class CreateFreeRoundDto {
+  @IsString()
+  playerId: string;
+
+  @IsString()
+  bonusId: string;
+
+  @IsArray()
+  @IsString({ each: true })
+  gameIds: string[];
+
+  @IsNumber()
+  rounds: number;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BetValueDto)
+  betValues: BetValueDto[];
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
+}
+
+class CancelFreeRoundDto {
+  @IsString()
+  playerId: string;
+
+  @IsString()
+  bonusId: string;
+}
+
+@Controller('launch')
+export class LaunchController {
+  private readonly logger = new Logger(LaunchController.name);
+
+  constructor(
+    private gameLaunchService: GameLaunchService,
+    private freeRoundService: GscFreeRoundService,
+    private wageringService: GscWageringService
+  ) {}
+
+  /**
+   * Launch a game
+   */
+  @Post('game')
+  async launchGame(@Body() dto: LaunchGameDto) {
+    this.logger.log(`Launching game ${dto.gameId} for player ${dto.playerId}`);
+
+    try {
+      const options: LaunchOptions = {
+        language: dto.language,
+        platform: dto.platform,
+        playerIp: dto.playerIp,
+        returnUrl: dto.returnUrl
+      };
+
+      const result = await this.gameLaunchService.launchGame(
+        dto.playerId,
+        dto.gameId,
+        options
+      );
+
+      return {
+        success: true,
+        data: result
+      };
+    } catch (error) {
+      this.logger.error('Failed to launch game', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Launch super lobby
+   */
+  @Post('super-lobby')
+  async launchSuperLobby(@Body() dto: LaunchSuperLobbyDto) {
+    this.logger.log(`Launching super lobby for player ${dto.playerId}`);
+
+    try {
+      const options: LaunchOptions = {
+        language: dto.language,
+        platform: dto.platform,
+        playerIp: dto.playerIp,
+        returnUrl: dto.returnUrl
+      };
+
+      const result = await this.gameLaunchService.launchSuperLobby(dto.playerId, options);
+
+      return {
+        success: true,
+        data: result
+      };
+    } catch (error) {
+      this.logger.error('Failed to launch super lobby', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Get game history URL
+   */
+  @Get('history/:wagerCode')
+  async getGameHistory(@Param('wagerCode') wagerCode: string) {
+    try {
+      const url = await this.gameLaunchService.getGameHistory(wagerCode);
+
+      return {
+        success: true,
+        data: { url }
+      };
+    } catch (error) {
+      this.logger.error('Failed to get game history', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Create free round
+   */
+  @Post('freeround')
+  async createFreeRound(@Body() dto: CreateFreeRoundDto) {
+    this.logger.log(`Creating free round for player ${dto.playerId}`);
+
+    try {
+      const bonusCode = await this.freeRoundService.createFreeRound({
+        playerId: dto.playerId,
+        bonusId: dto.bonusId,
+        gameIds: dto.gameIds,
+        rounds: dto.rounds,
+        betValues: dto.betValues,
+        currency: dto.currency
+      });
+
+      return {
+        success: true,
+        data: { bonusCode }
+      };
+    } catch (error) {
+      this.logger.error('Failed to create free round', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Cancel free round
+   */
+  @Post('freeround/cancel')
+  async cancelFreeRound(@Body() dto: CancelFreeRoundDto) {
+    this.logger.log(`Cancelling free round for player ${dto.playerId}`);
+
+    try {
+      await this.freeRoundService.cancelFreeRound(dto.playerId, dto.bonusId);
+
+      return {
+        success: true,
+        message: 'Free round cancelled'
+      };
+    } catch (error) {
+      this.logger.error('Failed to cancel free round', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Get player's free rounds
+   */
+  @Get('freeround/player/:playerId')
+  async getPlayerFreeRounds(@Param('playerId') playerId: string) {
+    try {
+      const freeRounds = await this.freeRoundService.getPlayerFreeRounds(playerId);
+
+      return {
+        success: true,
+        data: freeRounds
+      };
+    } catch (error) {
+      this.logger.error('Failed to get player free rounds', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Get bet scales for games
+   */
+  @Get('betscales')
+  async getBetScales(@Query('gameIds') gameIds: string) {
+    try {
+      const ids = gameIds.split(',');
+      const betScales = await this.freeRoundService.getGameBetScales(ids);
+
+      return {
+        success: true,
+        data: betScales
+      };
+    } catch (error) {
+      this.logger.error('Failed to get bet scales', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * Get wagering summary for player
+   */
+  @Get('wagering/:playerId')
+  async getWageringSummary(
+    @Param('playerId') playerId: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string
+  ) {
+    try {
+      const summary = await this.wageringService.getWageringSummary(
+        playerId,
+        startDate ? new Date(startDate) : undefined,
+        endDate ? new Date(endDate) : undefined
+      );
+
+      return {
+        success: true,
+        data: summary
+      };
+    } catch (error) {
+      this.logger.error('Failed to get wagering summary', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+}
