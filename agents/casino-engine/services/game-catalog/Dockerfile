@@ -15,7 +15,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 COPY --from=builder /app/services/game-catalog/dist ./dist
-COPY --from=builder /app/services/game-catalog/node_modules ./node_modules
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/services/game-catalog/package.json ./
 
 EXPOSE 3001

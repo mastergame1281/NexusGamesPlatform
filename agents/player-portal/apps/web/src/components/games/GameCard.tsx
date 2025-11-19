@@ -8,12 +8,16 @@ interface GameCardProps {
   game: {
     id: string;
     name: string;
-    provider: string;
-    category: string;
+    provider: string | { id: string; name: string; code: string } | null;
+    category?: string;
+    type?: string;
     thumbnail: string;
     rtp?: number;
     popular?: boolean;
+    popularityScore?: number;
     new?: boolean;
+    isNew?: boolean;
+    isFeatured?: boolean;
   };
   onPlay: (gameId: string, mode: 'real' | 'demo') => void;
 }
@@ -64,12 +68,12 @@ export default function GameCard({ game, onPlay }: GameCardProps) {
 
         {/* Badges */}
         <div className="absolute top-2 left-2 flex flex-col gap-1">
-          {game.new && (
+          {(game.new || game.isNew) && (
             <span className="px-2 py-1 bg-green-500 text-white text-xs font-bold rounded">
               NEW
             </span>
           )}
-          {game.popular && (
+          {(game.popular || game.isFeatured || (game.popularityScore && game.popularityScore > 50)) && (
             <span className="px-2 py-1 bg-yellow-500 text-white text-xs font-bold rounded">
               HOT
             </span>
@@ -91,7 +95,11 @@ export default function GameCard({ game, onPlay }: GameCardProps) {
       {/* Info */}
       <div className="p-3">
         <h3 className="text-white font-semibold truncate">{game.name}</h3>
-        <p className="text-gray-400 text-sm truncate">{game.provider}</p>
+        <p className="text-gray-400 text-sm truncate">
+          {typeof game.provider === 'string'
+            ? game.provider
+            : game.provider?.name || 'Unknown Provider'}
+        </p>
         {game.rtp && (
           <p className="text-xs text-gray-500 mt-1">RTP: {game.rtp}%</p>
         )}
