@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import type { FC } from 'react';
 import {
   Card,
@@ -10,7 +11,11 @@ import {
   TableHead,
   TableRow,
   Chip,
+  CircularProgress,
+  Alert,
+  Box,
 } from '@mui/material';
+import adminApiClient from '../../services/apiClient';
 
 interface Transaction {
   id: string;
@@ -20,14 +25,6 @@ interface Transaction {
   status: 'Completed' | 'Pending' | 'Failed';
   timestamp: string;
 }
-
-const transactions: Transaction[] = [
-  { id: 'TX001', player: 'John Doe', type: 'Deposit', amount: 100, status: 'Completed', timestamp: '2 min ago' },
-  { id: 'TX002', player: 'Jane Smith', type: 'Withdrawal', amount: 250, status: 'Pending', timestamp: '5 min ago' },
-  { id: 'TX003', player: 'Bob Wilson', type: 'Bet', amount: 50, status: 'Completed', timestamp: '8 min ago' },
-  { id: 'TX004', player: 'Alice Brown', type: 'Win', amount: 500, status: 'Completed', timestamp: '12 min ago' },
-  { id: 'TX005', player: 'Charlie Davis', type: 'Deposit', amount: 75, status: 'Failed', timestamp: '15 min ago' },
-];
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -58,12 +55,80 @@ const getTypeColor = (type: string) => {
 };
 
 const RecentTransactions: FC = () => {
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const fetchRecentTransactions = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await adminApiClient.getTransactions({ limit: 5 });
+
+        // Transform API response to match Transaction interface
+        const transformedTransactions: Transaction[] = data.transactions.map((t: { id: string; playerId: string; type: string; amount: number; status: string; createdAt: string }) => ({
+          id: t.id.slice(0, 8).toUpperCase(),
+          player: `Player ${t.playerId.slice(-4)}`,
+          type: t.type as 'Deposit' | 'Withdrawal' | 'Bet' | 'Win',
+          amount: t.amount,
+          status: t.status as 'Completed' | 'Pending' | 'Failed',
+          timestamp: getRelativeTime(new Date(t.createdAt)),
+        }));
+
+        setTransactions(transformedTransactions);
+      } catch (err) {
+        console.error('[RecentTransactions] Failed to fetch transactions:', err);
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load transactions';
+        setError(errorMessage);
+        setTransactions([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRecentTransactions();
+  }, []);
+
+  // Helper function to get relative time
+  const getRelativeTime = (date: Date): string => {
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+
+    if (diffMins < 1) return 'just now';
+    if (diffMins < 60) return `${diffMins} min ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours} hr ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    return `${diffDays} day ago`;
+  };
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
+            <CircularProgress />
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardContent>
         <Typography variant="h6" gutterBottom>
           Recent Transactions
         </Typography>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+
         <TableContainer>
           <Table>
             <TableHead>
@@ -82,11 +147,11 @@ const RecentTransactions: FC = () => {
                   <TableCell>{tx.id}</TableCell>
                   <TableCell>{tx.player}</TableCell>
                   <TableCell>
-                    <Chip label={tx.type} size="small" color={getTypeColor(tx.type) as any} />
+                    <Chip label={tx.type} size="small" color={getTypeColor(tx.type)} />
                   </TableCell>
                   <TableCell align="right">${tx.amount}</TableCell>
                   <TableCell>
-                    <Chip label={tx.status} size="small" color={getStatusColor(tx.status) as any} />
+                    <Chip label={tx.status} size="small" color={getStatusColor(tx.status)} />
                   </TableCell>
                   <TableCell>{tx.timestamp}</TableCell>
                 </TableRow>

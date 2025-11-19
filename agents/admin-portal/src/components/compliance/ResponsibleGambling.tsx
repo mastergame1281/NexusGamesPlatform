@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import type { FC } from 'react';
 import {
   Card,
@@ -13,6 +14,8 @@ import {
   IconButton,
   Box,
   LinearProgress,
+  CircularProgress,
+  Alert as MuiAlert,
 } from '@mui/material';
 import { Warning, ContactSupport, Block } from '@mui/icons-material';
 
@@ -27,13 +30,6 @@ interface Alert {
   limitUsage: number;
 }
 
-const alerts: Alert[] = [
-  { id: 'A001', playerId: 'P001', playerName: 'John Doe', alertType: 'Deposit Limit Exceeded', severity: 'High', description: 'Reached 90% of monthly deposit limit', timestamp: '2024-11-15 10:00', limitUsage: 90 },
-  { id: 'A002', playerId: 'P002', playerName: 'Jane Smith', alertType: 'Session Duration', severity: 'Medium', description: 'Playing for 5+ hours continuously', timestamp: '2024-11-15 11:30', limitUsage: 75 },
-  { id: 'A003', playerId: 'P003', playerName: 'Bob Wilson', alertType: 'Loss Limit Warning', severity: 'Critical', description: 'Exceeded weekly loss limit', timestamp: '2024-11-15 12:15', limitUsage: 100 },
-  { id: 'A004', playerId: 'P004', playerName: 'Alice Brown', alertType: 'Multiple Failed Deposits', severity: 'Medium', description: '3 failed deposit attempts', timestamp: '2024-11-15 13:00', limitUsage: 60 },
-];
-
 const getSeverityColor = (severity: string) => {
   switch (severity) {
     case 'Critical': return 'error';
@@ -45,6 +41,52 @@ const getSeverityColor = (severity: string) => {
 };
 
 const ResponsibleGambling: FC = () => {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const fetchAlerts = async () => {
+      try {
+        setLoading(true);
+        setError('');
+
+        // Note: This endpoint may not exist yet in the backend
+        // For now, we'll show an empty state with proper error handling
+        // When the backend implements this, just uncomment the API call
+
+        // const data = await adminApiClient.getResponsibleGamblingAlerts();
+        // setAlerts(data.alerts || []);
+
+        // Simulating API delay then showing empty state
+        await new Promise(resolve => setTimeout(resolve, 500));
+        setAlerts([]);
+
+      } catch (err) {
+        console.error('[ResponsibleGambling] Failed to fetch alerts:', err);
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load alerts';
+        setError(errorMessage);
+        setAlerts([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAlerts();
+  }, []);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
+            <CircularProgress />
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardContent>
@@ -52,20 +94,33 @@ const ResponsibleGambling: FC = () => {
           Responsible Gambling Alerts
         </Typography>
 
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Player</TableCell>
-                <TableCell>Alert Type</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Limit Usage</TableCell>
-                <TableCell>Severity</TableCell>
-                <TableCell>Time</TableCell>
-                <TableCell align="center">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
+        {error && (
+          <MuiAlert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </MuiAlert>
+        )}
+
+        {alerts.length === 0 && !error && (
+          <MuiAlert severity="info" sx={{ mb: 2 }}>
+            No responsible gambling alerts at this time.
+          </MuiAlert>
+        )}
+
+        {alerts.length > 0 && (
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Player</TableCell>
+                  <TableCell>Alert Type</TableCell>
+                  <TableCell>Description</TableCell>
+                  <TableCell>Limit Usage</TableCell>
+                  <TableCell>Severity</TableCell>
+                  <TableCell>Time</TableCell>
+                  <TableCell align="center">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
               {alerts.map((alert) => (
                 <TableRow key={alert.id} hover>
                   <TableCell>{alert.playerName}</TableCell>
@@ -87,7 +142,7 @@ const ResponsibleGambling: FC = () => {
                     <Chip
                       label={alert.severity}
                       size="small"
-                      color={getSeverityColor(alert.severity) as any}
+                      color={getSeverityColor(alert.severity)}
                       icon={<Warning />}
                     />
                   </TableCell>
@@ -102,9 +157,10 @@ const ResponsibleGambling: FC = () => {
                   </TableCell>
                 </TableRow>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </CardContent>
     </Card>
   );

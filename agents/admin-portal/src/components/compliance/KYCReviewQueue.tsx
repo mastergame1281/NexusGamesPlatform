@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import type { FC } from 'react';
 import {
   Card,
@@ -14,8 +15,11 @@ import {
   Avatar,
   Button,
   Box,
+  CircularProgress,
+  Alert,
 } from '@mui/material';
 import { Visibility, CheckCircle, Cancel, Flag } from '@mui/icons-material';
+import adminApiClient from '../../services/apiClient';
 
 interface KYCSubmission {
   id: string;
@@ -28,14 +32,6 @@ interface KYCSubmission {
   riskScore: number;
   priority: 'Low' | 'Medium' | 'High';
 }
-
-const submissions: KYCSubmission[] = [
-  { id: 'KYC001', playerId: 'P001', playerName: 'John Doe', email: 'john@example.com', submittedDate: '2024-11-15 09:00', documentType: 'ID + Proof of Address', status: 'Pending', riskScore: 25, priority: 'Low' },
-  { id: 'KYC002', playerId: 'P002', playerName: 'Jane Smith', email: 'jane@example.com', submittedDate: '2024-11-15 10:30', documentType: 'Passport', status: 'Under Review', riskScore: 65, priority: 'High' },
-  { id: 'KYC003', playerId: 'P003', playerName: 'Bob Wilson', email: 'bob@example.com', submittedDate: '2024-11-14 15:20', documentType: 'Driver License', status: 'Pending', riskScore: 45, priority: 'Medium' },
-  { id: 'KYC004', playerId: 'P004', playerName: 'Alice Brown', email: 'alice@example.com', submittedDate: '2024-11-14 11:00', documentType: 'ID + Bank Statement', status: 'Approved', riskScore: 15, priority: 'Low' },
-  { id: 'KYC005', playerId: 'P005', playerName: 'Charlie Davis', email: 'charlie@example.com', submittedDate: '2024-11-13 14:45', documentType: 'Passport', status: 'Rejected', riskScore: 85, priority: 'High' },
-];
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -63,6 +59,56 @@ const getRiskColor = (score: number) => {
 };
 
 const KYCReviewQueue: FC = () => {
+  const [submissions, setSubmissions] = useState<KYCSubmission[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const fetchKYCSubmissions = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await adminApiClient.getPendingKYC();
+
+        // Transform API response to match KYCSubmission interface
+        const transformedSubmissions: KYCSubmission[] = data.submissions?.map((s: { id: string; playerId: string; playerName?: string; email?: string; submittedAt: string; documentType?: string; status: string }) => ({
+          id: s.id,
+          playerId: s.playerId,
+          playerName: s.playerName || 'Unknown',
+          email: s.email || 'N/A',
+          submittedDate: new Date(s.submittedAt).toLocaleString(),
+          documentType: s.documentType || 'ID Document',
+          status: s.status as 'Pending' | 'Under Review' | 'Approved' | 'Rejected',
+          riskScore: 50, // Default risk score
+          priority: 'Medium' as 'Low' | 'Medium' | 'High',
+        })) || [];
+
+        setSubmissions(transformedSubmissions);
+      } catch (err) {
+        console.error('[KYCReviewQueue] Failed to fetch KYC submissions:', err);
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load KYC submissions';
+        setError(errorMessage);
+        setSubmissions([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchKYCSubmissions();
+  }, []);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
+            <CircularProgress />
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardContent>
@@ -70,6 +116,12 @@ const KYCReviewQueue: FC = () => {
           <Typography variant="h6">KYC Review Queue</Typography>
           <Button variant="outlined" size="small">Filter</Button>
         </Box>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
 
         <TableContainer>
           <Table>
@@ -102,19 +154,19 @@ const KYCReviewQueue: FC = () => {
                     <Chip
                       label={`${sub.riskScore}%`}
                       size="small"
-                      color={getRiskColor(sub.riskScore) as any}
+                      color={getRiskColor(sub.riskScore)}
                     />
                   </TableCell>
                   <TableCell>
                     <Chip
                       label={sub.priority}
                       size="small"
-                      color={getPriorityColor(sub.priority) as any}
+                      color={getPriorityColor(sub.priority)}
                       icon={sub.priority === 'High' ? <Flag /> : undefined}
                     />
                   </TableCell>
                   <TableCell>
-                    <Chip label={sub.status} size="small" color={getStatusColor(sub.status) as any} />
+                    <Chip label={sub.status} size="small" color={getStatusColor(sub.status)} />
                   </TableCell>
                   <TableCell align="center">
                     <IconButton size="small" color="primary">

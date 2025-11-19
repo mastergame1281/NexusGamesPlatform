@@ -5,7 +5,7 @@ import { TrendingUp, TrendingDown } from '@mui/icons-material';
 interface MetricCardProps {
   title: string;
   value: string | number;
-  icon: JSX.Element;
+  icon: React.ReactElement;
   trend?: number;
   color?: string;
 }

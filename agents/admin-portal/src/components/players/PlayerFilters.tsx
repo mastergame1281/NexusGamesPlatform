@@ -39,7 +39,7 @@ const PlayerFiltersComponent: FC<PlayerFiltersProps> = ({
   return (
     <Box sx={{ mb: 3 }}>
       <Grid container spacing={2} alignItems="center">
-        <Grid item xs={12} md={4}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <TextField
             fullWidth
             label="Search"
@@ -51,7 +51,7 @@ const PlayerFiltersComponent: FC<PlayerFiltersProps> = ({
             }}
           />
         </Grid>
-        <Grid item xs={12} sm={6} md={2}>
+        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
           <FormControl fullWidth>
             <InputLabel>Status</InputLabel>
             <Select
@@ -66,7 +66,7 @@ const PlayerFiltersComponent: FC<PlayerFiltersProps> = ({
             </Select>
           </FormControl>
         </Grid>
-        <Grid item xs={12} sm={6} md={2}>
+        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
           <FormControl fullWidth>
             <InputLabel>KYC Status</InputLabel>
             <Select
@@ -81,7 +81,7 @@ const PlayerFiltersComponent: FC<PlayerFiltersProps> = ({
             </Select>
           </FormControl>
         </Grid>
-        <Grid item xs={12} sm={6} md={2}>
+        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
           <TextField
             fullWidth
             label="From Date"
@@ -91,7 +91,7 @@ const PlayerFiltersComponent: FC<PlayerFiltersProps> = ({
             InputLabelProps={{ shrink: true }}
           />
         </Grid>
-        <Grid item xs={12} sm={6} md={2}>
+        <Grid size={{ xs: 12, sm: 6, md: 2 }}>
           <TextField
             fullWidth
             label="To Date"

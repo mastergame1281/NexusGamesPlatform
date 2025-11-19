@@ -6,7 +6,7 @@ import MetricCard from '../dashboard/MetricCard';
 const FinancialStats: FC = () => {
   return (
     <Grid container spacing={3} sx={{ mb: 3 }}>
-      <Grid item xs={12} md={6} lg={3}>
+      <Grid size={{ xs: 12, md: 6, lg: 3 }}>
         <MetricCard
           title="Total Deposits"
           value="$125,430"
@@ -15,7 +15,7 @@ const FinancialStats: FC = () => {
           color="#2e7d32"
         />
       </Grid>
-      <Grid item xs={12} md={6} lg={3}>
+      <Grid size={{ xs: 12, md: 6, lg: 3 }}>
         <MetricCard
           title="Total Withdrawals"
           value="$89,250"
@@ -24,7 +24,7 @@ const FinancialStats: FC = () => {
           color="#d32f2f"
         />
       </Grid>
-      <Grid item xs={12} md={6} lg={3}>
+      <Grid size={{ xs: 12, md: 6, lg: 3 }}>
         <MetricCard
           title="Net Revenue"
           value="$36,180"
@@ -33,7 +33,7 @@ const FinancialStats: FC = () => {
           color="#1976d2"
         />
       </Grid>
-      <Grid item xs={12} md={6} lg={3}>
+      <Grid size={{ xs: 12, md: 6, lg: 3 }}>
         <MetricCard
           title="Pending Transactions"
           value="47"

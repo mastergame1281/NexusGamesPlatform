@@ -1,4 +1,5 @@
-import { FC, useState } from 'react';
+import { useState } from 'react';
+import type { FC } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -32,7 +33,7 @@ const drawerWidth = 240;
 
 interface MenuItem {
   text: string;
-  icon: JSX.Element;
+  icon: React.ReactElement;
   path: string;
 }
 

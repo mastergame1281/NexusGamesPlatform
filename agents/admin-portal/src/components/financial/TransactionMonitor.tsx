@@ -1,6 +1,6 @@
-import { FC, useState } from 'react';
+import { useState, useEffect } from 'react';
+import type { FC } from 'react';
 import {
-  Box,
   Card,
   CardContent,
   Typography,
@@ -16,8 +16,12 @@ import {
   MenuItem,
   Grid,
   TablePagination,
+  CircularProgress,
+  Alert,
+  Box,
 } from '@mui/material';
 import { Visibility, CheckCircle, Cancel } from '@mui/icons-material';
+import adminApiClient from '../../services/apiClient';
 
 interface Transaction {
   id: string;
@@ -31,14 +35,6 @@ interface Transaction {
   timestamp: string;
   reference: string;
 }
-
-const mockTransactions: Transaction[] = [
-  { id: 'TX001', playerId: 'P001', playerName: 'John Doe', type: 'Deposit', method: 'Credit Card', amount: 500, fee: 15, status: 'Completed', timestamp: '2024-11-15 10:30', reference: 'REF001' },
-  { id: 'TX002', playerId: 'P002', playerName: 'Jane Smith', type: 'Withdrawal', method: 'Bank Transfer', amount: 1000, fee: 25, status: 'Pending', timestamp: '2024-11-15 11:15', reference: 'REF002' },
-  { id: 'TX003', playerId: 'P003', playerName: 'Bob Wilson', type: 'Deposit', method: 'E-Wallet', amount: 250, fee: 7.5, status: 'Completed', timestamp: '2024-11-15 12:00', reference: 'REF003' },
-  { id: 'TX004', playerId: 'P004', playerName: 'Alice Brown', type: 'Withdrawal', method: 'Crypto', amount: 2500, fee: 50, status: 'Processing', timestamp: '2024-11-15 13:45', reference: 'REF004' },
-  { id: 'TX005', playerId: 'P005', playerName: 'Charlie Davis', type: 'Deposit', method: 'Credit Card', amount: 100, fee: 3, status: 'Failed', timestamp: '2024-11-15 14:20', reference: 'REF005' },
-];
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -62,9 +58,66 @@ const getTypeColor = (type: string) => {
 };
 
 const TransactionMonitor: FC = () => {
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [totalCount, setTotalCount] = useState(0);
   const [filter, setFilter] = useState({ type: '', status: '', search: '' });
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+
+  useEffect(() => {
+    const fetchTransactions = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await adminApiClient.getTransactions({
+          page: page + 1,
+          limit: rowsPerPage,
+          type: filter.type || undefined,
+          status: filter.status || undefined,
+        });
+
+        // Transform API response to match Transaction interface
+        const transformedTransactions: Transaction[] = data.transactions.map((t: { id: string; playerId: string; type: string; amount: number; currency: string; status: string; createdAt: string }) => ({
+          id: t.id,
+          playerId: t.playerId,
+          playerName: 'Player', // Would come from player lookup
+          type: t.type as 'Deposit' | 'Withdrawal' | 'Bet' | 'Win' | 'Refund',
+          method: 'Card', // Would come from transaction metadata
+          amount: t.amount,
+          fee: 0, // Would come from transaction metadata
+          status: t.status as 'Completed' | 'Pending' | 'Failed' | 'Processing',
+          timestamp: new Date(t.createdAt).toLocaleString(),
+          reference: t.id,
+        }));
+
+        setTransactions(transformedTransactions);
+        setTotalCount(data.total || transformedTransactions.length);
+      } catch (err) {
+        console.error('[TransactionMonitor] Failed to fetch transactions:', err);
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load transactions';
+        setError(errorMessage);
+        setTransactions([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTransactions();
+  }, [page, rowsPerPage, filter.type, filter.status]);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
+            <CircularProgress />
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -73,8 +126,14 @@ const TransactionMonitor: FC = () => {
           Transaction Monitoring
         </Typography>
 
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }}>
+            {error}
+          </Alert>
+        )}
+
         <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               label="Search"
@@ -83,7 +142,7 @@ const TransactionMonitor: FC = () => {
               onChange={(e) => setFilter({ ...filter, search: e.target.value })}
             />
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               select
@@ -98,7 +157,7 @@ const TransactionMonitor: FC = () => {
               <MenuItem value="Win">Win</MenuItem>
             </TextField>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid size={{ xs: 12, sm: 4 }}>
             <TextField
               fullWidth
               select
@@ -131,18 +190,18 @@ const TransactionMonitor: FC = () => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {mockTransactions.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((tx) => (
+              {transactions.map((tx) => (
                 <TableRow key={tx.id} hover>
                   <TableCell>{tx.id}</TableCell>
                   <TableCell>{tx.playerName}</TableCell>
                   <TableCell>
-                    <Chip label={tx.type} size="small" color={getTypeColor(tx.type) as any} />
+                    <Chip label={tx.type} size="small" color={getTypeColor(tx.type)} />
                   </TableCell>
                   <TableCell>{tx.method}</TableCell>
                   <TableCell align="right">${tx.amount}</TableCell>
                   <TableCell align="right">${tx.fee}</TableCell>
                   <TableCell>
-                    <Chip label={tx.status} size="small" color={getStatusColor(tx.status) as any} />
+                    <Chip label={tx.status} size="small" color={getStatusColor(tx.status)} />
                   </TableCell>
                   <TableCell>{tx.timestamp}</TableCell>
                   <TableCell align="center">
@@ -161,7 +220,7 @@ const TransactionMonitor: FC = () => {
         </TableContainer>
         <TablePagination
           component="div"
-          count={mockTransactions.length}
+          count={totalCount}
           page={page}
           onPageChange={(_, newPage) => setPage(newPage)}
           rowsPerPage={rowsPerPage}

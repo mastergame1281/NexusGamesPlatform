@@ -138,7 +138,7 @@ class AdminApiClient {
         return response;
       },
       async (error: AxiosError) => {
-        const originalRequest = error.config as any;
+        const originalRequest = error.config as typeof error.config & { _retry?: boolean };
 
         // Handle 401 Unauthorized - Try to refresh token
         if (error.response?.status === 401 && !originalRequest._retry) {
@@ -182,10 +182,11 @@ class AdminApiClient {
         }
 
         // Format error response
+        const responseData = error.response?.data as { message?: string; errors?: Record<string, string[]> } | undefined;
         const apiError: ApiError = {
-          message: (error.response?.data as any)?.message || error.message || 'An error occurred',
+          message: responseData?.message || error.message || 'An error occurred',
           statusCode: error.response?.status || 500,
-          errors: (error.response?.data as any)?.errors,
+          errors: responseData?.errors,
         };
 
         console.error('[API] Error:', apiError);

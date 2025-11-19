@@ -42,9 +42,10 @@ class AuthService {
           permissions: response.admin.permissions,
         },
       };
-    } catch (error: any) {
+    } catch (error) {
       console.error('[AuthService] Login failed:', error);
-      throw new Error(error.message || 'Login failed. Please check your credentials.');
+      const errorMessage = error instanceof Error ? error.message : 'Login failed. Please check your credentials.';
+      throw new Error(errorMessage);
     }
   }
 
@@ -75,9 +76,10 @@ class AuthService {
         role: data.role,
         permissions: data.permissions || [],
       };
-    } catch (error: any) {
+    } catch (error) {
       console.error('[AuthService] Get profile failed:', error);
-      throw new Error(error.message || 'Failed to load profile');
+      const errorMessage = error instanceof Error ? error.message : 'Failed to load profile';
+      throw new Error(errorMessage);
     }
   }
 

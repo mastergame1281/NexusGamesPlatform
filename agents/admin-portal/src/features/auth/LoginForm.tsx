@@ -1,4 +1,5 @@
-import { FC, useState } from 'react';
+import { useState } from 'react';
+import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -39,9 +40,10 @@ const LoginForm: FC = () => {
 
       // Navigate to dashboard on success
       navigate('/dashboard');
-    } catch (err: any) {
+    } catch (err) {
       console.error('[LoginForm] Login error:', err);
-      setError(err.message || 'Login failed. Please check your credentials.');
+      const errorMessage = err instanceof Error ? err.message : 'Login failed. Please check your credentials.';
+      setError(errorMessage);
     } finally {
       setLoadingState(false);
       dispatch(setLoading(false));
