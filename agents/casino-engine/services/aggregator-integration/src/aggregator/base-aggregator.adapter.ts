@@ -163,8 +163,20 @@ export abstract class BaseAggregatorAdapter {
   // FreeRound APIs
   abstract createFreeRound(params: FreeRoundParams): Promise<string>;
   abstract cancelFreeRound(bonusCode: string): Promise<void>;
-  abstract getPlayerFreeRounds(memberAccount: string): Promise<FreeRoundBonus[]>;
-  abstract getGameBetScales(gameIds: string[]): Promise<BetScale[]>;
+  abstract getPlayerFreeRounds(
+    memberAccount: string,
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ): Promise<FreeRoundBonus[]>;
+  abstract getGameBetScales(
+    gameIds: string[],
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ): Promise<BetScale[]>;
 
   // Health Check
   abstract healthCheck(): Promise<boolean>;
@@ -173,23 +185,31 @@ export abstract class BaseAggregatorAdapter {
     method: string,
     url: string,
     data?: any,
-    headers?: any
+    params?: Record<string, string | number>
   ): Promise<T> {
     return this.circuitBreaker.execute(
       async () => {
-        const response = await firstValueFrom(
-          this.httpService.request({
-            method,
-            url: `${this.config.operatorUrl}${url}`,
-            data,
-            headers: {
-              ...headers,
-              'Content-Type': 'application/json'
-            },
-            timeout: this.config.timeout || 30000
-          })
-        );
-        return response.data;
+        try {
+          const response = await firstValueFrom(
+            this.httpService.request({
+              method,
+              url: `${this.config.operatorUrl}${url}`,
+              data,
+              params,
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              timeout: this.config.timeout || 30000
+            })
+          );
+          return response.data;
+        } catch (error: any) {
+          // Handle axios errors - extract response data if available
+          if (error.response?.data) {
+            return error.response.data as T;
+          }
+          throw new Error(`Request failed: ${error.message}`);
+        }
       },
       async () => {
         throw new Error(`Circuit breaker OPEN for ${this.constructor.name}`);

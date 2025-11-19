@@ -4,11 +4,14 @@ import * as crypto from 'crypto';
  * GSC Signature Utility
  *
  * Generates and verifies MD5 signatures for GSC API communication.
- * Signature format: md5(request_time + secret_key + action + operator_code)
+ *
+ * IMPORTANT: Different signature formats for different API types:
+ * - Operator APIs (outgoing): md5(request_time + secret_key + action + operator_code)
+ * - Wallet/Callback APIs (incoming): md5(operator_code + request_time + action + secret_key)
  */
 export class GscSignatureUtil {
   /**
-   * Generate signature for outgoing API requests
+   * Generate signature for Operator API requests (outgoing calls to GSC)
    * Format: md5(request_time + secret_key + action + operator_code)
    */
   static generateSignature(
@@ -18,6 +21,20 @@ export class GscSignatureUtil {
     requestTime: number
   ): string {
     const payload = `${requestTime}${secretKey}${action}${operatorCode}`;
+    return crypto.createHash('md5').update(payload).digest('hex');
+  }
+
+  /**
+   * Generate signature for Wallet/Callback API verification (incoming calls from GSC)
+   * Format: md5(operator_code + request_time + action + secret_key)
+   */
+  static generateCallbackSignature(
+    operatorCode: string,
+    secretKey: string,
+    action: string,
+    requestTime: number
+  ): string {
+    const payload = `${operatorCode}${requestTime}${action}${secretKey}`;
     return crypto.createHash('md5').update(payload).digest('hex');
   }
 
@@ -32,16 +49,27 @@ export class GscSignatureUtil {
     requestTime: number,
     providedSignature: string
   ): boolean {
-    const payload = `${operatorCode}${requestTime}${action}${secretKey}`;
-    const expectedSignature = crypto.createHash('md5').update(payload).digest('hex');
+    const expectedSignature = GscSignatureUtil.generateCallbackSignature(
+      operatorCode,
+      secretKey,
+      action,
+      requestTime
+    );
     return expectedSignature === providedSignature;
   }
 
   /**
-   * Generate current timestamp in seconds
+   * Generate current timestamp in seconds (for callback APIs)
    */
   static getCurrentTimestamp(): number {
     return Math.floor(Date.now() / 1000);
+  }
+
+  /**
+   * Generate current timestamp in milliseconds (for operator APIs)
+   */
+  static getCurrentTimestampMs(): number {
+    return Date.now();
   }
 
   /**

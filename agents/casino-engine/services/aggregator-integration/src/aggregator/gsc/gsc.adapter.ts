@@ -1,4 +1,4 @@
-import { HttpService } from '@nestjs/axios';
+﻿import { HttpService } from '@nestjs/axios';
 import { Logger } from '@nestjs/common';
 import {
   BaseAggregatorAdapter,
@@ -14,19 +14,14 @@ import {
   BetScale
 } from '../base-aggregator.adapter';
 import { GscSignatureUtil } from './gsc-signature.util';
-import { GSC_API_PATHS, GSC_ACTIONS, GscConfig } from './gsc.config';
+import { GSC_API_PATHS, GSC_ACTIONS } from './gsc.config';
 import {
   GscLaunchGameRequest,
   GscLaunchGameResponse,
-  GscWagerListRequest,
   GscWagerListResponse,
-  GscGetWagerRequest,
   GscGetWagerResponse,
-  GscGameListRequest,
   GscGameListResponse,
-  GscGameHistoryRequest,
   GscGameHistoryResponse,
-  GscProductListRequest,
   GscProductListResponse,
   GscSuperLobbyRequest,
   GscSuperLobbyResponse,
@@ -34,9 +29,7 @@ import {
   GscCreateFreeRoundResponse,
   GscCancelFreeRoundRequest,
   GscCancelFreeRoundResponse,
-  GscPlayerFreeRoundsRequest,
   GscPlayerFreeRoundsResponse,
-  GscBetScalesRequest,
   GscBetScalesResponse,
   GscWager,
   GscErrorCode
@@ -62,10 +55,24 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Build base request with common fields
+   * Build base request with common fields (for POST body requests)
+   * Uses seconds timestamp for: launch-game, super-lobby, free-round APIs
    */
   private buildRequest(action: string): { operator_code: string; request_time: number; sign: string } {
     const requestTime = GscSignatureUtil.getCurrentTimestamp();
+    return {
+      operator_code: this.config.operatorCode,
+      request_time: requestTime,
+      sign: this.generateSignature(action, requestTime)
+    };
+  }
+
+  /**
+   * Build query params for GET requests
+   * Uses milliseconds timestamp for: wagers, games, products APIs
+   */
+  private buildQueryParams(action: string): Record<string, string | number> {
+    const requestTime = GscSignatureUtil.getCurrentTimestampMs();
     return {
       operator_code: this.config.operatorCode,
       request_time: requestTime,
@@ -94,23 +101,38 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get available products (3.6)
+   * Get available products (3.6) - GET request with query params
+   * Note: GSC returns an array directly, not wrapped in {code, message, data}
    */
   async getProducts(): Promise<AggregatorProduct[]> {
-    const request: GscProductListRequest = {
-      ...this.buildRequest(GSC_ACTIONS.PRODUCT_LIST),
-      page: 1,
-      page_size: 500
-    };
+    const queryParams = this.buildQueryParams(GSC_ACTIONS.PRODUCT_LIST);
 
-    const response = await this.request<GscProductListResponse>(
-      'POST',
+    this.logger.debug(`Getting products with params: ${JSON.stringify(queryParams)}`);
+
+    const response = await this.request<GscProductListResponse | any[]>(
+      'GET',
       GSC_API_PATHS.PRODUCT_LIST,
-      request
+      undefined,
+      queryParams
     );
 
+    const isArray = Array.isArray(response);
+    this.logger.debug(`Products response type: ${isArray ? 'array' : typeof response}, length: ${isArray ? response.length : 'N/A'}`);
+
+    // Handle direct array response (actual GSC behavior)
+    if (isArray) {
+      this.logger.log(`Successfully fetched ${response.length} products from GSC`);
+      return response.map((p: any) => ({
+        productCode: p.product_code,
+        productName: p.product_name || p.product_title,
+        gameCount: p.game_count || 0,
+        status: p.status
+      }));
+    }
+
+    // Handle wrapped response (documented format)
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
-      throw new Error(`Failed to get products: ${response.message}`);
+      throw new Error(`Failed to get products: ${response.message || JSON.stringify(response)}`);
     }
 
     return response.data.product_list.map(p => ({
@@ -122,53 +144,39 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get games for a product (3.4)
+   * Get games for a product (3.4) - GET request with query params
    */
-  async getGames(productCode: number): Promise<AggregatorGame[]> {
-    const allGames: AggregatorGame[] = [];
-    let page = 1;
-    const pageSize = 500;
-    let hasMore = true;
+  async getGames(productCode: number, gameType?: string): Promise<AggregatorGame[]> {
+    const queryParams = {
+      ...this.buildQueryParams(GSC_ACTIONS.GAME_LIST),
+      product_code: productCode,
+      ...(gameType && { game_type: gameType })
+    };
 
-    while (hasMore) {
-      const request: GscGameListRequest = {
-        ...this.buildRequest(GSC_ACTIONS.GAME_LIST),
-        product_code: productCode,
-        page,
-        page_size: pageSize
-      };
+    const response = await this.request<GscGameListResponse>(
+      'GET',
+      GSC_API_PATHS.GAME_LIST,
+      undefined,
+      queryParams
+    );
 
-      const response = await this.request<GscGameListResponse>(
-        'POST',
-        GSC_API_PATHS.GAME_LIST,
-        request
-      );
-
-      if (response.code !== GscErrorCode.SUCCESS || !response.data) {
-        throw new Error(`Failed to get games: ${response.message}`);
-      }
-
-      const games = response.data.game_list.map(g => ({
-        gameCode: g.game_code,
-        gameName: g.game_name,
-        productCode: g.product_code,
-        gameType: g.game_type,
-        status: g.status,
-        supportCurrency: g.support_currency,
-        allowFreeRound: g.allow_free_round,
-        metadata: {
-          langName: g.lang_name,
-          langIcon: g.lang_icon
-        }
-      }));
-
-      allGames.push(...games);
-
-      hasMore = allGames.length < response.data.total_count;
-      page++;
+    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+      throw new Error(`Failed to get games: ${response.message}`);
     }
 
-    return allGames;
+    return response.data.game_list.map(g => ({
+      gameCode: g.game_code,
+      gameName: g.game_name,
+      productCode: g.product_code,
+      gameType: g.game_type,
+      status: g.status,
+      supportCurrency: g.support_currency,
+      allowFreeRound: g.allow_free_round,
+      metadata: {
+        langName: g.lang_name,
+        langIcon: g.lang_icon
+      }
+    }));
   }
 
   /**
@@ -235,28 +243,50 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get wager list (3.2)
+   * Get wager list (3.2) - GET request with query params, uses milliseconds
    */
   async getWagerList(params: WagerListParams): Promise<WagerListResponse> {
-    const request: GscWagerListRequest = {
-      ...this.buildRequest(GSC_ACTIONS.WAGER_LIST),
-      start_time: params.startTime,
-      end_time: params.endTime,
-      page: params.page || 1,
-      page_size: params.pageSize || 100,
-      product_code: params.productCode,
-      currency: params.currency,
-      status: params.status
+    const queryParams = {
+      ...this.buildQueryParams(GSC_ACTIONS.WAGER_LIST),
+      start: params.startTime,
+      end: params.endTime,
+      size: params.pageSize || 5000
     };
 
-    const response = await this.request<GscWagerListResponse>(
-      'POST',
+    const response = await this.request<GscWagerListResponse | any[]>(
+      'GET',
       GSC_API_PATHS.WAGER_LIST,
-      request
+      undefined,
+      queryParams
     );
 
+    this.logger.debug(`Wager list response: ${JSON.stringify(response).substring(0, 200)}`);
+
+    // Handle direct array response
+    if (Array.isArray(response)) {
+      return {
+        totalCount: response.length,
+        page: 1,
+        pageSize: params.pageSize || 5000,
+        wagers: response.map((w: any) => this.mapWager(w))
+      };
+    }
+
+    // Handle actual GSC response format: { wagers: [], pagination: { size, offset, total } }
+    const anyResponse = response as any;
+    if (anyResponse.wagers !== undefined && anyResponse.pagination !== undefined) {
+      const pagination = anyResponse.pagination;
+      return {
+        totalCount: parseInt(pagination.total, 10) || 0,
+        page: Math.floor(pagination.offset / pagination.size) + 1,
+        pageSize: pagination.size,
+        wagers: anyResponse.wagers.map((w: any) => this.mapWager(w))
+      };
+    }
+
+    // Handle wrapped response (documented format)
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
-      throw new Error(`Failed to get wager list: ${response.message}`);
+      throw new Error(`Failed to get wager list: ${response.message || JSON.stringify(response)}`);
     }
 
     return {
@@ -268,18 +298,16 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get single wager (3.3)
+   * Get single wager (3.3) - GET request with wager_code in path
    */
   async getWager(wagerCode: string): Promise<Wager> {
-    const request: GscGetWagerRequest = {
-      ...this.buildRequest(GSC_ACTIONS.GET_WAGER),
-      wager_code: wagerCode
-    };
+    const queryParams = this.buildQueryParams(GSC_ACTIONS.GET_WAGER);
 
     const response = await this.request<GscGetWagerResponse>(
-      'POST',
-      GSC_API_PATHS.GET_WAGER,
-      request
+      'GET',
+      `${GSC_API_PATHS.GET_WAGER}/${wagerCode}`,
+      undefined,
+      queryParams
     );
 
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
@@ -290,18 +318,16 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get game history URL (3.5)
+   * Get game history URL (3.5) - GET request with wager_code in path
    */
   async getGameHistory(wagerCode: string): Promise<string> {
-    const request: GscGameHistoryRequest = {
-      ...this.buildRequest(GSC_ACTIONS.GAME_HISTORY),
-      wager_code: wagerCode
-    };
+    const queryParams = this.buildQueryParams(GSC_ACTIONS.GAME_HISTORY);
 
     const response = await this.request<GscGameHistoryResponse>(
-      'POST',
-      GSC_API_PATHS.GAME_HISTORY,
-      request
+      'GET',
+      `${GSC_API_PATHS.GAME_HISTORY}/${wagerCode}/game-history`,
+      undefined,
+      queryParams
     );
 
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
@@ -368,18 +394,29 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get player free rounds (3.10)
+   * Get player free rounds (3.10) - GET request with query params
    */
-  async getPlayerFreeRounds(memberAccount: string): Promise<FreeRoundBonus[]> {
-    const request: GscPlayerFreeRoundsRequest = {
-      ...this.buildRequest(GSC_ACTIONS.PLAYER_FREE_ROUNDS),
-      member_account: memberAccount
+  async getPlayerFreeRounds(
+    memberAccount: string,
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ): Promise<FreeRoundBonus[]> {
+    const queryParams = {
+      ...this.buildQueryParams(GSC_ACTIONS.PLAYER_FREE_ROUNDS),
+      member_account: memberAccount,
+      currency,
+      product_code: productCode,
+      game_type: gameType,
+      ...(channelCode && { channel_code: channelCode })
     };
 
     const response = await this.request<GscPlayerFreeRoundsResponse>(
-      'POST',
+      'GET',
       GSC_API_PATHS.PLAYER_FREE_ROUNDS,
-      request
+      undefined,
+      queryParams
     );
 
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
@@ -399,18 +436,29 @@ export class GscAdapter extends BaseAggregatorAdapter {
   }
 
   /**
-   * Get game bet scales (3.11)
+   * Get game bet scales (3.11) - GET request with query params
    */
-  async getGameBetScales(gameIds: string[]): Promise<BetScale[]> {
-    const request: GscBetScalesRequest = {
-      ...this.buildRequest(GSC_ACTIONS.BET_SCALES),
-      game_ids: gameIds
+  async getGameBetScales(
+    gameIds: string[],
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ): Promise<BetScale[]> {
+    const queryParams = {
+      ...this.buildQueryParams(GSC_ACTIONS.BET_SCALES),
+      bet_game_list: gameIds.join(','),
+      currency,
+      product_code: productCode,
+      game_type: gameType,
+      ...(channelCode && { channel_code: channelCode })
     };
 
     const response = await this.request<GscBetScalesResponse>(
-      'POST',
+      'GET',
       GSC_API_PATHS.BET_SCALES,
-      request
+      undefined,
+      queryParams
     );
 
     if (response.code !== GscErrorCode.SUCCESS || !response.data) {
@@ -424,6 +472,30 @@ export class GscAdapter extends BaseAggregatorAdapter {
         betLevels: s.bet_levels
       }))
     }));
+  }
+
+  /**
+   * Get wallet balance inquiry (3.12) - GET request with query params
+   */
+  async getWalletBalance(): Promise<{ currencies: { currency: string; balance: number }[] }> {
+    const queryParams = this.buildQueryParams(GSC_ACTIONS.WALLET_BALANCE);
+
+    const response = await this.request<{
+      code: number;
+      message: string;
+      data?: { currencies: { currency: string; balance: number }[] };
+    }>(
+      'GET',
+      GSC_API_PATHS.WALLET_BALANCE,
+      undefined,
+      queryParams
+    );
+
+    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+      throw new Error(`Failed to get wallet balance: ${response.message}`);
+    }
+
+    return response.data;
   }
 
   /**

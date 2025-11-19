@@ -26,10 +26,10 @@ export class SeamlessWalletController {
    */
   @Post('balance')
   async getBalance(@Body() dto: BalanceRequestDto): Promise<BalanceResponseDto> {
-    this.logger.log(`Balance request for ${dto.batch_request.length} players`);
+    this.logger.log(`Balance request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processBalance(dto.batch_request);
+      const results = await this.seamlessWalletService.processBalance(dto.batch_requests);
 
       return {
         code: GscErrorCode.SUCCESS,
@@ -52,10 +52,10 @@ export class SeamlessWalletController {
    */
   @Post('withdraw')
   async withdraw(@Body() dto: WithdrawRequestDto): Promise<WithdrawResponseDto> {
-    this.logger.log(`Withdraw request for ${dto.batch_request.length} players`);
+    this.logger.log(`Withdraw request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processWithdraw(dto.batch_request);
+      const results = await this.seamlessWalletService.processWithdraw(dto.batch_requests);
 
       return {
         code: GscErrorCode.SUCCESS,
@@ -78,10 +78,10 @@ export class SeamlessWalletController {
    */
   @Post('deposit')
   async deposit(@Body() dto: DepositRequestDto): Promise<DepositResponseDto> {
-    this.logger.log(`Deposit request for ${dto.batch_request.length} players`);
+    this.logger.log(`Deposit request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processDeposit(dto.batch_request);
+      const results = await this.seamlessWalletService.processDeposit(dto.batch_requests);
 
       return {
         code: GscErrorCode.SUCCESS,
@@ -104,13 +104,10 @@ export class SeamlessWalletController {
    */
   @Post('pushbetdata')
   async pushBetData(@Body() dto: PushBetDataRequestDto): Promise<PushBetDataResponseDto> {
-    this.logger.log(`Push bet data request with ${dto.batch_request.length} batches`);
+    this.logger.log(`Push bet data request with ${dto.wagers.length} wagers`);
 
     try {
-      // Flatten all wagers from batch items
-      const allWagers = dto.batch_request.flatMap(item => item.wagers);
-
-      await this.seamlessWalletService.processPushBetData(allWagers);
+      await this.seamlessWalletService.processPushBetData(dto.wagers);
 
       return {
         code: GscErrorCode.SUCCESS,

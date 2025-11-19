@@ -29,7 +29,10 @@ export class BalanceRequestDto extends GscCallbackBaseDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => BalanceBatchItemDto)
-  batch_request: BalanceBatchItemDto[];
+  batch_requests: BalanceBatchItemDto[];
+
+  @IsString()
+  currency: string;
 }
 
 export class BalanceBatchResponseDto {
@@ -97,7 +100,10 @@ export class WithdrawRequestDto extends GscCallbackBaseDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => WithdrawBatchItemDto)
-  batch_request: WithdrawBatchItemDto[];
+  batch_requests: WithdrawBatchItemDto[];
+
+  @IsString()
+  currency: string;
 }
 
 export class TransactionResultDto {
@@ -189,7 +195,10 @@ export class DepositRequestDto extends GscCallbackBaseDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => DepositBatchItemDto)
-  batch_request: DepositBatchItemDto[];
+  batch_requests: DepositBatchItemDto[];
+
+  @IsString()
+  currency: string;
 }
 
 export class DepositBatchResponseDto {
@@ -264,8 +273,8 @@ export class PushBetDataBatchItemDto {
 export class PushBetDataRequestDto extends GscCallbackBaseDto {
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => PushBetDataBatchItemDto)
-  batch_request: PushBetDataBatchItemDto[];
+  @Type(() => PushBetDataWagerDto)
+  wagers: PushBetDataWagerDto[];
 }
 
 export class PushBetDataResponseDto {

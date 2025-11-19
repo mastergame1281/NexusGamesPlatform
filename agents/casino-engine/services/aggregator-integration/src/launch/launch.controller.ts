@@ -266,9 +266,21 @@ export class LaunchController {
    * Get player's free rounds
    */
   @Get('freeround/player/:playerId')
-  async getPlayerFreeRounds(@Param('playerId') playerId: string) {
+  async getPlayerFreeRounds(
+    @Param('playerId') playerId: string,
+    @Query('currency') currency: string,
+    @Query('productCode') productCode: string,
+    @Query('gameType') gameType: string,
+    @Query('channelCode') channelCode?: string
+  ) {
     try {
-      const freeRounds = await this.freeRoundService.getPlayerFreeRounds(playerId);
+      const freeRounds = await this.freeRoundService.getPlayerFreeRounds(
+        playerId,
+        currency,
+        parseInt(productCode, 10),
+        gameType,
+        channelCode
+      );
 
       return {
         success: true,
@@ -290,10 +302,22 @@ export class LaunchController {
    * Get bet scales for games
    */
   @Get('betscales')
-  async getBetScales(@Query('gameIds') gameIds: string) {
+  async getBetScales(
+    @Query('gameIds') gameIds: string,
+    @Query('currency') currency: string,
+    @Query('productCode') productCode: string,
+    @Query('gameType') gameType: string,
+    @Query('channelCode') channelCode?: string
+  ) {
     try {
       const ids = gameIds.split(',');
-      const betScales = await this.freeRoundService.getGameBetScales(ids);
+      const betScales = await this.freeRoundService.getGameBetScales(
+        ids,
+        currency,
+        parseInt(productCode, 10),
+        gameType,
+        channelCode
+      );
 
       return {
         success: true,

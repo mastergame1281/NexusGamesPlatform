@@ -149,18 +149,42 @@ export class GscFreeRoundService {
   /**
    * Get player's free rounds from GSC
    */
-  async getPlayerFreeRounds(playerId: string) {
+  async getPlayerFreeRounds(
+    playerId: string,
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ) {
     const memberAccount = await this.playerMappingService.getOrCreateMemberAccount(playerId);
     const gscAdapter = this.aggregatorService.getGscAdapter();
 
-    return gscAdapter.getPlayerFreeRounds(memberAccount);
+    return gscAdapter.getPlayerFreeRounds(
+      memberAccount,
+      currency,
+      productCode,
+      gameType,
+      channelCode
+    );
   }
 
   /**
    * Get bet scales for games (needed for free round configuration)
    */
-  async getGameBetScales(gameIds: string[]) {
+  async getGameBetScales(
+    gameIds: string[],
+    currency: string,
+    productCode: number,
+    gameType: string,
+    channelCode?: string
+  ) {
     const gscAdapter = this.aggregatorService.getGscAdapter();
-    return gscAdapter.getGameBetScales(gameIds);
+    return gscAdapter.getGameBetScales(
+      gameIds,
+      currency,
+      productCode,
+      gameType,
+      channelCode
+    );
   }
 }
