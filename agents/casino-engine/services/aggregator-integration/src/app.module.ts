@@ -9,6 +9,7 @@ import { SyncModule } from './sync/sync.module';
 import { LaunchModule } from './launch/launch.module';
 import { ReconciliationModule } from './reconciliation/reconciliation.module';
 import { HealthModule } from './health/health.module';
+import { CatalogModule } from './catalog/catalog.module';
 
 @Module({
   imports: [
@@ -34,7 +35,8 @@ import { HealthModule } from './health/health.module';
     SyncModule,
     LaunchModule,
     ReconciliationModule,
-    HealthModule
+    HealthModule,
+    CatalogModule
   ]
 })
 export class AppModule {}

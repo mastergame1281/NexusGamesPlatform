@@ -116,17 +116,70 @@ export interface ProviderInfo {
 }
 
 export const GSC_PRODUCT_CODE_MAP: Record<number, ProviderInfo> = {
+  // Evolution Group
   1002: { code: 'EVOLUTION', name: 'Evolution Gaming' },
-  1003: { code: 'MICROGAMING', name: 'Microgaming' },
-  1012: { code: 'SBO', name: 'SBO Sports' },
-  1016: { code: 'YEEBET', name: 'Yee Bet' },
+  1166: { code: 'NOLIMITCITY', name: 'NoLimitCity' },
+  1167: { code: 'BIGTIMEGAMING', name: 'BigTimeGaming' },
+  1168: { code: 'NETENT', name: 'Netent' },
+  1169: { code: 'REDTIGER', name: 'RedTiger' },
+
+  // Pragmatic Play
   1006: { code: 'PRAGMATIC', name: 'Pragmatic Play' },
+
+  // PG Soft
   1007: { code: 'PGSOFT', name: 'PG Soft' },
-  1008: { code: 'HABANERO', name: 'Habanero' },
+  1207: { code: 'PGSOFT_AMBSUPERAPI', name: 'PG SOFT' },
+
+  // CQ9
   1009: { code: 'CQ9', name: 'CQ9 Gaming' },
+
+  // JDB
   1085: { code: 'JDB', name: 'JDB' },
+
+  // JILI
   1091: { code: 'JILI', name: 'JILI' },
-  1092: { code: 'SPRIBE', name: 'Spribe' }
+
+  // Sports
+  1012: { code: 'SBO', name: 'SBO Sports' },
+  1040: { code: 'WBET', name: 'WBet' },
+  1046: { code: 'SABA', name: 'Saba Sports' },
+  1164: { code: 'DIGITAIN', name: 'Digitain' },
+  1183: { code: 'FBSPORTS', name: 'FB Sports' },
+
+  // Live Casino
+  1004: { code: 'BIGGAMING', name: 'BigGaming' },
+  1011: { code: 'PLAYTECH', name: 'PlayTech' },
+  1016: { code: 'YEEBET', name: 'Yee Bet' },
+  1020: { code: 'WMCASINO', name: 'WMCasino' },
+  1022: { code: 'SEXYGAMING', name: 'Sexy Gaming' },
+  1052: { code: 'DREAMGAMING', name: 'Dream Gaming' },
+  1149: { code: 'AILIVECASINO', name: 'AI Live Casino' },
+  1193: { code: 'FBGAMES', name: 'FBGames' },
+  1203: { code: 'PLAYACE', name: 'PlayAce' },
+
+  // Slots
+  1003: { code: 'MICROGAMING', name: 'Microgaming' },
+  1008: { code: 'HABANERO', name: 'Habanero' },
+  1018: { code: 'LIVE22', name: 'Live22' },
+  1050: { code: 'PLAYSTAR', name: 'PlayStar' },
+  1055: { code: 'MRSLOTTY', name: 'MrSlotty' },
+  1060: { code: 'VOLTENTERTAINMENT', name: 'Volt Entertainment' },
+  1062: { code: 'FAZI', name: 'Fazi' },
+  1079: { code: 'FACHAI', name: 'FaChai' },
+  1102: { code: 'KAGAMING', name: 'KAGaming' },
+  1139: { code: 'FASTSPIN', name: 'FASTSPIN' },
+  1162: { code: 'OCTOPLAY', name: 'OCTOPlay' },
+  1163: { code: 'NOVOMATIC', name: 'NOVOMatic' },
+  1170: { code: 'SMARTSOFT', name: 'SmartSoft' },
+  1184: { code: 'RICH88', name: 'RiCH88' },
+  1221: { code: 'SPADEGAMING', name: 'SpadeGaming' },
+
+  // Other
+  1033: { code: 'SV388', name: 'SV388 Cockfighting' },
+  1138: { code: 'SPRIBE', name: 'Spribe' },
+  1148: { code: 'WOWGAMING', name: 'WOW Gaming' },
+  1157: { code: 'IMOON', name: 'IMoon' },
+  1165: { code: 'AVIATRIX', name: 'Aviatrix' }
 };
 
 // Get provider info by product code
