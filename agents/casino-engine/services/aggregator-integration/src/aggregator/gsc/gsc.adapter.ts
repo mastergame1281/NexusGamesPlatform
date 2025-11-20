@@ -243,17 +243,22 @@ export class GscAdapter extends BaseAggregatorAdapter {
       operator_lobby_url: params.operatorLobbyUrl
     };
 
+    this.logger.debug(`Launch game request: ${JSON.stringify(request)}`);
+
     const response = await this.request<GscLaunchGameResponse>(
       'POST',
       GSC_API_PATHS.LAUNCH_GAME,
       request
     );
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+    this.logger.debug(`Launch game response: code=${response.code}`);
+
+    if (response.code !== GscErrorCode.SUCCESS || !response.url) {
+      this.logger.error(`Launch game failed - code: ${response.code}, message: ${response.message}`);
       throw new Error(`Failed to launch game: ${response.message}`);
     }
 
-    return response.data.launch_url;
+    return response.url;
   }
 
   /**

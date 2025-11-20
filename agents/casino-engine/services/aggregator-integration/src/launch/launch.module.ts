@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { HttpModule } from '@nestjs/axios';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { LaunchController } from './launch.controller';
@@ -14,6 +15,7 @@ import { SyncModule } from '../sync/sync.module';
   imports: [
     TypeOrmModule.forFeature([GscTransaction]),
     ConfigModule,
+    HttpModule,
     AggregatorModule,
     CallbackModule,
     SyncModule

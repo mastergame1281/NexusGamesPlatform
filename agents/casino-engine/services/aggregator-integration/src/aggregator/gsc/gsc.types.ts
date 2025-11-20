@@ -28,6 +28,8 @@ export interface GscLaunchGameRequest extends GscBaseRequest {
 }
 
 export interface GscLaunchGameResponse extends GscBaseResponse {
+  url?: string;  // Launch URL returned directly in response
+  content?: string;
   data?: {
     launch_url: string;
   };
@@ -365,7 +367,7 @@ export interface GscPushBetDataResponse {
 
 // Error codes
 export enum GscErrorCode {
-  SUCCESS = 0,
+  SUCCESS = 200,  // GSC uses HTTP 200 for success
   INVALID_OPERATOR = 1001,
   INVALID_SIGNATURE = 1002,
   INVALID_PARAMETER = 1003,

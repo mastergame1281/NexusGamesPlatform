@@ -1,12 +1,14 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import { AggregatorService } from '../aggregator/aggregator.service';
 import { PlayerMappingService } from '../callback/player-mapping.service';
 import { GameSyncService } from '../sync/game-sync.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
-import { GSC_LANGUAGE_MAP } from '../aggregator/gsc/gsc.config';
+import { GSC_LANGUAGE_MAP, GSC_LANGUAGE_CODE_MAP } from '../aggregator/gsc/gsc.config';
 import { AggregatorLaunchParams } from '../aggregator/base-aggregator.adapter';
+import { firstValueFrom } from 'rxjs';
 
 export interface LaunchOptions {
   language?: string;
@@ -14,6 +16,8 @@ export interface LaunchOptions {
   playerIp: string;
   returnUrl?: string;
   isDemo?: boolean;
+  currency?: string;
+  authToken?: string;
 }
 
 export interface LaunchResult {
@@ -56,7 +60,8 @@ export class GameLaunchService {
     private aggregatorService: AggregatorService,
     private playerMappingService: PlayerMappingService,
     private gameSyncService: GameSyncService,
-    private currencyService: GscCurrencyService
+    private currencyService: GscCurrencyService,
+    private httpService: HttpService
   ) {}
 
   /**
@@ -98,12 +103,51 @@ export class GameLaunchService {
     let player: PlayerData = {
       id: playerId,
       username: memberAccount,
-      currency: 'USD'
+      currency: options.currency || 'USD'  // Use currency from options if provided
     };
 
-    if (this.playerService) {
-      player = await this.playerService.findById(playerId);
+    if (!options.currency) {
+      // Only fetch if currency not provided in options
+      if (this.playerService) {
+        player = await this.playerService.findById(playerId);
+      } else {
+        // Fetch player from GamMatrix Core
+        try {
+          const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+          const headers: any = {};
+          if (options.authToken) {
+            headers['Authorization'] = options.authToken;
+          }
+          const response = await firstValueFrom(
+            this.httpService.get(`${gammatrixUrl}/api/v1/players/${playerId}`, { headers })
+          );
+          if (response.data) {
+            player.currency = response.data.currency || 'USD';
+            player.username = response.data.username || memberAccount;
+          }
+        } catch (error) {
+          this.logger.warn(`Failed to fetch player from GamMatrix: ${error.message}, using defaults`);
+        }
+      }
     }
+
+    // Validate currency support - disabled for now, focusing on IDR
+    // TODO: Re-enable when supporting multiple currencies
+    // const metadata = gameMapping.metadata as any;
+    // if (metadata?.supportCurrency) {
+    //   const supportedCurrencies = Array.isArray(metadata.supportCurrency)
+    //     ? metadata.supportCurrency.flatMap((c: string) => c.split(',').map(s => s.trim()))
+    //     : [];
+    //   const gscCurrency = this.currencyService.toGscCurrency(player.currency);
+    //   const isSupported = supportedCurrencies.length === 0 ||
+    //                       supportedCurrencies.includes(player.currency) ||
+    //                       supportedCurrencies.includes(gscCurrency);
+    //   if (!isSupported) {
+    //     throw new BadRequestException(
+    //       `Game not available in ${player.currency}. Supported: ${supportedCurrencies.join(', ')}`
+    //     );
+    //   }
+    // }
 
     // Create session
     let sessionId: string = crypto.randomUUID();
@@ -124,15 +168,12 @@ export class GameLaunchService {
     // Generate session password
     const password = this.generateSessionPassword(sessionId);
 
-    // Convert currency
-    const gscCurrency = this.currencyService.toGscCurrency(player.currency);
-
     // Build launch params
     const launchParams: AggregatorLaunchParams = {
       memberAccount,
       password,
       nickname: player.username,
-      currency: gscCurrency,
+      currency: player.currency,  // GSC accepts standard currency codes
       gameCode: gameMapping.externalId,
       productCode: gameMapping.productCode,
       gameType: gameMapping.gameType?.toUpperCase() || 'SLOT',
@@ -238,11 +279,16 @@ export class GameLaunchService {
   }
 
   /**
-   * Map language code to GSC format
+   * Map language code to GSC format (integer)
    */
   private mapLanguage(language?: string): string {
-    if (!language) return 'en-US';
-    return GSC_LANGUAGE_MAP[language] || 'en-US';
+    if (!language) return '0'; // Default to English (0)
+
+    // First map to standard locale string
+    const localeString = GSC_LANGUAGE_MAP[language] || 'en-US';
+
+    // Then convert to integer code as string
+    return String(GSC_LANGUAGE_CODE_MAP[localeString] ?? 0);
   }
 
   /**

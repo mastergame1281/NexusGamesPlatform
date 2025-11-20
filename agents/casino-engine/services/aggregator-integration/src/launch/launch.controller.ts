@@ -7,7 +7,8 @@ import {
   Query,
   Logger,
   HttpException,
-  HttpStatus
+  HttpStatus,
+  Headers
 } from '@nestjs/common';
 import { GameLaunchService, LaunchOptions } from './game-launch.service';
 import { GscFreeRoundService } from './gsc-freeround.service';
@@ -37,6 +38,10 @@ class LaunchGameDto {
   @IsString()
   @IsOptional()
   returnUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
 }
 
 class LaunchSuperLobbyDto {
@@ -113,7 +118,7 @@ export class LaunchController {
    * Launch a game
    */
   @Post('game')
-  async launchGame(@Body() dto: LaunchGameDto) {
+  async launchGame(@Body() dto: LaunchGameDto, @Headers('authorization') authHeader?: string) {
     this.logger.log(`Launching game ${dto.gameId} for player ${dto.playerId}`);
 
     try {
@@ -121,7 +126,9 @@ export class LaunchController {
         language: dto.language,
         platform: dto.platform,
         playerIp: dto.playerIp,
-        returnUrl: dto.returnUrl
+        returnUrl: dto.returnUrl,
+        currency: dto.currency,
+        authToken: authHeader
       };
 
       const result = await this.gameLaunchService.launchGame(
