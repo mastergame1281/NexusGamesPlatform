@@ -14,7 +14,7 @@ pr:
     - staging
 
 pool:
-  name: 'Default'  # Use self-hosted agent pool, change to 'Azure Pipelines' with vmImage: 'ubuntu-latest' when parallelism is granted
+  vmImage: 'ubuntu-latest'
 
 variables:
   - group: nexusgames-staging-secrets
@@ -88,8 +88,9 @@ stages:
 
   - job: BuildMicroservices
     displayName: 'Build Microservices'
+    dependsOn: BuildKongGateway
     strategy:
-      maxParallel: 10
+      maxParallel: 1
       matrix:
         GammatrixCore:
           serviceName: 'gammatrix-core'
