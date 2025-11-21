@@ -15,7 +15,8 @@ import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 
 // API Configuration
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// Kong gateway is exposed on NodePort 30800 in Kubernetes
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:30800';
 const REQUEST_TIMEOUT = 30000; // 30 seconds
 
 // Type Definitions
@@ -347,7 +348,17 @@ class ApiClient {
    * POST /casino/games/:id/launch -> casino-engine
    */
   async launchGame(id: string, mode: 'real' | 'demo' = 'real') {
-    const { data } = await this.client.post(`/casino/games/${id}/launch`, { mode });
+    // Get player ID from auth store
+    const user = useAuthStore.getState().user;
+    if (!user) {
+      throw new Error('User must be logged in to launch games');
+    }
+
+    const { data } = await this.client.post(`/casino/games/${id}/launch`, { mode }, {
+      headers: {
+        'X-Player-Id': user.id
+      }
+    });
     return data;
   }
 
