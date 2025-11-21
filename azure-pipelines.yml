@@ -43,19 +43,24 @@ stages:
       inputs:
         versionSpec: '20.x'
 
-    - script: |
-        echo "Running tests for all services..."
-        for dir in agents/*/; do
-          if [ -f "${dir}package.json" ]; then
-            echo "Testing $(basename $dir)..."
-            cd "$dir"
-            npm install --quiet
-            if [ -f "package.json" ] && grep -q '"test"' package.json; then
-              npm test || true
-            fi
-            cd ../..
-          fi
-        done
+    - powershell: |
+        Write-Host "Running tests for all services..."
+        Get-ChildItem -Path "agents" -Directory | ForEach-Object {
+          $dir = $_.FullName
+          $packageJson = Join-Path $dir "package.json"
+          if (Test-Path $packageJson) {
+            Write-Host "Testing $($_.Name)..."
+            Push-Location $dir
+            npm install --quiet 2>$null
+            $pkg = Get-Content $packageJson | ConvertFrom-Json
+            if ($pkg.scripts.test) {
+              npm test 2>$null
+              if ($LASTEXITCODE -ne 0) { Write-Host "Tests failed or skipped for $($_.Name)" }
+            }
+            Pop-Location
+          }
+        }
+        Write-Host "Tests completed"
       displayName: 'Install dependencies and run tests'
 
 - stage: BuildImages
@@ -163,118 +168,129 @@ stages:
       displayName: 'Get AKS credentials'
       inputs:
         azureSubscription: 'nexusgames-azure-subscription'
-        scriptType: 'bash'
+        scriptType: 'pscore'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          az aks get-credentials \
-            --resource-group $(resourceGroup) \
-            --name $(aksCluster) \
-            --overwrite-existing
+          az aks get-credentials --resource-group $(resourceGroup) --name $(aksCluster) --overwrite-existing
 
-    - script: |
-        echo "Creating namespaces..."
+    - powershell: |
+        Write-Host "Creating namespaces..."
         kubectl create namespace gateway --dry-run=client -o yaml | kubectl apply -f -
         kubectl create namespace data --dry-run=client -o yaml | kubectl apply -f -
         kubectl create namespace applications --dry-run=client -o yaml | kubectl apply -f -
       displayName: 'Create namespaces'
 
-    - script: |
-        echo "Creating Kong PostgreSQL secret..."
-        kubectl create secret generic kong-postgres-secret \
-          --from-literal=password='$(KONG_DB_PASSWORD)' \
-          --namespace=gateway \
-          --dry-run=client -o yaml | kubectl apply -f -
-
-        echo "Creating app database secret..."
-        kubectl create secret generic app-db-secret \
-          --from-literal=connection-string='$(APP_DB_CONNECTION_STRING)' \
-          --namespace=applications \
-          --dry-run=client -o yaml | kubectl apply -f -
+    - powershell: |
+        Write-Host "Creating Kong PostgreSQL secret..."
+        kubectl create secret generic kong-postgres-secret --from-literal=password='$(KONG_DB_PASSWORD)' --namespace=gateway --dry-run=client -o yaml | kubectl apply -f -
+        Write-Host "Creating app database secret..."
+        kubectl create secret generic app-db-secret --from-literal=connection-string='$(APP_DB_CONNECTION_STRING)' --namespace=applications --dry-run=client -o yaml | kubectl apply -f -
       displayName: 'Create Kubernetes secrets'
 
-    - script: |
-        echo "[1/6] Deploying Kong PostgreSQL..."
+    - powershell: |
+        Write-Host "[1/6] Deploying Kong PostgreSQL..."
         kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-service.yaml
         kubectl wait --for=condition=ready pod -l app=kong-postgres -n gateway --timeout=300s
-        echo "Kong PostgreSQL ready"
+        Write-Host "Kong PostgreSQL ready"
       displayName: 'Deploy Kong PostgreSQL'
 
-    - script: |
-        echo "[2/6] Running Kong migrations..."
+    - powershell: |
+        Write-Host "[2/6] Running Kong migrations..."
         kubectl delete job kong-migration -n gateway --ignore-not-found=true
         kubectl apply -f infrastructure/k8s/base/gateway/kong-migration-job.yaml
         kubectl wait --for=condition=complete job/kong-migration -n gateway --timeout=300s
-        echo "Kong migrations complete"
+        Write-Host "Kong migrations complete"
       displayName: 'Run Kong migrations'
 
-    - script: |
-        echo "[3/6] Deploying Kong Gateway..."
+    - powershell: |
+        Write-Host "[3/6] Deploying Kong Gateway..."
         kubectl apply -f infrastructure/k8s/base/gateway/kong-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/kong-service.yaml
         kubectl wait --for=condition=ready pod -l app=kong-gateway -n gateway --timeout=300s
-        echo "Kong Gateway ready"
+        Write-Host "Kong Gateway ready"
       displayName: 'Deploy Kong Gateway'
 
-    - script: |
-        echo "[4/6] Deploying Redis..."
+    - powershell: |
+        Write-Host "[4/6] Deploying Redis..."
         kubectl apply -f infrastructure/k8s/base/gateway/redis-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/redis-service.yaml
         kubectl wait --for=condition=ready pod -l app=redis -n gateway --timeout=300s
-        echo "Redis ready"
+        Write-Host "Redis ready"
       displayName: 'Deploy Redis'
 
-    - script: |
-        echo "[5/6] Configuring Kong routes..."
-        kubectl port-forward -n gateway service/kong-admin 8001:8001 &
-        PF_PID=$!
-        sleep 10
-        export KONG_ADMIN_URL="http://localhost:8001"
-        chmod +x infrastructure/k8s/scripts/configure-kong-routes.sh
-        bash infrastructure/k8s/scripts/configure-kong-routes.sh
-        kill $PF_PID || true
-        echo "Kong routes configured"
+    - powershell: |
+        Write-Host "[5/6] Configuring Kong routes..."
+        $job = Start-Job -ScriptBlock { kubectl port-forward -n gateway service/kong-admin 8001:8001 }
+        Start-Sleep -Seconds 10
+        $env:KONG_ADMIN_URL = "http://localhost:8001"
+
+        # Configure Kong routes inline
+        $services = @(
+          @{name="casino-service"; url="http://casino-engine.applications:8002"; route="/casino"},
+          @{name="gammatrix-service"; url="http://gammatrix-core.applications:8001"; route="/gammatrix"},
+          @{name="bonus-service"; url="http://bonus-engine.applications:8004"; route="/bonus"},
+          @{name="money-service"; url="http://money-matrix.applications:8005"; route="/money"},
+          @{name="odds-service"; url="http://odds-matrix.applications:8003"; route="/odds"},
+          @{name="partner-service"; url="http://partner-matrix.applications:8006"; route="/partner"},
+          @{name="datahub-service"; url="http://data-hub.applications:8007"; route="/datahub"},
+          @{name="compliance-service"; url="http://compliance-engine.applications:8008"; route="/compliance"},
+          @{name="analytics-service"; url="http://analytics-platform.applications:8009"; route="/analytics"},
+          @{name="whitelabel-service"; url="http://white-label-engine.applications:8010"; route="/whitelabel"}
+        )
+
+        foreach ($svc in $services) {
+          Write-Host "Creating service: $($svc.name)"
+          $body = @{name=$svc.name; url=$svc.url} | ConvertTo-Json
+          try {
+            Invoke-RestMethod -Uri "$env:KONG_ADMIN_URL/services" -Method Post -Body $body -ContentType "application/json" -ErrorAction SilentlyContinue
+          } catch {}
+
+          Write-Host "Creating route for: $($svc.name)"
+          $routeBody = @{paths=@($svc.route); strip_path=$true} | ConvertTo-Json
+          try {
+            Invoke-RestMethod -Uri "$env:KONG_ADMIN_URL/services/$($svc.name)/routes" -Method Post -Body $routeBody -ContentType "application/json" -ErrorAction SilentlyContinue
+          } catch {}
+        }
+
+        Stop-Job $job -ErrorAction SilentlyContinue
+        Remove-Job $job -ErrorAction SilentlyContinue
+        Write-Host "Kong routes configured"
       displayName: 'Configure Kong routes'
 
-    - script: |
-        echo "[6/6] Deploying backend services with Kustomize..."
+    - powershell: |
+        Write-Host "[6/6] Deploying backend services with Kustomize..."
         kubectl apply -k infrastructure/k8s/overlays/staging
-        echo "Waiting for deployments..."
-        kubectl rollout status deployment/gammatrix-core -n applications --timeout=300s
-        kubectl rollout status deployment/casino-engine -n applications --timeout=300s
-        kubectl rollout status deployment/odds-matrix -n applications --timeout=300s
-        kubectl rollout status deployment/bonus-engine -n applications --timeout=300s
-        kubectl rollout status deployment/money-matrix -n applications --timeout=300s
-        kubectl rollout status deployment/partner-matrix -n applications --timeout=300s
-        kubectl rollout status deployment/data-hub -n applications --timeout=300s
-        kubectl rollout status deployment/compliance-engine -n applications --timeout=300s
-        kubectl rollout status deployment/analytics-platform -n applications --timeout=300s
-        kubectl rollout status deployment/white-label-engine -n applications --timeout=300s
-        echo "All backend services deployed"
+        Write-Host "Waiting for deployments..."
+        $services = @("gammatrix-core","casino-engine","odds-matrix","bonus-engine","money-matrix","partner-matrix","data-hub","compliance-engine","analytics-platform","white-label-engine")
+        foreach ($svc in $services) {
+          kubectl rollout status deployment/$svc -n applications --timeout=300s
+        }
+        Write-Host "All backend services deployed"
       displayName: 'Deploy backend services'
 
-    - script: |
-        echo "=========================================="
-        echo "Deployment Status"
-        echo "=========================================="
-        echo ""
-        echo "Gateway Namespace:"
+    - powershell: |
+        Write-Host "=========================================="
+        Write-Host "Deployment Status"
+        Write-Host "=========================================="
+        Write-Host ""
+        Write-Host "Gateway Namespace:"
         kubectl get pods -n gateway
-        echo ""
-        echo "Applications Namespace:"
+        Write-Host ""
+        Write-Host "Applications Namespace:"
         kubectl get pods -n applications
-        echo ""
-        echo "Kong LoadBalancer:"
+        Write-Host ""
+        Write-Host "Kong LoadBalancer:"
         kubectl get service kong-proxy -n gateway
-        echo ""
-        KONG_IP=$(kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-        if [ -z "$KONG_IP" ]; then
-          echo "Kong LoadBalancer IP not yet assigned, waiting..."
-          sleep 30
-          KONG_IP=$(kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-        fi
-        echo "Kong Proxy URL: http://$KONG_IP"
-        echo "##vso[task.setvariable variable=KONG_IP;isOutput=true]$KONG_IP"
+        Write-Host ""
+        $kongIP = kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+        if (-not $kongIP) {
+          Write-Host "Kong LoadBalancer IP not yet assigned, waiting..."
+          Start-Sleep -Seconds 30
+          $kongIP = kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+        }
+        Write-Host "Kong Proxy URL: http://$kongIP"
+        Write-Host "##vso[task.setvariable variable=KONG_IP;isOutput=true]$kongIP"
       displayName: 'Show deployment status'
       name: deploymentStatus
 
@@ -296,51 +312,48 @@ stages:
       displayName: 'Get AKS credentials'
       inputs:
         azureSubscription: 'nexusgames-azure-subscription'
-        scriptType: 'bash'
+        scriptType: 'pscore'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          az aks get-credentials \
-            --resource-group $(resourceGroup) \
-            --name $(aksCluster) \
-            --overwrite-existing
+          az aks get-credentials --resource-group $(resourceGroup) --name $(aksCluster) --overwrite-existing
 
-    - script: |
-        echo "Running smoke tests through Kong Gateway..."
-        echo "Kong IP: $(kongIP)"
+    - powershell: |
+        Write-Host "Running smoke tests through Kong Gateway..."
+        Write-Host "Kong IP: $(kongIP)"
 
-        if [ -z "$(kongIP)" ]; then
-          echo "Kong IP not available, fetching..."
-          KONG_IP=$(kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-        else
-          KONG_IP="$(kongIP)"
-        fi
+        $kongIP = "$(kongIP)"
+        if (-not $kongIP) {
+          Write-Host "Kong IP not available, fetching..."
+          $kongIP = kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+        }
 
-        echo "Using Kong IP: $KONG_IP"
-        KONG_URL="http://$KONG_IP"
-        FAILED=0
+        Write-Host "Using Kong IP: $kongIP"
+        $kongUrl = "http://$kongIP"
+        $failed = 0
 
-        SERVICES=("casino" "gammatrix" "bonus" "money" "odds" "partner" "datahub" "compliance" "analytics" "whitelabel")
+        $services = @("casino","gammatrix","bonus","money","odds","partner","datahub","compliance","analytics","whitelabel")
 
-        for SERVICE in "${SERVICES[@]}"; do
-          echo "Testing ${SERVICE}..."
-          if curl -sf --max-time 10 "${KONG_URL}/${SERVICE}/health" > /dev/null; then
-            echo "OK: ${SERVICE} healthy"
-          else
-            echo "FAIL: ${SERVICE} health check failed"
-            FAILED=$((FAILED + 1))
-          fi
-        done
+        foreach ($service in $services) {
+          Write-Host "Testing $service..."
+          try {
+            $response = Invoke-WebRequest -Uri "$kongUrl/$service/health" -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
+            Write-Host "OK: $service healthy"
+          } catch {
+            Write-Host "FAIL: $service health check failed"
+            $failed++
+          }
+        }
 
-        echo ""
-        if [ $FAILED -eq 0 ]; then
-          echo "=========================================="
-          echo "All smoke tests passed!"
-          echo "=========================================="
+        Write-Host ""
+        if ($failed -eq 0) {
+          Write-Host "=========================================="
+          Write-Host "All smoke tests passed!"
+          Write-Host "=========================================="
           exit 0
-        else
-          echo "=========================================="
-          echo "${FAILED} smoke tests failed"
-          echo "=========================================="
+        } else {
+          Write-Host "=========================================="
+          Write-Host "$failed smoke tests failed"
+          Write-Host "=========================================="
           exit 1
-        fi
+        }
       displayName: 'Test health endpoints'
