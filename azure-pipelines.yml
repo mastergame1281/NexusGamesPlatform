@@ -13,6 +13,20 @@ pr:
     include:
     - staging
 
+parameters:
+  - name: skipTests
+    displayName: 'Skip Tests Stage'
+    type: boolean
+    default: false
+  - name: skipBuildImages
+    displayName: 'Skip Build Images Stage'
+    type: boolean
+    default: false
+  - name: skipDeploy
+    displayName: 'Skip Deploy Stage'
+    type: boolean
+    default: false
+
 pool:
   name: 'Default'
 
@@ -34,6 +48,7 @@ variables:
 stages:
 - stage: BuildAndTest
   displayName: 'Build & Test'
+  condition: eq(${{ parameters.skipTests }}, false)
   jobs:
   - job: Test
     displayName: 'Run Tests'
@@ -68,6 +83,7 @@ stages:
 - stage: BuildImages
   displayName: 'Build Docker Images'
   dependsOn: BuildAndTest
+  condition: and(not(failed()), eq(${{ parameters.skipBuildImages }}, false))
   jobs:
   - job: BuildKongGateway
     displayName: 'Build Kong Gateway'
@@ -169,7 +185,7 @@ stages:
 - stage: DeployToAKS
   displayName: 'Deploy to AKS'
   dependsOn: BuildImages
-  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/staging'))
+  condition: and(not(failed()), eq(variables['Build.SourceBranch'], 'refs/heads/staging'), eq(${{ parameters.skipDeploy }}, false))
   jobs:
   - job: DeployStaging
     displayName: 'Deploy to Staging'
