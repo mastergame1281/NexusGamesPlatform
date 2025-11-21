@@ -14,7 +14,7 @@ pr:
     - staging
 
 pool:
-  vmImage: 'ubuntu-latest'
+  name: 'Default'
 
 variables:
   - group: nexusgames-staging-secrets
