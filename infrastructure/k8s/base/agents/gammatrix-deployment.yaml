@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core
+  namespace: applications
+  labels:
+    app: gammatrix-core
+    component: backend
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: gammatrix-core
+  template:
+    metadata:
+      labels:
+        app: gammatrix-core
+        component: backend
+    spec:
+      containers:
+      - name: gammatrix-core
+        image: nexusgamesstaging.azurecr.io/gammatrix-core:latest
+        ports:
+        - containerPort: 8001
+          name: http
+        env:
+        - name: PORT
+          value: "8001"
+        - name: NODE_ENV
+          value: staging
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: app-db-secret
+              key: connection-string
+        - name: REDIS_URL
+          value: redis://redis.gateway:6379
+        - name: LOG_LEVEL
+          value: info
+        resources:
+          requests:
+            cpu: 75m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3

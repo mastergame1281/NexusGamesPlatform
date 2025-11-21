@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: applications
+
+bases:
+  - ../../base
+
+patchesStrategicMerge:
+  - replicas-patch.yaml
+  - resources-patch.yaml
+  - env-patch.yaml
+
+configMapGenerator:
+  - name: kong-routes-config
+    namespace: gateway
+    files:
+      - kong-routes.json
+
+images:
+  - name: nexusgamesstaging.azurecr.io/gammatrix-core
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/casino-engine
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/odds-matrix
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/bonus-engine
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/money-matrix
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/partner-matrix
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/data-hub
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/compliance-engine
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/analytics-platform
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/white-label-engine
+    newTag: staging-latest
+  - name: kong
+    newTag: "3.4"
+
+commonLabels:
+  environment: staging
+  managed-by: kustomize

@@ -26,6 +26,9 @@ dist/
 build/
 *.tsbuildinfo
 
+# Azure credentials (DO NOT COMMIT)
+infrastructure/k8s/scripts/azure-credentials.env
+
 # IDE
 .vscode/
 .idea/

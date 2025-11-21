@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  # Namespaces and storage
+  - namespaces.yaml
+  - storage-classes.yaml
+
+  # Gateway layer (Kong)
+  - gateway/kong-postgres-deployment.yaml
+  - gateway/kong-postgres-service.yaml
+  - gateway/kong-migration-job.yaml
+  - gateway/kong-deployment.yaml
+  - gateway/kong-service.yaml
+  - gateway/redis-deployment.yaml
+  - gateway/redis-service.yaml
+
+  # Data layer
+  - data/postgres-service.yaml
+
+  # Application services
+  - agents/gammatrix-deployment.yaml
+  - agents/gammatrix-service.yaml
+  - agents/casino-deployment.yaml
+  - agents/casino-service.yaml
+  - agents/odds-deployment.yaml
+  - agents/odds-service.yaml
+  - agents/bonus-deployment.yaml
+  - agents/bonus-service.yaml
+  - agents/money-deployment.yaml
+  - agents/money-service.yaml
+  - agents/partner-deployment.yaml
+  - agents/partner-service.yaml
+  - agents/datahub-deployment.yaml
+  - agents/datahub-service.yaml
+  - agents/compliance-deployment.yaml
+  - agents/compliance-service.yaml
+  - agents/analytics-deployment.yaml
+  - agents/analytics-service.yaml
+  - agents/whitelabel-deployment.yaml
+  - agents/whitelabel-service.yaml

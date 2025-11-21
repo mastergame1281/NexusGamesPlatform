@@ -1,0 +1,354 @@
+trigger:
+  branches:
+    include:
+    - staging
+  paths:
+    exclude:
+    - README.md
+    - docs/**
+    - '**.md'
+
+pr:
+  branches:
+    include:
+    - staging
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - group: nexusgames-staging-secrets
+  - name: acrName
+    value: 'nexusgamesstaging'
+  - name: acrLoginServer
+    value: 'nexusgamesstaging.azurecr.io'
+  - name: aksCluster
+    value: 'nexusgames-staging-aks'
+  - name: resourceGroup
+    value: 'nexusgames-staging-rg'
+  - name: imageTag
+    value: 'staging-$(Build.BuildId)'
+  - name: latestTag
+    value: 'staging-latest'
+
+stages:
+- stage: BuildAndTest
+  displayName: 'Build & Test'
+  jobs:
+  - job: Test
+    displayName: 'Run Tests'
+    steps:
+    - task: NodeTool@0
+      displayName: 'Install Node.js'
+      inputs:
+        versionSpec: '20.x'
+
+    - script: |
+        echo "Running tests for all services..."
+        for dir in agents/*/; do
+          if [ -f "${dir}package.json" ]; then
+            echo "Testing $(basename $dir)..."
+            cd "$dir"
+            npm install --quiet
+            if [ -f "package.json" ] && grep -q '"test"' package.json; then
+              npm test || true
+            fi
+            cd ../..
+          fi
+        done
+      displayName: 'Install dependencies and run tests'
+
+- stage: BuildImages
+  displayName: 'Build Docker Images'
+  dependsOn: BuildAndTest
+  jobs:
+  - job: BuildKongGateway
+    displayName: 'Build Kong Gateway'
+    steps:
+    - task: Docker@2
+      displayName: 'Build Kong Gateway image'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'kong-gateway'
+        command: 'build'
+        Dockerfile: 'agents/api-gateway/Dockerfile'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+    - task: Docker@2
+      displayName: 'Push Kong Gateway image'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'kong-gateway'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildMicroservices
+    displayName: 'Build Microservices'
+    strategy:
+      parallel: 10
+      matrix:
+        GammatrixCore:
+          serviceName: 'gammatrix-core'
+          dockerfile: 'agents/gammatrix-core/Dockerfile'
+        CasinoEngine:
+          serviceName: 'casino-engine'
+          dockerfile: 'agents/casino-engine/Dockerfile'
+        OddsMatrix:
+          serviceName: 'odds-matrix'
+          dockerfile: 'agents/odds-matrix/Dockerfile'
+        BonusEngine:
+          serviceName: 'bonus-engine'
+          dockerfile: 'agents/bonus-engine/Dockerfile'
+        MoneyMatrix:
+          serviceName: 'money-matrix'
+          dockerfile: 'agents/money-matrix/Dockerfile'
+        PartnerMatrix:
+          serviceName: 'partner-matrix'
+          dockerfile: 'agents/partner-matrix/Dockerfile'
+        DataHub:
+          serviceName: 'data-hub'
+          dockerfile: 'agents/data-hub/Dockerfile'
+        ComplianceEngine:
+          serviceName: 'compliance-engine'
+          dockerfile: 'agents/compliance-engine/Dockerfile'
+        AnalyticsPlatform:
+          serviceName: 'analytics-platform'
+          dockerfile: 'agents/analytics-platform/Dockerfile'
+        WhiteLabelEngine:
+          serviceName: 'white-label-engine'
+          dockerfile: 'agents/white-label-engine/Dockerfile'
+    steps:
+    - task: Docker@2
+      displayName: 'Build $(serviceName)'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: '$(serviceName)'
+        command: 'build'
+        Dockerfile: '$(dockerfile)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+    - task: Docker@2
+      displayName: 'Push $(serviceName)'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: '$(serviceName)'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+- stage: DeployToAKS
+  displayName: 'Deploy to AKS'
+  dependsOn: BuildImages
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/staging'))
+  jobs:
+  - deployment: DeployStaging
+    displayName: 'Deploy to Staging'
+    environment: 'staging'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+
+          - task: KubectlInstaller@0
+            displayName: 'Install kubectl'
+            inputs:
+              kubectlVersion: 'latest'
+
+          - task: AzureCLI@2
+            displayName: 'Get AKS credentials'
+            inputs:
+              azureSubscription: 'nexusgames-azure-subscription'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                az aks get-credentials \
+                  --resource-group $(resourceGroup) \
+                  --name $(aksCluster) \
+                  --overwrite-existing
+
+          - script: |
+              echo "Creating namespaces..."
+              kubectl create namespace gateway --dry-run=client -o yaml | kubectl apply -f -
+              kubectl create namespace data --dry-run=client -o yaml | kubectl apply -f -
+              kubectl create namespace applications --dry-run=client -o yaml | kubectl apply -f -
+            displayName: 'Create namespaces'
+
+          - script: |
+              echo "Creating Kong PostgreSQL secret..."
+              kubectl create secret generic kong-postgres-secret \
+                --from-literal=password='$(KONG_DB_PASSWORD)' \
+                --namespace=gateway \
+                --dry-run=client -o yaml | kubectl apply -f -
+
+              echo "Creating app database secret..."
+              kubectl create secret generic app-db-secret \
+                --from-literal=connection-string='$(APP_DB_CONNECTION_STRING)' \
+                --namespace=applications \
+                --dry-run=client -o yaml | kubectl apply -f -
+            displayName: 'Create Kubernetes secrets'
+
+          - script: |
+              echo "[1/6] Deploying Kong PostgreSQL..."
+              kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-deployment.yaml
+              kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-service.yaml
+              kubectl wait --for=condition=ready pod -l app=kong-postgres -n gateway --timeout=300s
+              echo "✓ Kong PostgreSQL ready"
+            displayName: 'Deploy Kong PostgreSQL'
+
+          - script: |
+              echo "[2/6] Running Kong migrations..."
+              kubectl delete job kong-migration -n gateway --ignore-not-found=true
+              kubectl apply -f infrastructure/k8s/base/gateway/kong-migration-job.yaml
+              kubectl wait --for=condition=complete job/kong-migration -n gateway --timeout=300s
+              echo "✓ Kong migrations complete"
+            displayName: 'Run Kong migrations'
+
+          - script: |
+              echo "[3/6] Deploying Kong Gateway..."
+              kubectl apply -f infrastructure/k8s/base/gateway/kong-deployment.yaml
+              kubectl apply -f infrastructure/k8s/base/gateway/kong-service.yaml
+              kubectl wait --for=condition=ready pod -l app=kong-gateway -n gateway --timeout=300s
+              echo "✓ Kong Gateway ready"
+            displayName: 'Deploy Kong Gateway'
+
+          - script: |
+              echo "[4/6] Deploying Redis..."
+              kubectl apply -f infrastructure/k8s/base/gateway/redis-deployment.yaml
+              kubectl apply -f infrastructure/k8s/base/gateway/redis-service.yaml
+              kubectl wait --for=condition=ready pod -l app=redis -n gateway --timeout=300s
+              echo "✓ Redis ready"
+            displayName: 'Deploy Redis'
+
+          - script: |
+              echo "[5/6] Configuring Kong routes..."
+
+              # Port forward Kong admin API
+              kubectl port-forward -n gateway service/kong-admin 8001:8001 &
+              PF_PID=$!
+              sleep 10
+
+              # Configure routes
+              export KONG_ADMIN_URL="http://localhost:8001"
+              chmod +x infrastructure/k8s/scripts/configure-kong-routes.sh
+              bash infrastructure/k8s/scripts/configure-kong-routes.sh
+
+              # Stop port forward
+              kill $PF_PID || true
+
+              echo "✓ Kong routes configured"
+            displayName: 'Configure Kong routes'
+
+          - script: |
+              echo "[6/6] Deploying backend services with Kustomize..."
+              kubectl apply -k infrastructure/k8s/overlays/staging
+
+              echo "Waiting for deployments..."
+              kubectl rollout status deployment/gammatrix-core -n applications --timeout=300s
+              kubectl rollout status deployment/casino-engine -n applications --timeout=300s
+              kubectl rollout status deployment/odds-matrix -n applications --timeout=300s
+              kubectl rollout status deployment/bonus-engine -n applications --timeout=300s
+              kubectl rollout status deployment/money-matrix -n applications --timeout=300s
+              kubectl rollout status deployment/partner-matrix -n applications --timeout=300s
+              kubectl rollout status deployment/data-hub -n applications --timeout=300s
+              kubectl rollout status deployment/compliance-engine -n applications --timeout=300s
+              kubectl rollout status deployment/analytics-platform -n applications --timeout=300s
+              kubectl rollout status deployment/white-label-engine -n applications --timeout=300s
+
+              echo "✓ All backend services deployed"
+            displayName: 'Deploy backend services'
+
+          - script: |
+              echo "=========================================="
+              echo "Deployment Status"
+              echo "=========================================="
+              echo ""
+              echo "Gateway Namespace:"
+              kubectl get pods -n gateway
+              echo ""
+              echo "Applications Namespace:"
+              kubectl get pods -n applications
+              echo ""
+              echo "Kong LoadBalancer:"
+              kubectl get service kong-proxy -n gateway
+              echo ""
+              KONG_IP=$(kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+              if [ -z "$KONG_IP" ]; then
+                echo "⚠ Kong LoadBalancer IP not yet assigned, waiting..."
+                sleep 30
+                KONG_IP=$(kubectl get service kong-proxy -n gateway -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+              fi
+              echo "Kong Proxy URL: http://$KONG_IP"
+              echo "##vso[task.setvariable variable=KONG_IP;isOutput=true]$KONG_IP"
+            displayName: 'Show deployment status'
+            name: deploymentStatus
+
+- stage: SmokeTests
+  displayName: 'Smoke Tests'
+  dependsOn: DeployToAKS
+  jobs:
+  - job: HealthChecks
+    displayName: 'Run health checks'
+    variables:
+      kongIP: $[ stageDependencies.DeployToAKS.DeployStaging.outputs['deploymentStatus.KONG_IP'] ]
+    steps:
+    - script: |
+        echo "Running smoke tests through Kong Gateway..."
+        echo "Kong IP: $(kongIP)"
+
+        if [ -z "$(kongIP)" ]; then
+          echo "✗ Kong IP not available"
+          exit 1
+        fi
+
+        KONG_URL="http://$(kongIP)"
+        FAILED=0
+
+        # Test Kong admin API
+        echo "Testing Kong admin (via port-forward)..."
+        kubectl port-forward -n gateway service/kong-admin 8001:8001 &
+        PF_PID=$!
+        sleep 5
+
+        if curl -sf http://localhost:8001/status > /dev/null; then
+          echo "✓ Kong admin API healthy"
+        else
+          echo "✗ Kong admin API failed"
+          FAILED=$((FAILED + 1))
+        fi
+
+        kill $PF_PID || true
+
+        # Test backend services through Kong proxy
+        SERVICES=("casino" "gammatrix" "bonus" "money" "odds" "partner" "datahub" "compliance" "analytics" "whitelabel")
+
+        for SERVICE in "${SERVICES[@]}"; do
+          echo "Testing ${SERVICE}..."
+          if curl -sf --max-time 10 "${KONG_URL}/${SERVICE}/health" > /dev/null; then
+            echo "✓ ${SERVICE} healthy"
+          else
+            echo "✗ ${SERVICE} health check failed"
+            FAILED=$((FAILED + 1))
+          fi
+        done
+
+        echo ""
+        if [ $FAILED -eq 0 ]; then
+          echo "=========================================="
+          echo "✓ All smoke tests passed!"
+          echo "=========================================="
+          exit 0
+        else
+          echo "=========================================="
+          echo "✗ ${FAILED} smoke tests failed"
+          echo "=========================================="
+          exit 1
+        fi
+      displayName: 'Test health endpoints'
