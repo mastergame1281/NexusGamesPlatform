@@ -89,7 +89,7 @@ stages:
   - job: BuildMicroservices
     displayName: 'Build Microservices'
     strategy:
-      parallel: 10
+      maxParallel: 10
       matrix:
         GammatrixCore:
           serviceName: 'gammatrix-core'
