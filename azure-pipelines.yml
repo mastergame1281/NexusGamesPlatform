@@ -72,6 +72,13 @@ stages:
   - job: BuildKongGateway
     displayName: 'Build Kong Gateway'
     steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache to prevent corruption errors..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+        Write-Host "Docker cache cleaned"
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+
     - task: Docker@2
       displayName: 'Build Kong Gateway image'
       inputs:
@@ -130,6 +137,12 @@ stages:
           serviceName: 'white-label-engine'
           dockerfile: 'agents/white-label-engine/Dockerfile'
     steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+
     - task: Docker@2
       displayName: 'Build $(serviceName)'
       inputs:
