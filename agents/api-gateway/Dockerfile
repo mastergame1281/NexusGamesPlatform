@@ -4,14 +4,14 @@ FROM node:18-alpine AS builder
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
-COPY tsconfig.json ./
+COPY agents/api-gateway/package*.json ./
+COPY agents/api-gateway/tsconfig.json ./
 
 # Install ALL dependencies (including devDependencies for TypeScript build)
 RUN npm ci && npm cache clean --force
 
 # Copy source code
-COPY src ./src
+COPY agents/api-gateway/src ./src
 
 # Build TypeScript
 RUN npm run build
@@ -29,7 +29,7 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 # Copy package files and install production dependencies only
-COPY --chown=nodejs:nodejs package*.json ./
+COPY --chown=nodejs:nodejs agents/api-gateway/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy built application from builder
