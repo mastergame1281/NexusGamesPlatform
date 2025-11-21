@@ -86,6 +86,7 @@ stages:
         repository: 'kong-gateway'
         command: 'build'
         Dockerfile: 'agents/api-gateway/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
         tags: |
           $(imageTag)
           $(latestTag)
@@ -150,6 +151,7 @@ stages:
         repository: '$(serviceName)'
         command: 'build'
         Dockerfile: '$(dockerfile)'
+        buildContext: '$(Build.SourcesDirectory)'
         tags: |
           $(imageTag)
           $(latestTag)
