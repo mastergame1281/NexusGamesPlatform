@@ -1,15 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: applications
-
-bases:
+resources:
   - ../../base
 
-patchesStrategicMerge:
-  - replicas-patch.yaml
-  - resources-patch.yaml
-  - env-patch.yaml
+patches:
+  - path: replicas-patch.yaml
+  - path: resources-patch.yaml
+  - path: env-patch.yaml
 
 configMapGenerator:
   - name: kong-routes-config
@@ -41,6 +39,7 @@ images:
   - name: kong
     newTag: "3.4"
 
-commonLabels:
-  environment: staging
-  managed-by: kustomize
+labels:
+  - pairs:
+      environment: staging
+      managed-by: kustomize

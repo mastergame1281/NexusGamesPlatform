@@ -345,7 +345,7 @@ stages:
       displayName: 'Get AKS credentials'
       inputs:
         azureSubscription: 'nexusgames-azure-subscription'
-        scriptType: 'pscore'
+        scriptType: 'ps'
         scriptLocation: 'inlineScript'
         inlineScript: |
           az aks get-credentials --resource-group $(resourceGroup) --name $(aksCluster) --overwrite-existing
