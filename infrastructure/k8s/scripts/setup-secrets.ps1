@@ -7,7 +7,7 @@
 .DESCRIPTION
     Creates secrets for:
     - Kong PostgreSQL database credentials
-    - Application database connection string
+    - Per-service application database secrets
     - ACR pull credentials (if needed)
 #>
 
@@ -77,8 +77,6 @@ if ([string]::IsNullOrEmpty($postgresHost)) {
     Write-Host "Using credentials from file" -ForegroundColor Gray
 }
 
-$appDbConnectionString = "postgresql://${appDbUser}:${appDbPassword}@${appDbHost}:5432/nexusgames?sslmode=require"
-
 # Create namespaces
 Write-Host "`nCreating namespaces..." -ForegroundColor Yellow
 kubectl create namespace gateway --dry-run=client -o yaml | kubectl apply -f - 2>&1 | Out-Null
@@ -94,13 +92,41 @@ kubectl create secret generic kong-postgres-secret `
     --dry-run=client -o yaml | kubectl apply -f - 2>&1 | Out-Null
 Write-Host "✓ Kong PostgreSQL secret created in 'gateway' namespace" -ForegroundColor Green
 
-# Create app database secret
-Write-Host "`nCreating application database secret..." -ForegroundColor Yellow
-kubectl create secret generic app-db-secret `
-    --from-literal=connection-string="$appDbConnectionString" `
-    --namespace=applications `
-    --dry-run=client -o yaml | kubectl apply -f - 2>&1 | Out-Null
-Write-Host "✓ App database secret created in 'applications' namespace" -ForegroundColor Green
+# Create per-service database secrets
+Write-Host "`nCreating per-service database secrets..." -ForegroundColor Yellow
+
+# Define service database mappings
+$services = @(
+    @{ name = "bonus-engine"; db = "bonus_engine" },
+    @{ name = "casino-engine"; db = "casino_engine" },
+    @{ name = "gammatrix-core"; db = "gammatrix" },
+    @{ name = "money-matrix"; db = "moneymatrix" },
+    @{ name = "partner-matrix"; db = "partnermatrix" },
+    @{ name = "data-hub"; db = "datahub" },
+    @{ name = "white-label-engine"; db = "white_label_engine" }
+)
+
+foreach ($svc in $services) {
+    $secretName = "$($svc.name)-db-secret"
+    $dbName = $svc.db
+    $connString = "postgresql://${appDbUser}:${appDbPassword}@${appDbHost}:5432/${dbName}?sslmode=require"
+
+    kubectl create secret generic $secretName `
+        --from-literal=DB_HOST="$appDbHost" `
+        --from-literal=DB_PORT="5432" `
+        --from-literal=DB_USER="$appDbUser" `
+        --from-literal=DB_PASSWORD="$appDbPassword" `
+        --from-literal=DB_NAME="$dbName" `
+        --from-literal=DB_SSL="true" `
+        --from-literal=DB_DATABASE="$dbName" `
+        --from-literal=DATABASE_URL="$connString" `
+        --namespace=applications `
+        --dry-run=client -o yaml | kubectl apply -f - 2>&1 | Out-Null
+
+    Write-Host "  Created secret: $secretName" -ForegroundColor Green
+}
+
+Write-Host "✓ Per-service database secrets created in 'applications' namespace" -ForegroundColor Green
 
 # Verify secrets
 Write-Host "`n========================================" -ForegroundColor Cyan
@@ -111,7 +137,7 @@ Write-Host "Gateway namespace secrets:" -ForegroundColor Yellow
 kubectl get secrets -n gateway | Select-String "kong-postgres-secret"
 
 Write-Host "`nApplications namespace secrets:" -ForegroundColor Yellow
-kubectl get secrets -n applications | Select-String "app-db-secret"
+kubectl get secrets -n applications | Select-String "db-secret"
 
 Write-Host "`n✓ Secrets setup complete" -ForegroundColor Green
 Write-Host "`nNext steps:" -ForegroundColor Cyan

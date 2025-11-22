@@ -68,6 +68,7 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
         ],
         synchronize: config.get('NODE_ENV') !== 'production',
         logging: config.get('NODE_ENV') === 'development',
+        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
       }),
     }),
 

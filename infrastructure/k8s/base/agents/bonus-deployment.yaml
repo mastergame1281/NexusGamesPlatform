@@ -24,7 +24,8 @@ spec:
     spec:
       containers:
       - name: bonus-engine
-        image: nexusgamesstaging.azurecr.io/bonus-engine:latest
+        image: nexusgamesstaging.azurecr.io/bonus-engine:staging-latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8004
           name: http
@@ -33,11 +34,36 @@ spec:
           value: "8004"
         - name: NODE_ENV
           value: staging
-        - name: DATABASE_URL
+        - name: DB_HOST
           valueFrom:
             secretKeyRef:
-              name: app-db-secret
-              key: connection-string
+              name: bonus-engine-db-secret
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            secretKeyRef:
+              name: bonus-engine-db-secret
+              key: DB_PORT
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: bonus-engine-db-secret
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bonus-engine-db-secret
+              key: DB_PASSWORD
+        - name: DB_NAME
+          valueFrom:
+            secretKeyRef:
+              name: bonus-engine-db-secret
+              key: DB_NAME
+        - name: DB_SSL
+          valueFrom:
+            secretKeyRef:
+              name: bonus-engine-db-secret
+              key: DB_SSL
         - name: REDIS_URL
           value: redis://redis.gateway:6379
         - name: LOG_LEVEL
