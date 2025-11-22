@@ -211,6 +211,7 @@ stages:
         kubectl create namespace gateway --dry-run=client -o yaml | kubectl apply -f -
         kubectl create namespace data --dry-run=client -o yaml | kubectl apply -f -
         kubectl create namespace applications --dry-run=client -o yaml | kubectl apply -f -
+        kubectl create namespace messaging --dry-run=client -o yaml | kubectl apply -f -
       displayName: 'Create namespaces'
 
     - powershell: |
@@ -221,7 +222,7 @@ stages:
       displayName: 'Create Kubernetes secrets'
 
     - powershell: |
-        Write-Host "[1/6] Deploying Kong PostgreSQL..."
+        Write-Host "[1/7] Deploying Kong PostgreSQL..."
         kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/kong-postgres-service.yaml
         kubectl wait --for=condition=ready pod -l app=kong-postgres -n gateway --timeout=300s
@@ -229,7 +230,7 @@ stages:
       displayName: 'Deploy Kong PostgreSQL'
 
     - powershell: |
-        Write-Host "[2/6] Running Kong migrations..."
+        Write-Host "[2/7] Running Kong migrations..."
         kubectl delete job kong-migration -n gateway --ignore-not-found=true
         kubectl apply -f infrastructure/k8s/base/gateway/kong-migration-job.yaml
         kubectl wait --for=condition=complete job/kong-migration -n gateway --timeout=300s
@@ -237,7 +238,7 @@ stages:
       displayName: 'Run Kong migrations'
 
     - powershell: |
-        Write-Host "[3/6] Deploying Kong Gateway..."
+        Write-Host "[3/7] Deploying Kong Gateway..."
         kubectl apply -f infrastructure/k8s/base/gateway/kong-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/kong-service.yaml
         kubectl wait --for=condition=ready pod -l app=kong-gateway -n gateway --timeout=300s
@@ -245,7 +246,7 @@ stages:
       displayName: 'Deploy Kong Gateway'
 
     - powershell: |
-        Write-Host "[4/6] Deploying Redis..."
+        Write-Host "[4/7] Deploying Redis..."
         kubectl apply -f infrastructure/k8s/base/gateway/redis-deployment.yaml
         kubectl apply -f infrastructure/k8s/base/gateway/redis-service.yaml
         kubectl wait --for=condition=ready pod -l app=redis -n gateway --timeout=300s
@@ -253,7 +254,19 @@ stages:
       displayName: 'Deploy Redis'
 
     - powershell: |
-        Write-Host "[5/6] Configuring Kong routes..."
+        Write-Host "[5/7] Deploying Kafka..."
+        kubectl apply -f infrastructure/k8s/base/messaging/zookeeper-deployment.yaml
+        kubectl apply -f infrastructure/k8s/base/messaging/zookeeper-service.yaml
+        kubectl wait --for=condition=ready pod -l app=zookeeper -n messaging --timeout=300s
+        Write-Host "Zookeeper ready"
+        kubectl apply -f infrastructure/k8s/base/messaging/kafka-deployment.yaml
+        kubectl apply -f infrastructure/k8s/base/messaging/kafka-service.yaml
+        kubectl wait --for=condition=ready pod -l app=kafka -n messaging --timeout=300s
+        Write-Host "Kafka ready"
+      displayName: 'Deploy Kafka'
+
+    - powershell: |
+        Write-Host "[6/7] Configuring Kong routes..."
         $job = Start-Job -ScriptBlock { kubectl port-forward -n gateway service/kong-admin 8001:8001 }
         Start-Sleep -Seconds 10
         $env:KONG_ADMIN_URL = "http://localhost:8001"
@@ -292,7 +305,7 @@ stages:
       displayName: 'Configure Kong routes'
 
     - powershell: |
-        Write-Host "[6/6] Deploying backend services with Kustomize..."
+        Write-Host "[7/7] Deploying backend services with Kustomize..."
         kubectl apply -k infrastructure/k8s/overlays/staging
         Write-Host "Waiting for deployments..."
         $services = @("gammatrix-core","casino-engine","odds-matrix","bonus-engine","money-matrix","partner-matrix","data-hub","compliance-engine","analytics-platform","white-label-engine")

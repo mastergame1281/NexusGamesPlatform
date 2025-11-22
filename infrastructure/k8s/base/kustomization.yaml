@@ -15,6 +15,12 @@ resources:
   - gateway/redis-deployment.yaml
   - gateway/redis-service.yaml
 
+  # Messaging layer (Kafka)
+  - messaging/zookeeper-deployment.yaml
+  - messaging/zookeeper-service.yaml
+  - messaging/kafka-deployment.yaml
+  - messaging/kafka-service.yaml
+
   # Data layer
   - data/postgres-service.yaml
 
