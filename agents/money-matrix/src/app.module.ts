@@ -11,6 +11,7 @@ import { FraudModule } from './modules/fraud/fraud.module';
 import { RoutingModule } from './modules/routing/routing.module';
 import { ComplianceModule } from './modules/compliance/compliance.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
+import { HealthModule } from './modules/health/health.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { ReconciliationModule } from './modules/reconciliation/reconciliation.mo
     RoutingModule,
     ComplianceModule,
     ReconciliationModule,
+    HealthModule,
   ],
 })
 export class AppModule {}

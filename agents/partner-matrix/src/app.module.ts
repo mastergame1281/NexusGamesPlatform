@@ -16,6 +16,7 @@ import { CommunicationModule } from './modules/communication/communication.modul
 import { FraudModule } from './modules/fraud/fraud.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { HealthModule } from './modules/health/health.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { PrismaModule } from './prisma/prisma.module';
     CommunicationModule,
     FraudModule,
     IntegrationModule,
+    HealthModule,
   ],
 })
 export class AppModule {}
