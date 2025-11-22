@@ -37,6 +37,10 @@ export class AllocationService {
   async useRound(allocationId: string, dto: any) {
     const allocation = await this.allocationRepo.findOne({ where: { id: allocationId } });
 
+    if (!allocation) {
+      throw new Error(`Allocation ${allocationId} not found`);
+    }
+
     allocation.roundsUsed++;
     allocation.roundsRemaining--;
     allocation.totalWin += dto.winAmount || 0;
