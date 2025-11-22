@@ -5,11 +5,11 @@ WORKDIR /app
 
 RUN apk add --no-cache python3 make g++ curl
 
-COPY package*.json ./
+COPY agents/white-label-engine/package*.json ./
 RUN npm ci
 
-COPY --chown=node:node ../../shared /app/shared
-COPY --chown=node:node . .
+COPY --chown=node:node shared /app/shared
+COPY --chown=node:node agents/white-label-engine/. .
 
 RUN npm run build 2>/dev/null || echo "Build step skipped - no build script"
 
