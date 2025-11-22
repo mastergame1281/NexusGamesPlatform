@@ -9,27 +9,38 @@ import GameLaunchModal from '@/components/games/GameLaunchModal';
 import { api } from '@/lib/api';
 import { useFavorites } from '@/hooks/useFavorites';
 
-// Mock data for development
-const mockGames = Array.from({ length: 24 }, (_, i) => ({
-  id: `game-${i + 1}`,
-  name: `Amazing Slots ${i + 1}`,
-  provider: ['Evolution Gaming', 'Pragmatic Play', 'NetEnt', "Play'n GO"][i % 4],
-  category: ['slots', 'live', 'table'][i % 3],
-  thumbnail: `https://picsum.photos/seed/${i}/300/400`,
-  rtp: 96 + Math.random() * 2,
-  popular: i % 5 === 0,
-  new: i % 7 === 0,
-  features: ['Free Spins', 'Multipliers'],
-}));
+interface Game {
+  id: string;
+  name: string;
+  slug: string;
+  thumbnail: string;
+  provider: {
+    id: string;
+    name: string;
+    code: string;
+  } | null;
+  type: string;
+  rtp?: number;
+  volatility?: string;
+  features: string[];
+  isMobile: boolean;
+  isDemo: boolean;
+  isFeatured: boolean;
+  isNew: boolean;
+  popularityScore: number;
+  categories: Array<{ id: string; name: string; slug: string }>;
+}
 
 export default function LobbyPage() {
   const router = useRouter();
-  const [games, setGames] = useState(mockGames);
-  const [filteredGames, setFilteredGames] = useState(mockGames);
+  const [games, setGames] = useState<Game[]>([]);
+  const [filteredGames, setFilteredGames] = useState<Game[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedProvider, setSelectedProvider] = useState('All Providers');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
 
   // Game launch state
   const [launchModalOpen, setLaunchModalOpen] = useState(false);
@@ -42,58 +53,76 @@ export default function LobbyPage() {
 
   const { addToRecentlyPlayed } = useFavorites();
 
-  useEffect(() => {
-    filterGames();
-  }, [searchQuery, selectedCategory, selectedProvider]);
+  // Fetch games from API
+  const fetchGames = async () => {
+    setIsLoading(true);
+    try {
+      const filters: any = {
+        page,
+        limit: 24,
+      };
 
-  const filterGames = () => {
-    let filtered = games;
+      // Add search query
+      if (searchQuery) {
+        filters.search = searchQuery;
+      }
 
-    // Filter by search query
-    if (searchQuery) {
-      filtered = filtered.filter(
-        (game) =>
-          game.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          game.provider.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+      // Add category filter (map to game type)
+      if (selectedCategory !== 'all') {
+        filters.type = selectedCategory;
+      }
+
+      const response = await api.getGames(filters);
+      const fetchedGames = response.games || [];
+      setGames(fetchedGames);
+      setFilteredGames(fetchedGames);
+      setTotal(response.total || 0);
+    } catch (error) {
+      console.error('Error fetching games:', error);
+      setGames([]);
+      setFilteredGames([]);
+    } finally {
+      setIsLoading(false);
     }
-
-    // Filter by category
-    if (selectedCategory !== 'all') {
-      filtered = filtered.filter((game) => game.category === selectedCategory);
-    }
-
-    // Filter by provider
-    if (selectedProvider !== 'All Providers') {
-      filtered = filtered.filter((game) => game.provider === selectedProvider);
-    }
-
-    setFilteredGames(filtered);
   };
+
+  // Fetch games on mount and when filters change
+  useEffect(() => {
+    fetchGames();
+  }, [searchQuery, selectedCategory, page]);
+
+  // Filter by provider client-side (since API doesn't support provider filter well)
+  useEffect(() => {
+    if (selectedProvider !== 'All Providers') {
+      const filtered = games.filter((game) => game.provider?.name === selectedProvider);
+      setFilteredGames(filtered);
+    } else {
+      setFilteredGames(games);
+    }
+  }, [selectedProvider, games]);
 
   const handlePlayGame = async (gameId: string, mode: 'real' | 'demo') => {
     const game = games.find((g) => g.id === gameId);
     if (!game) return;
 
     try {
-      // In production, this would call the API
-      // const response = await api.launchGame(gameId, mode);
-      // For demo, use a placeholder URL
-      const mockUrl = `https://demo.example.com/game/${gameId}?mode=${mode}`;
+      // Call the API to get game launch URL
+      const response = await api.launchGame(gameId, mode);
+      const gameUrl = response.gameUrl || `https://demo.example.com/game/${gameId}?mode=${mode}`;
 
       setLaunchingGame({
         id: gameId,
         name: game.name,
-        url: mockUrl,
+        url: gameUrl,
         mode,
       });
       setLaunchModalOpen(true);
 
       // Track recently played
       addToRecentlyPlayed(gameId);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to launch game:', error);
-      alert('Failed to launch game. Please try again.');
+      alert(error.message || 'Failed to launch game. Please try again.');
     }
   };
 
@@ -133,7 +162,7 @@ export default function LobbyPage() {
         {/* Results Count */}
         <div className="mb-4">
           <p className="text-gray-400">
-            Showing {filteredGames.length} {filteredGames.length === 1 ? 'game' : 'games'}
+            Showing {filteredGames.length} of {total} {total === 1 ? 'game' : 'games'}
           </p>
         </div>
 
@@ -157,10 +186,14 @@ export default function LobbyPage() {
         )}
 
         {/* Load More */}
-        {filteredGames.length > 0 && (
+        {filteredGames.length > 0 && filteredGames.length < total && (
           <div className="mt-8 flex justify-center">
-            <button className="px-8 py-3 bg-white/5 hover:bg-white/10 text-white rounded-lg font-semibold transition-colors">
-              Load More
+            <button
+              onClick={() => setPage(page + 1)}
+              disabled={isLoading}
+              className="px-8 py-3 bg-white/5 hover:bg-white/10 text-white rounded-lg font-semibold transition-colors disabled:opacity-50"
+            >
+              {isLoading ? 'Loading...' : 'Load More'}
             </button>
           </div>
         )}

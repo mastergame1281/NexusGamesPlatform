@@ -44,7 +44,10 @@ const nextConfig = {
         ]
       }
     ];
-  }
+  },
+
+  // Note: API calls go directly to Kong gateway on port 30800
+  // No rewrites needed - Kong handles all service routing
 };
 
 module.exports = nextConfig;
