@@ -24,7 +24,8 @@ spec:
     spec:
       containers:
       - name: gammatrix-core
-        image: nexusgamesstaging.azurecr.io/gammatrix-core:latest
+        image: nexusgamesstaging.azurecr.io/gammatrix-core:staging-latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8001
           name: http
@@ -33,15 +34,50 @@ spec:
           value: "8001"
         - name: NODE_ENV
           value: staging
-        - name: DATABASE_URL
+        - name: DB_HOST
           valueFrom:
             secretKeyRef:
-              name: app-db-secret
-              key: connection-string
+              name: gammatrix-core-db-secret
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-db-secret
+              key: DB_PORT
+        - name: DB_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-db-secret
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-db-secret
+              key: DB_PASSWORD
+        - name: DB_DATABASE
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-db-secret
+              key: DB_NAME
+        - name: DB_SSL
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-db-secret
+              key: DB_SSL
+        - name: DB_SYNC
+          value: "true"
         - name: REDIS_URL
           value: redis://redis.gateway:6379
         - name: LOG_LEVEL
           value: info
+        - name: JWT_SECRET
+          value: "nexusgames-staging-jwt-secret-key-2024"
+        - name: JWT_EXPIRES_IN
+          value: "15m"
+        - name: JWT_REFRESH_SECRET
+          value: "nexusgames-staging-jwt-refresh-key-2024"
+        - name: JWT_REFRESH_EXPIRES_IN
+          value: "7d"
         resources:
           requests:
             cpu: 75m
@@ -51,7 +87,7 @@ spec:
             memory: 256Mi
         livenessProbe:
           httpGet:
-            path: /health
+            path: /api/v1/health
             port: 8001
           initialDelaySeconds: 90
           periodSeconds: 15
@@ -59,7 +95,7 @@ spec:
           failureThreshold: 5
         readinessProbe:
           httpGet:
-            path: /health
+            path: /api/v1/health
             port: 8001
           initialDelaySeconds: 30
           periodSeconds: 10

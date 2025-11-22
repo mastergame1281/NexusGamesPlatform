@@ -85,6 +85,7 @@ import { Admin } from './modules/auth/entities/admin.entity';
         dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
         synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
         logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
+        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
         migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
         migrationsRun: false,
       }),
