@@ -13,11 +13,11 @@ COPY --chown=node:node agents/white-label-engine/. .
 
 RUN npm run build 2>/dev/null || echo "Build step skipped - no build script"
 
-EXPOSE 8010
+EXPOSE 3000
 
 USER node
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8010/health || exit 1
+  CMD curl -f http://localhost:3000/api/v1/health || exit 1
 
 CMD ["npm", "run", "start:prod"]

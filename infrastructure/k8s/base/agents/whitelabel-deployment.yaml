@@ -24,43 +24,71 @@ spec:
     spec:
       containers:
       - name: white-label-engine
-        image: nexusgamesstaging.azurecr.io/white-label-engine:latest
+        image: nexusgamesstaging.azurecr.io/white-label-engine:staging-latest
+        imagePullPolicy: Always
         ports:
-        - containerPort: 8010
+        - containerPort: 3000
           name: http
         env:
         - name: PORT
-          value: "8010"
+          value: "3000"
         - name: NODE_ENV
           value: staging
-        - name: DATABASE_URL
+        - name: DB_HOST
           valueFrom:
             secretKeyRef:
-              name: app-db-secret
-              key: connection-string
+              name: white-label-engine-db-secret
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            secretKeyRef:
+              name: white-label-engine-db-secret
+              key: DB_PORT
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: white-label-engine-db-secret
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: white-label-engine-db-secret
+              key: DB_PASSWORD
+        - name: DB_NAME
+          valueFrom:
+            secretKeyRef:
+              name: white-label-engine-db-secret
+              key: DB_NAME
+        - name: DB_SSL
+          valueFrom:
+            secretKeyRef:
+              name: white-label-engine-db-secret
+              key: DB_SSL
+        - name: DB_SYNC
+          value: "true"
         - name: REDIS_URL
           value: redis://redis.gateway:6379
         - name: LOG_LEVEL
           value: info
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 100m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
         livenessProbe:
           httpGet:
-            path: /health
-            port: 8010
+            path: /api/v1/tenants
+            port: 3000
           initialDelaySeconds: 90
           periodSeconds: 15
           timeoutSeconds: 10
           failureThreshold: 5
         readinessProbe:
           httpGet:
-            path: /health
-            port: 8010
+            path: /api/v1/tenants
+            port: 3000
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5

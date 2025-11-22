@@ -4,7 +4,7 @@ import { Repository, MoreThan } from 'typeorm';
 import { TenantApiKey, ApiKeyStatus, ApiKeyScope } from './entities/tenant-api-key.entity';
 import { ApiUsage } from './entities/api-usage.entity';
 import * as crypto from 'crypto';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class ApiKeyService {

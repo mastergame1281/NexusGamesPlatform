@@ -272,17 +272,18 @@ stages:
         $env:KONG_ADMIN_URL = "http://localhost:8001"
 
         # Configure Kong routes inline
+        # NOTE: Ports must match container ports, not K8s service ports
         $services = @(
-          @{name="casino-service"; url="http://casino-engine.applications:8002"; route="/casino"},
+          @{name="casino-service"; url="http://casino-engine.applications:3002"; route="/casino"},
           @{name="gammatrix-service"; url="http://gammatrix-core.applications:8001"; route="/gammatrix"},
           @{name="bonus-service"; url="http://bonus-engine.applications:8004"; route="/bonus"},
-          @{name="money-service"; url="http://money-matrix.applications:8005"; route="/money"},
+          @{name="money-service"; url="http://money-matrix.applications:3005"; route="/money"},
           @{name="odds-service"; url="http://odds-matrix.applications:8003"; route="/odds"},
           @{name="partner-service"; url="http://partner-matrix.applications:8006"; route="/partner"},
           @{name="datahub-service"; url="http://data-hub.applications:8007"; route="/datahub"},
           @{name="compliance-service"; url="http://compliance-engine.applications:8008"; route="/compliance"},
           @{name="analytics-service"; url="http://analytics-platform.applications:8009"; route="/analytics"},
-          @{name="whitelabel-service"; url="http://white-label-engine.applications:8010"; route="/whitelabel"}
+          @{name="whitelabel-service"; url="http://white-label-engine.applications:3000"; route="/whitelabel"}
         )
 
         foreach ($svc in $services) {
