@@ -26,8 +26,12 @@ class DataHubApplication {
     try {
       logger.info('Starting DataHub application...');
 
-      // Initialize data lake
-      await dataLake.initialize();
+      // Initialize data lake (optional - continue if unavailable)
+      try {
+        await dataLake.initialize();
+      } catch (error) {
+        logger.warn('Data lake initialization failed - running without data lake storage:', error);
+      }
 
       // Start metrics server
       metricsCollector.startMetricsServer();

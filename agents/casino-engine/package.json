@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "start": "turbo run start",
     "test": "turbo run test",
     "lint": "turbo run lint",
     "docker:up": "docker-compose up -d",

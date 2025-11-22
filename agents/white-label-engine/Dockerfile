@@ -20,4 +20,4 @@ USER node
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8010/health || exit 1
 
-CMD ["npm", "run", "start:dev"]
+CMD ["npm", "run", "start:prod"]

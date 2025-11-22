@@ -33,5 +33,5 @@ EXPOSE 8001
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:3000/api/v1/health || exit 1
 
-# Start application in development mode
-CMD ["npm", "run", "start:dev"]
+# Start application in production mode
+CMD ["npm", "run", "start:prod"]

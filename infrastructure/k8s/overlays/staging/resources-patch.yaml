@@ -1,5 +1,5 @@
-# Resource limits for 2x B2s nodes (4 vCPU, 8GB RAM total)
-# Total allocation: ~3.5 vCPU, ~6.5GB RAM (leaving headroom for system pods)
+# Resource limits for AKS with autoscaling enabled
+# Increased from minimal settings to support NestJS/Node.js startup
 
 apiVersion: apps/v1
 kind: Deployment
@@ -49,11 +49,11 @@ spec:
       - name: redis
         resources:
           requests:
-            cpu: 50m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 100m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -67,11 +67,11 @@ spec:
       - name: gammatrix-core
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -85,11 +85,11 @@ spec:
       - name: casino-engine
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
             cpu: 200m
-            memory: 256Mi
+            memory: 384Mi
+          limits:
+            cpu: 750m
+            memory: 768Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -103,11 +103,11 @@ spec:
       - name: odds-matrix
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -121,11 +121,11 @@ spec:
       - name: bonus-engine
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -139,11 +139,11 @@ spec:
       - name: money-matrix
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -157,11 +157,11 @@ spec:
       - name: partner-matrix
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -175,11 +175,11 @@ spec:
       - name: data-hub
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -193,11 +193,11 @@ spec:
       - name: compliance-engine
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -211,11 +211,11 @@ spec:
       - name: analytics-platform
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -229,8 +229,8 @@ spec:
       - name: white-label-engine
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 150m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
