@@ -1,0 +1,131 @@
+version: '3.8'
+
+services:
+  # Infrastructure
+  postgres:
+    image: postgres:15-alpine
+    container_name: casino-postgres
+    environment:
+      POSTGRES_USER: casino
+      POSTGRES_PASSWORD: casino_dev_pass
+      POSTGRES_DB: casino_engine
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casino"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: casino-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: casino-minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # Casino Engine Services
+  aggregator-integration:
+    build:
+      context: ./services/aggregator-integration
+      dockerfile: Dockerfile
+    container_name: casino-aggregator-integration
+    ports:
+      - "3007:3007"
+    environment:
+      - NODE_ENV=development
+      - PORT=3007
+      - DATABASE_URL=postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+      - REDIS_URL=redis://redis:6379
+      - MONEY_MATRIX_URL=http://money-matrix:3010
+      - GAMMATRIX_CORE_URL=http://api-gateway:3000
+      - GSC_ENVIRONMENT=staging
+      - GSC_OPERATOR_CODE=${GSC_OPERATOR_CODE:-H9L1}
+      - GSC_SECRET_KEY=${GSC_SECRET_KEY:-EZDnpzv9pmui6sWmuukpjJ}
+      - GSC_CALLBACK_URL=http://localhost:3007/v1/api/seamless
+      - GSC_DEFAULT_CURRENCY=IDR
+      - GSC_IP_WHITELIST=
+      - RECONCILIATION_ENABLED=false
+      - RECONCILIATION_INTERVAL_MINUTES=60
+      - LOG_LEVEL=debug
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3007/v1/api/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+  # Placeholder for other services (uncomment as needed)
+  # api-gateway:
+  #   build:
+  #     context: ./services/api-gateway
+  #     dockerfile: Dockerfile
+  #   container_name: casino-api-gateway
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     - NODE_ENV=development
+  #     - DATABASE_URL=postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+  #     - REDIS_URL=redis://redis:6379
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+
+  # money-matrix:
+  #   build:
+  #     context: ./services/money-matrix
+  #     dockerfile: Dockerfile
+  #   container_name: casino-money-matrix
+  #   ports:
+  #     - "3010:3010"
+  #   environment:
+  #     - NODE_ENV=development
+  #     - DATABASE_URL=postgresql://casino:casino_dev_pass@postgres:5432/casino_engine
+  #     - REDIS_URL=redis://redis:6379
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  default:
+    name: casino-network

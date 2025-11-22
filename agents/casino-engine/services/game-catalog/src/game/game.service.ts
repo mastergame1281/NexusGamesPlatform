@@ -4,12 +4,77 @@ import { Repository, ILike, Between, In } from 'typeorm';
 import { Game } from './game.entity';
 import { GameSearchDto } from './dto/game-search.dto';
 
+export interface GameResponse {
+  id: string;
+  name: string;
+  slug: string;
+  thumbnail: string;
+  provider: {
+    id: string;
+    name: string;
+    code: string;
+  } | null;
+  type: string;
+  rtp?: number;
+  volatility?: string;
+  features: string[];
+  isMobile: boolean;
+  isDemo: boolean;
+  isFeatured: boolean;
+  isNew: boolean;
+  popularityScore: number;
+  categories: Array<{ id: string; name: string; slug: string }>;
+}
+
 @Injectable()
 export class GameService {
   constructor(
     @InjectRepository(Game)
     private gameRepository: Repository<Game>
   ) {}
+
+  /**
+   * Transform game entity to response format with thumbnail
+   */
+  private transformGame(game: Game): GameResponse {
+    // Extract thumbnail from metadata.gsc.imageUrl or use placeholder
+    const thumbnail = game.metadata?.gsc?.imageUrl ||
+                     game.metadata?.thumbnail ||
+                     `https://via.placeholder.com/300x400?text=${encodeURIComponent(game.name)}`;
+
+    return {
+      id: game.id,
+      name: game.name,
+      slug: game.slug,
+      thumbnail,
+      provider: game.provider ? {
+        id: game.provider.id,
+        name: game.provider.name,
+        code: game.provider.code
+      } : null,
+      type: game.type,
+      rtp: game.rtp,
+      volatility: game.volatility,
+      features: game.features || [],
+      isMobile: game.isMobile,
+      isDemo: game.isDemo,
+      isFeatured: game.isFeatured,
+      isNew: game.isNew,
+      popularityScore: game.popularityScore,
+      categories: game.categories?.map(c => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug
+      })) || []
+    };
+  }
+
+  /**
+   * Transform array of games
+   */
+  private transformGames(games: Game[]): GameResponse[] {
+    return games.map(game => this.transformGame(game));
+  }
 
   async search(dto: GameSearchDto) {
     const { page = 1, limit = 20, sort = 'popularity_score', order = 'desc', query, ...filters } = dto;
@@ -45,7 +110,7 @@ export class GameService {
     });
 
     return {
-      games,
+      games: this.transformGames(games),
       total,
       page,
       limit,
@@ -54,7 +119,7 @@ export class GameService {
     };
   }
 
-  async findById(id: string): Promise<Game> {
+  async findById(id: string): Promise<GameResponse> {
     const game = await this.gameRepository.findOne({
       where: { id },
       relations: ['provider', 'categories']
@@ -62,10 +127,10 @@ export class GameService {
     if (!game) {
       throw new Error(`Game with id ${id} not found`);
     }
-    return game;
+    return this.transformGame(game);
   }
 
-  async findBySlug(slug: string): Promise<Game> {
+  async findBySlug(slug: string): Promise<GameResponse> {
     const game = await this.gameRepository.findOne({
       where: { slug },
       relations: ['provider', 'categories']
@@ -73,47 +138,51 @@ export class GameService {
     if (!game) {
       throw new Error(`Game with slug ${slug} not found`);
     }
-    return game;
+    return this.transformGame(game);
   }
 
-  async findFeatured(limit: number = 10): Promise<Game[]> {
-    return this.gameRepository.find({
+  async findFeatured(limit: number = 10): Promise<GameResponse[]> {
+    const games = await this.gameRepository.find({
       where: { isFeatured: true, status: 'active' },
       relations: ['provider', 'categories'],
       order: { popularityScore: 'DESC' },
       take: limit
     });
+    return this.transformGames(games);
   }
 
-  async findNew(limit: number = 10): Promise<Game[]> {
-    return this.gameRepository.find({
+  async findNew(limit: number = 10): Promise<GameResponse[]> {
+    const games = await this.gameRepository.find({
       where: { isNew: true, status: 'active' },
       relations: ['provider', 'categories'],
       order: { launchDate: 'DESC' },
       take: limit
     });
+    return this.transformGames(games);
   }
 
-  async findPopular(limit: number = 10): Promise<Game[]> {
-    return this.gameRepository.find({
+  async findPopular(limit: number = 10): Promise<GameResponse[]> {
+    const games = await this.gameRepository.find({
       where: { status: 'active' },
       relations: ['provider', 'categories'],
       order: { popularityScore: 'DESC' },
       take: limit
     });
+    return this.transformGames(games);
   }
 
-  async findByProvider(providerId: string, limit: number = 20): Promise<Game[]> {
-    return this.gameRepository.find({
+  async findByProvider(providerId: string, limit: number = 20): Promise<GameResponse[]> {
+    const games = await this.gameRepository.find({
       where: { providerId, status: 'active' },
       relations: ['provider', 'categories'],
       order: { popularityScore: 'DESC' },
       take: limit
     });
+    return this.transformGames(games);
   }
 
-  async findByCategory(categoryId: string, limit: number = 20): Promise<Game[]> {
-    return this.gameRepository
+  async findByCategory(categoryId: string, limit: number = 20): Promise<GameResponse[]> {
+    const games = await this.gameRepository
       .createQueryBuilder('game')
       .leftJoinAndSelect('game.provider', 'provider')
       .leftJoinAndSelect('game.categories', 'categories')
@@ -122,6 +191,7 @@ export class GameService {
       .orderBy('game.popularity_score', 'DESC')
       .limit(limit)
       .getMany();
+    return this.transformGames(games);
   }
 
   async incrementPopularity(gameId: string): Promise<void> {
