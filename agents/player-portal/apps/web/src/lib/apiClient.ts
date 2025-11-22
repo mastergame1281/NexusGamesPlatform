@@ -2,21 +2,23 @@
  * API Client for NexusGames Backend Integration
  *
  * Connects to microservices via Kong API Gateway
- * Base URL: http://localhost:8000 (Kong Proxy)
  *
- * Service Routes:
- * - /api/v1/*      -> gammatrix-core (player accounts, auth, wallets)
- * - /casino/*      -> casino-engine (games, providers, categories)
- * - /money/*       -> money-matrix (payments, transactions)
- * - /affiliates/*  -> partner-matrix (affiliate tracking)
+ * Azure Staging: http://135.171.244.223 (Kong Gateway)
+ * Local Dev:     http://localhost:30800 (Kong NodePort)
+ *
+ * Service Routes (via Kong):
+ * - /gammatrix/api/v1/*  -> gammatrix-core (player accounts, auth, wallets)
+ * - /casino/*            -> casino-engine (games, providers, categories)
+ * - /money/*             -> money-matrix (payments, transactions)
+ * - /bonus/*             -> bonus-engine (promotions)
  */
 
 import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 
 // API Configuration
-// Kong gateway is exposed on NodePort 30800 in Kubernetes
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:30800';
+// Azure staging: 135.171.244.223, Local: localhost:30800
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://135.171.244.223';
 const REQUEST_TIMEOUT = 30000; // 30 seconds
 
 // Type Definitions
@@ -167,10 +169,10 @@ class ApiClient {
 
   /**
    * Login player
-   * POST /api/v1/auth/login -> gammatrix-core
+   * POST /gammatrix/api/v1/auth/login -> gammatrix-core
    */
   async login(email: string, password: string): Promise<LoginResponse> {
-    const { data } = await this.client.post('/api/v1/auth/login', {
+    const { data } = await this.client.post('/gammatrix/api/v1/auth/login', {
       email,
       password,
     });
@@ -194,9 +196,10 @@ class ApiClient {
 
   /**
    * Register new player
-   * POST /api/v1/auth/register -> gammatrix-core
+   * POST /gammatrix/api/v1/auth/register -> gammatrix-core
+   * Note: Registration returns player data, not tokens. User must login after.
    */
-  async register(userData: RegisterData): Promise<LoginResponse> {
+  async register(userData: RegisterData): Promise<{ id: string; email: string; username: string; status: string }> {
     // Add required fields with defaults if not provided
     const registrationData = {
       ...userData,
@@ -205,37 +208,37 @@ class ApiClient {
       dateOfBirth: userData.dateOfBirth || '1990-01-01',
       country: userData.country || 'US',
       phone: userData.phone || '+1234567890',
-      locale: 'en-US', // Required field
-      timezone: 'America/New_York', // Required field
+      locale: 'en', // Required field
+      timezone: 'UTC', // Required field
     };
 
-    const { data } = await this.client.post<LoginResponse>('/api/v1/auth/register', registrationData);
+    const { data } = await this.client.post('/gammatrix/api/v1/auth/register', registrationData);
     return data;
   }
 
   /**
    * Logout player
-   * POST /api/v1/auth/logout -> gammatrix-core
+   * POST /gammatrix/api/v1/auth/logout -> gammatrix-core
    */
   async logout(): Promise<void> {
-    await this.client.post('/api/v1/auth/logout');
+    await this.client.post('/gammatrix/api/v1/auth/logout');
   }
 
   /**
    * Get current user profile
-   * GET /api/v1/auth/profile -> gammatrix-core
+   * GET /gammatrix/api/v1/auth/profile -> gammatrix-core
    */
   async getProfile() {
-    const { data } = await this.client.get('/api/v1/auth/profile');
+    const { data } = await this.client.get('/gammatrix/api/v1/auth/profile');
     return data;
   }
 
   /**
    * Refresh access token
-   * POST /api/v1/auth/refresh -> gammatrix-core
+   * POST /gammatrix/api/v1/auth/refresh -> gammatrix-core
    */
   async refreshToken(refreshToken: string): Promise<{ accessToken: string }> {
-    const { data } = await this.client.post('/api/v1/auth/refresh', { refreshToken });
+    const { data } = await this.client.post('/gammatrix/api/v1/auth/refresh', { refreshToken });
     return data;
   }
 
@@ -243,10 +246,10 @@ class ApiClient {
 
   /**
    * Get wallet balance
-   * GET /api/v1/wallets/:playerId -> gammatrix-core
+   * GET /gammatrix/api/v1/wallets/player/:playerId -> gammatrix-core
    */
   async getBalance(playerId: string): Promise<WalletBalance> {
-    const { data } = await this.client.get(`/api/v1/wallets/${playerId}`);
+    const { data } = await this.client.get(`/gammatrix/api/v1/wallets/player/${playerId}`);
     return data;
   }
 
@@ -389,19 +392,29 @@ class ApiClient {
 
   /**
    * Update player profile
-   * PUT /api/v1/players/:id -> gammatrix-core
+   * PUT /gammatrix/api/v1/players/:id -> gammatrix-core
    */
   async updateProfile(playerId: string, updates: Partial<RegisterData>) {
-    const { data } = await this.client.put(`/api/v1/players/${playerId}`, updates);
+    const { data } = await this.client.put(`/gammatrix/api/v1/players/${playerId}`, updates);
     return data;
   }
 
   /**
    * Get player details
-   * GET /api/v1/players/:id -> gammatrix-core
+   * GET /gammatrix/api/v1/players/:id -> gammatrix-core
    */
   async getPlayer(playerId: string) {
-    const { data } = await this.client.get(`/api/v1/players/${playerId}`);
+    const { data } = await this.client.get(`/gammatrix/api/v1/players/${playerId}`);
+    return data;
+  }
+
+  // ==================== HEALTH CHECK ====================
+
+  /**
+   * Check API health (via Kong gateway)
+   */
+  async healthCheck() {
+    const { data } = await this.client.get('/gammatrix/api/v1/health');
     return data;
   }
 }
