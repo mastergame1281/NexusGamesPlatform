@@ -36,4 +36,10 @@ kubectl run kong-cfg-data --image=curlimages/curl --rm -i --restart=Never -- \
   sh -c "curl -s -X POST $KONG_ADMIN/services -d name=data-hub -d url=http://data-hub.applications:8007 && \
   curl -s -X POST $KONG_ADMIN/services/data-hub/routes -d 'paths[]=/data' -d 'strip_path=false'"
 
+# GSC Aggregator Integration (seamless wallet callbacks)
+# Routes /v1/api/seamless/* -> aggregator-integration:3007/v1/api/seamless/*
+kubectl run kong-cfg-aggregator --image=curlimages/curl --rm -i --restart=Never -- \
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=aggregator-integration -d url=http://aggregator-integration.applications:3007 && \
+  curl -s -X POST $KONG_ADMIN/services/aggregator-integration/routes -d 'paths[]=/v1/api/seamless' -d 'strip_path=false'"
+
 echo "Kong routes configured successfully!"

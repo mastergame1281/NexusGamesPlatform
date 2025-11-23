@@ -41,6 +41,7 @@ declare -A SERVICES=(
   ["compliance-engine"]="8008"
   ["analytics-platform"]="8009"
   ["white-label-engine"]="8010"
+  ["aggregator-integration"]="3007"
 )
 
 declare -A ROUTE_PATHS=(
@@ -54,6 +55,12 @@ declare -A ROUTE_PATHS=(
   ["compliance-engine"]="/compliance"
   ["analytics-platform"]="/analytics"
   ["white-label-engine"]="/whitelabel"
+  ["aggregator-integration"]="/v1/api/seamless"
+)
+
+# Services that should NOT strip the path prefix
+declare -A NO_STRIP_PATH=(
+  ["aggregator-integration"]="true"
 )
 
 # Create Kong services and routes
@@ -93,6 +100,12 @@ for SERVICE_NAME in "${!SERVICES[@]}"; do
   ROUTE_NAME="${SERVICE_NAME}-route"
   ROUTE_ID=$(curl -sf "${KONG_ADMIN_URL}/routes?name=${ROUTE_NAME}" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null || echo "")
 
+  # Check if this service should NOT strip the path
+  STRIP_PATH="true"
+  if [ "${NO_STRIP_PATH[$SERVICE_NAME]}" == "true" ]; then
+    STRIP_PATH="false"
+  fi
+
   if [ -n "$ROUTE_ID" ] && [ "$ROUTE_ID" != "null" ]; then
     # Update existing route
     curl -sf -X PATCH "${KONG_ADMIN_URL}/routes/${ROUTE_ID}" \
@@ -100,7 +113,7 @@ for SERVICE_NAME in "${!SERVICES[@]}"; do
       -d "{
         \"name\": \"${ROUTE_NAME}\",
         \"paths\": [\"${ROUTE_PATH}\"],
-        \"strip_path\": true,
+        \"strip_path\": ${STRIP_PATH},
         \"protocols\": [\"http\", \"https\"]
       }" > /dev/null
   else
@@ -110,7 +123,7 @@ for SERVICE_NAME in "${!SERVICES[@]}"; do
       -d "{
         \"name\": \"${ROUTE_NAME}\",
         \"paths\": [\"${ROUTE_PATH}\"],
-        \"strip_path\": true,
+        \"strip_path\": ${STRIP_PATH},
         \"protocols\": [\"http\", \"https\"]
       }" > /dev/null
   fi

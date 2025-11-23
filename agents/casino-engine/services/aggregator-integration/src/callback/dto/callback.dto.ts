@@ -1,11 +1,12 @@
 import { IsString, IsNumber, IsArray, ValidateNested, IsOptional } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 
 // Base request DTO
 export class GscCallbackBaseDto {
   @IsString()
   operator_code: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
   @IsNumber()
   request_time: number;
 
@@ -18,11 +19,13 @@ export class BalanceBatchItemDto {
   @IsString()
   member_account: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
   @IsNumber()
   product_code: number;
 
   @IsString()
-  currency: string;
+  @IsOptional()
+  currency?: string;
 }
 
 export class BalanceRequestDto extends GscCallbackBaseDto {
@@ -84,11 +87,13 @@ export class WithdrawBatchItemDto {
   @IsString()
   member_account: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
   @IsNumber()
   product_code: number;
 
   @IsString()
-  currency: string;
+  @IsOptional()
+  currency?: string;
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -179,11 +184,13 @@ export class DepositBatchItemDto {
   @IsString()
   member_account: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
   @IsNumber()
   product_code: number;
 
   @IsString()
-  currency: string;
+  @IsOptional()
+  currency?: string;
 
   @IsArray()
   @ValidateNested({ each: true })
