@@ -3,6 +3,8 @@ kind: Kustomization
 
 resources:
   - ../../base
+  - aggregator-secrets.yaml
+  - casino-secrets.yaml
 
 patches:
   - path: replicas-patch.yaml
@@ -17,8 +19,6 @@ configMapGenerator:
 
 images:
   - name: nexusgamesstaging.azurecr.io/gammatrix-core
-    newTag: staging-latest
-  - name: nexusgamesstaging.azurecr.io/casino-engine
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/odds-matrix
     newTag: staging-latest
@@ -35,6 +35,20 @@ images:
   - name: nexusgamesstaging.azurecr.io/analytics-platform
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/white-label-engine
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/aggregator-integration
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/game-catalog
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/session-service
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/provider-integration
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/lobby-service
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/free-rounds
+    newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/content-service
     newTag: staging-latest
   - name: kong
     newTag: "3.4"

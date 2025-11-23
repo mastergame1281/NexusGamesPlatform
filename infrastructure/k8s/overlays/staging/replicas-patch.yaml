@@ -33,7 +33,15 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: casino-engine
+  name: game-catalog
+  namespace: applications
+spec:
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator-integration
   namespace: applications
 spec:
   replicas: 1

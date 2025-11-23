@@ -10,10 +10,11 @@ kubectl run kong-cfg-bonus --image=curlimages/curl --rm -i --restart=Never -- \
   sh -c "curl -s -X POST $KONG_ADMIN/services -d name=bonus-engine -d url=http://bonus-engine.applications:8004 && \
   curl -s -X POST $KONG_ADMIN/services/bonus-engine/routes -d 'paths[]=/bonus' -d 'strip_path=false'"
 
-# Casino Engine
+# Game Catalog Service (casino-engine)
+# Routes /casino/* -> game-catalog:3001/*, stripping /casino prefix
 kubectl run kong-cfg-casino --image=curlimages/curl --rm -i --restart=Never -- \
-  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=casino-engine -d url=http://casino-engine.applications:3001 && \
-  curl -s -X POST $KONG_ADMIN/services/casino-engine/routes -d 'paths[]=/casino' -d 'strip_path=false'"
+  sh -c "curl -s -X POST $KONG_ADMIN/services -d name=game-catalog -d url=http://game-catalog.applications:3001 && \
+  curl -s -X POST $KONG_ADMIN/services/game-catalog/routes -d 'paths[]=/casino' -d 'strip_path=true'"
 
 # GamMatrix Core
 kubectl run kong-cfg-gamma --image=curlimages/curl --rm -i --restart=Never -- \

@@ -27,8 +27,6 @@ resources:
   # Application services
   - agents/gammatrix-deployment.yaml
   - agents/gammatrix-service.yaml
-  - agents/casino-deployment.yaml
-  - agents/casino-service.yaml
   - agents/odds-deployment.yaml
   - agents/odds-service.yaml
   - agents/bonus-deployment.yaml
@@ -45,3 +43,18 @@ resources:
   - agents/analytics-service.yaml
   - agents/whitelabel-deployment.yaml
   - agents/whitelabel-service.yaml
+  - agents/aggregator-integration-deployment.yaml
+  - agents/aggregator-integration-service.yaml
+  # Casino-engine microservices
+  - agents/game-catalog-deployment.yaml
+  - agents/game-catalog-service.yaml
+  - agents/session-service-deployment.yaml
+  - agents/session-service-service.yaml
+  - agents/provider-integration-deployment.yaml
+  - agents/provider-integration-service.yaml
+  - agents/lobby-service-deployment.yaml
+  - agents/lobby-service-service.yaml
+  - agents/free-rounds-deployment.yaml
+  - agents/free-rounds-service.yaml
+  - agents/content-service-deployment.yaml
+  - agents/content-service-service.yaml

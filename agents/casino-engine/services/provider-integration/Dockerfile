@@ -15,7 +15,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 COPY --from=builder /app/services/provider-integration/dist ./dist
-COPY --from=builder /app/services/provider-integration/node_modules ./node_modules
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/services/provider-integration/package.json ./
 
 EXPOSE 3002

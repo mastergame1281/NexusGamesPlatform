@@ -10,6 +10,7 @@
     "services/session-service",
     "services/free-rounds",
     "services/content-service",
+    "services/aggregator-integration",
     "shared/*"
   ],
   "scripts": {
