@@ -149,7 +149,7 @@ if [ -z "$CORS_PLUGIN" ] || [ "$CORS_PLUGIN" == "null" ]; then
       "config": {
         "origins": ["*"],
         "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        "headers": ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization"],
+        "headers": ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization", "X-Request-ID"],
         "exposed_headers": ["X-Auth-Token"],
         "credentials": true,
         "max_age": 3600
