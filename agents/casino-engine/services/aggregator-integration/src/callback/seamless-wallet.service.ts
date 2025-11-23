@@ -67,13 +67,14 @@ export class SeamlessWalletService {
   /**
    * Process balance request
    */
-  async processBalance(batchItems: BalanceBatchItemDto[]): Promise<BalanceBatchResponseDto[]> {
+  async processBalance(batchItems: BalanceBatchItemDto[], rootCurrency: string): Promise<BalanceBatchResponseDto[]> {
     const results: BalanceBatchResponseDto[] = [];
 
     for (const item of batchItems) {
       try {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
-        const internalCurrency = this.currencyService.fromGscCurrency(item.currency);
+        const currency = item.currency || rootCurrency;
+        const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get balance from wallet service
         let balance = 0;
@@ -107,13 +108,14 @@ export class SeamlessWalletService {
   /**
    * Process withdraw request (debit)
    */
-  async processWithdraw(batchItems: WithdrawBatchItemDto[]): Promise<WithdrawBatchResponseDto[]> {
+  async processWithdraw(batchItems: WithdrawBatchItemDto[], rootCurrency: string): Promise<WithdrawBatchResponseDto[]> {
     const results: WithdrawBatchResponseDto[] = [];
 
     for (const item of batchItems) {
       try {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
-        const internalCurrency = this.currencyService.fromGscCurrency(item.currency);
+        const currency = item.currency || rootCurrency;
+        const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get before balance
         let beforeBalance = 0;
@@ -126,7 +128,7 @@ export class SeamlessWalletService {
         for (const tx of item.transactions) {
           try {
             // Convert amount from GSC to internal
-            const internalAmount = this.currencyService.fromGscAmount(tx.amount, item.currency);
+            const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
 
             // Create transaction record
             let internalTxId: string | undefined;
@@ -229,13 +231,14 @@ export class SeamlessWalletService {
   /**
    * Process deposit request (credit)
    */
-  async processDeposit(batchItems: DepositBatchItemDto[]): Promise<DepositBatchResponseDto[]> {
+  async processDeposit(batchItems: DepositBatchItemDto[], rootCurrency: string): Promise<DepositBatchResponseDto[]> {
     const results: DepositBatchResponseDto[] = [];
 
     for (const item of batchItems) {
       try {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
-        const internalCurrency = this.currencyService.fromGscCurrency(item.currency);
+        const currency = item.currency || rootCurrency;
+        const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get before balance
         let beforeBalance = 0;
@@ -248,7 +251,7 @@ export class SeamlessWalletService {
         for (const tx of item.transactions) {
           try {
             // Convert amount from GSC to internal
-            const internalAmount = this.currencyService.fromGscAmount(tx.amount, item.currency);
+            const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
 
             // Create transaction record
             let internalTxId: string | undefined;

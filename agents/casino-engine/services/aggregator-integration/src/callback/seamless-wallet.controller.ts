@@ -29,7 +29,7 @@ export class SeamlessWalletController {
     this.logger.log(`Balance request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processBalance(dto.batch_requests);
+      const results = await this.seamlessWalletService.processBalance(dto.batch_requests, dto.currency);
 
       return {
         code: GscErrorCode.SUCCESS,
@@ -55,7 +55,7 @@ export class SeamlessWalletController {
     this.logger.log(`Withdraw request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processWithdraw(dto.batch_requests);
+      const results = await this.seamlessWalletService.processWithdraw(dto.batch_requests, dto.currency);
 
       return {
         code: GscErrorCode.SUCCESS,
@@ -81,7 +81,7 @@ export class SeamlessWalletController {
     this.logger.log(`Deposit request for ${dto.batch_requests.length} players`);
 
     try {
-      const results = await this.seamlessWalletService.processDeposit(dto.batch_requests);
+      const results = await this.seamlessWalletService.processDeposit(dto.batch_requests, dto.currency);
 
       return {
         code: GscErrorCode.SUCCESS,
