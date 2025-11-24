@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Logger } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Logger, Req } from '@nestjs/common';
 import { GscCallbackAuthGuard } from './callback-auth.guard';
 import { SeamlessWalletService } from './seamless-wallet.service';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
@@ -21,26 +21,33 @@ export class SeamlessWalletController {
   constructor(private seamlessWalletService: SeamlessWalletService) {}
 
   /**
+   * Debug endpoint to log raw requests (temporary)
+   */
+  private logRawRequest(endpoint: string, body: any): void {
+    this.logger.debug(`[RAW ${endpoint}] ${JSON.stringify(body)}`);
+  }
+
+  /**
    * Balance callback (2.1)
    * GSC calls this to get player balance
    */
   @Post('balance')
-  async getBalance(@Body() dto: BalanceRequestDto): Promise<BalanceResponseDto> {
-    this.logger.log(`Balance request for ${dto.batch_requests.length} players`);
+  async getBalance(@Body() dto: BalanceRequestDto): Promise<any> {
+    // Debug logging
+    this.logRawRequest('BALANCE', dto);
+    this.logger.log(`Balance request for ${dto.batch_requests?.length || 0} players`);
 
     try {
       const results = await this.seamlessWalletService.processBalance(dto.batch_requests, dto.currency);
 
+      // GSC expects only { data: [...] } - no root code/message
       return {
-        code: GscErrorCode.SUCCESS,
-        message: 'Success',
         data: results
       };
     } catch (error) {
       this.logger.error('Balance request failed', error);
+      // Return empty data array on error - error details are in each item's code/message
       return {
-        code: GscErrorCode.INTERNAL_ERROR,
-        message: error.message,
         data: []
       };
     }

@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { HttpService } from '@nestjs/axios';
+import { ConfigService } from '@nestjs/config';
+import { firstValueFrom } from 'rxjs';
 import { PlayerMappingService } from './player-mapping.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
@@ -38,6 +41,7 @@ export interface CreateTransactionData {
 @Injectable()
 export class SeamlessWalletService {
   private readonly logger = new Logger(SeamlessWalletService.name);
+  private readonly gammatrixCoreUrl: string;
 
   // These will be injected via gRPC or direct service calls
   private walletClient: WalletClient | null = null;
@@ -47,8 +51,41 @@ export class SeamlessWalletService {
     @InjectRepository(GscTransaction)
     private gscTransactionRepository: Repository<GscTransaction>,
     private playerMappingService: PlayerMappingService,
-    private currencyService: GscCurrencyService
-  ) {}
+    private currencyService: GscCurrencyService,
+    private httpService: HttpService,
+    private configService: ConfigService
+  ) {
+    this.gammatrixCoreUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+  }
+
+  /**
+   * Fetch balance from GamMatrix Core
+   */
+  private async fetchWalletBalance(playerId: string, currency: string): Promise<number> {
+    try {
+      // Get player wallets from GamMatrix Core
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.gammatrixCoreUrl}/wallets/player/${playerId}`)
+      );
+
+      const wallets = response.data;
+      if (!wallets || !Array.isArray(wallets) || wallets.length === 0) {
+        this.logger.warn(`No wallets found for player ${playerId}`);
+        return 0;
+      }
+
+      // Find wallet matching currency (default to first wallet or MAIN type)
+      const wallet = wallets.find((w: any) => w.currency === currency)
+        || wallets.find((w: any) => w.walletType === 'MAIN')
+        || wallets[0];
+
+      this.logger.debug(`Found wallet for ${playerId}: balance=${wallet.availableBalance} ${wallet.currency}`);
+      return wallet.availableBalance || 0;
+    } catch (error) {
+      this.logger.error(`Failed to fetch wallet balance for ${playerId}: ${error.message}`);
+      return 0;
+    }
+  }
 
   /**
    * Set wallet client (called during module initialization)
@@ -76,28 +113,37 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get balance from wallet service
+        // Get balance from wallet service (try HTTP first, then injected client)
         let balance = 0;
         if (this.walletClient) {
           balance = await this.walletClient.getBalance(playerId, internalCurrency);
+          this.logger.debug(`Got wallet balance from client for ${playerId}: ${balance} ${internalCurrency}`);
+        } else {
+          // Try HTTP fetch from GamMatrix Core
+          balance = await this.fetchWalletBalance(playerId, internalCurrency);
+          this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
         }
 
         // Convert to GSC amount
         const gscBalance = this.currencyService.toGscAmount(balance, internalCurrency);
 
+        this.logger.log(`Balance response for ${item.member_account}: ${gscBalance} (internal: ${balance} ${internalCurrency})`);
+
         results.push({
           member_account: item.member_account,
+          product_code: item.product_code,
+          balance: gscBalance,
           code: GscErrorCode.SUCCESS,
-          message: 'Success',
-          balance: gscBalance
+          message: ''
         });
       } catch (error) {
         this.logger.error(`Balance error for ${item.member_account}`, error);
         results.push({
           member_account: item.member_account,
+          product_code: item.product_code,
+          balance: 0,
           code: GscErrorCode.PLAYER_NOT_FOUND,
-          message: error.message,
-          balance: 0
+          message: error.message
         });
       }
     }

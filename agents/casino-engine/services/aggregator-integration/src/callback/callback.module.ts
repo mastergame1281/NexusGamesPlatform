@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
+import { HttpModule } from '@nestjs/axios';
 import { SeamlessWalletController } from './seamless-wallet.controller';
 import { SeamlessWalletService } from './seamless-wallet.service';
 import { PlayerMappingService } from './player-mapping.service';
@@ -13,6 +14,7 @@ import { AggregatorModule } from '../aggregator/aggregator.module';
   imports: [
     TypeOrmModule.forFeature([GscTransaction, GscPlayerMapping]),
     ConfigModule,
+    HttpModule,
     AggregatorModule
   ],
   controllers: [SeamlessWalletController],

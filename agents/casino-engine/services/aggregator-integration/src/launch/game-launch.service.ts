@@ -6,7 +6,7 @@ import { AggregatorService } from '../aggregator/aggregator.service';
 import { PlayerMappingService } from '../callback/player-mapping.service';
 import { GameSyncService } from '../sync/game-sync.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
-import { GSC_LANGUAGE_MAP, GSC_LANGUAGE_CODE_MAP } from '../aggregator/gsc/gsc.config';
+import { GSC_LANGUAGE_MAP, GSC_LANGUAGE_CODE_MAP, INTERNAL_TO_GSC_GAME_TYPE } from '../aggregator/gsc/gsc.config';
 import { AggregatorLaunchParams } from '../aggregator/base-aggregator.adapter';
 import { firstValueFrom } from 'rxjs';
 
@@ -103,7 +103,7 @@ export class GameLaunchService {
     let player: PlayerData = {
       id: playerId,
       username: memberAccount,
-      currency: options.currency || 'USD'  // Use currency from options if provided
+      currency: options.currency || 'IDR'  // Default to IDR for GSC operator
     };
 
     if (!options.currency) {
@@ -122,7 +122,7 @@ export class GameLaunchService {
             this.httpService.get(`${gammatrixUrl}/api/v1/players/${playerId}`, { headers })
           );
           if (response.data) {
-            player.currency = response.data.currency || 'USD';
+            player.currency = response.data.currency || 'IDR';
             player.username = response.data.username || memberAccount;
           }
         } catch (error) {
@@ -176,7 +176,7 @@ export class GameLaunchService {
       currency: player.currency,  // GSC accepts standard currency codes
       gameCode: gameMapping.externalId,
       productCode: gameMapping.productCode,
-      gameType: gameMapping.gameType?.toUpperCase() || 'SLOT',
+      gameType: this.mapGameType(gameMapping.gameType),
       languageCode: this.mapLanguage(options.language),
       ip: options.playerIp,
       platform: this.mapPlatform(options.platform),
@@ -276,6 +276,26 @@ export class GameLaunchService {
       .update(`${sessionId}${secretKey}`)
       .digest('hex')
       .substring(0, 16);
+  }
+
+  /**
+   * Map internal game type to GSC format
+   * Uses INTERNAL_TO_GSC_GAME_TYPE mapping from gsc.config.ts
+   */
+  private mapGameType(gameType?: string): string {
+    if (!gameType) return 'SLOT';
+
+    // First try the mapping for lowercase internal types
+    const mappedType = INTERNAL_TO_GSC_GAME_TYPE[gameType.toLowerCase()];
+    if (mappedType) return mappedType;
+
+    // If already in GSC format (uppercase), return as-is
+    const upperType = gameType.toUpperCase();
+    const validGscTypes = ['SLOT', 'LIVE_CASINO', 'SPORT_BOOK', 'FISHING', 'POKER', 'P2P', 'LOTTERY', 'VIRTUAL_SPORT', 'TABLE', 'OTHER'];
+    if (validGscTypes.includes(upperType)) return upperType;
+
+    // Default to SLOT
+    return 'SLOT';
   }
 
   /**

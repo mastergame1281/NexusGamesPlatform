@@ -26,6 +26,15 @@ export class BalanceBatchItemDto {
   @IsString()
   @IsOptional()
   currency?: string;
+
+  // GSC sends these extra fields - allow them
+  @IsString()
+  @IsOptional()
+  game_type?: string;
+
+  @IsArray()
+  @IsOptional()
+  transactions?: any[];
 }
 
 export class BalanceRequestDto extends GscCallbackBaseDto {
@@ -36,13 +45,19 @@ export class BalanceRequestDto extends GscCallbackBaseDto {
 
   @IsString()
   currency: string;
+
+  // GSC sends this extra field - allow it
+  @IsString()
+  @IsOptional()
+  game_type?: string;
 }
 
 export class BalanceBatchResponseDto {
   member_account: string;
+  product_code: number;
+  balance: number;
   code: number;
   message: string;
-  balance: number;
 }
 
 export class BalanceResponseDto {
