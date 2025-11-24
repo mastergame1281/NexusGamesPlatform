@@ -87,6 +87,14 @@ async function createServices() {
       write_timeout: 60000,
       read_timeout: 60000,
     },
+    {
+      name: 'gammatrix-service',
+      url: config.services.gammatrix,
+      retries: 5,
+      connect_timeout: 60000,
+      write_timeout: 60000,
+      read_timeout: 60000,
+    },
   ];
 
   for (const service of services) {
@@ -131,6 +139,48 @@ async function createRoutes() {
       paths: ['/money'],
       strip_path: true,
     },
+    {
+      name: 'gammatrix-route',
+      service: 'gammatrix-service',
+      paths: ['/gammatrix'],
+      strip_path: true,  // Strip /gammatrix, forward /api/v1/... to gammatrix-core
+    },
+    {
+      name: 'auth-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/auth'],
+      strip_path: false,
+    },
+    {
+      name: 'players-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/players'],
+      strip_path: false,
+    },
+    {
+      name: 'wallets-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/wallets'],
+      strip_path: false,
+    },
+    {
+      name: 'transactions-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/transactions'],
+      strip_path: false,
+    },
+    {
+      name: 'kyc-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/kyc'],
+      strip_path: false,
+    },
+    {
+      name: 'health-route',
+      service: 'gammatrix-service',
+      paths: ['/api/v1/health'],
+      strip_path: false,
+    },
   ];
 
   for (const route of routes) {
@@ -157,7 +207,7 @@ async function enablePlugins() {
       config: {
         origins: ['*'],
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-        headers: ['Accept', 'Content-Type', 'Authorization', 'X-API-Key'],
+        headers: ['Accept', 'Content-Type', 'Authorization', 'X-API-Key', 'X-Player-Id'],
         exposed_headers: ['X-Auth-Token'],
         credentials: true,
         max_age: 3600,
