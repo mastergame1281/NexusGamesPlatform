@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Logger, Req } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Logger, Req, HttpCode } from '@nestjs/common';
 import { GscCallbackAuthGuard } from './callback-auth.guard';
 import { SeamlessWalletService } from './seamless-wallet.service';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
@@ -32,6 +32,7 @@ export class SeamlessWalletController {
    * GSC calls this to get player balance
    */
   @Post('balance')
+  @HttpCode(200)
   async getBalance(@Body() dto: BalanceRequestDto): Promise<any> {
     // Debug logging
     this.logRawRequest('BALANCE', dto);
@@ -58,6 +59,7 @@ export class SeamlessWalletController {
    * GSC calls this to deduct balance for bets/tips
    */
   @Post('withdraw')
+  @HttpCode(200)
   async withdraw(@Body() dto: WithdrawRequestDto): Promise<WithdrawResponseDto> {
     this.logger.log(`Withdraw request for ${dto.batch_requests.length} players`);
 
@@ -84,6 +86,7 @@ export class SeamlessWalletController {
    * GSC calls this to credit winnings/bonuses
    */
   @Post('deposit')
+  @HttpCode(200)
   async deposit(@Body() dto: DepositRequestDto): Promise<DepositResponseDto> {
     this.logger.log(`Deposit request for ${dto.batch_requests.length} players`);
 
@@ -110,6 +113,7 @@ export class SeamlessWalletController {
    * GSC calls this to sync bet data (no balance change)
    */
   @Post('pushbetdata')
+  @HttpCode(200)
   async pushBetData(@Body() dto: PushBetDataRequestDto): Promise<PushBetDataResponseDto> {
     this.logger.log(`Push bet data request with ${dto.wagers.length} wagers`);
 

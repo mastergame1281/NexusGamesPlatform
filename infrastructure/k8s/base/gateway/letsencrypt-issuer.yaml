@@ -11,7 +11,16 @@ spec:
     solvers:
     - http01:
         ingress:
+          class: nginx
+      selector:
+        dnsNames:
+        - api.staging.nexusgames.xyz
+    - http01:
+        ingress:
           class: kong
+      selector:
+        dnsNames:
+        - callback.staging.nexusgames.xyz
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -26,4 +35,13 @@ spec:
     solvers:
     - http01:
         ingress:
+          class: nginx
+      selector:
+        dnsNames:
+        - api.staging.nexusgames.xyz
+    - http01:
+        ingress:
           class: kong
+      selector:
+        dnsNames:
+        - callback.staging.nexusgames.xyz
