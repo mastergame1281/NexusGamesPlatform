@@ -36,3 +36,6 @@ infrastructure/k8s/scripts/azure-credentials.env
 *.swo
 .next/
 *.tmp.*
+
+# Documentation backup
+docs_backup/
