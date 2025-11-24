@@ -34,3 +34,5 @@ infrastructure/k8s/scripts/azure-credentials.env
 .idea/
 *.swp
 *.swo
+.next/
+*.tmp.*
