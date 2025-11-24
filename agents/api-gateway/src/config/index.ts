@@ -82,6 +82,7 @@ export const config = {
     casino: process.env.CASINO_SERVICE_URL || 'http://localhost:4002/graphql',
     bonus: process.env.BONUS_SERVICE_URL || 'http://localhost:4003/graphql',
     money: process.env.MONEY_SERVICE_URL || 'http://localhost:4004/graphql',
+    gammatrix: process.env.GAMMATRIX_SERVICE_URL || 'http://localhost:8001',
   },
 
   // CORS

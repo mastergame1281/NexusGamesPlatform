@@ -121,7 +121,7 @@ export class GameService {
 
   async findById(id: string): Promise<GameResponse> {
     const game = await this.gameRepository.findOne({
-      where: { id },
+      where: { id, status: 'active' },
       relations: ['provider', 'categories']
     });
     if (!game) {
@@ -132,7 +132,7 @@ export class GameService {
 
   async findBySlug(slug: string): Promise<GameResponse> {
     const game = await this.gameRepository.findOne({
-      where: { slug },
+      where: { slug, status: 'active' },
       relations: ['provider', 'categories']
     });
     if (!game) {

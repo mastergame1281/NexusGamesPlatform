@@ -19,6 +19,11 @@ export class GscCallbackAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const { operator_code, sign, request_time } = request.body;
 
+    // Debug: Log raw request body
+    this.logger.debug(`[RAW CALLBACK REQUEST] Path: ${request.path}, Body: ${JSON.stringify(request.body)}`);
+    this.logger.debug(`[RAW CALLBACK HEADERS] ${JSON.stringify(request.headers)}`);
+
+
     // 1. Verify operator_code matches config
     const expectedOperatorCode = this.configService.get<string>('GSC_OPERATOR_CODE');
     if (operator_code !== expectedOperatorCode) {

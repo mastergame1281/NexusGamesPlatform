@@ -10,6 +10,7 @@ import { FastifyRequest } from 'fastify';
 
 interface LaunchGameDto {
   mode?: 'real' | 'demo';
+  currency?: string;
 }
 
 @ApiTags('games')
@@ -122,6 +123,7 @@ export class GameController {
           language,
           platform,
           playerIp,
+          currency: dto.currency,
           returnUrl: this.configService.get<string>('DEFAULT_LOBBY_URL', 'https://nexusgames.com/lobby')
         }, {
           headers: {

@@ -76,19 +76,37 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: casino-engine
+  name: game-catalog
   namespace: applications
 spec:
   template:
     spec:
       containers:
-      - name: casino-engine
+      - name: game-catalog
         resources:
           requests:
-            cpu: 200m
+            cpu: 150m
             memory: 512Mi
           limits:
-            cpu: 750m
+            cpu: 500m
+            memory: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: aggregator-integration
+        resources:
+          requests:
+            cpu: 150m
+            memory: 512Mi
+          limits:
+            cpu: 500m
             memory: 1Gi
 ---
 apiVersion: apps/v1

@@ -19,8 +19,8 @@ RUN npm install && npm run build
 WORKDIR /app/services/aggregator-integration
 COPY services/aggregator-integration/package*.json ./
 
-# Modify package.json to use local path instead of workspace protocol
-RUN sed -i 's/"@casino-engine\/common": "workspace:\*"/"@casino-engine\/common": "file:..\/..\/shared\/common"/g' package.json
+# Modify package.json to use local path instead of npm registry
+RUN sed -i 's/"@casino-engine\/common": "\*"/"@casino-engine\/common": "file:..\/..\/shared\/common"/g' package.json
 
 # Install dependencies
 RUN npm install

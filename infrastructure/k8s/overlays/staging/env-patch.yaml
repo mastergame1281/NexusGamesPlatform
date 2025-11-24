@@ -17,13 +17,29 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: casino-engine
+  name: game-catalog
   namespace: applications
 spec:
   template:
     spec:
       containers:
-      - name: casino-engine
+      - name: game-catalog
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: aggregator-integration
         env:
         - name: NODE_ENV
           value: staging
