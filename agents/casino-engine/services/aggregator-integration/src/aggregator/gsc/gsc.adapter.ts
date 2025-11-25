@@ -32,7 +32,8 @@ import {
   GscPlayerFreeRoundsResponse,
   GscBetScalesResponse,
   GscWager,
-  GscErrorCode
+  GscErrorCode,
+  GscCarrierCode
 } from './gsc.types';
 
 export class GscAdapter extends BaseAggregatorAdapter {
@@ -251,13 +252,15 @@ export class GscAdapter extends BaseAggregatorAdapter {
       request
     );
 
-    this.logger.debug(`Launch game response: code=${response.code}`);
+    this.logger.debug(`Launch game response: code=${response.code}, url=${response.url?.substring(0, 50)}...`);
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.url) {
+    // GSC Operator APIs return code: 200 for success (not code: 0 which is for wallet callbacks)
+    if (response.code !== GscCarrierCode.SUCCESS || !response.url) {
       this.logger.error(`Launch game failed - code: ${response.code}, message: ${response.message}`);
       throw new Error(`Failed to launch game: ${response.message}`);
     }
 
+    this.logger.log(`Game launched successfully, URL length: ${response.url.length}`);
     return response.url;
   }
 
@@ -285,7 +288,8 @@ export class GscAdapter extends BaseAggregatorAdapter {
       request
     );
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+    // GSC Operator APIs return code: 200 for success
+    if (response.code !== GscCarrierCode.SUCCESS || !response.data) {
       throw new Error(`Failed to launch super lobby: ${response.message}`);
     }
 

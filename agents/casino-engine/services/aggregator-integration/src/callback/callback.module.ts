@@ -9,12 +9,14 @@ import { GscCallbackAuthGuard } from './callback-auth.guard';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
 import { AggregatorModule } from '../aggregator/aggregator.module';
+import { SessionModule } from '../session/session.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([GscTransaction, GscPlayerMapping]),
     ConfigModule,
     HttpModule,
+    SessionModule,
     AggregatorModule
   ],
   controllers: [SeamlessWalletController],

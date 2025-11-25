@@ -6,6 +6,7 @@ import { AggregatorService } from '../aggregator/aggregator.service';
 import { PlayerMappingService } from '../callback/player-mapping.service';
 import { GameSyncService } from '../sync/game-sync.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
+import { SessionStoreService } from '../session/session-store.service';
 import { GSC_LANGUAGE_MAP, GSC_LANGUAGE_CODE_MAP, INTERNAL_TO_GSC_GAME_TYPE } from '../aggregator/gsc/gsc.config';
 import { AggregatorLaunchParams } from '../aggregator/base-aggregator.adapter';
 import { firstValueFrom } from 'rxjs';
@@ -61,7 +62,8 @@ export class GameLaunchService {
     private playerMappingService: PlayerMappingService,
     private gameSyncService: GameSyncService,
     private currencyService: GscCurrencyService,
-    private httpService: HttpService
+    private httpService: HttpService,
+    private sessionStoreService: SessionStoreService
   ) {}
 
   /**
@@ -186,6 +188,26 @@ export class GameLaunchService {
     // Launch game via GSC
     const gscAdapter = this.aggregatorService.getGscAdapter();
     const gameUrl = await gscAdapter.launchGame(launchParams);
+
+    // Store session with JWT for callbacks
+    if (options.authToken) {
+      try {
+        await this.sessionStoreService.storeSession({
+          sessionId,
+          playerId,
+          memberAccount,
+          authToken: options.authToken,
+          gameId: gameMapping.internalGameId,
+          currency: player.currency
+        });
+        this.logger.log(`Stored JWT session for ${playerId} (member: ${memberAccount})`);
+      } catch (error) {
+        this.logger.warn(`Failed to store session: ${error.message}`);
+        // Don't fail the launch if session storage fails
+      }
+    } else {
+      this.logger.warn(`No authToken provided for player ${playerId}, callbacks may fail`);
+    }
 
     this.logger.log(`Launched game ${gameMapping.externalId} for player ${playerId}`);
 

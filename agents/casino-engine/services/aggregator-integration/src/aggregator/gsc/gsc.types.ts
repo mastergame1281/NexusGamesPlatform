@@ -365,23 +365,25 @@ export interface GscPushBetDataResponse {
   message: string;
 }
 
-// Error codes
+// Seamless Wallet Error codes (for callbacks: balance, withdraw, deposit, pushbetdata)
 export enum GscErrorCode {
-  SUCCESS = 200,  // GSC uses HTTP 200 for success
-  INVALID_OPERATOR = 1001,
-  INVALID_SIGNATURE = 1002,
-  INVALID_PARAMETER = 1003,
-  INTERNAL_ERROR = 1004,
-  PLAYER_NOT_FOUND = 2001,
-  INSUFFICIENT_BALANCE = 2002,
-  DUPLICATE_TRANSACTION = 2003,
-  TRANSACTION_NOT_FOUND = 2004,
-  WAGER_NOT_FOUND = 3001,
-  GAME_NOT_FOUND = 3002,
-  PRODUCT_NOT_FOUND = 3003,
-  BONUS_NOT_FOUND = 4001,
-  BONUS_EXPIRED = 4002,
-  BONUS_ALREADY_USED = 4003
+  SUCCESS = 0,  // GSC expects 0 for success in wallet callback responses
+  INTERNAL_ERROR = 999,
+  PLAYER_NOT_FOUND = 1000,  // API member does not exist
+  INSUFFICIENT_BALANCE = 1001,  // API member balance is insufficient
+  INVALID_OPERATOR = 1002,  // API proxy key error
+  DUPLICATE_TRANSACTION = 1003,  // Duplicate API transactions
+  INVALID_SIGNATURE = 1004,  // API signature is invalid
+  GAME_LIST_ERROR = 1005,  // API not getting game list
+  WAGER_NOT_FOUND = 1006,  // API bet does not exist
+  PRODUCT_MAINTENANCE = 2000  // API product is under maintenance
+}
+
+// Carrier/Operator API codes (for: launch-game, super-lobby, wagers, games, etc.)
+export enum GscCarrierCode {
+  SUCCESS = 200,  // Operator APIs return 200 for success
+  INTERNAL_ERROR = 999,
+  INVALID_PARAMETER = 10002
 }
 
 // Wager status
