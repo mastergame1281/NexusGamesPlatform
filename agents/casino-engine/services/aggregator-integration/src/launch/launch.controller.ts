@@ -42,6 +42,10 @@ class LaunchGameDto {
   @IsString()
   @IsOptional()
   currency?: string;
+
+  @IsString()
+  @IsOptional()
+  mode?: 'real' | 'demo';
 }
 
 class LaunchSuperLobbyDto {

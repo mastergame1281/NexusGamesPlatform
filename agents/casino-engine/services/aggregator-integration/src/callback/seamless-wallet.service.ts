@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { PlayerMappingService } from './player-mapping.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
+import { SessionStoreService } from '../session/session-store.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
 import {
@@ -53,19 +54,36 @@ export class SeamlessWalletService {
     private playerMappingService: PlayerMappingService,
     private currencyService: GscCurrencyService,
     private httpService: HttpService,
-    private configService: ConfigService
+    private configService: ConfigService,
+    private sessionStoreService: SessionStoreService
   ) {
     this.gammatrixCoreUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
   }
 
   /**
-   * Fetch balance from GamMatrix Core
+   * Fetch balance from GamMatrix Core using JWT from session
+   * Returns 0 if session not found or auth fails - GSC expects SUCCESS response
    */
-  private async fetchWalletBalance(playerId: string, currency: string): Promise<number> {
+  private async fetchWalletBalance(playerId: string, currency: string, memberAccount: string): Promise<number> {
     try {
-      // Get player wallets from GamMatrix Core
+      // Get session to retrieve JWT
+      const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
+
+      if (!session || !session.authToken) {
+        // No session found - this happens when GSC calls balance before game launch completes
+        // or session expired. Return 0 balance - GSC still expects SUCCESS response
+        this.logger.warn(`No session or JWT found for member ${memberAccount}, returning 0 balance`);
+        return 0;
+      }
+
+      // Get player wallets from GamMatrix Core with JWT
+      // Note: GamMatrix Core has global prefix /api/v1
       const response = await firstValueFrom(
-        this.httpService.get(`${this.gammatrixCoreUrl}/wallets/player/${playerId}`)
+        this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
+          headers: {
+            'Authorization': session.authToken
+          }
+        })
       );
 
       const wallets = response.data;
@@ -80,10 +98,28 @@ export class SeamlessWalletService {
         || wallets[0];
 
       this.logger.debug(`Found wallet for ${playerId}: balance=${wallet.availableBalance} ${wallet.currency}`);
+
+      // Extend session TTL on successful use
+      await this.sessionStoreService.extendSession(session.sessionId, memberAccount);
+
       return wallet.availableBalance || 0;
     } catch (error) {
       this.logger.error(`Failed to fetch wallet balance for ${playerId}: ${error.message}`);
-      return 0;
+
+      // If JWT expired or invalid (401), return 0 balance and log warning
+      // This allows the game to load - player can still play with 0 balance
+      if (error.response?.status === 401) {
+        this.logger.warn(`JWT auth failed for player ${playerId}, returning 0 balance`);
+        return 0;
+      }
+
+      // If wallet not found (404), return 0 balance - player just has no wallet yet
+      if (error.response?.status === 404) {
+        this.logger.warn(`No wallet found for player ${playerId}, returning 0 balance`);
+        return 0;
+      }
+
+      throw error;
     }
   }
 
@@ -119,8 +155,8 @@ export class SeamlessWalletService {
           balance = await this.walletClient.getBalance(playerId, internalCurrency);
           this.logger.debug(`Got wallet balance from client for ${playerId}: ${balance} ${internalCurrency}`);
         } else {
-          // Try HTTP fetch from GamMatrix Core
-          balance = await this.fetchWalletBalance(playerId, internalCurrency);
+          // Try HTTP fetch from GamMatrix Core with JWT from session
+          balance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
           this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
         }
 
@@ -137,13 +173,15 @@ export class SeamlessWalletService {
           message: ''
         });
       } catch (error) {
-        this.logger.error(`Balance error for ${item.member_account}`, error);
+        // GSC expects SUCCESS response even for unknown players
+        // Return 0 balance with SUCCESS to allow game to proceed
+        this.logger.warn(`Balance error for ${item.member_account}: ${error.message} - returning 0 balance with SUCCESS`);
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
           balance: 0,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
-          message: error.message
+          code: GscErrorCode.SUCCESS,
+          message: ''
         });
       }
     }

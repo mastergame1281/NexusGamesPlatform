@@ -10,12 +10,14 @@ import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { AggregatorModule } from '../aggregator/aggregator.module';
 import { CallbackModule } from '../callback/callback.module';
 import { SyncModule } from '../sync/sync.module';
+import { SessionModule } from '../session/session.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([GscTransaction]),
     ConfigModule,
     HttpModule,
+    SessionModule,
     AggregatorModule,
     CallbackModule,
     SyncModule
