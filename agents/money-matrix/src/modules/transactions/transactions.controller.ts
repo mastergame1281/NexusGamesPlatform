@@ -21,6 +21,33 @@ export class TransactionsController {
   constructor(private readonly transactionService: TransactionService) {}
 
   /**
+   * Get current user's transactions
+   * GET /api/v1/transactions/me
+   * NOTE: Must be defined BEFORE :id route to avoid route conflict
+   */
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  async getMyTransactions(
+    @CurrentUser() user: JwtPayload,
+    @Query('limit') limit?: string,
+  ) {
+    return this.transactionService.findByUserId(
+      user.sub,
+      limit ? parseInt(limit, 10) : 50,
+    );
+  }
+
+  /**
+   * Get current user's transaction statistics
+   * GET /api/v1/transactions/me/stats
+   */
+  @Get('me/stats')
+  @HttpCode(HttpStatus.OK)
+  async getMyStats(@CurrentUser() user: JwtPayload) {
+    return this.transactionService.getUserTransactionStats(user.sub);
+  }
+
+  /**
    * Get all transactions with pagination
    * GET /api/v1/transactions
    */
@@ -132,31 +159,5 @@ export class TransactionsController {
   @HttpCode(HttpStatus.OK)
   async getUserStats(@Param('userId') userId: string) {
     return this.transactionService.getUserTransactionStats(userId);
-  }
-
-  /**
-   * Get current user's transactions
-   * GET /api/v1/transactions/me
-   */
-  @Get('me')
-  @HttpCode(HttpStatus.OK)
-  async getMyTransactions(
-    @CurrentUser() user: JwtPayload,
-    @Query('limit') limit?: string,
-  ) {
-    return this.transactionService.findByUserId(
-      user.sub,
-      limit ? parseInt(limit, 10) : 50,
-    );
-  }
-
-  /**
-   * Get current user's transaction statistics
-   * GET /api/v1/transactions/me/stats
-   */
-  @Get('me/stats')
-  @HttpCode(HttpStatus.OK)
-  async getMyStats(@CurrentUser() user: JwtPayload) {
-    return this.transactionService.getUserTransactionStats(user.sub);
   }
 }

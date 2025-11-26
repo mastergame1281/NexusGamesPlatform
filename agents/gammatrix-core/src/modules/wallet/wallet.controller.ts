@@ -1,12 +1,13 @@
 import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { WalletService } from './wallet.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 
 @ApiTags('wallets')
 @Controller('wallets')
-@UseGuards(JwtAuthGuard)
+@UseGuards(ServiceAuthGuard)
 @ApiBearerAuth()
+@ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
 export class WalletController {
   constructor(private walletService: WalletService) {}
 

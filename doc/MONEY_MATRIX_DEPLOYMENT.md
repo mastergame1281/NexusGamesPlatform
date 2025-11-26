@@ -14,7 +14,7 @@ Money Matrix is the payment processing microservice for NexusGamesPlatform, hand
 
 | Environment | Status | Endpoint |
 |-------------|--------|----------|
-| Staging | **Deployed** | `http://135.171.244.223/money/*` |
+| Staging | **Deployed** | `https://api.staging.nexusgames.xyz/money/*` |
 | Production | Pending | TBD |
 
 ---
@@ -260,7 +260,7 @@ kubectl logs -n applications -l app=money-matrix --tail=100 -f
 ### Test Health
 
 ```bash
-curl http://135.171.244.223/money/api/v1/health/detailed
+curl https://api.staging.nexusgames.xyz/money/api/v1/health/detailed
 ```
 
 ### Common Issues

@@ -40,7 +40,7 @@ spec:
                   name: money-matrix-secrets
                   key: db-password
             - name: DB_DATABASE
-              value: "money_matrix"
+              value: "moneymatrix"
             - name: DB_SSL
               value: "true"
           resources:

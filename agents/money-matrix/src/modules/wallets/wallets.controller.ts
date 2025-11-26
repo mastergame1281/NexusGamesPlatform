@@ -18,6 +18,17 @@ export class WalletsController {
   constructor(private readonly walletsService: WalletsService) {}
 
   /**
+   * Get current user's wallets (from JWT)
+   * GET /api/v1/wallets/me
+   * NOTE: Must be defined BEFORE :walletId route to avoid route conflict
+   */
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  async getMyWallets(@CurrentUser() user: JwtPayload) {
+    return this.walletsService.getPlayerWallets(user.sub);
+  }
+
+  /**
    * Get all wallets for a player
    * GET /api/v1/wallets/player/:playerId
    *
@@ -105,15 +116,5 @@ export class WalletsController {
       currency.toUpperCase(),
       amountNum,
     );
-  }
-
-  /**
-   * Get current user's wallets (from JWT)
-   * GET /api/v1/wallets/me
-   */
-  @Get('me')
-  @HttpCode(HttpStatus.OK)
-  async getMyWallets(@CurrentUser() user: JwtPayload) {
-    return this.walletsService.getPlayerWallets(user.sub);
   }
 }

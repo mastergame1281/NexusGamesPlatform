@@ -78,6 +78,11 @@ spec:
           value: "nexusgames-staging-jwt-refresh-key-2024"
         - name: JWT_REFRESH_EXPIRES_IN
           value: "7d"
+        - name: INTERNAL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: internal-service-secrets
+              key: internal-api-key
         resources:
           requests:
             cpu: 75m

@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Req, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Req, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -70,5 +70,13 @@ export class AuthController {
   async adminLogout(@Req() req: any) {
     // For now, just return success. Can add admin session tracking later
     return { message: 'Logged out successfully' };
+  }
+
+  @Get('admin/profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current admin profile' })
+  async getAdminProfile(@Req() req: any) {
+    return this.authService.getAdminProfile(req.user.sub);
   }
 }

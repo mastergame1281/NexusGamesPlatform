@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom, catchError, retry, timer } from 'rxjs';
-import { AxiosError } from 'axios';
+import { AxiosError, AxiosRequestConfig } from 'axios';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
 
 export interface WalletResponse {
@@ -57,9 +57,11 @@ export interface TransactionResponse {
 export class GammatrixCoreClient implements OnModuleInit {
   private readonly logger = new Logger(GammatrixCoreClient.name);
   private baseUrl: string;
+  private internalApiKey: string;
   private readonly maxRetries = 3;
   private readonly retryDelayMs = 1000;
   private readonly circuitName = 'gammatrix-core';
+  private readonly serviceName = 'money-matrix';
 
   constructor(
     private readonly httpService: HttpService,
@@ -72,7 +74,23 @@ export class GammatrixCoreClient implements OnModuleInit {
       'GAMMATRIX_CORE_URL',
       'http://gammatrix-core.applications:8001',
     );
+    this.internalApiKey = this.configService.get<string>('INTERNAL_API_KEY', '');
     this.logger.log(`GammatrixCoreClient initialized: ${this.baseUrl}`);
+    if (this.internalApiKey) {
+      this.logger.log('Internal API key configured for service-to-service auth');
+    }
+  }
+
+  /**
+   * Get default headers for internal service calls
+   */
+  private getServiceHeaders(): AxiosRequestConfig {
+    return {
+      headers: {
+        'X-Internal-Api-Key': this.internalApiKey,
+        'X-Service-Name': this.serviceName,
+      },
+    };
   }
 
   /**
@@ -84,7 +102,7 @@ export class GammatrixCoreClient implements OnModuleInit {
       async () => {
         const response = await firstValueFrom(
           this.httpService
-            .get<WalletResponse[]>(`${this.baseUrl}/api/v1/wallets/player/${playerId}`)
+            .get<WalletResponse[]>(`${this.baseUrl}/api/v1/wallets/player/${playerId}`, this.getServiceHeaders())
             .pipe(
               retry({
                 count: this.maxRetries,
@@ -132,7 +150,7 @@ export class GammatrixCoreClient implements OnModuleInit {
     try {
       const response = await firstValueFrom(
         this.httpService
-          .get<WalletResponse>(`${this.baseUrl}/api/v1/wallets/${walletId}`)
+          .get<WalletResponse>(`${this.baseUrl}/api/v1/wallets/${walletId}`, this.getServiceHeaders())
           .pipe(
             retry({
               count: this.maxRetries,
@@ -194,7 +212,7 @@ export class GammatrixCoreClient implements OnModuleInit {
                 creditedAt: new Date().toISOString(),
                 creditedBy: 'money-matrix',
               },
-            })
+            }, this.getServiceHeaders())
             .pipe(
               retry({
                 count: this.maxRetries,
@@ -249,7 +267,7 @@ export class GammatrixCoreClient implements OnModuleInit {
               debitedAt: new Date().toISOString(),
               debitedBy: 'money-matrix',
             },
-          })
+          }, this.getServiceHeaders())
           .pipe(
             retry({
               count: this.maxRetries,
@@ -289,7 +307,7 @@ export class GammatrixCoreClient implements OnModuleInit {
     try {
       await firstValueFrom(
         this.httpService
-          .post(`${this.baseUrl}/api/v1/wallets/${walletId}/reserve`, { amount })
+          .post(`${this.baseUrl}/api/v1/wallets/${walletId}/reserve`, { amount }, this.getServiceHeaders())
           .pipe(
             retry({
               count: this.maxRetries,
@@ -316,7 +334,7 @@ export class GammatrixCoreClient implements OnModuleInit {
     try {
       await firstValueFrom(
         this.httpService
-          .post(`${this.baseUrl}/api/v1/wallets/${walletId}/release`, { amount })
+          .post(`${this.baseUrl}/api/v1/wallets/${walletId}/release`, { amount }, this.getServiceHeaders())
           .pipe(
             retry({
               count: this.maxRetries,
@@ -343,7 +361,7 @@ export class GammatrixCoreClient implements OnModuleInit {
     try {
       const response = await firstValueFrom(
         this.httpService
-          .get<PlayerResponse>(`${this.baseUrl}/api/v1/players/${playerId}`)
+          .get<PlayerResponse>(`${this.baseUrl}/api/v1/players/${playerId}`, this.getServiceHeaders())
           .pipe(
             retry({
               count: this.maxRetries,

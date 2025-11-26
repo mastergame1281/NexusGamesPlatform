@@ -251,4 +251,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
+
+  async getAdminProfile(adminId: string) {
+    const admin = await this.adminRepo.findOne({
+      where: { id: adminId, status: AdminStatus.ACTIVE },
+      select: ['id', 'email', 'name', 'role', 'permissions', 'lastLoginAt', 'createdAt'],
+    });
+
+    if (!admin) {
+      throw new UnauthorizedException('Admin not found');
+    }
+
+    return admin;
+  }
 }
