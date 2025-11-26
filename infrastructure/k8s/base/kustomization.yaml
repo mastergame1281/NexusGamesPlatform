@@ -27,6 +27,11 @@ resources:
   # Application services
   - agents/gammatrix-deployment.yaml
   - agents/gammatrix-service.yaml
+  - agents/gammatrix-core-configmap.yaml
+  - agents/gammatrix-core-serviceaccount.yaml
+  - agents/gammatrix-core-hpa.yaml
+  - agents/gammatrix-core-networkpolicy.yaml
+  - agents/gammatrix-core-pdb.yaml
   - agents/odds-deployment.yaml
   - agents/odds-service.yaml
   - agents/bonus-deployment.yaml

@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
-import { Player } from './entities/player.entity';
+import { Repository, IsNull, MoreThan } from 'typeorm';
+import { Player, PlayerStatus } from './entities/player.entity';
 import { UpdatePlayerDto } from './dto/update-player.dto';
+import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-gaming.dto';
+import { Wallet } from '../wallet/entities/wallet.entity';
+import { Transaction, TransactionType } from '../transaction/entities/transaction.entity';
 
 export interface PaginatedPlayers {
   data: Player[];
@@ -22,9 +25,15 @@ export interface PlayerFilters {
 
 @Injectable()
 export class PlayerService {
+  private readonly logger = new Logger(PlayerService.name);
+
   constructor(
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
+    @InjectRepository(Wallet)
+    private walletRepo: Repository<Wallet>,
+    @InjectRepository(Transaction)
+    private transactionRepo: Repository<Transaction>,
   ) {}
 
   async findAll(tenantId: string): Promise<Player[]> {
@@ -98,5 +107,160 @@ export class PlayerService {
 
   async delete(id: string): Promise<void> {
     await this.playerRepo.update(id, { deletedAt: new Date() });
+  }
+
+  async getPlayerWallets(playerId: string): Promise<Wallet[]> {
+    await this.findOne(playerId);
+    return this.walletRepo.find({ where: { playerId } });
+  }
+
+  async getLimits(playerId: string) {
+    const player = await this.findOne(playerId);
+    return {
+      playerId,
+      limits: player.responsibleGamingLimits || {},
+      status: player.status,
+      selfExcludedUntil: player.responsibleGamingLimits?.selfExclusionUntil,
+      coolingOffUntil: player.responsibleGamingLimits?.coolingOffPeriod,
+    };
+  }
+
+  async updateLimits(playerId: string, dto: ResponsibleGamingLimitsDto) {
+    const player = await this.findOne(playerId);
+    const currentLimits = player.responsibleGamingLimits || {};
+
+    const newLimits = {
+      ...currentLimits,
+      ...dto,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.playerRepo.update(playerId, {
+      responsibleGamingLimits: newLimits,
+    });
+
+    this.logger.log(`Updated limits for player ${playerId}`);
+    return this.getLimits(playerId);
+  }
+
+  async checkDepositLimit(playerId: string, amount: number) {
+    const player = await this.findOne(playerId);
+    const limits = player.responsibleGamingLimits || {};
+
+    if (player.status === PlayerStatus.SELF_EXCLUDED) {
+      return {
+        allowed: false,
+        reason: 'Player is self-excluded',
+      };
+    }
+
+    if (limits.selfExclusionUntil && new Date(limits.selfExclusionUntil) > new Date()) {
+      return {
+        allowed: false,
+        reason: `Self-excluded until ${limits.selfExclusionUntil}`,
+      };
+    }
+
+    if (limits.coolingOffPeriod && new Date(limits.coolingOffPeriod) > new Date()) {
+      return {
+        allowed: false,
+        reason: `Cooling-off period until ${limits.coolingOffPeriod}`,
+      };
+    }
+
+    const wallets = await this.walletRepo.find({ where: { playerId } });
+    const walletIds = wallets.map(w => w.id);
+
+    if (walletIds.length === 0) {
+      return { allowed: true, remainingDaily: limits.dailyDepositLimit, remainingWeekly: limits.weeklyDepositLimit, remainingMonthly: limits.monthlyDepositLimit };
+    }
+
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - now.getDay());
+    startOfWeek.setHours(0, 0, 0, 0);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const deposits = await this.transactionRepo
+      .createQueryBuilder('t')
+      .select('SUM(t.amount)', 'total')
+      .addSelect(`SUM(CASE WHEN t.created_at >= :startOfDay THEN t.amount ELSE 0 END)`, 'daily')
+      .addSelect(`SUM(CASE WHEN t.created_at >= :startOfWeek THEN t.amount ELSE 0 END)`, 'weekly')
+      .addSelect(`SUM(CASE WHEN t.created_at >= :startOfMonth THEN t.amount ELSE 0 END)`, 'monthly')
+      .where('t.wallet_id IN (:...walletIds)', { walletIds })
+      .andWhere('t.type = :type', { type: TransactionType.DEPOSIT })
+      .andWhere('t.status = :status', { status: 'COMPLETED' })
+      .setParameters({ startOfDay, startOfWeek, startOfMonth })
+      .getRawOne();
+
+    const dailyUsed = parseFloat(deposits?.daily) || 0;
+    const weeklyUsed = parseFloat(deposits?.weekly) || 0;
+    const monthlyUsed = parseFloat(deposits?.monthly) || 0;
+
+    const remainingDaily = limits.dailyDepositLimit ? limits.dailyDepositLimit - dailyUsed : null;
+    const remainingWeekly = limits.weeklyDepositLimit ? limits.weeklyDepositLimit - weeklyUsed : null;
+    const remainingMonthly = limits.monthlyDepositLimit ? limits.monthlyDepositLimit - monthlyUsed : null;
+
+    let allowed = true;
+    let reason: string | undefined;
+
+    if (remainingDaily !== null && amount > remainingDaily) {
+      allowed = false;
+      reason = `Exceeds daily limit. Remaining: ${remainingDaily}`;
+    } else if (remainingWeekly !== null && amount > remainingWeekly) {
+      allowed = false;
+      reason = `Exceeds weekly limit. Remaining: ${remainingWeekly}`;
+    } else if (remainingMonthly !== null && amount > remainingMonthly) {
+      allowed = false;
+      reason = `Exceeds monthly limit. Remaining: ${remainingMonthly}`;
+    }
+
+    return {
+      allowed,
+      remainingDaily,
+      remainingWeekly,
+      remainingMonthly,
+      reason,
+    };
+  }
+
+  async selfExclude(playerId: string, dto: SelfExclusionDto) {
+    const player = await this.findOne(playerId);
+
+    const limits = {
+      ...player.responsibleGamingLimits,
+      selfExclusionUntil: dto.until ? new Date(dto.until) : undefined,
+      coolingOffPeriod: dto.coolingOffUntil ? new Date(dto.coolingOffUntil) : undefined,
+    };
+
+    player.status = dto.until ? PlayerStatus.SELF_EXCLUDED : player.status;
+    player.responsibleGamingLimits = limits;
+    player.metadata = {
+      ...player.metadata,
+      selfExclusionReason: dto.reason,
+      selfExcludedAt: new Date().toISOString(),
+    };
+
+    await this.playerRepo.save(player);
+
+    this.logger.warn(`Player ${playerId} self-excluded until ${dto.until || 'indefinite'}`);
+    return player;
+  }
+
+  async freeze(playerId: string, reason: string) {
+    const player = await this.findOne(playerId);
+
+    player.status = PlayerStatus.SUSPENDED;
+    player.metadata = {
+      ...player.metadata,
+      frozenReason: reason,
+      frozenAt: new Date().toISOString(),
+    };
+
+    await this.playerRepo.save(player);
+
+    this.logger.warn(`Player ${playerId} frozen: ${reason}`);
+    return player;
   }
 }

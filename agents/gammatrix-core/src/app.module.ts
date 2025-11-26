@@ -100,7 +100,7 @@ import { Admin } from './modules/auth/entities/admin.entity';
     // }),
     DatabaseModule,
     // RedisModule,  // Disabled for local dev
-    // KafkaModule,  // Disabled for local dev
+    KafkaModule,
     HealthModule,
     AuthModule,
     PlayerModule,

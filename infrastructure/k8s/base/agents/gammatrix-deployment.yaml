@@ -7,7 +7,7 @@ metadata:
     app: gammatrix-core
     component: backend
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -22,6 +22,7 @@ spec:
         app: gammatrix-core
         component: backend
     spec:
+      serviceAccountName: gammatrix-core-sa
       containers:
       - name: gammatrix-core
         image: nexusgamesstaging.azurecr.io/gammatrix-core:staging-latest
@@ -83,13 +84,33 @@ spec:
             secretKeyRef:
               name: internal-service-secrets
               key: internal-api-key
+        - name: KAFKA_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: kafka-enabled
+        - name: KAFKA_BROKERS
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: kafka-brokers
+        - name: KAFKA_CLIENT_ID
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: kafka-client-id
+        - name: KAFKA_GROUP_ID
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: kafka-group-id
         resources:
           requests:
-            cpu: 75m
-            memory: 128Mi
-          limits:
-            cpu: 200m
+            cpu: 100m
             memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
         livenessProbe:
           httpGet:
             path: /api/v1/health

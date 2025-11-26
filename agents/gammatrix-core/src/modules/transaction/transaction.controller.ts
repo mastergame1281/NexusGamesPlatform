@@ -1,17 +1,31 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './transaction.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { CreateTransactionDto, UpdateTransactionStatusDto, TransactionQueryDto } from './dto/transaction.dto';
+import { TransactionType, TransactionStatus } from './entities/transaction.entity';
 
 @ApiTags('transactions')
 @Controller('transactions')
-@UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class TransactionController {
   constructor(private transactionService: TransactionService) {}
 
+  @Post()
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Create transaction (internal service use)' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
+  @ApiResponse({ status: 201, description: 'Transaction created' })
+  @ApiResponse({ status: 409, description: 'Duplicate transaction (externalId)' })
+  create(@Body() dto: CreateTransactionDto) {
+    return this.transactionService.createTransaction(dto);
+  }
+
   @Get('wallet/:walletId')
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get wallet transactions' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   findByWallet(
     @Param('walletId') walletId: string,
     @Query('limit') limit?: number,
@@ -19,9 +33,53 @@ export class TransactionController {
     return this.transactionService.findByWallet(walletId, limit);
   }
 
+  @Get('player/:playerId')
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Get player transaction history' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
+  @ApiQuery({ name: 'type', enum: TransactionType, required: false })
+  @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
+  @ApiQuery({ name: 'from', required: false, type: String, description: 'ISO 8601 date' })
+  @ApiQuery({ name: 'to', required: false, type: String, description: 'ISO 8601 date' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'offset', required: false, type: Number })
+  findByPlayer(
+    @Param('playerId') playerId: string,
+    @Query('type') type?: TransactionType,
+    @Query('status') status?: TransactionStatus,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.transactionService.findByPlayer(playerId, {
+      type,
+      status,
+      from,
+      to,
+      limit: limit ? Number(limit) : 100,
+      offset: offset ? Number(offset) : 0,
+    });
+  }
+
   @Get(':id')
+  @UseGuards(ServiceAuthGuard)
   @ApiOperation({ summary: 'Get transaction by ID' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
+  @ApiResponse({ status: 200, description: 'Transaction found' })
+  @ApiResponse({ status: 404, description: 'Transaction not found' })
   findOne(@Param('id') id: string) {
     return this.transactionService.findOne(id);
+  }
+
+  @Put(':id/status')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Update transaction status' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
+  @ApiResponse({ status: 200, description: 'Status updated' })
+  @ApiResponse({ status: 404, description: 'Transaction not found' })
+  updateStatus(@Param('id') id: string, @Body() dto: UpdateTransactionStatusDto) {
+    return this.transactionService.updateStatus(id, dto);
   }
 }
