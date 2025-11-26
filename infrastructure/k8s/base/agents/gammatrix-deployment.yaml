@@ -72,11 +72,17 @@ spec:
         - name: LOG_LEVEL
           value: info
         - name: JWT_SECRET
-          value: "nexusgames-staging-jwt-secret-key-2024"
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-jwt-secret
+              key: JWT_SECRET
         - name: JWT_EXPIRES_IN
           value: "15m"
         - name: JWT_REFRESH_SECRET
-          value: "nexusgames-staging-jwt-refresh-key-2024"
+          valueFrom:
+            secretKeyRef:
+              name: gammatrix-core-jwt-secret
+              key: JWT_REFRESH_SECRET
         - name: JWT_REFRESH_EXPIRES_IN
           value: "7d"
         - name: INTERNAL_API_KEY

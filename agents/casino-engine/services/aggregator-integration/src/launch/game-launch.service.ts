@@ -289,13 +289,13 @@ export class GameLaunchService {
   }
 
   /**
-   * Generate session password
+   * Generate session password using HMAC-SHA256 (more secure than MD5)
    */
   private generateSessionPassword(sessionId: string): string {
     const secretKey = this.configService.get<string>('GSC_SECRET_KEY', '');
     return crypto
-      .createHash('md5')
-      .update(`${sessionId}${secretKey}`)
+      .createHmac('sha256', secretKey)
+      .update(sessionId)
       .digest('hex')
       .substring(0, 16);
   }

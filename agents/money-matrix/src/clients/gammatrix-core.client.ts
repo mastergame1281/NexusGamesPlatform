@@ -382,6 +382,137 @@ export class GammatrixCoreClient implements OnModuleInit {
   }
 
   /**
+   * Create wallet for player
+   */
+  async createWallet(
+    playerId: string,
+    currency: string,
+    walletType: string = 'REAL_MONEY',
+  ): Promise<WalletResponse> {
+    try {
+      this.logger.log(`Creating wallet for player ${playerId} currency ${currency}`);
+      const response = await firstValueFrom(
+        this.httpService
+          .post<WalletResponse>(`${this.baseUrl}/api/v1/wallets`, {
+            playerId,
+            currency,
+            walletType,
+          }, this.getServiceHeaders())
+          .pipe(
+            catchError((error: AxiosError) => {
+              this.logger.error(`Failed to create wallet: ${error.message}`);
+              throw error;
+            }),
+          ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`createWallet failed for ${playerId}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get wallet by player ID and currency (using new dedicated endpoint)
+   */
+  async getWalletByPlayerAndCurrency(
+    playerId: string,
+    currency: string,
+    walletType: string = 'REAL_MONEY',
+  ): Promise<WalletResponse> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService
+          .get<WalletResponse>(
+            `${this.baseUrl}/api/v1/wallets/player/${playerId}/currency/${currency}`,
+            {
+              ...this.getServiceHeaders(),
+              params: { walletType },
+            },
+          )
+          .pipe(
+            retry({
+              count: this.maxRetries,
+              delay: (error, retryCount) => {
+                this.logger.warn(
+                  `Retry ${retryCount}/${this.maxRetries} for getWalletByPlayerAndCurrency: ${error.message}`,
+                );
+                return timer(this.retryDelayMs * retryCount);
+              },
+            }),
+          ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`getWalletByPlayerAndCurrency failed for ${playerId}/${currency}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Lock wallet (for fraud prevention)
+   */
+  async lockWallet(walletId: string, reason: string, lockedBy?: string): Promise<WalletResponse> {
+    try {
+      this.logger.warn(`Locking wallet ${walletId}: ${reason}`);
+      const response = await firstValueFrom(
+        this.httpService
+          .post<WalletResponse>(`${this.baseUrl}/api/v1/wallets/${walletId}/lock`, {
+            reason,
+            lockedBy: lockedBy || 'money-matrix',
+          }, this.getServiceHeaders()),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`lockWallet failed for ${walletId}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Unlock wallet
+   */
+  async unlockWallet(walletId: string, unlockedBy?: string): Promise<WalletResponse> {
+    try {
+      this.logger.log(`Unlocking wallet ${walletId}`);
+      const response = await firstValueFrom(
+        this.httpService
+          .post<WalletResponse>(`${this.baseUrl}/api/v1/wallets/${walletId}/unlock`, {
+            unlockedBy: unlockedBy || 'money-matrix',
+          }, this.getServiceHeaders()),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`unlockWallet failed for ${walletId}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Check if deposit is allowed (responsible gaming limits)
+   */
+  async checkDepositLimit(playerId: string, amount: number): Promise<{
+    allowed: boolean;
+    remainingDaily?: number;
+    remainingWeekly?: number;
+    remainingMonthly?: number;
+    reason?: string;
+  }> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService
+          .post(`${this.baseUrl}/api/v1/players/${playerId}/check-deposit-limit`, {
+            amount,
+          }, this.getServiceHeaders()),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`checkDepositLimit failed for ${playerId}`, error);
+      throw error;
+    }
+  }
+
+  /**
    * Health check for Gammatrix Core
    */
   async healthCheck(): Promise<boolean> {
