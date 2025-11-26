@@ -140,24 +140,55 @@ echo ""
 echo "[3/3] Configuring Kong plugins..."
 
 # Enable CORS plugin globally
+# CORS origins - production and development
+CORS_ORIGINS='[
+  "https://nexusgamesdev.netlify.app",
+  "https://*.netlify.app",
+  "https://*.nexusgames.xyz",
+  "https://nexusgames.com",
+  "https://www.nexusgames.com",
+  "http://localhost:3000",
+  "http://localhost:3001",
+  "http://localhost:3002",
+  "http://localhost:3003",
+  "http://localhost:3004",
+  "http://localhost:3005",
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:8080"
+]'
+
 CORS_PLUGIN=$(curl -sf "${KONG_ADMIN_URL}/plugins?name=cors" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null || echo "")
 if [ -z "$CORS_PLUGIN" ] || [ "$CORS_PLUGIN" == "null" ]; then
   curl -sf -X POST "${KONG_ADMIN_URL}/plugins" \
     -H "Content-Type: application/json" \
-    -d '{
-      "name": "cors",
-      "config": {
-        "origins": ["*"],
-        "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        "headers": ["Accept", "Accept-Version", "Content-Length", "Content-MD5", "Content-Type", "Date", "Authorization", "X-Request-ID"],
-        "exposed_headers": ["X-Auth-Token"],
-        "credentials": true,
-        "max_age": 3600
+    -d "{
+      \"name\": \"cors\",
+      \"config\": {
+        \"origins\": ${CORS_ORIGINS},
+        \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
+        \"credentials\": true,
+        \"max_age\": 3600
       }
-    }' > /dev/null
+    }" > /dev/null
   echo "  ✓ CORS plugin enabled"
 else
-  echo "  ✓ CORS plugin already enabled"
+  # Update existing CORS plugin with correct config
+  curl -sf -X PATCH "${KONG_ADMIN_URL}/plugins/${CORS_PLUGIN}" \
+    -H "Content-Type: application/json" \
+    -d "{
+      \"config\": {
+        \"origins\": ${CORS_ORIGINS},
+        \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
+        \"credentials\": true,
+        \"max_age\": 3600
+      }
+    }" > /dev/null
+  echo "  ✓ CORS plugin updated"
 fi
 
 # Enable rate limiting plugin globally
