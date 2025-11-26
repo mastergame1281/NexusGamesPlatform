@@ -131,4 +131,49 @@ export class ProviderService {
   async resetMonthlyVolumes(): Promise<void> {
     await this.providerRepo.update({}, { monthlyVolume: '0' });
   }
+
+  /**
+   * Process a refund with the provider
+   */
+  async processRefund(
+    originalTransaction: Transaction,
+    provider: PaymentProvider,
+    amount: number,
+  ): Promise<PaymentResult> {
+    const providerImpl = this.providers.get(provider.code);
+
+    if (!providerImpl) {
+      return {
+        success: false,
+        errorCode: 'PROVIDER_NOT_IMPLEMENTED',
+        errorMessage: `Provider ${provider.code} not implemented`,
+      };
+    }
+
+    // Check if provider supports refunds
+    if (providerImpl.processRefund) {
+      try {
+        const result = await providerImpl.processRefund(originalTransaction, provider, amount);
+        return result;
+      } catch (error) {
+        return {
+          success: false,
+          errorCode: 'REFUND_ERROR',
+          errorMessage: error.message,
+        };
+      }
+    }
+
+    // Fallback: provider doesn't have specific refund implementation
+    // Process as a manual/generic refund
+    return {
+      success: true,
+      externalId: `refund_${Date.now()}`,
+      metadata: {
+        manualRefund: true,
+        originalTransactionId: originalTransaction.id,
+        amount,
+      },
+    };
+  }
 }

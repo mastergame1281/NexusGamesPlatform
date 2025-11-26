@@ -1,38 +1,66 @@
-# Development Dockerfile for Money Matrix Agent
-FROM node:20-alpine
+# Multi-stage Dockerfile for Money Matrix Agent
+# Stage 1: Build
+FROM node:20-alpine AS builder
 
-# Set working directory
 WORKDIR /app
 
 # Install dependencies for building native modules
-RUN apk add --no-cache python3 make g++ curl
+RUN apk add --no-cache python3 make g++
 
-# Copy package files (only package.json, not lock file to force fresh install)
+# Copy package files
 COPY agents/money-matrix/package.json ./
+COPY agents/money-matrix/package-lock.json* ./
 
-# Install dependencies (fresh install for Alpine, no cache)
-# Rebuild bcrypt from source for Alpine Linux compatibility
-RUN npm install --no-package-lock && npm rebuild bcrypt --build-from-source
+# Install all dependencies (including devDependencies for build)
+RUN npm ci --legacy-peer-deps || npm install --no-package-lock
+RUN npm rebuild bcrypt --build-from-source
 
 # Copy shared libraries
 COPY shared /app/shared
 
-# Copy application code (excluding node_modules which was already installed)
+# Copy application source
 COPY agents/money-matrix/src ./src
 COPY agents/money-matrix/*.json ./
 
 # Build application
 RUN npm run build
 
-# Expose port
-EXPOSE 8005
+# Remove devDependencies
+RUN npm prune --production
 
-# Run as root to avoid permission issues in development
-# USER node
+# Stage 2: Production
+FROM node:20-alpine AS production
+
+WORKDIR /app
+
+# Install curl for health checks and dumb-init for proper signal handling
+RUN apk add --no-cache curl dumb-init
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+# Copy built application from builder stage
+COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /app/package.json ./
+
+# Set environment
+ENV NODE_ENV=production
+ENV PORT=3005
+
+# Expose port
+EXPOSE 3005
+
+# Switch to non-root user
+USER nodejs
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8005/health || exit 1
+  CMD curl -f http://localhost:3005/health || exit 1
 
-# Start application in production mode
-CMD ["npm", "run", "start:prod"]
+# Use dumb-init for proper signal handling
+ENTRYPOINT ["dumb-init", "--"]
+
+# Start application
+CMD ["node", "dist/main"]

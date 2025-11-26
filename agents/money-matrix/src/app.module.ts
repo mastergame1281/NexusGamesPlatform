@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
+import { JwtModule } from '@nestjs/jwt';
 
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { ProvidersModule } from './modules/providers/providers.module';
@@ -12,6 +14,13 @@ import { RoutingModule } from './modules/routing/routing.module';
 import { ComplianceModule } from './modules/compliance/compliance.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { HealthModule } from './modules/health/health.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
+import { WalletsModule } from './modules/wallets/wallets.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { ClientsModule } from './clients/clients.module';
+import { KafkaModule } from './common/kafka/kafka.module';
+import { ResilienceModule } from './common/resilience/resilience.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 
 @Module({
   imports: [
@@ -48,6 +57,19 @@ import { HealthModule } from './modules/health/health.module';
     }),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
+    JwtModule.registerAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.get<string>('JWT_SECRET', 'default-secret-change-me'),
+        signOptions: {
+          expiresIn: configService.get<string>('JWT_EXPIRES_IN', '24h'),
+        },
+      }),
+    }),
+    ClientsModule,
+    KafkaModule,
+    ResilienceModule,
     TransactionsModule,
     ProvidersModule,
     FraudModule,
@@ -55,6 +77,15 @@ import { HealthModule } from './modules/health/health.module';
     ComplianceModule,
     ReconciliationModule,
     HealthModule,
+    WebhooksModule,
+    WalletsModule,
+    PaymentsModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
   ],
 })
 export class AppModule {}

@@ -1,0 +1,395 @@
+import {
+  Injectable,
+  BadRequestException,
+  Logger,
+  ForbiddenException,
+} from '@nestjs/common';
+import { TransactionService } from '@modules/transactions/services/transaction.service';
+import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
+import { WalletsService } from '@modules/wallets/services/wallets.service';
+import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
+import {
+  TransactionType,
+  TransactionStatus,
+  Transaction,
+} from '@modules/transactions/entities/transaction.entity';
+import {
+  InitiateDepositDto,
+  InitiateWithdrawalDto,
+  PaymentStatusResponse,
+  PaymentSummaryResponse,
+} from '../dto/payment.dto';
+import Decimal from 'decimal.js';
+
+@Injectable()
+export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
+  constructor(
+    private readonly transactionService: TransactionService,
+    private readonly paymentMethodService: PaymentMethodService,
+    private readonly walletsService: WalletsService,
+    private readonly kafkaProducer: KafkaProducerService,
+  ) {}
+
+  /**
+   * Initiate a deposit transaction
+   */
+  async initiateDeposit(
+    userId: string,
+    tenantId: string,
+    dto: InitiateDepositDto,
+    userIp?: string,
+    userAgent?: string,
+  ): Promise<PaymentStatusResponse> {
+    this.logger.log(`Initiating deposit for user ${userId}: ${dto.amount} ${dto.currency}`);
+
+    // 1. Get and validate payment method
+    const paymentMethod = await this.paymentMethodService.findById(dto.paymentMethodId);
+
+    if (!paymentMethod.supportsDeposit) {
+      throw new BadRequestException('This payment method does not support deposits');
+    }
+
+    // 2. Validate currency support
+    if (!paymentMethod.supportedCurrencies.includes(dto.currency)) {
+      throw new BadRequestException(
+        `Currency ${dto.currency} not supported by this payment method`,
+      );
+    }
+
+    // 3. Validate amount against limits
+    const validation = this.paymentMethodService.validateAmount(
+      paymentMethod,
+      dto.amount,
+      'deposit',
+    );
+
+    if (!validation.valid) {
+      throw new BadRequestException(validation.error);
+    }
+
+    // 4. Calculate fees
+    const feeResult = this.paymentMethodService.calculateFee(
+      paymentMethod,
+      dto.amount,
+      'deposit',
+    );
+
+    // 5. Resolve wallet (find or use provided)
+    let walletId = dto.walletId;
+    if (!walletId) {
+      const wallet = await this.walletsService.getPlayerWalletByCurrency(userId, dto.currency);
+      if (!wallet) {
+        throw new BadRequestException(`No ${dto.currency} wallet found for user`);
+      }
+      walletId = wallet.walletId;
+    }
+
+    // 6. Create transaction
+    const transaction = await this.transactionService.createTransaction({
+      userId,
+      type: TransactionType.DEPOSIT,
+      amount: dto.amount,
+      currency: dto.currency,
+      paymentMethod: paymentMethod.code,
+      paymentDetails: dto.paymentDetails,
+      userIp,
+      userAgent,
+      metadata: {
+        tenantId,
+        walletId,
+        paymentMethodId: dto.paymentMethodId,
+        returnUrl: dto.returnUrl,
+        ...dto.metadata,
+      },
+    });
+
+    // 7. Process the transaction
+    try {
+      const processed = await this.transactionService.processTransaction(
+        transaction.id,
+        tenantId,
+      );
+
+      return this.toStatusResponse(processed);
+    } catch (error) {
+      this.logger.error(`Deposit processing failed: ${error.message}`);
+      // Return the failed transaction status
+      const failed = await this.transactionService.findById(transaction.id);
+      return this.toStatusResponse(failed);
+    }
+  }
+
+  /**
+   * Initiate a withdrawal transaction
+   */
+  async initiateWithdrawal(
+    userId: string,
+    tenantId: string,
+    dto: InitiateWithdrawalDto,
+    userIp?: string,
+    userAgent?: string,
+  ): Promise<PaymentStatusResponse> {
+    this.logger.log(`Initiating withdrawal for user ${userId}: ${dto.amount} ${dto.currency}`);
+
+    // 1. Get and validate payment method
+    const paymentMethod = await this.paymentMethodService.findById(dto.paymentMethodId);
+
+    if (!paymentMethod.supportsWithdrawal) {
+      throw new BadRequestException('This payment method does not support withdrawals');
+    }
+
+    // 2. Validate currency support
+    if (!paymentMethod.supportedCurrencies.includes(dto.currency)) {
+      throw new BadRequestException(
+        `Currency ${dto.currency} not supported by this payment method`,
+      );
+    }
+
+    // 3. Validate amount against limits
+    const validation = this.paymentMethodService.validateAmount(
+      paymentMethod,
+      dto.amount,
+      'withdrawal',
+    );
+
+    if (!validation.valid) {
+      throw new BadRequestException(validation.error);
+    }
+
+    // 4. Check KYC requirements
+    if (paymentMethod.requiresKyc) {
+      // TODO: Integrate with KYC service to check user's KYC level
+      this.logger.log(`Payment method ${paymentMethod.code} requires KYC level: ${paymentMethod.kycLevelRequired}`);
+    }
+
+    // 5. Calculate fees
+    const feeResult = this.paymentMethodService.calculateFee(
+      paymentMethod,
+      dto.amount,
+      'withdrawal',
+    );
+
+    // 6. Resolve wallet and check balance
+    let walletId = dto.walletId;
+    if (!walletId) {
+      const wallet = await this.walletsService.getPlayerWalletByCurrency(userId, dto.currency);
+      if (!wallet) {
+        throw new BadRequestException(`No ${dto.currency} wallet found for user`);
+      }
+      walletId = wallet.walletId;
+    }
+
+    // Check balance
+    const hasBalance = await this.walletsService.checkBalance(
+      walletId!,
+      dto.amount,
+      dto.currency,
+    );
+
+    if (!hasBalance.sufficient) {
+      throw new BadRequestException(
+        `Insufficient balance. Available: ${hasBalance.available} ${dto.currency}`,
+      );
+    }
+
+    // 7. Reserve funds in wallet
+    await this.walletsService.reserveFunds(walletId!, dto.amount);
+
+    // 8. Create transaction
+    const transaction = await this.transactionService.createTransaction({
+      userId,
+      type: TransactionType.WITHDRAWAL,
+      amount: dto.amount,
+      currency: dto.currency,
+      paymentMethod: paymentMethod.code,
+      paymentDetails: dto.withdrawalDetails,
+      userIp,
+      userAgent,
+      metadata: {
+        tenantId,
+        walletId,
+        paymentMethodId: dto.paymentMethodId,
+        fundsReserved: true,
+        ...dto.metadata,
+      },
+    });
+
+    // 9. Process the transaction
+    try {
+      const processed = await this.transactionService.processTransaction(
+        transaction.id,
+        tenantId,
+      );
+
+      return this.toStatusResponse(processed);
+    } catch (error) {
+      this.logger.error(`Withdrawal processing failed: ${error.message}`);
+      // Funds will be released by the transaction service on failure
+      const failed = await this.transactionService.findById(transaction.id);
+      return this.toStatusResponse(failed);
+    }
+  }
+
+  /**
+   * Get payment summary before initiating (preview fees, limits, etc.)
+   */
+  async getDepositSummary(
+    userId: string,
+    amount: number,
+    currency: string,
+    paymentMethodId: string,
+  ): Promise<PaymentSummaryResponse> {
+    const paymentMethod = await this.paymentMethodService.findById(paymentMethodId);
+
+    const validation = this.paymentMethodService.validateAmount(
+      paymentMethod,
+      amount,
+      'deposit',
+    );
+
+    const feeResult = this.paymentMethodService.calculateFee(
+      paymentMethod,
+      amount,
+      'deposit',
+    );
+
+    return {
+      amount,
+      currency,
+      fee: {
+        percent: feeResult.feePercent.toString(),
+        fixed: feeResult.feeFixed.toString(),
+        total: feeResult.totalFee.toString(),
+      },
+      netAmount: feeResult.netAmount.toString(),
+      paymentMethod: {
+        id: paymentMethod.id,
+        name: paymentMethod.displayName,
+        type: paymentMethod.type,
+      },
+      limits: {
+        min: paymentMethod.minDeposit,
+        max: paymentMethod.maxDeposit,
+      },
+      processingTime: paymentMethod.depositProcessingTime,
+      isValid: validation.valid,
+      validationError: validation.error,
+    };
+  }
+
+  /**
+   * Get withdrawal summary before initiating
+   */
+  async getWithdrawalSummary(
+    userId: string,
+    amount: number,
+    currency: string,
+    paymentMethodId: string,
+  ): Promise<PaymentSummaryResponse> {
+    const paymentMethod = await this.paymentMethodService.findById(paymentMethodId);
+
+    const validation = this.paymentMethodService.validateAmount(
+      paymentMethod,
+      amount,
+      'withdrawal',
+    );
+
+    const feeResult = this.paymentMethodService.calculateFee(
+      paymentMethod,
+      amount,
+      'withdrawal',
+    );
+
+    // Check balance
+    let balanceValid = true;
+    let balanceError: string | undefined;
+
+    try {
+      const wallet = await this.walletsService.getPlayerWalletByCurrency(userId, currency);
+      if (!wallet) {
+        balanceValid = false;
+        balanceError = `No ${currency} wallet found`;
+      } else {
+        const hasBalance = await this.walletsService.checkBalance(wallet.walletId, amount, currency);
+
+        if (!hasBalance.sufficient) {
+          balanceValid = false;
+          balanceError = `Insufficient balance. Available: ${hasBalance.available}`;
+        }
+      }
+    } catch (error) {
+      balanceValid = false;
+      balanceError = 'Unable to verify balance';
+    }
+
+    return {
+      amount,
+      currency,
+      fee: {
+        percent: feeResult.feePercent.toString(),
+        fixed: feeResult.feeFixed.toString(),
+        total: feeResult.totalFee.toString(),
+      },
+      netAmount: feeResult.netAmount.toString(),
+      paymentMethod: {
+        id: paymentMethod.id,
+        name: paymentMethod.displayName,
+        type: paymentMethod.type,
+      },
+      limits: {
+        min: paymentMethod.minWithdrawal,
+        max: paymentMethod.maxWithdrawal,
+      },
+      processingTime: paymentMethod.withdrawalProcessingTime,
+      isValid: validation.valid && balanceValid,
+      validationError: validation.error || balanceError,
+    };
+  }
+
+  /**
+   * Get transaction status
+   */
+  async getPaymentStatus(
+    transactionId: string,
+    userId: string,
+  ): Promise<PaymentStatusResponse> {
+    const transaction = await this.transactionService.findById(transactionId);
+
+    // Verify ownership
+    if (transaction.userId !== userId) {
+      throw new ForbiddenException('You do not have access to this transaction');
+    }
+
+    return this.toStatusResponse(transaction);
+  }
+
+  /**
+   * Convert transaction to status response
+   */
+  private toStatusResponse(transaction: Transaction): PaymentStatusResponse {
+    const response: PaymentStatusResponse = {
+      transactionId: transaction.id,
+      status: transaction.status,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      fee: transaction.fee,
+      netAmount: transaction.netAmount,
+      paymentMethod: transaction.paymentMethod,
+      createdAt: transaction.createdAt,
+      processedAt: transaction.processedAt,
+      completedAt: transaction.completedAt,
+    };
+
+    // Add action details if transaction requires user action
+    if (transaction.status === TransactionStatus.AUTHORIZED) {
+      response.requiresAction = true;
+      response.actionType = transaction.metadata?.actionType || 'redirect';
+      response.redirectUrl = transaction.metadata?.redirectUrl;
+      response.actionData = transaction.metadata?.actionData;
+    }
+
+    return response;
+  }
+}

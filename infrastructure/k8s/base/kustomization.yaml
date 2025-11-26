@@ -33,6 +33,11 @@ resources:
   - agents/bonus-service.yaml
   - agents/money-deployment.yaml
   - agents/money-service.yaml
+  - agents/money-matrix-configmap.yaml
+  - agents/money-matrix-serviceaccount.yaml
+  - agents/money-matrix-hpa.yaml
+  - agents/money-matrix-networkpolicy.yaml
+  - agents/money-matrix-pdb.yaml
   - agents/partner-deployment.yaml
   - agents/partner-service.yaml
   - agents/datahub-deployment.yaml

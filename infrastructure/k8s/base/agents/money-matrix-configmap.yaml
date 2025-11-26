@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: money-matrix-config
+  namespace: applications
+  labels:
+    app: money-matrix
+data:
+  # Redis configuration
+  redis-host: "redis.gateway.svc.cluster.local"
+
+  # Kafka configuration
+  kafka-broker: "kafka.messaging.svc.cluster.local:9092"
+
+  # Gammatrix Core URL
+  gammatrix-core-url: "http://gammatrix-core.applications.svc.cluster.local:8001"
+
+  # Application configuration
+  log-level: "info"
+  node-env: "production"

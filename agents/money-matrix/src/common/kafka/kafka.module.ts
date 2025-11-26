@@ -1,0 +1,40 @@
+import { Module, Global } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { KafkaProducerService } from './kafka-producer.service';
+import { KafkaConsumerService } from './kafka-consumer.service';
+
+@Global()
+@Module({
+  imports: [
+    ClientsModule.registerAsync([
+      {
+        name: 'KAFKA_SERVICE',
+        imports: [ConfigModule],
+        inject: [ConfigService],
+        useFactory: (configService: ConfigService) => ({
+          transport: Transport.KAFKA,
+          options: {
+            client: {
+              clientId: configService.get<string>('KAFKA_CLIENT_ID', 'money-matrix'),
+              brokers: [configService.get<string>('KAFKA_BROKER', 'localhost:9092')],
+              connectionTimeout: 10000,
+              retry: {
+                initialRetryTime: 100,
+                retries: 5,
+              },
+            },
+            producer: {
+              allowAutoTopicCreation: true,
+              idempotent: true,
+            },
+          },
+        }),
+      },
+    ]),
+    ConfigModule,
+  ],
+  providers: [KafkaProducerService, KafkaConsumerService],
+  exports: [KafkaProducerService, KafkaConsumerService],
+})
+export class KafkaModule {}

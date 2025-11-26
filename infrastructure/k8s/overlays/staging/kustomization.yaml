@@ -5,6 +5,7 @@ resources:
   - ../../base
   - aggregator-secrets.yaml
   - casino-secrets.yaml
+  - money-matrix-secrets.yaml
 
 patches:
   - path: replicas-patch.yaml

@@ -21,7 +21,8 @@
       "@/*": ["src/*"],
       "@modules/*": ["src/modules/*"],
       "@common/*": ["src/common/*"],
-      "@config/*": ["src/config/*"]
+      "@config/*": ["src/config/*"],
+      "@clients/*": ["src/clients/*"]
     }
   },
   "include": ["src/**/*"],

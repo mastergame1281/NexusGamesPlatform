@@ -12,7 +12,11 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "migrate": "ts-node scripts/migrate.ts",
+    "typeorm": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js -d src/config/typeorm.config.ts",
+    "migration:run": "npm run typeorm migration:run",
+    "migration:revert": "npm run typeorm migration:revert",
+    "migration:generate": "npm run typeorm migration:generate",
+    "migration:create": "npm run typeorm migration:create",
     "seed": "ts-node scripts/seed.ts"
   },
   "dependencies": {
@@ -26,6 +30,10 @@
     "@nestjs/bull": "^10.0.1",
     "@nestjs/schedule": "^4.0.0",
     "@nestjs/event-emitter": "^2.0.3",
+    "@nestjs/axios": "^3.0.1",
+    "@nestjs/microservices": "^10.3.0",
+    "kafkajs": "^2.2.4",
+    "rxjs": "^7.8.1",
     "typeorm": "^0.3.19",
     "pg": "^8.11.3",
     "bull": "^4.12.0",
@@ -71,6 +79,12 @@
     },
     "collectCoverageFrom": ["**/*.(t|j)s"],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@common/(.*)$": "<rootDir>/common/$1",
+      "^@modules/(.*)$": "<rootDir>/modules/$1",
+      "^@clients/(.*)$": "<rootDir>/clients/$1",
+      "^@config/(.*)$": "<rootDir>/config/$1"
+    }
   }
 }

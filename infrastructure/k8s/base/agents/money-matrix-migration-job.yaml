@@ -1,0 +1,57 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: money-matrix-migration
+  namespace: applications
+  labels:
+    app: money-matrix
+    component: migration
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: money-matrix
+        component: migration
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: money-matrix
+      containers:
+        - name: migration
+          image: nexusgamesstaging.azurecr.io/money-matrix:staging-latest
+          command: ["npm", "run", "typeorm", "migration:run"]
+          env:
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: money-matrix-secrets
+                  key: db-host
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: money-matrix-secrets
+                  key: db-username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: money-matrix-secrets
+                  key: db-password
+            - name: DB_DATABASE
+              value: "money_matrix"
+            - name: DB_SSL
+              value: "true"
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false

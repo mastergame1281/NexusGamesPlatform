@@ -67,3 +67,20 @@ export class UpdateTransactionStatusDto {
   @IsOptional()
   errorMessage?: string;
 }
+
+export class RefundTransactionDto {
+  @IsNumber()
+  @IsOptional()
+  @Min(0.01)
+  amount?: number; // If not provided, full refund
+
+  @IsString()
+  @IsOptional()
+  reason?: string;
+}
+
+export class CancelTransactionDto {
+  @IsString()
+  @IsOptional()
+  reason?: string;
+}
