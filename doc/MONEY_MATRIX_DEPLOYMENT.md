@@ -306,6 +306,104 @@ kubectl rollout history deployment/money-matrix -n applications
 
 ---
 
+## TODO: Gammatrix Core API Endpoints Required
+
+The following endpoints need to be implemented in **Gammatrix Core** for full Money Matrix integration:
+
+### Wallet Management (Priority: HIGH)
+
+- [ ] `POST /api/v1/wallets` - **Create Wallet**
+  - Create a new wallet for a player
+  - Request body: `{ playerId, currency, walletType }`
+  - Required for: Player onboarding, first deposit flow
+
+- [ ] `POST /api/v1/wallets/:id/credit` - **Credit Wallet**
+  - Add funds to a wallet (deposits)
+  - Request body: `{ amount, transactionId, metadata }`
+  - Required for: Deposit completion
+
+- [ ] `POST /api/v1/wallets/:id/debit` - **Debit Wallet**
+  - Remove funds from a wallet (withdrawals)
+  - Request body: `{ amount, transactionId, metadata }`
+  - Required for: Withdrawal processing
+
+- [ ] `GET /api/v1/wallets/player/:playerId/currency/:currency` - **Get Wallet by Currency**
+  - Find player's wallet for specific currency
+  - Query params: `walletType` (optional)
+  - Required for: Balance checks before transactions
+
+### Player Management (Priority: MEDIUM)
+
+- [ ] `GET /api/v1/players/:id` - **Get Player Details**
+  - Retrieve player info including KYC status
+  - Required for: Withdrawal eligibility checks
+
+- [ ] `GET /api/v1/players/:id/limits` - **Get Player Limits**
+  - Daily/weekly/monthly deposit/withdrawal limits
+  - Required for: Responsible gambling compliance
+
+- [ ] `PUT /api/v1/players/:id/limits` - **Update Player Limits**
+  - Set custom limits for a player
+  - Required for: Self-exclusion, limit management
+
+### Transaction History (Priority: MEDIUM)
+
+- [ ] `GET /api/v1/transactions/player/:playerId` - **Get Player Transactions**
+  - Full transaction history with filters
+  - Query params: `type`, `status`, `from`, `to`, `limit`, `offset`
+  - Required for: Transaction history display
+
+### Admin Endpoints (Priority: LOW)
+
+- [ ] `GET /api/v1/admin/wallets` - **List All Wallets**
+  - Admin view of all wallets with filters
+  - Required for: Back-office operations
+
+- [ ] `POST /api/v1/admin/wallets/:id/adjust` - **Manual Adjustment**
+  - Manual wallet balance adjustment with audit trail
+  - Required for: Customer support corrections
+
+### Service-to-Service Auth (COMPLETED)
+
+- [x] `ServiceAuthGuard` - Internal API key authentication
+  - Accepts `X-Internal-Api-Key` header
+  - Falls back to JWT for user requests
+  - Secret: `internal-service-secrets.internal-api-key`
+
+### Implementation Notes
+
+1. **Wallet Creation**: Currently `createWallet()` exists in `WalletService` but no HTTP endpoint
+2. **Credit/Debit**: `credit()` and `debit()` methods exist but not exposed via API
+3. **Authentication**: All endpoints should use `ServiceAuthGuard` for service-to-service calls
+4. **Transactions**: Each wallet operation should create a transaction record
+
+### Testing with Player10
+
+Once wallet creation endpoint is available:
+```bash
+# Create USD wallet for player10
+curl -X POST https://api.staging.nexusgames.xyz/api/v1/wallets \
+  -H "Authorization: Bearer <JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "playerId": "f5492566-952a-4118-80fc-a15fbe15fdbf",
+    "currency": "USD",
+    "walletType": "REAL_MONEY"
+  }'
+
+# Credit wallet (simulate deposit)
+curl -X POST https://api.staging.nexusgames.xyz/api/v1/wallets/<walletId>/credit \
+  -H "X-Internal-Api-Key: nexusgames-internal-service-key-2024-secure" \
+  -H "Content-Type: application/json" \
+  -d '{ "amount": 100.00, "transactionId": "test-deposit-001" }'
+
+# Test Money Matrix endpoint
+curl https://api.staging.nexusgames.xyz/money/api/v1/wallets/me \
+  -H "Authorization: Bearer <JWT>"
+```
+
+---
+
 ## Changelog
 
 | Date | Version | Changes |
