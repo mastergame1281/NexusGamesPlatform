@@ -7,13 +7,13 @@ import { Player } from '../player/entities/player.entity';
 import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction } from '../transaction/entities/transaction.entity';
 import { WalletModule } from '../wallet/wallet.module';
-import { AuthModule } from '../auth/auth.module';
+import { GuardModule } from '../auth/guards/guard.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Player, Wallet, Transaction]),
     forwardRef(() => WalletModule),
-    forwardRef(() => AuthModule),
+    GuardModule,
   ],
   controllers: [AdminController],
   providers: [AdminService, DashboardService],
