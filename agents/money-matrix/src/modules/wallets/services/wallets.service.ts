@@ -45,7 +45,8 @@ export class WalletsService {
         if (!totalBalance[wallet.currency]) {
           totalBalance[wallet.currency] = 0;
         }
-        totalBalance[wallet.currency] += wallet.availableBalance;
+        // Parse to number in case it comes as string from database
+        totalBalance[wallet.currency] += parseFloat(String(wallet.availableBalance)) || 0;
       });
 
       return {
@@ -165,6 +166,7 @@ export class WalletsService {
 
   /**
    * Map Gammatrix wallet response to our format
+   * Ensures numeric values are properly parsed (DB returns strings for numeric columns)
    */
   private mapWalletResponse(wallet: WalletResponse): WalletBalanceResponse {
     return {
@@ -172,9 +174,9 @@ export class WalletsService {
       playerId: wallet.playerId,
       currency: wallet.currency,
       walletType: wallet.walletType,
-      balance: wallet.balance,
-      availableBalance: wallet.availableBalance,
-      reservedBalance: wallet.reservedBalance,
+      balance: parseFloat(String(wallet.balance)) || 0,
+      availableBalance: parseFloat(String(wallet.availableBalance)) || 0,
+      reservedBalance: parseFloat(String(wallet.reservedBalance)) || 0,
     };
   }
 }
