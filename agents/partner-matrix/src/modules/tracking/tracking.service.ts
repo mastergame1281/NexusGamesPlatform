@@ -267,6 +267,11 @@ export class TrackingService {
     return chain;
   }
 
+  // Alias method for Kafka consumer compatibility
+  async trackEvent(event: TrackingEvent): Promise<any> {
+    return this.track(event);
+  }
+
   async getClickStats(affiliateId: string, startDate: Date, endDate: Date) {
     const clicks = await this.prisma.trackingClick.count({
       where: {

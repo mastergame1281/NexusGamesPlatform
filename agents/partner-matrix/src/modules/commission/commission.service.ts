@@ -222,4 +222,119 @@ export class CommissionService {
 
     return { queued: affiliates.length };
   }
+
+  /**
+   * Check and award CPA commission based on trigger event
+   */
+  async checkCpaCommission(
+    affiliateId: string,
+    playerId: string,
+    trigger: 'REGISTRATION' | 'FTD' = 'FTD',
+  ): Promise<void> {
+    // Get affiliate's active deal
+    const affiliate = await this.prisma.affiliate.findUnique({
+      where: { id: affiliateId },
+      include: {
+        deals: {
+          where: { isActive: true },
+        },
+      },
+    });
+
+    if (!affiliate || affiliate.deals.length === 0) {
+      return;
+    }
+
+    const deal = affiliate.deals[0];
+
+    // Check if deal has CPA component
+    if (deal.dealType !== 'CPA' && deal.dealType !== 'HYBRID') {
+      return;
+    }
+
+    // Get CPA requirements from deal terms
+    const terms = deal.terms as { cpaTrigger?: string; cpaAmount?: number } | null;
+    const cpaTrigger = terms?.cpaTrigger || 'FTD';
+    const cpaAmount = terms?.cpaAmount || deal.cpaAmount?.toNumber() || 0;
+
+    if (cpaTrigger !== trigger || cpaAmount <= 0) {
+      return;
+    }
+
+    // Check if CPA already awarded for this player
+    const existingCpa = await this.prisma.commission.findFirst({
+      where: {
+        affiliateId,
+        playerId,
+        commissionType: 'CPA',
+      },
+    });
+
+    if (existingCpa) {
+      return;
+    }
+
+    // Award CPA commission
+    await this.prisma.commission.create({
+      data: {
+        affiliateId,
+        playerId,
+        calculationDate: new Date(),
+        period: new Date().toISOString().slice(0, 7),
+        commissionType: 'CPA',
+        grossRevenue: 0,
+        netRevenue: 0,
+        commissionRate: 0,
+        commissionAmount: cpaAmount,
+        currency: deal.currency || 'USD',
+        productBreakdown: {},
+        status: 'PENDING',
+        carryoverAmount: 0,
+      },
+    });
+
+    await this.eventEmitter.emitAsync('commission.cpa.awarded', {
+      affiliateId,
+      playerId,
+      amount: cpaAmount,
+      trigger,
+    });
+  }
+
+  /**
+   * Accumulate player activity for commission calculation
+   */
+  async accumulateActivity(
+    affiliateId: string,
+    playerId: string,
+    activity: { bets: number; wins: number; netRevenue: number },
+  ): Promise<void> {
+    const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
+
+    // Upsert activity accumulation
+    await this.prisma.playerActivity.upsert({
+      where: {
+        playerId_affiliateId_period: {
+          playerId,
+          affiliateId,
+          period,
+        },
+      },
+      create: {
+        playerId,
+        affiliateId,
+        period,
+        totalBets: activity.bets,
+        totalWins: activity.wins,
+        netRevenue: activity.netRevenue,
+        betCount: activity.bets > 0 ? 1 : 0,
+      },
+      update: {
+        totalBets: { increment: activity.bets },
+        totalWins: { increment: activity.wins },
+        netRevenue: { increment: activity.netRevenue },
+        betCount: activity.bets > 0 ? { increment: 1 } : undefined,
+      },
+    });
+  }
 }

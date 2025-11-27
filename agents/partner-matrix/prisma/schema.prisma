@@ -150,6 +150,9 @@ model CommissionDeal {
   // Deductions
   deductions            Json?
 
+  // General terms and conditions
+  terms                 Json?
+
   // Validity
   validFrom             DateTime  @map("valid_from")
   validTo               DateTime? @map("valid_to")
@@ -226,6 +229,7 @@ model PlayerAttribution {
 
   registrationDate    DateTime  @map("registration_date")
   firstDepositDate    DateTime? @map("first_deposit_date")
+  firstDepositAmount  Decimal?  @map("first_deposit_amount") @db.Decimal(15, 2)
 
   // Sub-affiliate chain
   attributionChain    Json      @map("attribution_chain")
@@ -243,6 +247,7 @@ model PlayerAttribution {
 
   // Relations
   commissions         Commission[]
+  activities          PlayerActivity[]
 
   @@index([affiliateId])
   @@map("player_attribution")
@@ -516,4 +521,46 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model PlayerActivity {
+  id          String   @id @default(uuid())
+
+  playerId    String   @map("player_id")
+  player      PlayerAttribution @relation(fields: [playerId], references: [playerId])
+
+  affiliateId String   @map("affiliate_id")
+  period      String   // YYYY-MM format
+
+  totalBets   Decimal  @default(0) @map("total_bets") @db.Decimal(15, 2)
+  totalWins   Decimal  @default(0) @map("total_wins") @db.Decimal(15, 2)
+  netRevenue  Decimal  @default(0) @map("net_revenue") @db.Decimal(15, 2)
+  betCount    Int      @default(0) @map("bet_count")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([playerId, affiliateId, period])
+  @@index([affiliateId, period])
+  @@map("player_activities")
+}
+
+model PostbackLog {
+  id          String   @id @default(uuid())
+
+  affiliateId String   @map("affiliate_id")
+  event       String
+  url         String
+  status      String   // SUCCESS, FAILED, PENDING
+  statusCode  Int?     @map("status_code")
+  response    String?
+  errorMessage String? @map("error_message")
+
+  attempts    Int      @default(1)
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([affiliateId, event])
+  @@index([status, createdAt])
+  @@map("postback_logs")
 }
