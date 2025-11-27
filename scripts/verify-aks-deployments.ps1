@@ -4,27 +4,32 @@
 $ErrorActionPreference = "Stop"
 
 # Expected deployments from codebase
+# Currently deployed services
 $ExpectedApps = @{
     "gammatrix-core" = 2
     "money-matrix" = 2
+    "partner-matrix" = 1
+    "white-label-engine" = 2
+    "aggregator-integration" = 1
+    "game-catalog" = 1
+}
+
+# Planned but not yet deployed
+$PlannedApps = @{
     "bonus-engine" = 2
     "analytics" = 1
     "compliance" = 1
     "datahub" = 2
     "odds-engine" = 1
-    "partner-matrix" = 1
-    "whitelabel-engine" = 2
-    "aggregator-integration" = 1
     "content-service" = 1
     "free-rounds" = 1
-    "game-catalog" = 1
     "lobby-service" = 1
     "provider-integration" = 1
     "session-service" = 1
 }
 
 $ExpectedGateway = @{
-    "kong" = 2
+    "kong-gateway" = 2
     "kong-postgres" = 1
 }
 
