@@ -35,13 +35,14 @@ declare -A SERVICES=(
   ["casino-engine"]="8002"
   ["odds-matrix"]="8003"
   ["bonus-engine"]="8004"
-  ["money-matrix"]="8005"
+  ["money-matrix"]="3005"
   ["partner-matrix"]="8006"
   ["data-hub"]="8007"
   ["compliance-engine"]="8008"
   ["analytics-platform"]="8009"
   ["white-label-engine"]="8010"
   ["aggregator-integration"]="3007"
+  ["game-catalog"]="3001"
 )
 
 declare -A ROUTE_PATHS=(
@@ -56,6 +57,7 @@ declare -A ROUTE_PATHS=(
   ["analytics-platform"]="/analytics"
   ["white-label-engine"]="/whitelabel"
   ["aggregator-integration"]="/v1/api/seamless"
+  ["game-catalog"]="/game-catalog"
 )
 
 # Services that should NOT strip the path prefix
@@ -81,6 +83,15 @@ declare -A ADDITIONAL_ROUTES=(
   ["gamification"]="/gamification|gammatrix-core|true"
   # Affiliates alias for partner-matrix
   ["affiliates"]="/affiliates|partner-matrix|true"
+  # Auth route (without /api/v1 prefix) for frontend compatibility
+  ["auth"]="/auth|gammatrix-core|false"
+  # Providers route to game-catalog (casino-engine microservice)
+  ["providers"]="/providers|game-catalog|true"
+  # Partners route for partner-matrix
+  ["partners"]="/partners|partner-matrix|true"
+  # Compliance routes
+  ["aml"]="/aml|compliance-engine|true"
+  ["responsible-gaming"]="/responsible-gaming|compliance-engine|true"
 )
 
 # Create Kong services and routes

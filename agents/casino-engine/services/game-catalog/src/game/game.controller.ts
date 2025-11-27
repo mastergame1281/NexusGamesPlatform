@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, Param, Body, Headers, Req, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Query, Param, Body, Headers, Req, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
@@ -69,6 +69,24 @@ export class GameController {
   @ApiOperation({ summary: 'Get game by ID' })
   async getById(@Param('id') id: string) {
     return this.gameService.findById(id);
+  }
+
+  @Put(':id/status')
+  @ApiOperation({ summary: 'Update game status (admin)' })
+  async updateGameStatus(
+    @Param('id') id: string,
+    @Body() body: { status: 'ACTIVE' | 'INACTIVE' }
+  ) {
+    return this.gameService.updateStatus(id, body.status);
+  }
+
+  @Put(':id/featured')
+  @ApiOperation({ summary: 'Update game featured status (admin)' })
+  async updateGameFeatured(
+    @Param('id') id: string,
+    @Body() body: { featured: boolean }
+  ) {
+    return this.gameService.updateFeatured(id, body.featured);
   }
 
   @Get('slug/:slug')

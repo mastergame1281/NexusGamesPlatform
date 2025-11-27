@@ -197,4 +197,36 @@ export class GameService {
   async incrementPopularity(gameId: string): Promise<void> {
     await this.gameRepository.increment({ id: gameId }, 'popularityScore', 1);
   }
+
+  async updateStatus(gameId: string, status: 'ACTIVE' | 'INACTIVE'): Promise<GameResponse> {
+    const game = await this.gameRepository.findOne({
+      where: { id: gameId },
+      relations: ['provider', 'categories']
+    });
+    if (!game) {
+      throw new Error(`Game with id ${gameId} not found`);
+    }
+
+    game.status = status === 'ACTIVE' ? 'active' : 'inactive';
+    game.updatedAt = new Date();
+
+    const saved = await this.gameRepository.save(game);
+    return this.transformGame(saved);
+  }
+
+  async updateFeatured(gameId: string, featured: boolean): Promise<GameResponse> {
+    const game = await this.gameRepository.findOne({
+      where: { id: gameId },
+      relations: ['provider', 'categories']
+    });
+    if (!game) {
+      throw new Error(`Game with id ${gameId} not found`);
+    }
+
+    game.isFeatured = featured;
+    game.updatedAt = new Date();
+
+    const saved = await this.gameRepository.save(game);
+    return this.transformGame(saved);
+  }
 }
