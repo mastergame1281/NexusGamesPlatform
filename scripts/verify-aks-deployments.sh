@@ -10,8 +10,8 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Expected deployments (name:replicas format)
-# Currently deployed services
-APPS_DEPLOYMENTS="gammatrix-core:2 money-matrix:2 partner-matrix:1 white-label-engine:2 aggregator-integration:1 game-catalog:1"
+# Currently deployed services (min replicas for staging)
+APPS_DEPLOYMENTS="gammatrix-core:1 money-matrix:1 partner-matrix:1 white-label-engine:1 aggregator-integration:1 game-catalog:1"
 # Planned but not yet deployed
 APPS_PLANNED="bonus-engine:2 analytics:1 compliance:1 datahub:2 odds-engine:1 content-service:1 free-rounds:1 lobby-service:1 provider-integration:1 session-service:1"
 GATEWAY_DEPLOYMENTS="kong-gateway:2 kong-postgres:1"

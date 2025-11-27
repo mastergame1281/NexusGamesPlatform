@@ -4,12 +4,12 @@
 $ErrorActionPreference = "Stop"
 
 # Expected deployments from codebase
-# Currently deployed services
+# Currently deployed services (min replicas for staging)
 $ExpectedApps = @{
-    "gammatrix-core" = 2
-    "money-matrix" = 2
+    "gammatrix-core" = 1
+    "money-matrix" = 1
     "partner-matrix" = 1
-    "white-label-engine" = 2
+    "white-label-engine" = 1
     "aggregator-integration" = 1
     "game-catalog" = 1
 }
