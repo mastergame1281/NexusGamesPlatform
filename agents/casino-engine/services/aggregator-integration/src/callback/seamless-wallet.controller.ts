@@ -4,11 +4,11 @@ import { SeamlessWalletService } from './seamless-wallet.service';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
 import {
   BalanceRequestDto,
-  BalanceResponseDto,
+  BalanceBatchResponseDto,
   WithdrawRequestDto,
-  WithdrawResponseDto,
+  WithdrawBatchResponseDto,
   DepositRequestDto,
-  DepositResponseDto,
+  DepositBatchResponseDto,
   PushBetDataRequestDto,
   PushBetDataResponseDto
 } from './dto/callback.dto';
@@ -30,106 +30,80 @@ export class SeamlessWalletController {
   /**
    * Balance callback (2.1)
    * GSC calls this to get player balance
+   * Response format: { data: [...] } - NO root code/message per GSC+ API v2.0.5
    */
   @Post('balance')
   @HttpCode(200)
-  async getBalance(@Body() dto: BalanceRequestDto): Promise<any> {
-    // Debug logging
+  async getBalance(@Body() dto: BalanceRequestDto): Promise<{ data: BalanceBatchResponseDto[] }> {
     this.logRawRequest('BALANCE', dto);
     this.logger.log(`Balance request for ${dto.batch_requests?.length || 0} players`);
 
     try {
       const results = await this.seamlessWalletService.processBalance(dto.batch_requests, dto.currency);
-
-      // GSC expects only { data: [...] } - no root code/message
-      return {
-        data: results
-      };
+      return { data: results };
     } catch (error) {
       this.logger.error('Balance request failed', error);
-      // Return empty data array on error - error details are in each item's code/message
-      return {
-        data: []
-      };
+      return { data: [] };
     }
   }
 
   /**
    * Withdraw callback (2.2)
    * GSC calls this to deduct balance for bets/tips
+   * Response format: { data: [...] } per GSC+ API v2.0.5
    */
   @Post('withdraw')
   @HttpCode(200)
-  async withdraw(@Body() dto: WithdrawRequestDto): Promise<WithdrawResponseDto> {
-    this.logger.log(`Withdraw request for ${dto.batch_requests.length} players`);
+  async withdraw(@Body() dto: WithdrawRequestDto): Promise<{ data: WithdrawBatchResponseDto[] }> {
+    this.logRawRequest('WITHDRAW', dto);
+    this.logger.log(`Withdraw request for ${dto.batch_requests?.length || 0} players`);
 
     try {
       const results = await this.seamlessWalletService.processWithdraw(dto.batch_requests, dto.currency);
-
-      return {
-        code: GscErrorCode.SUCCESS,
-        message: 'Success',
-        data: results
-      };
+      return { data: results };
     } catch (error) {
       this.logger.error('Withdraw request failed', error);
-      return {
-        code: GscErrorCode.INTERNAL_ERROR,
-        message: error.message,
-        data: []
-      };
+      return { data: [] };
     }
   }
 
   /**
    * Deposit callback (2.3)
    * GSC calls this to credit winnings/bonuses
+   * Response format: { data: [...] } per GSC+ API v2.0.5
    */
   @Post('deposit')
   @HttpCode(200)
-  async deposit(@Body() dto: DepositRequestDto): Promise<DepositResponseDto> {
-    this.logger.log(`Deposit request for ${dto.batch_requests.length} players`);
+  async deposit(@Body() dto: DepositRequestDto): Promise<{ data: DepositBatchResponseDto[] }> {
+    this.logRawRequest('DEPOSIT', dto);
+    this.logger.log(`Deposit request for ${dto.batch_requests?.length || 0} players`);
 
     try {
       const results = await this.seamlessWalletService.processDeposit(dto.batch_requests, dto.currency);
-
-      return {
-        code: GscErrorCode.SUCCESS,
-        message: 'Success',
-        data: results
-      };
+      return { data: results };
     } catch (error) {
       this.logger.error('Deposit request failed', error);
-      return {
-        code: GscErrorCode.INTERNAL_ERROR,
-        message: error.message,
-        data: []
-      };
+      return { data: [] };
     }
   }
 
   /**
    * Push Bet Data callback (2.4)
    * GSC calls this to sync bet data (no balance change)
+   * Response format: { code: 0, message: "" } per GSC+ API v2.0.5
    */
   @Post('pushbetdata')
   @HttpCode(200)
   async pushBetData(@Body() dto: PushBetDataRequestDto): Promise<PushBetDataResponseDto> {
-    this.logger.log(`Push bet data request with ${dto.wagers.length} wagers`);
+    this.logRawRequest('PUSHBETDATA', dto);
+    this.logger.log(`Push bet data request with ${dto.wagers?.length || 0} wagers`);
 
     try {
-      await this.seamlessWalletService.processPushBetData(dto.wagers);
-
-      return {
-        code: GscErrorCode.SUCCESS,
-        message: 'Success'
-      };
+      await this.seamlessWalletService.processPushBetData(dto.wagers || []);
+      return { code: GscErrorCode.SUCCESS, message: '' };
     } catch (error) {
       this.logger.error('Push bet data request failed', error);
-      return {
-        code: GscErrorCode.INTERNAL_ERROR,
-        message: error.message
-      };
+      return { code: GscErrorCode.INTERNAL_ERROR, message: error.message };
     }
   }
 }

@@ -191,6 +191,7 @@ export class SeamlessWalletService {
 
   /**
    * Process withdraw request (debit)
+   * GSC+ API v2.0.5 Section 2.2
    */
   async processWithdraw(batchItems: WithdrawBatchItemDto[], rootCurrency: string): Promise<WithdrawBatchResponseDto[]> {
     const results: WithdrawBatchResponseDto[] = [];
@@ -201,7 +202,7 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get before balance (use HTTP if no client injected)
+        // Get before balance
         let beforeBalance = 0;
         if (this.walletClient) {
           beforeBalance = await this.walletClient.getBalance(playerId, internalCurrency);
@@ -209,106 +210,101 @@ export class SeamlessWalletService {
           beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
-        const transactionResults: TransactionResultDto[] = [];
+        let totalDebit = 0;
 
         for (const tx of item.transactions) {
-          try {
-            // Convert amount from GSC to internal
-            const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
+          // Check for duplicate transaction (idempotency)
+          const existing = await this.gscTransactionRepository.findOne({
+            where: { gscTransactionId: tx.id }
+          });
 
-            // Create transaction record
-            let internalTxId: string | undefined;
-            if (this.transactionClient) {
-              const transaction = await this.transactionClient.create({
-                userId: playerId,
-                type: this.mapActionToTransactionType(tx.action),
-                amount: internalAmount,
-                currency: internalCurrency,
-                externalTransactionId: tx.id,
-                metadata: {
-                  gsc: {
-                    wagerCode: tx.wager_code,
-                    wagerStatus: tx.wager_status,
-                    roundId: tx.round_id,
-                    gameCode: tx.game_code,
-                    productCode: item.product_code,
-                    channelCode: tx.channel_code,
-                    wagerType: tx.wager_type
-                  }
-                }
-              });
-              internalTxId = transaction.id;
-            }
-
-            // Debit wallet
-            if (this.walletClient) {
-              await this.walletClient.debit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
-            }
-
-            // Store GSC transaction
-            await this.gscTransactionRepository.save({
-              gscTransactionId: tx.id,
-              wagerCode: tx.wager_code,
-              wagerStatus: tx.wager_status,
-              roundId: tx.round_id,
-              action: tx.action,
-              playerId,
-              memberAccount: item.member_account,
-              amount: tx.amount,
-              betAmount: tx.amount,
-              validBetAmount: tx.amount,
-              prizeAmount: 0,
-              tipAmount: 0,
-              currency: item.currency,
-              productCode: item.product_code,
-              gameCode: tx.game_code,
-              gameType: 'SLOT', // Will be determined from game catalog
-              wagerType: tx.wager_type,
-              channelCode: tx.channel_code,
-              payload: tx,
-              internalTransactionId: internalTxId
-            });
-
-            transactionResults.push({
-              id: tx.id,
-              code: GscErrorCode.SUCCESS,
-              message: 'Success'
-            });
-          } catch (txError) {
-            this.logger.error(`Withdraw transaction error: ${tx.id}`, txError);
-            transactionResults.push({
-              id: tx.id,
-              code: GscErrorCode.INTERNAL_ERROR,
-              message: txError.message
-            });
+          if (existing) {
+            this.logger.warn(`Duplicate withdraw transaction: ${tx.id}`);
+            // Return success with current balance for duplicates (idempotent)
+            continue;
           }
+
+          // Convert amount from GSC to internal
+          const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
+          totalDebit += internalAmount;
+
+          // Create transaction record
+          let internalTxId: string | undefined;
+          if (this.transactionClient) {
+            const transaction = await this.transactionClient.create({
+              userId: playerId,
+              type: this.mapActionToTransactionType(tx.action),
+              amount: internalAmount,
+              currency: internalCurrency,
+              externalTransactionId: tx.id,
+              metadata: {
+                gsc: {
+                  wagerCode: tx.wager_code,
+                  wagerStatus: tx.wager_status,
+                  roundId: tx.round_id,
+                  gameCode: tx.game_code,
+                  productCode: item.product_code,
+                  channelCode: tx.channel_code,
+                  wagerType: tx.wager_type
+                }
+              }
+            });
+            internalTxId = transaction.id;
+          }
+
+          // Debit wallet
+          if (this.walletClient) {
+            await this.walletClient.debit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
+          }
+
+          // Store GSC transaction
+          await this.gscTransactionRepository.save({
+            gscTransactionId: tx.id,
+            wagerCode: tx.wager_code,
+            wagerStatus: tx.wager_status,
+            roundId: tx.round_id,
+            action: tx.action,
+            playerId,
+            memberAccount: item.member_account,
+            amount: tx.amount,
+            betAmount: tx.amount,
+            validBetAmount: tx.amount,
+            prizeAmount: 0,
+            tipAmount: 0,
+            currency: currency,
+            productCode: item.product_code,
+            gameCode: tx.game_code,
+            gameType: item.game_type || 'SLOT',
+            wagerType: tx.wager_type,
+            channelCode: tx.channel_code,
+            payload: tx,
+            internalTransactionId: internalTxId
+          });
         }
 
-        // Get after balance (use HTTP if no client injected)
-        let afterBalance = 0;
+        // Get after balance
+        let afterBalance = beforeBalance - totalDebit;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
-        } else {
-          afterBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         results.push({
           member_account: item.member_account,
-          code: GscErrorCode.SUCCESS,
-          message: 'Success',
+          product_code: item.product_code,
           before_balance: this.currencyService.toGscAmount(beforeBalance, internalCurrency),
           balance: this.currencyService.toGscAmount(afterBalance, internalCurrency),
-          transaction_results: transactionResults
+          code: GscErrorCode.SUCCESS,
+          message: ''
         });
       } catch (error) {
         this.logger.error(`Withdraw error for ${item.member_account}`, error);
         results.push({
           member_account: item.member_account,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
-          message: error.message,
+          product_code: item.product_code,
           before_balance: 0,
           balance: 0,
-          transaction_results: []
+          code: GscErrorCode.PLAYER_NOT_FOUND,
+          message: error.message
         });
       }
     }
@@ -318,6 +314,7 @@ export class SeamlessWalletService {
 
   /**
    * Process deposit request (credit)
+   * GSC+ API v2.0.5 Section 2.3
    */
   async processDeposit(batchItems: DepositBatchItemDto[], rootCurrency: string): Promise<DepositBatchResponseDto[]> {
     const results: DepositBatchResponseDto[] = [];
@@ -328,7 +325,7 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get before balance (use HTTP if no client injected)
+        // Get before balance
         let beforeBalance = 0;
         if (this.walletClient) {
           beforeBalance = await this.walletClient.getBalance(playerId, internalCurrency);
@@ -336,111 +333,106 @@ export class SeamlessWalletService {
           beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
-        const transactionResults: TransactionResultDto[] = [];
+        let totalCredit = 0;
 
         for (const tx of item.transactions) {
-          try {
-            // Convert amount from GSC to internal
-            const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
+          // Check for duplicate transaction (idempotency)
+          const existing = await this.gscTransactionRepository.findOne({
+            where: { gscTransactionId: tx.id }
+          });
 
-            // Create transaction record
-            let internalTxId: string | undefined;
-            if (this.transactionClient) {
-              const transaction = await this.transactionClient.create({
-                userId: playerId,
-                type: this.mapActionToTransactionType(tx.action),
-                amount: internalAmount,
-                currency: internalCurrency,
-                externalTransactionId: tx.id,
-                metadata: {
-                  gsc: {
-                    wagerCode: tx.wager_code,
-                    wagerStatus: tx.wager_status,
-                    roundId: tx.round_id,
-                    gameCode: tx.game_code,
-                    productCode: item.product_code,
-                    channelCode: tx.channel_code,
-                    wagerType: tx.wager_type,
-                    betAmount: tx.bet_amount,
-                    validBetAmount: tx.valid_bet_amount,
-                    prizeAmount: tx.prize_amount,
-                    tipAmount: tx.tip_amount
-                  }
-                }
-              });
-              internalTxId = transaction.id;
-            }
-
-            // Credit wallet
-            if (this.walletClient) {
-              await this.walletClient.credit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
-            }
-
-            // Store GSC transaction
-            await this.gscTransactionRepository.save({
-              gscTransactionId: tx.id,
-              wagerCode: tx.wager_code,
-              wagerStatus: tx.wager_status,
-              roundId: tx.round_id,
-              action: tx.action,
-              playerId,
-              memberAccount: item.member_account,
-              amount: tx.amount,
-              betAmount: tx.bet_amount || 0,
-              validBetAmount: tx.valid_bet_amount || 0,
-              prizeAmount: tx.prize_amount || 0,
-              tipAmount: tx.tip_amount || 0,
-              currency: item.currency,
-              productCode: item.product_code,
-              gameCode: tx.game_code,
-              gameType: 'SLOT',
-              wagerType: tx.wager_type,
-              channelCode: tx.channel_code,
-              payload: tx,
-              settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
-              internalTransactionId: internalTxId
-            });
-
-            transactionResults.push({
-              id: tx.id,
-              code: GscErrorCode.SUCCESS,
-              message: 'Success'
-            });
-          } catch (txError) {
-            this.logger.error(`Deposit transaction error: ${tx.id}`, txError);
-            transactionResults.push({
-              id: tx.id,
-              code: GscErrorCode.INTERNAL_ERROR,
-              message: txError.message
-            });
+          if (existing) {
+            this.logger.warn(`Duplicate deposit transaction: ${tx.id}`);
+            // Return success with current balance for duplicates (idempotent)
+            continue;
           }
+
+          // Convert amount from GSC to internal
+          const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
+          totalCredit += internalAmount;
+
+          // Create transaction record
+          let internalTxId: string | undefined;
+          if (this.transactionClient) {
+            const transaction = await this.transactionClient.create({
+              userId: playerId,
+              type: this.mapActionToTransactionType(tx.action),
+              amount: internalAmount,
+              currency: internalCurrency,
+              externalTransactionId: tx.id,
+              metadata: {
+                gsc: {
+                  wagerCode: tx.wager_code,
+                  wagerStatus: tx.wager_status,
+                  roundId: tx.round_id,
+                  gameCode: tx.game_code,
+                  productCode: item.product_code,
+                  channelCode: tx.channel_code,
+                  wagerType: tx.wager_type,
+                  betAmount: tx.bet_amount,
+                  validBetAmount: tx.valid_bet_amount,
+                  prizeAmount: tx.prize_amount,
+                  tipAmount: tx.tip_amount
+                }
+              }
+            });
+            internalTxId = transaction.id;
+          }
+
+          // Credit wallet
+          if (this.walletClient) {
+            await this.walletClient.credit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
+          }
+
+          // Store GSC transaction
+          await this.gscTransactionRepository.save({
+            gscTransactionId: tx.id,
+            wagerCode: tx.wager_code,
+            wagerStatus: tx.wager_status,
+            roundId: tx.round_id,
+            action: tx.action,
+            playerId,
+            memberAccount: item.member_account,
+            amount: tx.amount,
+            betAmount: tx.bet_amount || 0,
+            validBetAmount: tx.valid_bet_amount || 0,
+            prizeAmount: tx.prize_amount || 0,
+            tipAmount: tx.tip_amount || 0,
+            currency: currency,
+            productCode: item.product_code,
+            gameCode: tx.game_code,
+            gameType: item.game_type || 'SLOT',
+            wagerType: tx.wager_type,
+            channelCode: tx.channel_code,
+            payload: tx,
+            settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
+            internalTransactionId: internalTxId
+          });
         }
 
-        // Get after balance (use HTTP if no client injected)
-        let afterBalance = 0;
+        // Get after balance
+        let afterBalance = beforeBalance + totalCredit;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
-        } else {
-          afterBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         results.push({
           member_account: item.member_account,
-          code: GscErrorCode.SUCCESS,
-          message: 'Success',
+          product_code: item.product_code,
           before_balance: this.currencyService.toGscAmount(beforeBalance, internalCurrency),
           balance: this.currencyService.toGscAmount(afterBalance, internalCurrency),
-          transaction_results: transactionResults
+          code: GscErrorCode.SUCCESS,
+          message: ''
         });
       } catch (error) {
         this.logger.error(`Deposit error for ${item.member_account}`, error);
         results.push({
           member_account: item.member_account,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
-          message: error.message,
+          product_code: item.product_code,
           before_balance: 0,
           balance: 0,
-          transaction_results: []
+          code: GscErrorCode.PLAYER_NOT_FOUND,
+          message: error.message
         });
       }
     }
@@ -450,6 +442,7 @@ export class SeamlessWalletService {
 
   /**
    * Process push bet data (no balance change, just record)
+   * GSC+ API v2.0.5 Section 2.4
    */
   async processPushBetData(wagers: PushBetDataWagerDto[]): Promise<void> {
     for (const wager of wagers) {
@@ -466,25 +459,25 @@ export class SeamlessWalletService {
 
         // Check if we already have this wager
         const existing = await this.gscTransactionRepository.findOne({
-          where: { wagerCode: wager.code }
+          where: { wagerCode: wager.wager_code }
         });
 
         if (existing) {
           // Update existing record
           await this.gscTransactionRepository.update(existing.id, {
-            wagerStatus: wager.status,
+            wagerStatus: wager.wager_status,
             betAmount: wager.bet_amount,
             validBetAmount: wager.valid_bet_amount,
             prizeAmount: wager.prize_amount,
-            tipAmount: wager.tip_amount,
-            settledAt: wager.settled_at ? new Date(wager.settled_at * 1000) : null
+            tipAmount: wager.tip_amount || 0,
+            settledAt: wager.settled_at ? new Date(wager.settled_at) : null
           });
         } else {
           // Create new record
           await this.gscTransactionRepository.save({
-            gscTransactionId: `pushbetdata_${wager.code}`,
-            wagerCode: wager.code,
-            wagerStatus: wager.status,
+            gscTransactionId: `pushbetdata_${wager.wager_code}`,
+            wagerCode: wager.wager_code,
+            wagerStatus: wager.wager_status,
             roundId: wager.round_id,
             action: 'pushbetdata',
             playerId,
@@ -493,19 +486,21 @@ export class SeamlessWalletService {
             betAmount: wager.bet_amount,
             validBetAmount: wager.valid_bet_amount,
             prizeAmount: wager.prize_amount,
-            tipAmount: wager.tip_amount,
+            tipAmount: wager.tip_amount || 0,
             currency: wager.currency,
             productCode: wager.product_code,
             gameCode: wager.game_code,
-            gameType: wager.game_type,
-            wagerType: 'NORMAL',
-            settledAt: wager.settled_at ? new Date(wager.settled_at * 1000) : null
+            gameType: wager.game_type || 'SLOT',
+            wagerType: wager.wager_type || 'NORMAL',
+            channelCode: wager.channel_code,
+            settledAt: wager.settled_at ? new Date(wager.settled_at) : null,
+            payload: wager.payload
           });
         }
 
         // TODO: Trigger wagering contribution tracking for bonuses
       } catch (error) {
-        this.logger.error(`Push bet data error for wager ${wager.code}`, error);
+        this.logger.error(`Push bet data error for wager ${wager.wager_code}`, error);
       }
     }
   }

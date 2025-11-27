@@ -110,6 +110,10 @@ export class WithdrawBatchItemDto {
   @IsOptional()
   currency?: string;
 
+  @IsString()
+  @IsOptional()
+  game_type?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => WithdrawTransactionDto)
@@ -124,6 +128,10 @@ export class WithdrawRequestDto extends GscCallbackBaseDto {
 
   @IsString()
   currency: string;
+
+  @IsString()
+  @IsOptional()
+  game_type?: string;
 }
 
 export class TransactionResultDto {
@@ -134,11 +142,11 @@ export class TransactionResultDto {
 
 export class WithdrawBatchResponseDto {
   member_account: string;
-  code: number;
-  message: string;
+  product_code: number;
   before_balance: number;
   balance: number;
-  transaction_results: TransactionResultDto[];
+  code: number;
+  message: string;
 }
 
 export class WithdrawResponseDto {
@@ -207,6 +215,10 @@ export class DepositBatchItemDto {
   @IsOptional()
   currency?: string;
 
+  @IsString()
+  @IsOptional()
+  game_type?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => DepositTransactionDto)
@@ -225,11 +237,11 @@ export class DepositRequestDto extends GscCallbackBaseDto {
 
 export class DepositBatchResponseDto {
   member_account: string;
-  code: number;
-  message: string;
+  product_code: number;
   before_balance: number;
   balance: number;
-  transaction_results: TransactionResultDto[];
+  code: number;
+  message: string;
 }
 
 export class DepositResponseDto {
@@ -238,51 +250,75 @@ export class DepositResponseDto {
   data: DepositBatchResponseDto[];
 }
 
-// Push Bet Data DTOs
+// Push Bet Data DTOs - GSC+ API v2.0.5 Section 2.4
 export class PushBetDataWagerDto {
-  @IsString()
-  code: string;
-
   @IsString()
   member_account: string;
 
-  @IsNumber()
-  product_code: number;
-
-  @IsString()
-  game_code: string;
-
-  @IsString()
-  game_type: string;
-
-  @IsString()
-  currency: string;
-
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   bet_amount: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   valid_bet_amount: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   prize_amount: number;
 
-  @IsNumber()
-  tip_amount: number;
-
-  @IsString()
-  status: string;
-
-  @IsNumber()
-  bet_at: number;
-
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   @IsOptional()
-  settled_at?: number;
+  tip_amount?: number;
+
+  @IsString()
+  @IsOptional()
+  wager_type?: string;
+
+  @IsString()
+  wager_code: string;
+
+  @IsString()
+  wager_status: string;
 
   @IsString()
   @IsOptional()
   round_id?: string;
+
+  @IsString()
+  @IsOptional()
+  channel_code?: string;
+
+  @IsString()
+  @IsOptional()
+  game_type?: string;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
+  @IsNumber()
+  @IsOptional()
+  settled_at?: number;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
+  @IsNumber()
+  @IsOptional()
+  created_at?: number;
+
+  @IsOptional()
+  payload?: any;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
+  @IsNumber()
+  @IsOptional()
+  product_code?: number;
+
+  @IsString()
+  @IsOptional()
+  game_code?: string;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
 }
 
 export class PushBetDataBatchItemDto {
