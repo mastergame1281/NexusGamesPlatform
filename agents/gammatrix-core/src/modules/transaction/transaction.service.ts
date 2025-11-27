@@ -71,6 +71,56 @@ export class TransactionService {
     });
   }
 
+  async findAll(query: {
+    page?: number;
+    limit?: number;
+    startDate?: string;
+    endDate?: string;
+    type?: string;
+    status?: string;
+    playerId?: string;
+  }) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .leftJoinAndSelect('t.wallet', 'w');
+
+    if (query.playerId) {
+      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
+    }
+
+    if (query.type) {
+      qb.andWhere('t.type = :type', { type: query.type });
+    }
+
+    if (query.status) {
+      qb.andWhere('t.status = :status', { status: query.status });
+    }
+
+    if (query.startDate) {
+      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+    }
+
+    if (query.endDate) {
+      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+    }
+
+    const page = query.page || 0;
+    const limit = query.limit || 20;
+
+    const [data, total] = await qb
+      .orderBy('t.created_at', 'DESC')
+      .skip(page * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
   async findByPlayer(playerId: string, query: TransactionQueryDto) {
     const wallets = await this.walletRepo.find({ where: { playerId } });
     const walletIds = wallets.map(w => w.id);

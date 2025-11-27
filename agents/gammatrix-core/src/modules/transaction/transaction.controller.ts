@@ -12,6 +12,36 @@ import { TransactionType, TransactionStatus } from './entities/transaction.entit
 export class TransactionController {
   constructor(private transactionService: TransactionService) {}
 
+  @Get()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get all transactions (admin)' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'startDate', required: false, type: String })
+  @ApiQuery({ name: 'endDate', required: false, type: String })
+  @ApiQuery({ name: 'type', enum: TransactionType, required: false })
+  @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
+  @ApiQuery({ name: 'playerId', required: false, type: String })
+  findAll(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('type') type?: TransactionType,
+    @Query('status') status?: TransactionStatus,
+    @Query('playerId') playerId?: string,
+  ) {
+    return this.transactionService.findAll({
+      page: page ? Number(page) : 0,
+      limit: limit ? Number(limit) : 20,
+      startDate,
+      endDate,
+      type,
+      status,
+      playerId,
+    });
+  }
+
   @Post()
   @UseGuards(ServiceAuthGuard)
   @ApiOperation({ summary: 'Create transaction (internal service use)' })
