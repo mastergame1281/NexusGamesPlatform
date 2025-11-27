@@ -36,7 +36,7 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: partner-matrix-secrets
+                  name: partner-matrix-db-secret
                   key: DATABASE_URL
             - name: REDIS_HOST
               value: "redis.databases.svc.cluster.local"
