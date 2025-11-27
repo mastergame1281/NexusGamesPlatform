@@ -1,3 +1,11 @@
+/**
+ * @deprecated Use infrastructure/k8s/scripts/configure-kong-routes.sh instead
+ * This script is kept for reference only. The bash script is the authoritative source.
+ *
+ * Run: kubectl port-forward -n gateway svc/kong-admin 8001:8001
+ * Then: KONG_ADMIN_URL=http://localhost:8001 bash infrastructure/k8s/scripts/configure-kong-routes.sh
+ */
+
 import axios from 'axios';
 import { config } from '../src/config';
 
