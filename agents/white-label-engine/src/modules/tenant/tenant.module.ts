@@ -9,6 +9,7 @@ import { TenantService } from './tenant.service';
 import { ThemeService } from './theme.service';
 import { DomainService } from './domain.service';
 import { AssetService } from './asset.service';
+import { FeatureGateService } from './feature-gate.service';
 import { TenantController } from './tenant.controller';
 
 @Module({
@@ -22,7 +23,7 @@ import { TenantController } from './tenant.controller';
     ]),
   ],
   controllers: [TenantController],
-  providers: [TenantService, ThemeService, DomainService, AssetService],
-  exports: [TenantService, ThemeService, DomainService, AssetService],
+  providers: [TenantService, ThemeService, DomainService, AssetService, FeatureGateService],
+  exports: [TenantService, ThemeService, DomainService, AssetService, FeatureGateService],
 })
 export class TenantModule {}

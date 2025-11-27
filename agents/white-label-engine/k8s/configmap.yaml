@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: white-label-engine-config
+  namespace: applications
+data:
+  # Database config is loaded from white-label-engine-db-secret
+
+  # Redis
+  REDIS_HOST: "redis.databases"
+  REDIS_PORT: "6379"
+
+  # Kafka
+  KAFKA_ENABLED: "true"
+  KAFKA_BROKERS: "kafka.messaging:9092"
+  KAFKA_CLIENT_ID: "white-label-engine"
+  KAFKA_GROUP_ID: "white-label-engine-group"
+
+  # Application
+  PORT: "3000"
+  BASE_DOMAIN: "nexusgames.xyz"
+  BASE_DOMAINS: "nexusgames.xyz,nexusgames.com"
+
+  # Logging
+  LOG_LEVEL: "info"
