@@ -643,4 +643,93 @@ export class TransactionService {
 
     return updated;
   }
+
+  /**
+   * Get pending withdrawals for admin approval
+   */
+  async getPendingWithdrawals(limit = 50, offset = 0) {
+    const [data, total] = await this.transactionRepo.findAndCount({
+      where: {
+        type: TransactionType.WITHDRAWAL,
+        status: TransactionStatus.PENDING,
+      },
+      order: { createdAt: 'ASC' },
+      take: limit,
+      skip: offset,
+      relations: ['provider'],
+    });
+
+    return { data, total, limit, offset };
+  }
+
+  /**
+   * Update withdrawal status (approve/reject)
+   */
+  async updateWithdrawalStatus(
+    transactionId: string,
+    status: 'APPROVED' | 'REJECTED',
+    approvedBy: string,
+    reason?: string,
+  ): Promise<Transaction> {
+    const transaction = await this.findById(transactionId);
+
+    if (transaction.type !== TransactionType.WITHDRAWAL) {
+      throw new BadRequestException('Transaction is not a withdrawal');
+    }
+
+    if (transaction.status !== TransactionStatus.PENDING) {
+      throw new BadRequestException('Only pending withdrawals can be approved/rejected');
+    }
+
+    const tenantId = transaction.metadata?.tenantId || 'default';
+    const walletId = transaction.metadata?.walletId;
+
+    if (status === 'APPROVED') {
+      // Process the withdrawal
+      transaction.status = TransactionStatus.PROCESSING;
+      transaction.metadata = {
+        ...transaction.metadata,
+        approvedBy,
+        approvedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+
+      // Trigger actual processing
+      return this.processTransaction(transactionId, tenantId);
+    } else {
+      // Reject the withdrawal - release reserved funds
+      if (walletId) {
+        try {
+          await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+          this.logger.log(`Released reserved funds for rejected withdrawal: ${transactionId}`);
+        } catch (error) {
+          this.logger.error(`Failed to release funds on rejection: ${error.message}`);
+        }
+      }
+
+      transaction.status = TransactionStatus.FAILED;
+      transaction.errorCode = 'REJECTED';
+      transaction.errorMessage = reason || 'Withdrawal rejected by admin';
+      transaction.metadata = {
+        ...transaction.metadata,
+        rejectedBy: approvedBy,
+        rejectedAt: new Date().toISOString(),
+        rejectionReason: reason,
+      };
+
+      const updated = await this.transactionRepo.save(transaction);
+
+      // Emit rejection event
+      if (walletId) {
+        await this.kafkaProducer.emitWithdrawalEvent({
+          payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'REJECTED'),
+        });
+      }
+
+      this.eventEmitter.emit('transaction.rejected', updated);
+      this.logger.log(`Withdrawal ${transactionId} rejected by ${approvedBy}: ${reason || 'No reason'}`);
+
+      return updated;
+    }
+  }
 }

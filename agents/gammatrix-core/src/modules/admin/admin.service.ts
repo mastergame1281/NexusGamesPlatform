@@ -1,9 +1,12 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThanOrEqual, LessThanOrEqual, Like, ILike } from 'typeorm';
+import * as bcrypt from 'bcrypt';
 import { Player, PlayerStatus } from '../player/entities/player.entity';
 import { Wallet, WalletStatus } from '../wallet/entities/wallet.entity';
 import { Transaction, TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
+import { Admin, AdminRole, AdminStatus } from '../auth/entities/admin.entity';
+import { AuditLog, AuditAction, AuditLevel } from '../audit/entities/audit-log.entity';
 import { WalletService } from '../wallet/wallet.service';
 import {
   WalletQueryDto,
@@ -11,6 +14,10 @@ import {
   PlayerSearchDto,
   DailySettlementQueryDto,
   DailySettlementReport,
+  ListAdminUsersDto,
+  CreateAdminUserDto,
+  UpdateAdminUserDto,
+  AuditLogQueryDto,
 } from './dto/admin.dto';
 
 @Injectable()
@@ -24,8 +31,157 @@ export class AdminService {
     private walletRepo: Repository<Wallet>,
     @InjectRepository(Transaction)
     private transactionRepo: Repository<Transaction>,
+    @InjectRepository(Admin)
+    private adminRepo: Repository<Admin>,
+    @InjectRepository(AuditLog)
+    private auditLogRepo: Repository<AuditLog>,
     private walletService: WalletService,
   ) {}
+
+  // ============================================
+  // Admin User Management
+  // ============================================
+
+  async listAdminUsers(query: ListAdminUsersDto) {
+    const qb = this.adminRepo.createQueryBuilder('a');
+
+    if (query.role) {
+      qb.andWhere('a.role = :role', { role: query.role });
+    }
+
+    if (query.status) {
+      qb.andWhere('a.status = :status', { status: query.status });
+    }
+
+    if (query.search) {
+      qb.andWhere('(LOWER(a.email) LIKE LOWER(:search) OR LOWER(a.name) LIKE LOWER(:search))', {
+        search: `%${query.search}%`,
+      });
+    }
+
+    const [data, total] = await qb
+      .orderBy('a.createdAt', 'DESC')
+      .skip(query.offset || 0)
+      .take(query.limit || 100)
+      .getManyAndCount();
+
+    return { data, total, limit: query.limit || 100, offset: query.offset || 0 };
+  }
+
+  async createAdminUser(dto: CreateAdminUserDto, createdBy?: string) {
+    const existing = await this.adminRepo.findOne({ where: { email: dto.email } });
+    if (existing) {
+      throw new ConflictException(`Admin with email ${dto.email} already exists`);
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10);
+
+    const admin = this.adminRepo.create({
+      email: dto.email,
+      name: dto.name,
+      password: hashedPassword,
+      role: dto.role,
+      permissions: dto.permissions || [],
+      status: AdminStatus.ACTIVE,
+    });
+
+    const saved = await this.adminRepo.save(admin);
+    this.logger.log(`Admin user created: ${saved.email} by ${createdBy || 'system'}`);
+
+    const { password, ...result } = saved;
+    return result;
+  }
+
+  async updateAdminUser(id: string, dto: UpdateAdminUserDto, updatedBy?: string) {
+    const admin = await this.adminRepo.findOne({ where: { id } });
+    if (!admin) {
+      throw new NotFoundException(`Admin ${id} not found`);
+    }
+
+    const oldValues = { ...admin };
+
+    if (dto.name !== undefined) admin.name = dto.name;
+    if (dto.role !== undefined) admin.role = dto.role;
+    if (dto.status !== undefined) admin.status = dto.status;
+    if (dto.permissions !== undefined) admin.permissions = dto.permissions;
+    if (dto.password) {
+      admin.password = await bcrypt.hash(dto.password, 10);
+    }
+
+    const saved = await this.adminRepo.save(admin);
+    this.logger.log(`Admin user updated: ${saved.email} by ${updatedBy || 'system'}`);
+
+    const { password, ...result } = saved;
+    return result;
+  }
+
+  async deleteAdminUser(id: string, deletedBy?: string) {
+    const admin = await this.adminRepo.findOne({ where: { id } });
+    if (!admin) {
+      throw new NotFoundException(`Admin ${id} not found`);
+    }
+
+    await this.adminRepo.remove(admin);
+    this.logger.log(`Admin user deleted: ${admin.email} by ${deletedBy || 'system'}`);
+
+    return { success: true, deletedId: id };
+  }
+
+  async getAdminUser(id: string) {
+    const admin = await this.adminRepo.findOne({ where: { id } });
+    if (!admin) {
+      throw new NotFoundException(`Admin ${id} not found`);
+    }
+    return admin;
+  }
+
+  // ============================================
+  // Audit Logs
+  // ============================================
+
+  async getAuditLogs(query: AuditLogQueryDto) {
+    const qb = this.auditLogRepo.createQueryBuilder('a');
+
+    if (query.action) {
+      qb.andWhere('a.action = :action', { action: query.action });
+    }
+
+    if (query.level) {
+      qb.andWhere('a.level = :level', { level: query.level });
+    }
+
+    if (query.entityType) {
+      qb.andWhere('a.entity_type = :entityType', { entityType: query.entityType });
+    }
+
+    if (query.entityId) {
+      qb.andWhere('a.entity_id = :entityId', { entityId: query.entityId });
+    }
+
+    if (query.adminId) {
+      qb.andWhere('a.admin_id = :adminId', { adminId: query.adminId });
+    }
+
+    if (query.playerId) {
+      qb.andWhere('a.player_id = :playerId', { playerId: query.playerId });
+    }
+
+    if (query.startDate) {
+      qb.andWhere('a.created_at >= :startDate', { startDate: new Date(query.startDate) });
+    }
+
+    if (query.endDate) {
+      qb.andWhere('a.created_at <= :endDate', { endDate: new Date(query.endDate) });
+    }
+
+    const [data, total] = await qb
+      .orderBy('a.created_at', 'DESC')
+      .skip(query.offset || 0)
+      .take(query.limit || 100)
+      .getManyAndCount();
+
+    return { data, total, limit: query.limit || 100, offset: query.offset || 0 };
+  }
 
   async getWallets(query: WalletQueryDto) {
     const where: any = {};

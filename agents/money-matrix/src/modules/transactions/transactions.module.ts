@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Transaction } from './entities/transaction.entity';
 import { TransactionService } from './services/transaction.service';
-import { TransactionsController } from './transactions.controller';
+import { TransactionsController, WithdrawalsController } from './transactions.controller';
 import { FraudModule } from '@modules/fraud/fraud.module';
 import { RoutingModule } from '@modules/routing/routing.module';
 import { ProvidersModule } from '@modules/providers/providers.module';
@@ -14,7 +14,7 @@ import { ProvidersModule } from '@modules/providers/providers.module';
     RoutingModule,
     ProvidersModule,
   ],
-  controllers: [TransactionsController],
+  controllers: [TransactionsController, WithdrawalsController],
   providers: [TransactionService],
   exports: [TransactionService],
 })

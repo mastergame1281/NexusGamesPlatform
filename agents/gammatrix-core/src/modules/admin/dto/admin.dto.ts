@@ -1,6 +1,155 @@
-import { IsString, IsNumber, IsOptional, IsEnum, IsDateString, Min, IsUUID } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsEnum, IsDateString, Min, IsUUID, IsEmail, IsArray, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TransactionType } from '../../transaction/entities/transaction.entity';
+import { AdminRole, AdminStatus } from '../../auth/entities/admin.entity';
+import { AuditAction, AuditLevel } from '../../audit/entities/audit-log.entity';
+
+// ============================================
+// Admin User Management DTOs
+// ============================================
+
+export class ListAdminUsersDto {
+  @ApiPropertyOptional({ enum: AdminRole })
+  @IsOptional()
+  @IsEnum(AdminRole)
+  role?: AdminRole;
+
+  @ApiPropertyOptional({ enum: AdminStatus })
+  @IsOptional()
+  @IsEnum(AdminStatus)
+  status?: AdminStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional({ default: 100 })
+  @IsOptional()
+  @IsNumber()
+  limit?: number = 100;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsNumber()
+  offset?: number = 0;
+}
+
+export class CreateAdminUserDto {
+  @ApiProperty({ example: 'admin@nexusgames.xyz' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({ example: 'John Doe' })
+  @IsString()
+  @MinLength(2)
+  name: string;
+
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  password: string;
+
+  @ApiProperty({ enum: AdminRole, default: AdminRole.ADMIN })
+  @IsEnum(AdminRole)
+  role: AdminRole;
+
+  @ApiPropertyOptional({ type: [String], example: ['players:read', 'players:write'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+}
+
+export class UpdateAdminUserDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  name?: string;
+
+  @ApiPropertyOptional({ enum: AdminRole })
+  @IsOptional()
+  @IsEnum(AdminRole)
+  role?: AdminRole;
+
+  @ApiPropertyOptional({ enum: AdminStatus })
+  @IsOptional()
+  @IsEnum(AdminStatus)
+  status?: AdminStatus;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+
+  @ApiPropertyOptional({ minLength: 8 })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  password?: string;
+}
+
+// ============================================
+// Audit Log DTOs
+// ============================================
+
+export class AuditLogQueryDto {
+  @ApiPropertyOptional({ enum: AuditAction })
+  @IsOptional()
+  @IsEnum(AuditAction)
+  action?: AuditAction;
+
+  @ApiPropertyOptional({ enum: AuditLevel })
+  @IsOptional()
+  @IsEnum(AuditLevel)
+  level?: AuditLevel;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  entityType?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  entityId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  adminId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  playerId?: string;
+
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ description: 'End date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  endDate?: string;
+
+  @ApiPropertyOptional({ default: 100 })
+  @IsOptional()
+  @IsNumber()
+  limit?: number = 100;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsNumber()
+  offset?: number = 0;
+}
+
+// ============================================
+// Wallet DTOs
+// ============================================
 
 export class WalletQueryDto {
   @ApiPropertyOptional()

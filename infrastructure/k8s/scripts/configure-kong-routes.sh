@@ -63,6 +63,26 @@ declare -A NO_STRIP_PATH=(
   ["aggregator-integration"]="true"
 )
 
+# Additional routes that map to existing services
+# These are configured after the main service routes
+declare -A ADDITIONAL_ROUTES=(
+  # API v1 routes to gammatrix-core
+  ["api-v1-admin"]="/api/v1/admin|gammatrix-core|false"
+  ["api-v1-players"]="/api/v1/players|gammatrix-core|false"
+  ["api-v1-wallets"]="/api/v1/wallets|gammatrix-core|false"
+  ["api-v1-transactions"]="/api/v1/transactions|gammatrix-core|false"
+  ["api-v1-auth"]="/api/v1/auth|gammatrix-core|false"
+  ["api-v1-compliance"]="/api/v1/compliance|gammatrix-core|false"
+  # Aggregator route
+  ["aggregator"]="/aggregator|aggregator-integration|true"
+  # Internal gammatrix routes
+  ["loyalty"]="/loyalty|gammatrix-core|true"
+  ["campaign"]="/campaign|gammatrix-core|true"
+  ["gamification"]="/gamification|gammatrix-core|true"
+  # Affiliates alias for partner-matrix
+  ["affiliates"]="/affiliates|partner-matrix|true"
+)
+
 # Create Kong services and routes
 echo "[2/3] Configuring Kong services and routes..."
 SUCCESS_COUNT=0
@@ -134,6 +154,48 @@ done
 
 echo ""
 echo "✓ Configured ${SUCCESS_COUNT}/${TOTAL_SERVICES} services"
+echo ""
+
+# Configure additional routes (aliases to existing services)
+echo "[2.5/3] Configuring additional routes..."
+ADDITIONAL_SUCCESS=0
+ADDITIONAL_TOTAL=${#ADDITIONAL_ROUTES[@]}
+
+for ROUTE_NAME in "${!ADDITIONAL_ROUTES[@]}"; do
+  IFS='|' read -r ROUTE_PATH SERVICE_NAME STRIP_PATH <<< "${ADDITIONAL_ROUTES[$ROUTE_NAME]}"
+
+  echo "  Configuring ${ROUTE_NAME}..."
+
+  ROUTE_ID=$(curl -sf "${KONG_ADMIN_URL}/routes?name=${ROUTE_NAME}" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null || echo "")
+
+  if [ -n "$ROUTE_ID" ] && [ "$ROUTE_ID" != "null" ]; then
+    # Update existing route
+    curl -sf -X PATCH "${KONG_ADMIN_URL}/routes/${ROUTE_ID}" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"name\": \"${ROUTE_NAME}\",
+        \"paths\": [\"${ROUTE_PATH}\"],
+        \"strip_path\": ${STRIP_PATH},
+        \"protocols\": [\"http\", \"https\"]
+      }" > /dev/null
+  else
+    # Create new route on existing service
+    curl -sf -X POST "${KONG_ADMIN_URL}/services/${SERVICE_NAME}/routes" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"name\": \"${ROUTE_NAME}\",
+        \"paths\": [\"${ROUTE_PATH}\"],
+        \"strip_path\": ${STRIP_PATH},
+        \"protocols\": [\"http\", \"https\"]
+      }" > /dev/null
+  fi
+
+  ADDITIONAL_SUCCESS=$((ADDITIONAL_SUCCESS + 1))
+  echo "  ✓ ${ROUTE_NAME} → ${ROUTE_PATH} (service: ${SERVICE_NAME})"
+done
+
+echo ""
+echo "✓ Configured ${ADDITIONAL_SUCCESS}/${ADDITIONAL_TOTAL} additional routes"
 echo ""
 
 # Configure Kong plugins (CORS, rate limiting)

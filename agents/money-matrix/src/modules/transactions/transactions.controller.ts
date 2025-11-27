@@ -2,18 +2,22 @@ import {
   Controller,
   Post,
   Get,
+  Put,
   Param,
   Body,
   Query,
   HttpCode,
   HttpStatus,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { TransactionService } from './services/transaction.service';
 import { CreateTransactionDto, RefundTransactionDto } from './dto/create-transaction.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
-import { JwtPayload } from '@common/guards/jwt-auth.guard';
+import { JwtPayload, JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 
+@ApiTags('Transactions')
 @Controller('transactions')
 export class TransactionsController {
   private readonly logger = new Logger(TransactionsController.name);
@@ -159,5 +163,68 @@ export class TransactionsController {
   @HttpCode(HttpStatus.OK)
   async getUserStats(@Param('userId') userId: string) {
     return this.transactionService.getUserTransactionStats(userId);
+  }
+}
+
+/**
+ * Withdrawals Controller - Admin endpoints for withdrawal management
+ */
+@ApiTags('Withdrawals')
+@Controller('withdrawals')
+export class WithdrawalsController {
+  private readonly logger = new Logger(WithdrawalsController.name);
+
+  constructor(private readonly transactionService: TransactionService) {}
+
+  /**
+   * Get pending withdrawals for approval
+   * GET /withdrawals/pending
+   */
+  @Get('pending')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get pending withdrawals for admin approval' })
+  @ApiResponse({ status: 200, description: 'Paginated list of pending withdrawals' })
+  @HttpCode(HttpStatus.OK)
+  async getPendingWithdrawals(
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.transactionService.getPendingWithdrawals(
+      limit ? parseInt(limit, 10) : 50,
+      offset ? parseInt(offset, 10) : 0,
+    );
+  }
+
+  /**
+   * Update withdrawal status (approve/reject)
+   * PUT /withdrawals/:id/status
+   */
+  @Put(':id/status')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Approve or reject a pending withdrawal' })
+  @ApiResponse({ status: 200, description: 'Withdrawal status updated' })
+  @HttpCode(HttpStatus.OK)
+  async updateWithdrawalStatus(
+    @Param('id') id: string,
+    @Body() dto: { status: 'APPROVED' | 'REJECTED'; reason?: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    this.logger.log(`Withdrawal ${id} status update to ${dto.status} by ${user.sub}`);
+    return this.transactionService.updateWithdrawalStatus(id, dto.status, user.sub, dto.reason);
+  }
+
+  /**
+   * Get withdrawal by ID
+   * GET /withdrawals/:id
+   */
+  @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get withdrawal details' })
+  @HttpCode(HttpStatus.OK)
+  async getWithdrawal(@Param('id') id: string) {
+    return this.transactionService.findById(id);
   }
 }

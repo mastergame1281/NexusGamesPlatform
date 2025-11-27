@@ -5,6 +5,8 @@ import { AdminService } from '../admin.service';
 import { Player, PlayerStatus } from '../../player/entities/player.entity';
 import { Wallet, WalletStatus, WalletType } from '../../wallet/entities/wallet.entity';
 import { Transaction, TransactionType, TransactionStatus } from '../../transaction/entities/transaction.entity';
+import { Admin } from '../../auth/entities/admin.entity';
+import { AuditLog } from '../../audit/entities/audit-log.entity';
 import { WalletService } from '../../wallet/wallet.service';
 import { NotFoundException } from '@nestjs/common';
 
@@ -76,12 +78,41 @@ describe('AdminService', () => {
       debit: jest.fn().mockResolvedValue(mockWallet),
     };
 
+    const mockAdminRepo = {
+      findOne: jest.fn(),
+      findAndCount: jest.fn(),
+      create: jest.fn(),
+      save: jest.fn(),
+      remove: jest.fn(),
+      createQueryBuilder: jest.fn().mockReturnValue({
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      }),
+    };
+
+    const mockAuditLogRepo = {
+      find: jest.fn(),
+      findAndCount: jest.fn(),
+      createQueryBuilder: jest.fn().mockReturnValue({
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AdminService,
         { provide: getRepositoryToken(Player), useValue: mockPlayerRepo },
         { provide: getRepositoryToken(Wallet), useValue: mockWalletRepo },
         { provide: getRepositoryToken(Transaction), useValue: mockTransactionRepo },
+        { provide: getRepositoryToken(Admin), useValue: mockAdminRepo },
+        { provide: getRepositoryToken(AuditLog), useValue: mockAuditLogRepo },
         { provide: WalletService, useValue: mockWalletService },
       ],
     }).compile();

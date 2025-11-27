@@ -95,14 +95,29 @@ export class PlayerService {
     return this.findOne(id);
   }
 
+  async updateStatus(id: string, status: 'ACTIVE' | 'SUSPENDED' | 'BANNED', reason?: string): Promise<Player> {
+    const player = await this.findOne(id);
+
+    player.status = status as PlayerStatus;
+    if (reason) {
+      player.metadata = {
+        ...player.metadata,
+        statusChangeReason: reason,
+        statusChangedAt: new Date().toISOString(),
+      };
+    }
+
+    await this.playerRepo.save(player);
+    this.logger.log(`Player ${id} status changed to ${status}${reason ? `: ${reason}` : ''}`);
+    return player;
+  }
+
   async suspend(id: string): Promise<Player> {
-    await this.playerRepo.update(id, { status: 'SUSPENDED' as any });
-    return this.findOne(id);
+    return this.updateStatus(id, 'SUSPENDED');
   }
 
   async activate(id: string): Promise<Player> {
-    await this.playerRepo.update(id, { status: 'ACTIVE' as any });
-    return this.findOne(id);
+    return this.updateStatus(id, 'ACTIVE');
   }
 
   async delete(id: string): Promise<void> {

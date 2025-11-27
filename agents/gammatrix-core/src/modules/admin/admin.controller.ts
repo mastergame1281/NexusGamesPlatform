@@ -1,17 +1,23 @@
-import { Controller, Get, Post, Put, Query, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Query, Param, Body, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
+import { Request } from 'express';
 import { DashboardService, DashboardStats } from './dashboard.service';
 import { AdminService } from './admin.service';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   WalletQueryDto,
   AdjustWalletDto,
   PlayerSearchDto,
   DailySettlementQueryDto,
+  ListAdminUsersDto,
+  CreateAdminUserDto,
+  UpdateAdminUserDto,
+  AuditLogQueryDto,
 } from './dto/admin.dto';
 
 @ApiTags('Admin')
-@Controller('admin')
+@Controller('api/v1/admin')
 export class AdminController {
   constructor(
     private readonly dashboardService: DashboardService,
@@ -22,6 +28,75 @@ export class AdminController {
   @ApiOperation({ summary: 'Get dashboard statistics' })
   async getDashboardStats(): Promise<DashboardStats> {
     return this.dashboardService.getDashboardStats();
+  }
+
+  // ============================================
+  // Admin User Management Endpoints
+  // ============================================
+
+  @Get('users')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List admin users with filters' })
+  @ApiResponse({ status: 200, description: 'Paginated admin user list' })
+  async listAdminUsers(@Query() query: ListAdminUsersDto) {
+    return this.adminService.listAdminUsers(query);
+  }
+
+  @Get('users/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get admin user by ID' })
+  @ApiResponse({ status: 200, description: 'Admin user details' })
+  async getAdminUser(@Param('id') id: string) {
+    return this.adminService.getAdminUser(id);
+  }
+
+  @Post('users')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create new admin user' })
+  @ApiResponse({ status: 201, description: 'Admin user created' })
+  async createAdminUser(@Body() dto: CreateAdminUserDto, @Req() req: Request) {
+    const createdBy = (req as any).user?.id || (req as any).user?.sub;
+    return this.adminService.createAdminUser(dto, createdBy);
+  }
+
+  @Put('users/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update admin user' })
+  @ApiResponse({ status: 200, description: 'Admin user updated' })
+  async updateAdminUser(
+    @Param('id') id: string,
+    @Body() dto: UpdateAdminUserDto,
+    @Req() req: Request,
+  ) {
+    const updatedBy = (req as any).user?.id || (req as any).user?.sub;
+    return this.adminService.updateAdminUser(id, dto, updatedBy);
+  }
+
+  @Delete('users/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete admin user' })
+  @ApiResponse({ status: 200, description: 'Admin user deleted' })
+  async deleteAdminUser(@Param('id') id: string, @Req() req: Request) {
+    const deletedBy = (req as any).user?.id || (req as any).user?.sub;
+    return this.adminService.deleteAdminUser(id, deletedBy);
+  }
+
+  // ============================================
+  // Audit Log Endpoints
+  // ============================================
+
+  @Get('audit-logs')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get audit logs with filters' })
+  @ApiResponse({ status: 200, description: 'Paginated audit log list' })
+  async getAuditLogs(@Query() query: AuditLogQueryDto) {
+    return this.adminService.getAuditLogs(query);
   }
 
   // ============================================

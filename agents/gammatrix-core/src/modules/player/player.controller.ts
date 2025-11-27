@@ -48,14 +48,25 @@ export class PlayerController {
     return this.playerService.update(id, dto);
   }
 
+  @Put(':id/status')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Update player status (ACTIVE, SUSPENDED, BANNED)' })
+  @ApiResponse({ status: 200, description: 'Player status updated' })
+  updateStatus(
+    @Param('id') id: string,
+    @Body() dto: { status: 'ACTIVE' | 'SUSPENDED' | 'BANNED'; reason?: string },
+  ) {
+    return this.playerService.updateStatus(id, dto.status, dto.reason);
+  }
+
   @Put(':id/suspend')
-  @ApiOperation({ summary: 'Suspend player' })
+  @ApiOperation({ summary: 'Suspend player (legacy)' })
   suspend(@Param('id') id: string) {
     return this.playerService.suspend(id);
   }
 
   @Put(':id/activate')
-  @ApiOperation({ summary: 'Activate player' })
+  @ApiOperation({ summary: 'Activate player (legacy)' })
   activate(@Param('id') id: string) {
     return this.playerService.activate(id);
   }
