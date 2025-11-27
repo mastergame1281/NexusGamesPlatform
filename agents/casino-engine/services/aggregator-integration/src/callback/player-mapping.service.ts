@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
+import { SessionStoreService } from '../session/session-store.service';
 
 @Injectable()
 export class PlayerMappingService {
@@ -10,7 +11,9 @@ export class PlayerMappingService {
 
   constructor(
     @InjectRepository(GscPlayerMapping)
-    private mappingRepository: Repository<GscPlayerMapping>
+    private mappingRepository: Repository<GscPlayerMapping>,
+    @Inject(forwardRef(() => SessionStoreService))
+    private sessionStoreService: SessionStoreService
   ) {}
 
   /**
@@ -41,17 +44,39 @@ export class PlayerMappingService {
 
   /**
    * Get player ID from member account
+   * Falls back to session store if DB mapping not found
    */
   async getPlayerId(memberAccount: string): Promise<string> {
+    // First check the DB mapping
     const mapping = await this.mappingRepository.findOne({
       where: { memberAccount }
     });
 
-    if (!mapping) {
-      throw new NotFoundException(`Player not found for member_account: ${memberAccount}`);
+    if (mapping) {
+      return mapping.playerId;
     }
 
-    return mapping.playerId;
+    // Fallback: Check session store for active session with this member account
+    const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
+    if (session && session.playerId) {
+      this.logger.log(`Found player ${session.playerId} via session for member ${memberAccount}`);
+
+      // Create the mapping for future lookups
+      try {
+        await this.mappingRepository.save({
+          playerId: session.playerId,
+          memberAccount
+        });
+        this.logger.log(`Created mapping from session: ${memberAccount} -> ${session.playerId}`);
+      } catch (error) {
+        // Ignore duplicate key errors - mapping might have been created concurrently
+        this.logger.warn(`Could not save mapping: ${error.message}`);
+      }
+
+      return session.playerId;
+    }
+
+    throw new NotFoundException(`Player not found for member_account: ${memberAccount}`);
   }
 
   /**

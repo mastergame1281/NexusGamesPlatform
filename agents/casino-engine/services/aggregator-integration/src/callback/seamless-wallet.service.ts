@@ -201,10 +201,12 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get before balance
+        // Get before balance (use HTTP if no client injected)
         let beforeBalance = 0;
         if (this.walletClient) {
           beforeBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else {
+          beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         const transactionResults: TransactionResultDto[] = [];
@@ -282,10 +284,12 @@ export class SeamlessWalletService {
           }
         }
 
-        // Get after balance
+        // Get after balance (use HTTP if no client injected)
         let afterBalance = 0;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else {
+          afterBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         results.push({
@@ -324,10 +328,12 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get before balance
+        // Get before balance (use HTTP if no client injected)
         let beforeBalance = 0;
         if (this.walletClient) {
           beforeBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else {
+          beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         const transactionResults: TransactionResultDto[] = [];
@@ -410,10 +416,12 @@ export class SeamlessWalletService {
           }
         }
 
-        // Get after balance
+        // Get after balance (use HTTP if no client injected)
         let afterBalance = 0;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else {
+          afterBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         }
 
         results.push({
@@ -446,7 +454,15 @@ export class SeamlessWalletService {
   async processPushBetData(wagers: PushBetDataWagerDto[]): Promise<void> {
     for (const wager of wagers) {
       try {
-        const playerId = await this.playerMappingService.getPlayerId(wager.member_account);
+        // Try to get player ID, but don't fail if not found - just use member_account
+        let playerId: string;
+        try {
+          playerId = await this.playerMappingService.getPlayerId(wager.member_account);
+        } catch (error) {
+          // Player mapping not found - use member_account as fallback identifier
+          this.logger.warn(`Player mapping not found for ${wager.member_account}, using as identifier`);
+          playerId = wager.member_account;
+        }
 
         // Check if we already have this wager
         const existing = await this.gscTransactionRepository.findOne({
