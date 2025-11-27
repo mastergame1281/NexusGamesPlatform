@@ -80,31 +80,68 @@ export class TransactionService {
     status?: string;
     playerId?: string;
   }) {
-    const qb = this.transactionRepo.createQueryBuilder('t')
-      .leftJoinAndSelect('t.wallet', 'w');
+    const page = query.page || 0;
+    const limit = query.limit || 20;
 
-    if (query.playerId) {
-      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
+    // Build where conditions
+    const whereConditions: any = {};
+
+    if (query.type) {
+      whereConditions.type = query.type;
     }
+
+    if (query.status) {
+      whereConditions.status = query.status;
+    }
+
+    // For playerId filter, we need to find wallets first
+    if (query.playerId) {
+      const wallets = await this.walletRepo.find({ where: { playerId: query.playerId } });
+      const walletIds = wallets.map(w => w.id);
+      if (walletIds.length === 0) {
+        return { data: [], total: 0, page, limit, totalPages: 0 };
+      }
+      // Use query builder only for wallet filter
+      const qb = this.transactionRepo.createQueryBuilder('t')
+        .where('t.wallet_id IN (:...walletIds)', { walletIds });
+
+      if (query.type) {
+        qb.andWhere('t.type = :type', { type: query.type });
+      }
+      if (query.status) {
+        qb.andWhere('t.status = :status', { status: query.status });
+      }
+      if (query.startDate) {
+        qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+      }
+      if (query.endDate) {
+        qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+      }
+
+      const [data, total] = await qb
+        .orderBy('t.created_at', 'DESC')
+        .skip(page * limit)
+        .take(limit)
+        .getManyAndCount();
+
+      return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    }
+
+    // Use simple find for queries without playerId filter
+    const qb = this.transactionRepo.createQueryBuilder('t');
 
     if (query.type) {
       qb.andWhere('t.type = :type', { type: query.type });
     }
-
     if (query.status) {
       qb.andWhere('t.status = :status', { status: query.status });
     }
-
     if (query.startDate) {
       qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
     }
-
     if (query.endDate) {
       qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
     }
-
-    const page = query.page || 0;
-    const limit = query.limit || 20;
 
     const [data, total] = await qb
       .orderBy('t.created_at', 'DESC')

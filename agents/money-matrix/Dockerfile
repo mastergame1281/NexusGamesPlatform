@@ -25,8 +25,8 @@ COPY agents/money-matrix/*.json ./
 # Build application
 RUN npm run build
 
-# Remove devDependencies
-RUN npm prune --production
+# Remove devDependencies (use --legacy-peer-deps to handle dependency conflicts)
+RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
 
 # Stage 2: Production
 FROM node:20-alpine AS production

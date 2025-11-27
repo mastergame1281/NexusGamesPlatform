@@ -92,6 +92,22 @@ declare -A ADDITIONAL_ROUTES=(
   # Compliance routes
   ["aml"]="/aml|compliance-engine|true"
   ["responsible-gaming"]="/responsible-gaming|compliance-engine|true"
+  # Frontend admin portal routes - gammatrix-core
+  ["players"]="/players|gammatrix-core|true"
+  ["wallets"]="/wallets|gammatrix-core|true"
+  ["transactions"]="/transactions|gammatrix-core|true"
+  # Frontend admin portal routes - game-catalog
+  ["games"]="/games|game-catalog|true"
+  # Frontend admin portal routes - money-matrix
+  ["withdrawals"]="/withdrawals|money-matrix|true"
+  # Frontend admin portal routes - white-label-engine
+  ["tenants"]="/tenants|white-label-engine|true"
+  # Bonus route - use /bonus prefix which Kong strips, then forward to bonus-engine
+  # But actual campaigns are on gammatrix-core at /campaign
+  # Partner matrix reports/commissions/payments
+  ["reports"]="/reports|partner-matrix|true"
+  ["commissions"]="/commissions|partner-matrix|true"
+  ["payments"]="/payments|partner-matrix|true"
 )
 
 # Create Kong services and routes
