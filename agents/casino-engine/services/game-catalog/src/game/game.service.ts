@@ -4,6 +4,9 @@ import { Repository, ILike, Between, In } from 'typeorm';
 import { Game } from './game.entity';
 import { GameSearchDto } from './dto/game-search.dto';
 
+// Providers that have crash games (Aviator, JetX, Spaceman, etc.)
+const CRASH_GAME_PROVIDERS = ['AVIATRIX', 'SPRIBE', 'JILI', 'SMARTSOFT', 'TURBO', 'PRAGMATIC'];
+
 export interface GameResponse {
   id: string;
   name: string;
@@ -83,8 +86,20 @@ export class GameService {
     // Build where conditions
     const where: any = { status: 'active' };
 
-    if (filters.type) where.type = filters.type;
-    if (filters.providerId) where.provider = { id: filters.providerId };
+    // Handle type filter with crash -> multiple crash game providers
+    if (filters.type) {
+      if (filters.type === 'crash') {
+        // Crash games come from multiple providers
+        where.provider = { code: In(CRASH_GAME_PROVIDERS) };
+      } else if (filters.type === 'others' || filters.type === 'other') {
+        // Handle both 'other' and 'others' (backwards compatibility)
+        where.type = In(['other', 'others']);
+      } else {
+        where.type = filters.type;
+      }
+    }
+    if (filters.providerId) where.providerId = filters.providerId;
+    if (filters.providerCode) where.provider = { code: filters.providerCode };
     if (filters.volatility) where.volatility = filters.volatility;
     if (filters.isMobile !== undefined) where.isMobile = filters.isMobile;
     if (filters.isNew !== undefined) where.isNew = filters.isNew;

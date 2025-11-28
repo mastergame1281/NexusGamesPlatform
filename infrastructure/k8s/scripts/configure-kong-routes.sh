@@ -77,6 +77,8 @@ declare -A ADDITIONAL_ROUTES=(
   ["api-v1-compliance"]="/api/v1/compliance|gammatrix-core|false"
   # Aggregator route
   ["aggregator"]="/aggregator|aggregator-integration|true"
+  # Game launch route
+  ["game-launch"]="/v1/api/launch|aggregator-integration|false"
   # Internal gammatrix routes
   ["loyalty"]="/loyalty|gammatrix-core|true"
   ["campaign"]="/campaign|gammatrix-core|true"
@@ -234,6 +236,9 @@ CORS_ORIGINS='[
   "https://nexusgamesdev.netlify.app",
   "https://*.netlify.app",
   "https://*.nexusgames.xyz",
+  "https://mmmbet.xyz",
+  "https://www.mmmbet.xyz",
+  "https://*.mmmbet.xyz",
   "https://nexusgames.com",
   "https://www.nexusgames.com",
   "http://localhost:3000",

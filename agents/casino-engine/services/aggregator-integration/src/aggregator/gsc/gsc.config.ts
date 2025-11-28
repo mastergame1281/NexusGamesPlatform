@@ -57,32 +57,41 @@ export const GSC_ACTIONS = {
   WALLET_BALANCE: 'getwalletcurrencies'
 };
 
-// Map GSC game types to internal game categories
+// Map GSC game types to internal game categories (GSC+ API v2.0.4)
 export const GSC_GAME_TYPE_MAP: Record<string, string> = {
   'SLOT': 'slot',
   'LIVE_CASINO': 'live',
-  'SPORT_BOOK': 'sports',
-  'FISHING': 'fishing',
-  'POKER': 'poker',
-  'P2P': 'p2p',
-  'LOTTERY': 'lottery',
+  'SPORT_BOOK': 'sport',
   'VIRTUAL_SPORT': 'virtual',
-  'TABLE': 'table',
-  'OTHER': 'other'
+  'LOTTERY': 'lottery',
+  'QIPAI': 'qipai',
+  'P2P': 'p2p',
+  'FISHING': 'fishing',
+  'COCK_FIGHTING': 'cockfighting',
+  'BONUS': 'bonus',
+  'ESPORT': 'esport',
+  'POKER': 'poker',
+  'OTHERS': 'others',
+  'LIVE_CASINO_PREMIUM': 'live_premium'
 };
 
-// Reverse mapping for internal to GSC
+// Reverse mapping for internal to GSC (GSC+ API v2.0.4)
 export const INTERNAL_TO_GSC_GAME_TYPE: Record<string, string> = {
   'slot': 'SLOT',
   'live': 'LIVE_CASINO',
-  'sports': 'SPORT_BOOK',
-  'fishing': 'FISHING',
-  'poker': 'POKER',
-  'p2p': 'P2P',
-  'lottery': 'LOTTERY',
+  'sport': 'SPORT_BOOK',
   'virtual': 'VIRTUAL_SPORT',
-  'table': 'TABLE',
-  'other': 'OTHER'
+  'lottery': 'LOTTERY',
+  'qipai': 'QIPAI',
+  'p2p': 'P2P',
+  'fishing': 'FISHING',
+  'cockfighting': 'COCK_FIGHTING',
+  'bonus': 'BONUS',
+  'esport': 'ESPORT',
+  'poker': 'POKER',
+  'others': 'OTHERS',
+  'other': 'OTHERS',  // backwards compatibility for existing data
+  'live_premium': 'LIVE_CASINO_PREMIUM'
 };
 
 // Currency ratios for GSC (1:1000 for certain currencies)
@@ -349,16 +358,21 @@ export const GSC_LANGUAGE_CODE_MAP: Record<string, number> = {
   'hr-HR': 43,         // Croatian
 };
 
-// Default wagering contribution rates by game type
+// Default wagering contribution rates by game type (GSC+ API v2.0.4)
 export const GSC_DEFAULT_CONTRIBUTION_RATES: Record<string, number> = {
   'slot': 100,
   'live': 10,
-  'table': 10,
-  'poker': 50,
-  'sports': 0,
-  'fishing': 100,
-  'lottery': 0,
+  'sport': 0,
   'virtual': 50,
+  'lottery': 0,
+  'qipai': 50,
   'p2p': 25,
-  'other': 100
+  'fishing': 100,
+  'cockfighting': 50,
+  'bonus': 100,
+  'esport': 0,
+  'poker': 50,
+  'others': 100,
+  'other': 100,  // backwards compatibility
+  'live_premium': 10
 };

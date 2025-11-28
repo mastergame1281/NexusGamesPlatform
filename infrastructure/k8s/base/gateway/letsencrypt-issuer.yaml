@@ -15,6 +15,8 @@ spec:
       selector:
         dnsNames:
         - api.staging.nexusgames.xyz
+        - mmmbet.xyz
+        - www.mmmbet.xyz
     - http01:
         ingress:
           class: kong
@@ -39,6 +41,8 @@ spec:
       selector:
         dnsNames:
         - api.staging.nexusgames.xyz
+        - mmmbet.xyz
+        - www.mmmbet.xyz
     - http01:
         ingress:
           class: kong

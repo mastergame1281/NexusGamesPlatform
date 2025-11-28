@@ -170,12 +170,13 @@ export class GameLaunchService {
     // Generate session password
     const password = this.generateSessionPassword(sessionId);
 
-    // Build launch params
+    // Build launch params - use player currency directly (IDR for IDR games, IDR2 for IDR2 games)
+    // Currency is managed in player profile, no conversion needed
     const launchParams: AggregatorLaunchParams = {
       memberAccount,
       password,
       nickname: player.username,
-      currency: player.currency,  // GSC accepts standard currency codes
+      currency: player.currency,  // Pass player currency directly (IDR or IDR2)
       gameCode: gameMapping.externalId,
       productCode: gameMapping.productCode,
       gameType: this.mapGameType(gameMapping.gameType),
@@ -256,16 +257,13 @@ export class GameLaunchService {
     // Generate session password
     const password = this.generateSessionPassword(sessionId);
 
-    // Convert currency
-    const gscCurrency = this.currencyService.toGscCurrency(player.currency);
-
-    // Launch super lobby via GSC
+    // Launch super lobby via GSC - use player currency directly
     const gscAdapter = this.aggregatorService.getGscAdapter();
     const lobbyUrl = await gscAdapter.launchSuperLobby({
       memberAccount,
       password,
       nickname: player.username,
-      currency: gscCurrency,
+      currency: player.currency,
       languageCode: this.mapLanguage(options.language),
       ip: options.playerIp,
       platform: this.mapPlatform(options.platform),

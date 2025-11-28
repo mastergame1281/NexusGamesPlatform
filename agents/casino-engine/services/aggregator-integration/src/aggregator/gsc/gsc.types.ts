@@ -412,18 +412,22 @@ export enum GscWagerType {
   FREEROUND = 'FREEROUND'
 }
 
-// Game types
+// Game types (GSC+ API v2.0.4)
 export enum GscGameType {
   SLOT = 'SLOT',
   LIVE_CASINO = 'LIVE_CASINO',
   SPORT_BOOK = 'SPORT_BOOK',
-  FISHING = 'FISHING',
-  POKER = 'POKER',
-  P2P = 'P2P',
-  LOTTERY = 'LOTTERY',
   VIRTUAL_SPORT = 'VIRTUAL_SPORT',
-  TABLE = 'TABLE',
-  OTHER = 'OTHER'
+  LOTTERY = 'LOTTERY',
+  QIPAI = 'QIPAI',
+  P2P = 'P2P',
+  FISHING = 'FISHING',
+  COCK_FIGHTING = 'COCK_FIGHTING',
+  BONUS = 'BONUS',
+  ESPORT = 'ESPORT',
+  POKER = 'POKER',
+  OTHERS = 'OTHERS',
+  LIVE_CASINO_PREMIUM = 'LIVE_CASINO_PREMIUM'
 }
 
 // Platform types

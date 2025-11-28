@@ -317,7 +317,7 @@ export class CatalogBuilderService {
       // Update existing game
       game.name = gameName;
       game.status = status;
-      game.type = mapping.gameType || 'other';
+      game.type = mapping.gameType || 'others';
       game.metadata = {
         ...game.metadata,
         gsc: {
@@ -357,7 +357,7 @@ export class CatalogBuilderService {
         externalId: mapping.externalId,
         name: gameName,
         slug: uniqueSlug,
-        type: mapping.gameType || 'other',
+        type: mapping.gameType || 'others',
         status,
         isMobile: true,
         isDemo: true,
@@ -380,7 +380,7 @@ export class CatalogBuilderService {
         externalId: mapping.externalId,
         name: gameName,
         slug,
-        type: mapping.gameType || 'other',
+        type: mapping.gameType || 'others',
         status,
         isMobile: true,
         isDemo: true,
