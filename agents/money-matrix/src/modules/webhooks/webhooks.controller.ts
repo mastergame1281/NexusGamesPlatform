@@ -174,6 +174,21 @@ export class WebhooksController {
   }
 
   /**
+   * Pay2Local-specific webhook endpoint
+   * Handles deposit callbacks from Pay2Local (Bangladesh mobile wallets)
+   */
+  @Post('pay2local')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async handlePay2LocalWebhook(
+    @Body() payload: any,
+    @Headers() headers: Record<string, string>,
+    @Req() req: RawBodyRequest<Request>,
+  ) {
+    return this.handleWebhook('pay2local', payload, headers, req);
+  }
+
+  /**
    * Get signature from headers based on provider
    */
   private getSignature(
@@ -187,6 +202,8 @@ export class WebhooksController {
         return headers['paypal-transmission-sig'] || null;
       case 'crypto':
         return headers['x-signature'] || headers['x-webhook-signature'] || null;
+      case 'pay2local':
+        return headers['x-signature'] || null;
       default:
         return (
           headers['x-signature'] ||
@@ -208,6 +225,10 @@ export class WebhooksController {
         return payload.event_type || 'unknown';
       case 'crypto':
         return payload.type || payload.event || 'unknown';
+      case 'pay2local':
+        return payload.status === 'Success' ? 'deposit.success' :
+               payload.status === 'Failed' ? 'deposit.failed' :
+               'deposit.callback';
       default:
         return payload.type || payload.event_type || payload.event || 'unknown';
     }
@@ -228,6 +249,8 @@ export class WebhooksController {
         return headers['paypal-transmission-id'] || payload.id || '';
       case 'crypto':
         return payload.id || payload.event_id || '';
+      case 'pay2local':
+        return payload.request_id || payload.merchant_payment_id || '';
       default:
         return payload.id || payload.event_id || '';
     }

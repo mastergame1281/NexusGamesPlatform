@@ -417,6 +417,121 @@ export class WebhookProcessorService {
   }
 
   /**
+   * Process Pay2Local webhook event
+   */
+  async processPay2Local(
+    webhookLog: WebhookLog,
+  ): Promise<WebhookProcessingResult> {
+    const { payload } = webhookLog;
+    const status = payload.status;
+
+    this.logger.log(`Processing Pay2Local webhook: status=${status}`);
+
+    // Extract transaction ID from merchant_payment_id (format: TXN_<uuid>)
+    const merchantPaymentId = payload.merchant_payment_id;
+    let transactionId: string | undefined;
+
+    if (merchantPaymentId?.startsWith('TXN_')) {
+      transactionId = merchantPaymentId.substring(4);
+    }
+
+    if (!transactionId) {
+      this.logger.warn(`Pay2Local webhook: could not extract transactionId from ${merchantPaymentId}`);
+      return { success: false, error: 'Could not extract transactionId' };
+    }
+
+    if (status === 'Success' || status === 'Completed') {
+      return this.handlePay2LocalSuccess(webhookLog, payload, transactionId);
+    } else if (status === 'Failed' || status === 'Cancelled') {
+      return this.handlePay2LocalFailed(webhookLog, payload, transactionId);
+    } else {
+      this.logger.log(`Pay2Local: unhandled status ${status}`);
+      return { success: true, action: 'ignored', transactionId };
+    }
+  }
+
+  /**
+   * Handle Pay2Local payment success
+   */
+  private async handlePay2LocalSuccess(
+    webhookLog: WebhookLog,
+    payload: any,
+    transactionId: string,
+  ): Promise<WebhookProcessingResult> {
+    try {
+      const transaction = await this.transactionService.findById(transactionId);
+
+      if (transaction.status === TransactionStatus.SUCCESS) {
+        return { success: true, action: 'already_processed', transactionId };
+      }
+
+      await this.transactionService.updateStatus(transactionId, TransactionStatus.SUCCESS);
+
+      transaction.externalTransactionId = payload.request_id || payload.transaction_id;
+      transaction.completedAt = new Date();
+      await this.transactionService['transactionRepo'].save(transaction);
+
+      if (transaction.type === 'deposit') {
+        await this.creditWalletAfterDeposit(transaction);
+      }
+
+      this.eventEmitter.emit('transaction.webhook.success', {
+        transaction,
+        provider: 'pay2local',
+        externalId: transaction.externalTransactionId,
+        bankType: payload.bank_type,
+        paidAmount: payload.paid_amount,
+        senderNumber: payload.sender_number,
+      });
+
+      webhookLog.relatedTransactionId = transactionId;
+      webhookLog.status = WebhookStatus.PROCESSED;
+      webhookLog.processedAt = new Date();
+      await this.webhookLogRepo.save(webhookLog);
+
+      this.logger.log(`Pay2Local deposit success: ${transactionId}`);
+      return { success: true, transactionId, action: 'completed' };
+    } catch (error) {
+      this.logger.error(`Failed to process Pay2Local success: ${error.message}`);
+      return { success: false, error: error.message, transactionId };
+    }
+  }
+
+  /**
+   * Handle Pay2Local payment failed
+   */
+  private async handlePay2LocalFailed(
+    webhookLog: WebhookLog,
+    payload: any,
+    transactionId: string,
+  ): Promise<WebhookProcessingResult> {
+    try {
+      await this.transactionService.updateStatus(transactionId, TransactionStatus.FAILED);
+
+      const transaction = await this.transactionService.findById(transactionId);
+      transaction.errorCode = 'PAY2LOCAL_FAILED';
+      transaction.errorMessage = payload.message || 'Payment failed';
+      await this.transactionService['transactionRepo'].save(transaction);
+
+      this.eventEmitter.emit('transaction.webhook.failed', {
+        transaction,
+        provider: 'pay2local',
+        reason: transaction.errorMessage,
+      });
+
+      webhookLog.relatedTransactionId = transactionId;
+      webhookLog.status = WebhookStatus.PROCESSED;
+      webhookLog.processedAt = new Date();
+      await this.webhookLogRepo.save(webhookLog);
+
+      this.logger.log(`Pay2Local deposit failed: ${transactionId}`);
+      return { success: true, transactionId, action: 'marked_failed' };
+    } catch (error) {
+      return { success: false, error: error.message, transactionId };
+    }
+  }
+
+  /**
    * Credit wallet after successful deposit
    */
   private async creditWalletAfterDeposit(transaction: any): Promise<void> {
@@ -479,6 +594,9 @@ export class WebhookProcessorService {
           break;
         case 'crypto':
           result = await this.processCrypto(webhookLog);
+          break;
+        case 'pay2local':
+          result = await this.processPay2Local(webhookLog);
           break;
         default:
           result = { success: false, error: `Unknown provider: ${providerCode}` };

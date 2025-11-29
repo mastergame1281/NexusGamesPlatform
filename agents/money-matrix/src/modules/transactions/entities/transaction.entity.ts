@@ -28,7 +28,8 @@ export enum Currency {
   GBP = 'GBP',
   BTC = 'BTC',
   ETH = 'ETH',
-  USDT = 'USDT'
+  USDT = 'USDT',
+  BDT = 'BDT'
 }
 
 @Entity('transactions')

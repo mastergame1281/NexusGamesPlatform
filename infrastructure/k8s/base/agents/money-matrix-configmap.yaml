@@ -18,3 +18,7 @@ data:
   # Application configuration
   log-level: "info"
   node-env: "production"
+
+  # Pay2Local configuration (Bangladesh mobile wallets)
+  pay2local-base-url: "https://api.pay2local.com/api/v1"
+  pay2local-redirect-url: "https://api.nexusgames.xyz/money/api/v1/webhooks/pay2local"

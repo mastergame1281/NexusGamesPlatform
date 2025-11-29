@@ -6,10 +6,12 @@ import { Transaction } from '@modules/transactions/entities/transaction.entity';
 import { StripeProvider } from '../integrations/stripe.provider';
 import { PayPalProvider } from '../integrations/paypal.provider';
 import { CryptoProvider } from '../integrations/crypto.provider';
+import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 
 interface PaymentResult {
   success: boolean;
   externalId?: string;
+  redirectUrl?: string;
   errorCode?: string;
   errorMessage?: string;
   metadata?: Record<string, any>;
@@ -25,6 +27,7 @@ export class ProviderService {
     private readonly stripeProvider: StripeProvider,
     private readonly paypalProvider: PayPalProvider,
     private readonly cryptoProvider: CryptoProvider,
+    private readonly pay2localProvider: Pay2LocalProvider,
   ) {
     this.initializeProviders();
   }
@@ -34,6 +37,7 @@ export class ProviderService {
     this.providers.set('stripe', this.stripeProvider);
     this.providers.set('paypal', this.paypalProvider);
     this.providers.set('crypto', this.cryptoProvider);
+    this.providers.set('pay2local', this.pay2localProvider);
   }
 
   async processPayment(transaction: Transaction, provider: PaymentProvider): Promise<PaymentResult> {
