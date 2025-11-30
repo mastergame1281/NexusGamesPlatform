@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 import { PaymentsService } from './services/payments.service';
+import { PaymentMethodService, PaymentMethodPublicResponse } from '@modules/providers/services/payment-method.service';
 import {
   InitiateDepositDto,
   InitiateWithdrawalDto,
@@ -21,13 +22,49 @@ import {
 } from './dto/payment.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload } from '@common/guards/jwt-auth.guard';
+import { Public } from '@common/decorators/public.decorator';
 import { Currency } from '@modules/transactions/entities/transaction.entity';
 
 @Controller('payments')
 export class PaymentsController {
   private readonly logger = new Logger(PaymentsController.name);
 
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly paymentMethodService: PaymentMethodService,
+  ) {}
+
+  /**
+   * Get available deposit payment methods by currency
+   * GET /api/v1/payments/methods/deposit?currency=BDT&country=BD
+   * Public endpoint - no auth required
+   */
+  @Get('methods/deposit')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async getDepositMethods(
+    @Query('currency') currency: string,
+    @Query('country') country?: string,
+  ): Promise<PaymentMethodPublicResponse[]> {
+    this.logger.log(`Fetching deposit methods for currency: ${currency}, country: ${country || 'any'}`);
+    return this.paymentMethodService.getDepositMethods(currency, country);
+  }
+
+  /**
+   * Get available withdrawal payment methods by currency
+   * GET /api/v1/payments/methods/withdrawal?currency=BDT&country=BD
+   * Public endpoint - no auth required
+   */
+  @Get('methods/withdrawal')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async getWithdrawalMethods(
+    @Query('currency') currency: string,
+    @Query('country') country?: string,
+  ): Promise<PaymentMethodPublicResponse[]> {
+    this.logger.log(`Fetching withdrawal methods for currency: ${currency}, country: ${country || 'any'}`);
+    return this.paymentMethodService.getWithdrawalMethods(currency, country);
+  }
 
   /**
    * Initiate a deposit

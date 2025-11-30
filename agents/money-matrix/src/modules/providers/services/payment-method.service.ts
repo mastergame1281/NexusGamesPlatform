@@ -79,15 +79,24 @@ export class PaymentMethodService {
     }
 
     if (options.currency) {
-      queryBuilder.andWhere(':currency = ANY(pm.supportedCurrencies)', {
-        currency: options.currency.toUpperCase(),
-      });
+      // simple-array is stored as comma-separated TEXT, use LIKE for matching
+      queryBuilder.andWhere(
+        '(pm.supported_currencies LIKE :currencyPattern OR pm.supported_currencies = :currency)',
+        {
+          currency: options.currency.toUpperCase(),
+          currencyPattern: `%${options.currency.toUpperCase()}%`,
+        },
+      );
     }
 
     if (options.country) {
+      // simple-array is stored as comma-separated TEXT, use LIKE for matching
       queryBuilder.andWhere(
-        '(pm.supportedCountries = \'\' OR :country = ANY(pm.supportedCountries))',
-        { country: options.country.toUpperCase() },
+        '(pm.supported_countries = \'\' OR pm.supported_countries IS NULL OR pm.supported_countries LIKE :countryPattern OR pm.supported_countries = :country)',
+        {
+          country: options.country.toUpperCase(),
+          countryPattern: `%${options.country.toUpperCase()}%`,
+        },
       );
     }
 

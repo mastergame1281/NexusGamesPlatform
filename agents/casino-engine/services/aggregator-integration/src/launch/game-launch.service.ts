@@ -101,35 +101,33 @@ export class GameLaunchService {
     // Get member account
     const memberAccount = await this.playerMappingService.getOrCreateMemberAccount(playerId);
 
-    // Get player details
+    // Get player details - always fetch from database to get correct currency
     let player: PlayerData = {
       id: playerId,
       username: memberAccount,
-      currency: options.currency || 'IDR'  // Default to IDR for GSC operator
+      currency: 'IDR'  // Default, will be overwritten by database value
     };
 
-    if (!options.currency) {
-      // Only fetch if currency not provided in options
-      if (this.playerService) {
-        player = await this.playerService.findById(playerId);
-      } else {
-        // Fetch player from GamMatrix Core
-        try {
-          const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
-          const headers: any = {};
-          if (options.authToken) {
-            headers['Authorization'] = options.authToken;
-          }
-          const response = await firstValueFrom(
-            this.httpService.get(`${gammatrixUrl}/api/v1/players/${playerId}`, { headers })
-          );
-          if (response.data) {
-            player.currency = response.data.currency || 'IDR';
-            player.username = response.data.username || memberAccount;
-          }
-        } catch (error) {
-          this.logger.warn(`Failed to fetch player from GamMatrix: ${error.message}, using defaults`);
+    // Always fetch player's currency from database (don't trust frontend payload)
+    if (this.playerService) {
+      player = await this.playerService.findById(playerId);
+    } else {
+      // Fetch player from GamMatrix Core
+      try {
+        const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+        const headers: any = {};
+        if (options.authToken) {
+          headers['Authorization'] = options.authToken;
         }
+        const response = await firstValueFrom(
+          this.httpService.get(`${gammatrixUrl}/api/v1/players/${playerId}`, { headers })
+        );
+        if (response.data) {
+          player.currency = response.data.currency || 'IDR';
+          player.username = response.data.username || memberAccount;
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to fetch player from GamMatrix: ${error.message}, using defaults`);
       }
     }
 

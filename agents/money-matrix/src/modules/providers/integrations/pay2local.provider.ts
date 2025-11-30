@@ -73,6 +73,18 @@ export class Pay2LocalProvider {
     };
   }
 
+  /**
+   * Main entry point for the ProviderService
+   * Delegates to processDeposit for deposits
+   */
+  async processPayment(
+    transaction: Transaction,
+    provider: PaymentProvider,
+  ): Promise<Pay2LocalProviderResponse> {
+    // Pay2Local only supports deposits for now
+    return this.processDeposit(transaction, provider);
+  }
+
   async processDeposit(
     transaction: Transaction,
     provider: PaymentProvider,
