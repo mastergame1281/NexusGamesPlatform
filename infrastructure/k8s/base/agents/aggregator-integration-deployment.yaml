@@ -84,6 +84,13 @@ spec:
           value: IDR
         - name: GSC_IP_WHITELIST
           value: ""
+        # Kafka Configuration
+        - name: KAFKA_ENABLED
+          value: "true"
+        - name: KAFKA_BROKERS
+          value: kafka.messaging:9092
+        - name: KAFKA_CLIENT_ID
+          value: aggregator-integration
         # Reconciliation Settings
         - name: RECONCILIATION_ENABLED
           value: "true"

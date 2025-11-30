@@ -11,6 +11,7 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module';
 import { HealthModule } from './health/health.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { SessionModule } from './session/session.module';
+import { KafkaModule } from './kafka/kafka.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { SessionModule } from './session/session.module';
       })
     }),
     HttpModule,
+    KafkaModule,
     SessionModule,
     ClientsModule,
     AggregatorModule,

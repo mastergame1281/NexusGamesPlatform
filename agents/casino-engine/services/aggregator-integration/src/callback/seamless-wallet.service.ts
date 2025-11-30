@@ -9,6 +9,7 @@ import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
 import { SessionStoreService } from '../session/session-store.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
+import { KafkaService } from '../kafka/kafka.service';
 import {
   BalanceBatchItemDto,
   BalanceBatchResponseDto,
@@ -55,7 +56,8 @@ export class SeamlessWalletService {
     private currencyService: GscCurrencyService,
     private httpService: HttpService,
     private configService: ConfigService,
-    private sessionStoreService: SessionStoreService
+    private sessionStoreService: SessionStoreService,
+    private kafkaService: KafkaService
   ) {
     this.gammatrixCoreUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
   }
@@ -280,6 +282,20 @@ export class SeamlessWalletService {
             payload: tx,
             internalTransactionId: internalTxId
           });
+
+          // Publish bet placed event to Kafka
+          this.kafkaService.publishBetPlaced({
+            playerId,
+            memberAccount: item.member_account,
+            wagerCode: tx.wager_code,
+            roundId: tx.round_id,
+            betAmount: internalAmount,
+            currency: internalCurrency,
+            gameCode: tx.game_code,
+            gameType: item.game_type || 'SLOT',
+            productCode: item.product_code,
+            provider: 'GSC',
+          }).catch(err => this.logger.error(`Kafka bet.placed publish failed: ${err.message}`));
         }
 
         // Get after balance
@@ -408,6 +424,32 @@ export class SeamlessWalletService {
             settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
             internalTransactionId: internalTxId
           });
+
+          // Publish round completed event to Kafka (only for settled wagers)
+          if (tx.wager_status === 'SETTLED') {
+            const betAmountInternal = this.currencyService.fromGscAmount(tx.bet_amount || 0, currency);
+            const validBetInternal = this.currencyService.fromGscAmount(tx.valid_bet_amount || 0, currency);
+            const prizeInternal = this.currencyService.fromGscAmount(tx.prize_amount || 0, currency);
+            const tipInternal = this.currencyService.fromGscAmount(tx.tip_amount || 0, currency);
+
+            this.kafkaService.publishRoundCompleted({
+              playerId,
+              memberAccount: item.member_account,
+              wagerCode: tx.wager_code,
+              roundId: tx.round_id,
+              betAmount: betAmountInternal,
+              validBetAmount: validBetInternal,
+              prizeAmount: prizeInternal,
+              tipAmount: tipInternal,
+              currency: internalCurrency,
+              gameCode: tx.game_code,
+              gameType: item.game_type || 'SLOT',
+              productCode: item.product_code,
+              provider: 'GSC',
+              winAmount: internalAmount,
+              netResult: prizeInternal - betAmountInternal,
+            }).catch(err => this.logger.error(`Kafka round.completed publish failed: ${err.message}`));
+          }
         }
 
         // Get after balance
