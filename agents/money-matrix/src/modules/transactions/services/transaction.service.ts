@@ -223,9 +223,24 @@ export class TransactionService {
       const result = await this.providerService.processPayment(transaction, provider);
 
       if (result.success) {
-        transaction.status = TransactionStatus.SUCCESS;
         transaction.externalTransactionId = result.externalId || '';
-        transaction.completedAt = new Date();
+
+        // Check if this is a redirect-based payment (e.g., Pay2Local, 3DS)
+        if (result.redirectUrl) {
+          // Payment initiated but requires user action (redirect to complete)
+          transaction.status = TransactionStatus.AUTHORIZED;
+          transaction.metadata = {
+            ...transaction.metadata,
+            redirectUrl: result.redirectUrl,
+            actionType: 'redirect',
+            actionData: result.metadata,
+          };
+          this.logger.log(`Transaction ${transaction.id} requires redirect: ${result.redirectUrl}`);
+        } else {
+          // Immediate completion (no redirect required)
+          transaction.status = TransactionStatus.SUCCESS;
+          transaction.completedAt = new Date();
+        }
       } else {
         // Try cascading to next provider
         cascadeAttempted = true;
@@ -248,16 +263,15 @@ export class TransactionService {
       // 4. Post-processing based on result
       if (transaction.status === TransactionStatus.SUCCESS) {
         await this.handleSuccessfulTransaction(updated, effectiveTenantId);
+        this.eventEmitter.emit('transaction.success', updated);
+      } else if (transaction.status === TransactionStatus.AUTHORIZED) {
+        // Redirect-based payment - don't credit wallet yet, wait for webhook
+        this.logger.log(`Transaction ${updated.id} authorized, awaiting user redirect completion`);
+        this.eventEmitter.emit('transaction.authorized', updated);
       } else {
         await this.handleFailedTransaction(updated, effectiveTenantId, cascadeAttempted, providersAttempted);
+        this.eventEmitter.emit('transaction.failed', updated);
       }
-
-      this.eventEmitter.emit(
-        transaction.status === TransactionStatus.SUCCESS
-          ? 'transaction.success'
-          : 'transaction.failed',
-        updated
-      );
 
       return updated;
     } catch (error) {
