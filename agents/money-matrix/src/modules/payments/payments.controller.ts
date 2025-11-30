@@ -10,6 +10,7 @@ import {
   Logger,
   Headers,
   Req,
+  BadRequestException,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { PaymentsService } from './services/payments.service';
@@ -19,11 +20,13 @@ import {
   InitiateWithdrawalDto,
   PaymentStatusResponse,
   PaymentSummaryResponse,
+  H2HSubmitDto,
 } from './dto/payment.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload } from '@common/guards/jwt-auth.guard';
 import { Public } from '@common/decorators/public.decorator';
 import { Currency } from '@modules/transactions/entities/transaction.entity';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 
 @Controller('payments')
 export class PaymentsController {
@@ -32,6 +35,7 @@ export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
     private readonly paymentMethodService: PaymentMethodService,
+    private readonly pay2localProvider: Pay2LocalProvider,
   ) {}
 
   /**
@@ -219,6 +223,114 @@ export class PaymentsController {
     return {
       message: 'Use /api/v1/transactions/me for payment history',
       redirect: '/api/v1/transactions/me',
+    };
+  }
+
+  /**
+   * Check Pay2Local payment status
+   * GET /api/v1/payments/pay2local/status/:requestId
+   */
+  @Get('pay2local/status/:requestId')
+  @HttpCode(HttpStatus.OK)
+  async checkPay2LocalStatus(
+    @Param('requestId') requestId: string,
+    @Query('currency') currency: string = 'BDT',
+    @CurrentUser() user: JwtPayload,
+  ) {
+    this.logger.log(`Checking Pay2Local status for request: ${requestId}`);
+
+    const result = await this.pay2localProvider.checkPaymentStatus(requestId, currency);
+
+    if (!result.success) {
+      throw new BadRequestException(result.errorMessage || 'Failed to check status');
+    }
+
+    return {
+      requestId,
+      status: result.status,
+      requestType: result.data?.request_type,
+      bankType: result.data?.bank_type,
+      serviceType: result.data?.service_type,
+      amount: result.data?.requested_amount,
+      currency: result.data?.currency,
+      notes: result.data?.notes,
+    };
+  }
+
+  /**
+   * Submit H2H transaction for Pay2Local
+   * POST /api/v1/payments/pay2local/h2h/submit
+   * Used when customer has sent money to agent_number and provides their transaction ID
+   */
+  @Post('pay2local/h2h/submit')
+  @HttpCode(HttpStatus.OK)
+  async submitH2HTransaction(
+    @Body() dto: H2HSubmitDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    this.logger.log(`H2H submit from user ${user.sub}: txnId=${dto.transactionId}`);
+
+    if (!dto.merchantPaymentId || !dto.transactionId) {
+      throw new BadRequestException('merchantPaymentId and transactionId are required');
+    }
+
+    const result = await this.pay2localProvider.submitH2HTransaction(
+      dto.merchantPaymentId,
+      dto.transactionId,
+      dto.customerNumber,
+    );
+
+    if (!result.success) {
+      throw new BadRequestException(result.errorMessage || 'Failed to submit H2H transaction');
+    }
+
+    return {
+      success: true,
+      status: result.status,
+      message: result.data?.message,
+      requestedAmount: result.data?.requested_amount,
+      merchantPaymentId: result.data?.merchant_payment_id,
+      agentNumber: result.data?.agent_number,
+    };
+  }
+
+  /**
+   * Get available Pay2Local bank types and service types
+   * GET /api/v1/payments/pay2local/options
+   */
+  @Get('pay2local/options')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async getPay2LocalOptions() {
+    return {
+      bankTypes: [
+        { code: 'Bkash', name: 'bKash', icon: 'bkash', active: true },
+        { code: 'Nagad', name: 'Nagad', icon: 'nagad', active: true },
+        { code: 'Upay', name: 'Upay', icon: 'upay', active: false },
+        { code: 'Rocket', name: 'Rocket', icon: 'rocket', active: false },
+      ],
+      serviceTypes: [
+        {
+          code: 'p2c_qr',
+          name: 'QR Code Payment',
+          description: 'Pay via QR code on Pay2Local page',
+          supportedBanks: ['Bkash', 'Nagad'],
+        },
+        {
+          code: 'p2p_agent',
+          name: 'Agent Payment (H2H)',
+          description: 'Send to agent number and submit transaction ID',
+          supportedBanks: ['Bkash', 'Nagad', 'Upay', 'Rocket'],
+        },
+        {
+          code: 'p2c_api',
+          name: 'Direct API',
+          description: 'Direct integration',
+          supportedBanks: ['Bkash'],
+        },
+      ],
+      currency: 'BDT',
+      country: 'BD',
     };
   }
 }

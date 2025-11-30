@@ -418,21 +418,27 @@ export class WebhookProcessorService {
 
   /**
    * Process Pay2Local webhook event
+   * Handles both deposit (TXN_) and withdrawal (WD_) transactions
    */
   async processPay2Local(
     webhookLog: WebhookLog,
   ): Promise<WebhookProcessingResult> {
     const { payload } = webhookLog;
-    const status = payload.status;
+    const status = payload.status || payload.request_status;
 
     this.logger.log(`Processing Pay2Local webhook: status=${status}`);
 
-    // Extract transaction ID from merchant_payment_id (format: TXN_<uuid>)
+    // Extract transaction ID from merchant_payment_id
+    // Format: TXN_<uuid> for deposits, WD_<uuid> for withdrawals
     const merchantPaymentId = payload.merchant_payment_id;
     let transactionId: string | undefined;
+    let isWithdrawal = false;
 
     if (merchantPaymentId?.startsWith('TXN_')) {
       transactionId = merchantPaymentId.substring(4);
+    } else if (merchantPaymentId?.startsWith('WD_')) {
+      transactionId = merchantPaymentId.substring(3);
+      isWithdrawal = true;
     }
 
     if (!transactionId) {
@@ -440,10 +446,20 @@ export class WebhookProcessorService {
       return { success: false, error: 'Could not extract transactionId' };
     }
 
-    if (status === 'Success' || status === 'Completed') {
+    // Handle based on status
+    if (status === 'Success' || status === 'Completed' || status === 'Approved') {
+      if (isWithdrawal) {
+        return this.handlePay2LocalWithdrawalSuccess(webhookLog, payload, transactionId);
+      }
       return this.handlePay2LocalSuccess(webhookLog, payload, transactionId);
-    } else if (status === 'Failed' || status === 'Cancelled') {
+    } else if (status === 'Failed' || status === 'Cancelled' || status === 'Rejected') {
+      if (isWithdrawal) {
+        return this.handlePay2LocalWithdrawalFailed(webhookLog, payload, transactionId);
+      }
       return this.handlePay2LocalFailed(webhookLog, payload, transactionId);
+    } else if (status === 'Pending') {
+      this.logger.log(`Pay2Local: transaction ${transactionId} still pending`);
+      return { success: true, action: 'pending', transactionId };
     } else {
       this.logger.log(`Pay2Local: unhandled status ${status}`);
       return { success: true, action: 'ignored', transactionId };
@@ -525,6 +541,100 @@ export class WebhookProcessorService {
       await this.webhookLogRepo.save(webhookLog);
 
       this.logger.log(`Pay2Local deposit failed: ${transactionId}`);
+      return { success: true, transactionId, action: 'marked_failed' };
+    } catch (error) {
+      return { success: false, error: error.message, transactionId };
+    }
+  }
+
+  /**
+   * Handle Pay2Local withdrawal success
+   */
+  private async handlePay2LocalWithdrawalSuccess(
+    webhookLog: WebhookLog,
+    payload: any,
+    transactionId: string,
+  ): Promise<WebhookProcessingResult> {
+    try {
+      const transaction = await this.transactionService.findById(transactionId);
+
+      if (transaction.status === TransactionStatus.SUCCESS) {
+        return { success: true, action: 'already_processed', transactionId };
+      }
+
+      await this.transactionService.updateStatus(transactionId, TransactionStatus.SUCCESS);
+
+      transaction.externalTransactionId = payload.request_id || payload.transaction_id;
+      transaction.completedAt = new Date();
+      await this.transactionService['transactionRepo'].save(transaction);
+
+      // For withdrawals, funds were already reserved, now confirm the deduction
+      // The wallet was debited when withdrawal was initiated, no further action needed
+
+      this.eventEmitter.emit('transaction.webhook.success', {
+        transaction,
+        provider: 'pay2local',
+        externalId: transaction.externalTransactionId,
+        bankType: payload.bank_type,
+        requestType: 'Withdraw',
+      });
+
+      webhookLog.relatedTransactionId = transactionId;
+      webhookLog.status = WebhookStatus.PROCESSED;
+      webhookLog.processedAt = new Date();
+      await this.webhookLogRepo.save(webhookLog);
+
+      this.logger.log(`Pay2Local withdrawal success: ${transactionId}`);
+      return { success: true, transactionId, action: 'completed' };
+    } catch (error) {
+      this.logger.error(`Failed to process Pay2Local withdrawal success: ${error.message}`);
+      return { success: false, error: error.message, transactionId };
+    }
+  }
+
+  /**
+   * Handle Pay2Local withdrawal failed
+   * Release reserved funds back to user's wallet
+   */
+  private async handlePay2LocalWithdrawalFailed(
+    webhookLog: WebhookLog,
+    payload: any,
+    transactionId: string,
+  ): Promise<WebhookProcessingResult> {
+    try {
+      await this.transactionService.updateStatus(transactionId, TransactionStatus.FAILED);
+
+      const transaction = await this.transactionService.findById(transactionId);
+      transaction.errorCode = 'PAY2LOCAL_WITHDRAWAL_FAILED';
+      transaction.errorMessage = payload.message || payload.notes || 'Withdrawal failed';
+      await this.transactionService['transactionRepo'].save(transaction);
+
+      // Release reserved funds back to user's wallet
+      if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
+        try {
+          await this.gammatrixClient.releaseFunds(
+            transaction.metadata.walletId,
+            parseFloat(transaction.amount),
+          );
+          this.logger.log(`Released funds for failed withdrawal: ${transactionId}`);
+        } catch (releaseError) {
+          this.logger.error(`Failed to release funds for ${transactionId}: ${releaseError.message}`);
+        }
+      }
+
+      this.eventEmitter.emit('transaction.webhook.failed', {
+        transaction,
+        provider: 'pay2local',
+        reason: transaction.errorMessage,
+        requestType: 'Withdraw',
+      });
+
+      webhookLog.relatedTransactionId = transactionId;
+      webhookLog.status = WebhookStatus.PROCESSED;
+      webhookLog.processedAt = new Date();
+      await this.webhookLogRepo.save(webhookLog);
+
+      this.logger.log(`Pay2Local withdrawal failed: ${transactionId}`);
       return { success: true, transactionId, action: 'marked_failed' };
     } catch (error) {
       return { success: false, error: error.message, transactionId };

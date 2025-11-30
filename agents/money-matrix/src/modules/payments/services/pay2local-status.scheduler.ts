@@ -1,0 +1,255 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In, LessThan, MoreThan } from 'typeorm';
+import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
+import { TransactionService } from '@modules/transactions/services/transaction.service';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
+@Injectable()
+export class Pay2LocalStatusScheduler implements OnModuleInit {
+  private readonly logger = new Logger(Pay2LocalStatusScheduler.name);
+  private isRunning = false;
+
+  // Timeout for pending transactions (15 minutes)
+  private readonly pendingTimeoutMs = 15 * 60 * 1000;
+
+  constructor(
+    @InjectRepository(Transaction)
+    private readonly transactionRepo: Repository<Transaction>,
+    private readonly pay2localProvider: Pay2LocalProvider,
+    private readonly transactionService: TransactionService,
+    private readonly gammatrixClient: GammatrixCoreClient,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  onModuleInit() {
+    this.logger.log('Pay2Local Status Scheduler initialized');
+  }
+
+  /**
+   * Check pending Pay2Local transactions every 30 seconds
+   */
+  @Cron(CronExpression.EVERY_30_SECONDS)
+  async checkPendingTransactions() {
+    if (this.isRunning) {
+      this.logger.debug('Status check already running, skipping...');
+      return;
+    }
+
+    this.isRunning = true;
+
+    try {
+      // Find pending Pay2Local transactions
+      const pendingTransactions = await this.transactionRepo.find({
+        where: {
+          status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
+          paymentMethod: In(['pay2local', 'bkash', 'nagad', 'upay', 'rocket']),
+          createdAt: MoreThan(new Date(Date.now() - this.pendingTimeoutMs)),
+        },
+        order: { createdAt: 'ASC' },
+        take: 50, // Process max 50 at a time
+      });
+
+      if (pendingTransactions.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Checking status for ${pendingTransactions.length} pending Pay2Local transactions`);
+
+      for (const transaction of pendingTransactions) {
+        await this.checkTransactionStatus(transaction);
+      }
+    } catch (error) {
+      this.logger.error(`Error checking pending transactions: ${error.message}`);
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
+  /**
+   * Mark timed out transactions as failed every 5 minutes
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async markTimedOutTransactions() {
+    try {
+      const timedOutTransactions = await this.transactionRepo.find({
+        where: {
+          status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
+          paymentMethod: In(['pay2local', 'bkash', 'nagad', 'upay', 'rocket']),
+          createdAt: LessThan(new Date(Date.now() - this.pendingTimeoutMs)),
+        },
+        take: 100,
+      });
+
+      if (timedOutTransactions.length === 0) {
+        return;
+      }
+
+      this.logger.log(`Marking ${timedOutTransactions.length} timed out Pay2Local transactions as failed`);
+
+      for (const transaction of timedOutTransactions) {
+        await this.markTransactionTimedOut(transaction);
+      }
+    } catch (error) {
+      this.logger.error(`Error marking timed out transactions: ${error.message}`);
+    }
+  }
+
+  /**
+   * Check single transaction status
+   */
+  private async checkTransactionStatus(transaction: Transaction): Promise<void> {
+    const requestId = transaction.externalTransactionId || transaction.metadata?.requestId;
+
+    if (!requestId) {
+      this.logger.warn(`Transaction ${transaction.id} has no request_id for status check`);
+      return;
+    }
+
+    try {
+      const result = await this.pay2localProvider.checkPaymentStatus(requestId, 'BDT');
+
+      if (!result.success) {
+        this.logger.warn(`Failed to check status for ${transaction.id}: ${result.errorMessage}`);
+        return;
+      }
+
+      const status = result.status;
+      this.logger.debug(`Transaction ${transaction.id} status: ${status}`);
+
+      if (status === 'Approved' || status === 'Success' || status === 'Completed') {
+        await this.handleTransactionSuccess(transaction, result.data);
+      } else if (status === 'Rejected' || status === 'Failed' || status === 'Cancelled') {
+        await this.handleTransactionFailed(transaction, result.data);
+      }
+      // For 'Pending' status, do nothing - will check again next cycle
+    } catch (error) {
+      this.logger.error(`Error checking status for ${transaction.id}: ${error.message}`);
+    }
+  }
+
+  /**
+   * Handle successful transaction
+   */
+  private async handleTransactionSuccess(transaction: Transaction, data: any): Promise<void> {
+    if (transaction.status === TransactionStatus.SUCCESS) {
+      return; // Already processed
+    }
+
+    this.logger.log(`Transaction ${transaction.id} completed successfully via status poll`);
+
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
+
+    transaction.completedAt = new Date();
+    await this.transactionRepo.save(transaction);
+
+    // Credit wallet for deposits
+    if (transaction.type === 'deposit') {
+      await this.creditWallet(transaction);
+    }
+
+    this.eventEmitter.emit('transaction.status.success', {
+      transaction,
+      provider: 'pay2local',
+      source: 'status_poll',
+    });
+  }
+
+  /**
+   * Handle failed transaction
+   */
+  private async handleTransactionFailed(transaction: Transaction, data: any): Promise<void> {
+    if (transaction.status === TransactionStatus.FAILED) {
+      return; // Already processed
+    }
+
+    this.logger.log(`Transaction ${transaction.id} failed via status poll`);
+
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+
+    transaction.errorCode = 'PAY2LOCAL_FAILED';
+    transaction.errorMessage = data?.notes || 'Payment rejected';
+    await this.transactionRepo.save(transaction);
+
+    // Release funds for failed withdrawals
+    if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
+      await this.releaseFunds(transaction);
+    }
+
+    this.eventEmitter.emit('transaction.status.failed', {
+      transaction,
+      provider: 'pay2local',
+      source: 'status_poll',
+    });
+  }
+
+  /**
+   * Mark transaction as timed out
+   */
+  private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
+    this.logger.log(`Transaction ${transaction.id} timed out`);
+
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+
+    transaction.errorCode = 'TIMEOUT';
+    transaction.errorMessage = 'Transaction timed out after 15 minutes';
+    await this.transactionRepo.save(transaction);
+
+    // Release funds for timed out withdrawals
+    if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
+      await this.releaseFunds(transaction);
+    }
+
+    this.eventEmitter.emit('transaction.status.timeout', {
+      transaction,
+      provider: 'pay2local',
+    });
+  }
+
+  /**
+   * Credit wallet after successful deposit
+   */
+  private async creditWallet(transaction: Transaction): Promise<void> {
+    const walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      this.logger.warn(`No walletId for transaction ${transaction.id}`);
+      return;
+    }
+
+    try {
+      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+        transactionId: transaction.id,
+        source: 'DEPOSIT',
+        providerCode: 'pay2local',
+        externalTransactionId: transaction.externalTransactionId,
+        description: `Deposit via ${transaction.paymentMethod}`,
+      });
+
+      this.logger.log(`Credited wallet for transaction ${transaction.id}`);
+    } catch (error) {
+      this.logger.error(`Failed to credit wallet for ${transaction.id}: ${error.message}`);
+    }
+  }
+
+  /**
+   * Release reserved funds for failed withdrawal
+   */
+  private async releaseFunds(transaction: Transaction): Promise<void> {
+    const walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      return;
+    }
+
+    try {
+      await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+      this.logger.log(`Released funds for failed withdrawal ${transaction.id}`);
+    } catch (error) {
+      this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
+    }
+  }
+}

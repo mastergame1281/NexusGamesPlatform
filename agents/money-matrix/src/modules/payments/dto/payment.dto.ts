@@ -69,6 +69,11 @@ export class InitiateWithdrawalDto {
     // E-wallet details
     email?: string;
     phone?: string;
+    // Pay2Local (Bangladesh) details
+    bankType?: string; // Bkash, Nagad, Upay, Rocket
+    serviceType?: string; // p2p_agent, p2c_qr, p2c_api
+    custPhone?: string; // Customer's wallet phone number
+    phoneNumber?: string; // Alias for custPhone
   };
 
   @IsObject()
@@ -124,4 +129,22 @@ export class PaymentSummaryResponse {
   processingTime: string | null;
   isValid: boolean;
   validationError?: string;
+}
+
+/**
+ * H2H (Host-to-Host) Submit DTO for Pay2Local
+ * Used when customer has sent money to agent_number and provides their transaction ID
+ */
+export class H2HSubmitDto {
+  @IsString()
+  @IsNotEmpty()
+  merchantPaymentId: string; // Format: TXN_<uuid>
+
+  @IsString()
+  @IsNotEmpty()
+  transactionId: string; // Customer's transaction ID from their wallet
+
+  @IsString()
+  @IsOptional()
+  customerNumber?: string; // Customer's phone number (optional)
 }
