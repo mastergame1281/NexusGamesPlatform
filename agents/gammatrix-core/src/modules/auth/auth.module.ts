@@ -13,6 +13,7 @@ import { Session } from '../session/entities/session.entity';
 import { Admin } from './entities/admin.entity';
 import { PlayerModule } from '../player/player.module';
 import { SessionModule } from '../session/session.module';
+import { WalletModule } from '../wallet/wallet.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { SessionModule } from '../session/session.module';
     TypeOrmModule.forFeature([Player, Session, Admin]),
     PlayerModule,
     SessionModule,
+    WalletModule,
   ],
   providers: [AuthService, JwtStrategy, LocalStrategy, ServiceAuthGuard],
   controllers: [AuthController],

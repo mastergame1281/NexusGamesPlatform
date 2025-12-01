@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,9 +10,13 @@ import { Admin, AdminStatus } from './entities/admin.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
+import { WalletService } from '../wallet/wallet.service';
+import { WalletType } from '../wallet/entities/wallet.entity';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
@@ -22,6 +26,7 @@ export class AuthService {
     private adminRepo: Repository<Admin>,
     private jwtService: JwtService,
     private config: ConfigService,
+    private walletService: WalletService,
   ) {}
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
@@ -34,7 +39,23 @@ export class AuthService {
       tenantId: dto.tenantId || 'default',
     });
 
-    return this.playerRepo.save(player);
+    const savedPlayer = await this.playerRepo.save(player);
+
+    // Auto-create default wallet for new player using currency from registration
+    const currency = dto.currency || 'IDR';
+    try {
+      await this.walletService.createWallet(
+        savedPlayer.id,
+        currency,
+        WalletType.REAL_MONEY,
+      );
+      this.logger.log(`Created ${currency} wallet for player ${savedPlayer.id}`);
+    } catch (error) {
+      // Log but don't fail registration if wallet creation fails
+      this.logger.error(`Failed to create wallet for player ${savedPlayer.id}: ${error.message}`);
+    }
+
+    return savedPlayer;
   }
 
   async login(dto: LoginDto, ip: string, userAgent: string) {

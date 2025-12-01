@@ -71,8 +71,29 @@ export class WithdrawTransactionDto {
   @IsString()
   id: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   amount: number;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
+  @IsNumber()
+  @IsOptional()
+  bet_amount?: number;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
+  @IsNumber()
+  @IsOptional()
+  valid_bet_amount?: number;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
+  @IsNumber()
+  @IsOptional()
+  prize_amount?: number;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
+  @IsNumber()
+  @IsOptional()
+  tip_amount?: number;
 
   @IsString()
   action: string;
@@ -96,6 +117,14 @@ export class WithdrawTransactionDto {
   @IsString()
   @IsOptional()
   channel_code?: string;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
+  @IsNumber()
+  @IsOptional()
+  settled_at?: number;
+
+  @IsOptional()
+  payload?: any;
 }
 
 export class WithdrawBatchItemDto {
@@ -160,6 +189,7 @@ export class DepositTransactionDto {
   @IsString()
   id: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   amount: number;
 
@@ -179,18 +209,22 @@ export class DepositTransactionDto {
   @IsString()
   game_code: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   @IsOptional()
   bet_amount?: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   @IsOptional()
   valid_bet_amount?: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   @IsOptional()
   prize_amount?: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
   @IsOptional()
   tip_amount?: number;
@@ -201,6 +235,14 @@ export class DepositTransactionDto {
   @IsString()
   @IsOptional()
   channel_code?: string;
+
+  @Transform(({ value }) => typeof value === 'string' ? parseInt(value, 10) : value)
+  @IsNumber()
+  @IsOptional()
+  settled_at?: number;
+
+  @IsOptional()
+  payload?: any;
 }
 
 export class DepositBatchItemDto {
