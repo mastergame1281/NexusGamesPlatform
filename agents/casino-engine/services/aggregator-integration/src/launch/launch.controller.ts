@@ -22,7 +22,16 @@ class LaunchGameDto {
   playerId: string;
 
   @IsString()
-  gameId: string;
+  @IsOptional()
+  gameId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  productCode?: number;
+
+  @IsString()
+  @IsOptional()
+  gameType?: string;
 
   @IsString()
   @IsOptional()
@@ -66,6 +75,38 @@ class LaunchSuperLobbyDto {
   @IsString()
   @IsOptional()
   returnUrl?: string;
+}
+
+
+// DTO for launching products directly (without gameId) - for SPORT_BOOK products
+class LaunchProductDto {
+  @IsString()
+  playerId: string;
+
+  @IsNumber()
+  productCode: number;
+
+  @IsString()
+  gameType: string;
+
+  @IsString()
+  @IsOptional()
+  language?: string;
+
+  @IsString()
+  @IsOptional()
+  platform?: string;
+
+  @IsString()
+  playerIp: string;
+
+  @IsString()
+  @IsOptional()
+  returnUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
 }
 
 class BetValueDto {
@@ -119,34 +160,54 @@ export class LaunchController {
   ) {}
 
   /**
-   * Launch a game
+   * Launch a game or product directly
+   * - With gameId: launches specific game
+   * - With productCode + gameType (no gameId): launches product directly (for SPORT_BOOK)
    */
   @Post('game')
   async launchGame(@Body() dto: LaunchGameDto, @Headers('authorization') authHeader?: string) {
-    this.logger.log(`Launching game ${dto.gameId} for player ${dto.playerId}`);
+    const options: LaunchOptions = {
+      language: dto.language,
+      platform: dto.platform,
+      playerIp: dto.playerIp,
+      returnUrl: dto.returnUrl,
+      currency: dto.currency,
+      authToken: authHeader
+    };
 
     try {
-      const options: LaunchOptions = {
-        language: dto.language,
-        platform: dto.platform,
-        playerIp: dto.playerIp,
-        returnUrl: dto.returnUrl,
-        currency: dto.currency,
-        authToken: authHeader
-      };
+      let result;
 
-      const result = await this.gameLaunchService.launchGame(
-        dto.playerId,
-        dto.gameId,
-        options
-      );
+      // Product launch (SPORT_BOOK products without gameList)
+      if (dto.productCode && dto.gameType && !dto.gameId) {
+        this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${dto.playerId}`);
+        result = await this.gameLaunchService.launchProduct(
+          dto.playerId,
+          dto.productCode,
+          dto.gameType,
+          options
+        );
+      } else if (dto.gameId) {
+        // Standard game launch
+        this.logger.log(`Launching game ${dto.gameId} for player ${dto.playerId}`);
+        result = await this.gameLaunchService.launchGame(
+          dto.playerId,
+          dto.gameId,
+          options
+        );
+      } else {
+        throw new HttpException(
+          { success: false, message: 'Either gameId or productCode/gameType required' },
+          HttpStatus.BAD_REQUEST
+        );
+      }
 
       return {
         success: true,
         data: result
       };
     } catch (error) {
-      this.logger.error('Failed to launch game', error);
+      this.logger.error('Failed to launch', error);
       throw new HttpException(
         {
           success: false,
@@ -189,6 +250,48 @@ export class LaunchController {
       );
     }
   }
+
+  /**
+   * Launch a product directly (without gameId) - for SPORT_BOOK products
+   */
+  @Post('product')
+  async launchProduct(@Body() dto: LaunchProductDto, @Headers('authorization') authHeader?: string) {
+    this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${dto.playerId}`);
+
+    try {
+      const options: LaunchOptions = {
+        language: dto.language,
+        platform: dto.platform,
+        playerIp: dto.playerIp,
+        returnUrl: dto.returnUrl,
+        currency: dto.currency,
+        authToken: authHeader
+      };
+
+      const result = await this.gameLaunchService.launchProduct(
+        dto.playerId,
+        dto.productCode,
+        dto.gameType,
+        options
+      );
+
+      return {
+        success: true,
+        data: result
+      };
+    } catch (error) {
+      this.logger.error('Failed to launch product', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+
 
   /**
    * Get game history URL

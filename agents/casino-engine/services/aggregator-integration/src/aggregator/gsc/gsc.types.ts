@@ -18,7 +18,7 @@ export interface GscLaunchGameRequest extends GscBaseRequest {
   password: string;
   nickname: string;
   currency: string;
-  game_code: string;
+  game_code?: string | null;  // Optional for SPORT_BOOK
   product_code: number;
   game_type: string;
   language_code: string;

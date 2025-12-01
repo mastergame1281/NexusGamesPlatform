@@ -277,6 +277,113 @@ export class GameLaunchService {
   }
 
   /**
+   * Launch a product directly (without gameId) - for SPORT_BOOK and other products without gameList
+   */
+  async launchProduct(
+    playerId: string,
+    productCode: number,
+    gameType: string,
+    options: LaunchOptions
+  ): Promise<LaunchResult> {
+    // Get member account
+    const memberAccount = await this.playerMappingService.getOrCreateMemberAccount(playerId);
+
+    // Get player details
+    let player: PlayerData = {
+      id: playerId,
+      username: memberAccount,
+      currency: 'IDR'
+    };
+
+    // Fetch player's currency from database
+    if (this.playerService) {
+      player = await this.playerService.findById(playerId);
+    } else {
+      try {
+        const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+        const headers: any = {};
+        if (options.authToken) {
+          headers['Authorization'] = options.authToken;
+        }
+        const response = await firstValueFrom(
+          this.httpService.get(`${gammatrixUrl}/api/v1/players/${playerId}`, { headers })
+        );
+        if (response.data) {
+          player.currency = response.data.currency || 'IDR';
+          player.username = response.data.username || memberAccount;
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to fetch player from GamMatrix: ${error.message}, using defaults`);
+      }
+    }
+
+    // Create session
+    let sessionId: string = crypto.randomUUID();
+
+    if (this.sessionService) {
+      const session = await this.sessionService.create({
+        playerId,
+        gameId: `product-${productCode}`,
+        metadata: {
+          aggregator: 'GSC',
+          productCode,
+          gameType,
+          directProductLaunch: true
+        }
+      });
+      sessionId = session.id;
+    }
+
+    // Generate session password
+    const password = this.generateSessionPassword(sessionId);
+
+    // Build launch params - no gameCode for direct product launch
+    const launchParams: AggregatorLaunchParams = {
+      memberAccount,
+      password,
+      nickname: player.username,
+      currency: player.currency,
+      gameCode: null,  // No game code for direct product launch
+      productCode,
+      gameType: this.mapGameType(gameType),
+      languageCode: this.mapLanguage(options.language),
+      ip: options.playerIp,
+      platform: this.mapPlatform(options.platform),
+      operatorLobbyUrl: options.returnUrl || this.configService.get('DEFAULT_LOBBY_URL')
+    };
+
+    // Launch via GSC
+    const gscAdapter = this.aggregatorService.getGscAdapter();
+    const gameUrl = await gscAdapter.launchGame(launchParams);
+
+    // Store session with JWT for callbacks
+    if (options.authToken) {
+      try {
+        await this.sessionStoreService.storeSession({
+          sessionId,
+          playerId,
+          memberAccount,
+          authToken: options.authToken,
+          gameId: `product-${productCode}`,
+          currency: player.currency
+        });
+        this.logger.log(`Stored JWT session for ${playerId} (product: ${productCode})`);
+      } catch (error) {
+        this.logger.warn(`Failed to store session: ${error.message}`);
+      }
+    }
+
+    this.logger.log(`Launched product ${productCode} for player ${playerId}`);
+
+    return {
+      url: gameUrl,
+      sessionId
+    };
+  }
+
+
+
+  /**
    * Get game history URL
    */
   async getGameHistory(wagerCode: string): Promise<string> {

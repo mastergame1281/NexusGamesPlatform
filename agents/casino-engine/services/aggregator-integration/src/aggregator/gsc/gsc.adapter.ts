@@ -235,7 +235,7 @@ export class GscAdapter extends BaseAggregatorAdapter {
       password: params.password,
       nickname: params.nickname,
       currency: params.currency,
-      game_code: params.gameCode,
+      ...(params.gameCode ? { game_code: params.gameCode } : {}),  // Optional for SPORT_BOOK
       product_code: params.productCode,
       game_type: params.gameType,
       language_code: params.languageCode,

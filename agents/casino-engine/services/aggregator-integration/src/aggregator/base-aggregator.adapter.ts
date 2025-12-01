@@ -43,7 +43,7 @@ export interface AggregatorLaunchParams {
   password: string;
   nickname: string;
   currency: string;
-  gameCode: string;
+  gameCode?: string | null;  // Optional for SPORT_BOOK
   productCode: number;
   gameType: string;
   languageCode: string;
