@@ -9,12 +9,26 @@ import {
 import Decimal from 'decimal.js';
 
 export interface PaymentMethodListOptions {
+  page?: number;
+  limit?: number;
   currency?: string;
   country?: string;
   type?: PaymentMethodType;
   supportsDeposit?: boolean;
   supportsWithdrawal?: boolean;
   includeInactive?: boolean;
+  isActive?: boolean;
+  search?: string;
+}
+
+export interface PaginatedPaymentMethodsResponse {
+  data: PaymentMethodPublicResponse[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface PaymentMethodPublicResponse {
@@ -61,19 +75,33 @@ export class PaymentMethodService {
   ) {}
 
   /**
-   * Get all available payment methods
+   * Get all available payment methods (without pagination - legacy)
    */
   async findAll(options: PaymentMethodListOptions = {}): Promise<PaymentMethodPublicResponse[]> {
+    const result = await this.findAllPaginated(options);
+    return result.data;
+  }
+
+  /**
+   * Get all available payment methods with pagination
+   */
+  async findAllPaginated(options: PaymentMethodListOptions = {}): Promise<PaginatedPaymentMethodsResponse> {
+    const { page = 0, limit = 20, search } = options;
+
     const queryBuilder = this.paymentMethodRepo
       .createQueryBuilder('pm')
-      .leftJoinAndSelect('pm.provider', 'provider')
-      .where('pm.isActive = :isActive', { isActive: true });
+      .leftJoinAndSelect('pm.provider', 'provider');
+
+    // Base active filter
+    if (options.isActive !== false) {
+      queryBuilder.where('pm.isActive = :isActive', { isActive: true });
+    }
 
     if (!options.includeInactive) {
       queryBuilder.andWhere('pm.status = :status', {
         status: PaymentMethodStatus.ACTIVE,
       });
-      queryBuilder.andWhere('provider.isActive = :providerActive', {
+      queryBuilder.andWhere('(provider.isActive = :providerActive OR provider.id IS NULL)', {
         providerActive: true,
       });
     }
@@ -116,11 +144,32 @@ export class PaymentMethodService {
       });
     }
 
+    if (search) {
+      queryBuilder.andWhere(
+        '(pm.name ILIKE :search OR pm.displayName ILIKE :search OR pm.code ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
     queryBuilder.orderBy('pm.displayOrder', 'ASC');
+
+    // Get total count
+    const total = await queryBuilder.getCount();
+
+    // Apply pagination
+    queryBuilder.skip(page * limit).take(limit);
 
     const methods = await queryBuilder.getMany();
 
-    return methods.map((m) => this.toPublicResponse(m));
+    return {
+      data: methods.map((m) => this.toPublicResponse(m)),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   /**

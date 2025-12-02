@@ -53,35 +53,47 @@ export class PaymentMethodsController {
   constructor(private readonly paymentMethodService: PaymentMethodService) {}
 
   /**
-   * Get all available payment methods
+   * Get all available payment methods with pagination
    * GET /api/v1/payments/methods
    *
    * Query params:
+   * - page: Page number (0-indexed, default: 0)
+   * - limit: Items per page (default: 20, max: 100)
    * - currency: Filter by supported currency (e.g., USD, EUR)
    * - country: Filter by supported country (e.g., US, GB)
    * - type: Filter by method type (credit_card, bank_transfer, etc.)
    * - deposit: Filter methods that support deposits (true/false)
    * - withdrawal: Filter methods that support withdrawals (true/false)
+   * - search: Search by name or code
    */
   @Get()
   @Public() // Payment methods can be viewed without auth
   @HttpCode(HttpStatus.OK)
   async getAllMethods(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
     @Query('currency') currency?: string,
     @Query('country') country?: string,
     @Query('type') type?: PaymentMethodType,
     @Query('deposit') deposit?: string,
     @Query('withdrawal') withdrawal?: string,
+    @Query('search') search?: string,
+    @Query('isActive') isActive?: string,
   ) {
-    const options: PaymentMethodListOptions = {};
+    const options: PaymentMethodListOptions = {
+      page: page ? parseInt(page, 10) : 0,
+      limit: limit ? Math.min(parseInt(limit, 10), 100) : 20,
+    };
 
     if (currency) options.currency = currency;
     if (country) options.country = country;
     if (type) options.type = type;
     if (deposit !== undefined) options.supportsDeposit = deposit === 'true';
     if (withdrawal !== undefined) options.supportsWithdrawal = withdrawal === 'true';
+    if (search) options.search = search;
+    if (isActive !== undefined) options.isActive = isActive === 'true';
 
-    return this.paymentMethodService.findAll(options);
+    return this.paymentMethodService.findAllPaginated(options);
   }
 
   /**
