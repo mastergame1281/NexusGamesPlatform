@@ -17,7 +17,7 @@ export class BannerService {
     imageUrl: string;
     campaignId?: string;
   }) {
-    const trackingUrl = await this.linkGenerator.generateTrackingUrl({
+    const trackingLink = await this.linkGenerator.generateTrackingUrl({
       affiliateId: data.affiliateId,
       campaignId: data.campaignId,
       materialType: 'BANNER',
@@ -25,7 +25,7 @@ export class BannerService {
 
     const embedCode = this.generateEmbedCode({
       imageUrl: data.imageUrl,
-      trackingUrl,
+      trackingUrl: trackingLink.url,
       width: data.width,
       height: data.height,
       alt: data.name,
@@ -36,7 +36,7 @@ export class BannerService {
         affiliateId: data.affiliateId,
         type: 'BANNER',
         name: data.name,
-        trackingUrl,
+        trackingUrl: trackingLink.url,
         embedCode,
         imageUrl: data.imageUrl,
         width: data.width,

@@ -134,28 +134,25 @@ export class HierarchyService {
   }
 
   async getNetworkStats(affiliateId: string) {
-    const totalDownline = await this.countTotalDownline(affiliateId);
-
-    const directChildren = await this.prisma.affiliate.count({
-      where: { parentId: affiliateId },
-    });
-
-    const activeDownline = await this.prisma.affiliate.count({
-      where: {
-        parentId: affiliateId,
-        status: 'ACTIVE',
-      },
-    });
-
-    const totalPlayers = await this.prisma.playerAttribution.count({
-      where: { affiliateId },
-    });
+    const [totalDownline, directChildren, activeDownline, totalPlayers, revenueData] =
+      await Promise.all([
+        this.countTotalDownline(affiliateId),
+        this.prisma.affiliate.count({ where: { parentId: affiliateId } }),
+        this.prisma.affiliate.count({ where: { parentId: affiliateId, status: 'ACTIVE' } }),
+        this.prisma.playerAttribution.count({ where: { affiliateId } }),
+        this.prisma.commission.aggregate({
+          where: { affiliateId, status: 'PAID' },
+          _sum: { commissionAmount: true },
+        }),
+      ]);
 
     return {
       totalDownline,
       directChildren,
       activeDownline,
       totalPlayers,
+      totalRevenue: parseFloat(revenueData._sum.commissionAmount?.toString() || '0'),
+      currency: 'USD',
     };
   }
 }

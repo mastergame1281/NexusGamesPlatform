@@ -94,9 +94,14 @@ export class AuthService {
     };
   }
 
-  async validatePlayer(email: string, password: string): Promise<Player> {
+  async validatePlayer(emailOrUsername: string, password: string): Promise<Player> {
+    // Check if input looks like an email
+    const isEmail = emailOrUsername.includes('@');
+
     const player = await this.playerRepo.findOne({
-      where: { email },
+      where: isEmail
+        ? { email: emailOrUsername }
+        : { username: emailOrUsername },
       select: ['id', 'email', 'password', 'username', 'firstName', 'lastName', 'status', 'tenantId'],
     });
 

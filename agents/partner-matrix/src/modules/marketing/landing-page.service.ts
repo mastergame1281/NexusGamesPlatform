@@ -15,7 +15,7 @@ export class LandingPageService {
     template: string;
     content: any;
   }) {
-    const trackingUrl = await this.linkGenerator.generateTrackingUrl({
+    const trackingLink = await this.linkGenerator.generateTrackingUrl({
       affiliateId: data.affiliateId,
       materialType: 'LANDING_PAGE',
     });
@@ -25,7 +25,7 @@ export class LandingPageService {
         affiliateId: data.affiliateId,
         type: 'LANDING_PAGE',
         name: data.name,
-        trackingUrl,
+        trackingUrl: trackingLink.url,
         embedCode: JSON.stringify(data.content),
       },
     });

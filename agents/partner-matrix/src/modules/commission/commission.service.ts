@@ -133,30 +133,53 @@ export class CommissionService {
     status?: string;
     startDate?: Date;
     endDate?: Date;
+    page?: number;
+    limit?: number;
   }) {
-    return this.prisma.commission.findMany({
-      where: {
-        affiliateId: filters.affiliateId,
-        playerId: filters.playerId,
-        status: filters.status as any,
-        calculationDate: {
-          gte: filters.startDate,
-          lte: filters.endDate,
-        },
+    const page = filters.page || 1;
+    const limit = Math.min(filters.limit || 20, 100);
+    const skip = (page - 1) * limit;
+
+    const where = {
+      affiliateId: filters.affiliateId,
+      playerId: filters.playerId,
+      status: filters.status as any,
+      calculationDate: {
+        gte: filters.startDate,
+        lte: filters.endDate,
       },
-      include: {
-        affiliate: {
-          select: {
-            id: true,
-            code: true,
-            companyName: true,
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.commission.findMany({
+        where,
+        include: {
+          affiliate: {
+            select: {
+              id: true,
+              code: true,
+              companyName: true,
+            },
           },
         },
+        orderBy: {
+          calculationDate: 'desc',
+        },
+        skip,
+        take: limit,
+      }),
+      this.prisma.commission.count({ where }),
+    ]);
+
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
       },
-      orderBy: {
-        calculationDate: 'desc',
-      },
-    });
+    };
   }
 
   async approveCommission(commissionId: string) {
@@ -191,18 +214,18 @@ export class CommissionService {
       return acc;
     }, {} as Record<string, number>);
 
+    // byStatus shows amounts, not counts (per frontend spec)
     const byStatus = commissions.reduce((acc: any, c: any) => {
-      acc[c.status] = (acc[c.status] || 0) + 1;
+      acc[c.status] = (acc[c.status] || 0) + parseFloat(c.commissionAmount.toString());
       return acc;
     }, {} as Record<string, number>);
 
     return {
-      period,
       total,
       count: commissions.length,
-      byType,
-      byStatus,
       currency: commissions[0]?.currency || 'USD',
+      byStatus,
+      byType,
     };
   }
 

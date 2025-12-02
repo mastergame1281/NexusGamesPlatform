@@ -86,10 +86,10 @@ export class Player {
   @Column({ default: 'USD' })
   currency: string;
 
-  @Column()
+  @Column({ default: 'en' })
   locale: string;
 
-  @Column()
+  @Column({ default: 'UTC' })
   timezone: string;
 
   @Column({ type: 'jsonb', nullable: true, name: 'responsible_gaming_limits' })

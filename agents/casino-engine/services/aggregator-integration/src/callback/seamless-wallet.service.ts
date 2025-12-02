@@ -44,8 +44,9 @@ export interface CreateTransactionData {
 export class SeamlessWalletService {
   private readonly logger = new Logger(SeamlessWalletService.name);
   private readonly gammatrixCoreUrl: string;
+  private readonly internalApiKey: string;
 
-  // These will be injected via gRPC or direct service calls
+  // These will be injected via gRPC or direct service calls (optional - HTTP fallback available)
   private walletClient: WalletClient | null = null;
   private transactionClient: TransactionClient | null = null;
 
@@ -60,6 +61,7 @@ export class SeamlessWalletService {
     private kafkaService: KafkaService
   ) {
     this.gammatrixCoreUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+    this.internalApiKey = this.configService.get('INTERNAL_API_KEY', 'nexusgames-internal-service-key-2024-secure');
   }
 
   /**
@@ -122,6 +124,132 @@ export class SeamlessWalletService {
       }
 
       throw error;
+    }
+  }
+
+  /**
+   * Debit wallet via HTTP call to GamMatrix Core
+   * Uses internal API key for service-to-service auth
+   */
+  private async debitWalletHttp(
+    playerId: string,
+    walletId: string,
+    amount: number,
+    currency: string,
+    transactionId: string,
+    metadata: Record<string, any>
+  ): Promise<number> {
+    try {
+      // GSC sends negative amounts for withdrawals, but debit API expects positive amount
+      const debitAmount = Math.abs(amount);
+      this.logger.log(`Debiting wallet ${walletId} for player ${playerId}: ${debitAmount} ${currency}`);
+
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.gammatrixCoreUrl}/api/v1/wallets/${walletId}/debit`,
+          {
+            amount: debitAmount,
+            type: 'BET',
+            transactionId,
+            description: `GSC bet ${transactionId}`,
+            metadata
+          },
+          {
+            headers: {
+              'X-Internal-Api-Key': this.internalApiKey,
+              'Content-Type': 'application/json'
+            }
+          }
+        )
+      );
+
+      const wallet = response.data?.wallet;
+      this.logger.log(`Wallet debit successful: new balance ${wallet?.availableBalance} ${currency}`);
+      return wallet?.availableBalance || 0;
+    } catch (error) {
+      this.logger.error(`Failed to debit wallet ${walletId}: ${error.message}`, error.response?.data);
+      throw error;
+    }
+  }
+
+  /**
+   * Credit wallet via HTTP call to GamMatrix Core
+   * Uses internal API key for service-to-service auth
+   */
+  private async creditWalletHttp(
+    playerId: string,
+    walletId: string,
+    amount: number,
+    currency: string,
+    transactionId: string,
+    transactionType: string,
+    metadata: Record<string, any>
+  ): Promise<number> {
+    try {
+      this.logger.log(`Crediting wallet ${walletId} for player ${playerId}: ${amount} ${currency}`);
+
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${this.gammatrixCoreUrl}/api/v1/wallets/${walletId}/credit`,
+          {
+            amount,
+            type: transactionType,
+            transactionId,
+            description: `GSC ${transactionType.toLowerCase()} ${transactionId}`,
+            metadata
+          },
+          {
+            headers: {
+              'X-Internal-Api-Key': this.internalApiKey,
+              'Content-Type': 'application/json'
+            }
+          }
+        )
+      );
+
+      const wallet = response.data?.wallet;
+      this.logger.log(`Wallet credit successful: new balance ${wallet?.availableBalance} ${currency}`);
+      return wallet?.availableBalance || 0;
+    } catch (error) {
+      this.logger.error(`Failed to credit wallet ${walletId}: ${error.message}`, error.response?.data);
+      throw error;
+    }
+  }
+
+  /**
+   * Get wallet ID for player by currency
+   */
+  private async getWalletId(playerId: string, currency: string, memberAccount: string): Promise<string | null> {
+    try {
+      const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
+
+      if (!session || !session.authToken) {
+        this.logger.warn(`No session for wallet lookup: ${memberAccount}`);
+        return null;
+      }
+
+      const response = await firstValueFrom(
+        this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
+          headers: {
+            'Authorization': session.authToken
+          }
+        })
+      );
+
+      const wallets = response.data;
+      if (!wallets || !Array.isArray(wallets) || wallets.length === 0) {
+        return null;
+      }
+
+      // Find wallet matching currency
+      const wallet = wallets.find((w: any) => w.currency === currency)
+        || wallets.find((w: any) => w.walletType === 'REAL_MONEY')
+        || wallets[0];
+
+      return wallet?.id || null;
+    } catch (error) {
+      this.logger.error(`Failed to get wallet ID for ${playerId}: ${error.message}`);
+      return null;
     }
   }
 
@@ -204,6 +332,9 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
+        // Get wallet ID for HTTP operations
+        const walletId = await this.getWalletId(playerId, internalCurrency, item.member_account);
+
         // Get before balance
         let beforeBalance = 0;
         if (this.walletClient) {
@@ -213,6 +344,7 @@ export class SeamlessWalletService {
         }
 
         let totalDebit = 0;
+        let lastDebitBalance = beforeBalance;
 
         for (const tx of item.transactions) {
           // Check for duplicate transaction (idempotency)
@@ -257,6 +389,26 @@ export class SeamlessWalletService {
           // Debit wallet
           if (this.walletClient) {
             await this.walletClient.debit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
+          } else if (walletId) {
+            // Use HTTP fallback to debit wallet
+            lastDebitBalance = await this.debitWalletHttp(
+              playerId,
+              walletId,
+              internalAmount,
+              internalCurrency,
+              tx.id,
+              {
+                gsc: {
+                  wagerCode: tx.wager_code,
+                  roundId: tx.round_id,
+                  gameCode: tx.game_code,
+                  productCode: item.product_code,
+                  action: tx.action
+                }
+              }
+            );
+          } else {
+            this.logger.warn(`Cannot debit wallet: no walletId found for player ${playerId}`);
           }
 
           // Store GSC transaction
@@ -298,11 +450,16 @@ export class SeamlessWalletService {
           }).catch(err => this.logger.error(`Kafka bet.placed publish failed: ${err.message}`));
         }
 
-        // Get after balance
-        let afterBalance = beforeBalance - totalDebit;
+        // Get after balance - use lastDebitBalance from HTTP call, or recalculate
+        let afterBalance = lastDebitBalance;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else if (!walletId) {
+          // No wallet ID, estimate balance
+          afterBalance = beforeBalance - totalDebit;
         }
+
+        this.logger.log(`Withdraw complete for ${item.member_account}: before=${beforeBalance} after=${afterBalance}`);
 
         results.push({
           member_account: item.member_account,
@@ -341,6 +498,9 @@ export class SeamlessWalletService {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
+        // Get wallet ID for HTTP operations
+        const walletId = await this.getWalletId(playerId, internalCurrency, item.member_account);
+
         // Get before balance
         let beforeBalance = 0;
         if (this.walletClient) {
@@ -350,6 +510,7 @@ export class SeamlessWalletService {
         }
 
         let totalCredit = 0;
+        let lastCreditBalance = beforeBalance;
 
         for (const tx of item.transactions) {
           // Check for duplicate transaction (idempotency)
@@ -367,12 +528,15 @@ export class SeamlessWalletService {
           const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
           totalCredit += internalAmount;
 
+          // Map action to transaction type for credit
+          const txType = this.mapActionToTransactionType(tx.action);
+
           // Create transaction record
           let internalTxId: string | undefined;
           if (this.transactionClient) {
             const transaction = await this.transactionClient.create({
               userId: playerId,
-              type: this.mapActionToTransactionType(tx.action),
+              type: txType,
               amount: internalAmount,
               currency: internalCurrency,
               externalTransactionId: tx.id,
@@ -398,6 +562,28 @@ export class SeamlessWalletService {
           // Credit wallet
           if (this.walletClient) {
             await this.walletClient.credit(playerId, internalAmount, internalCurrency, internalTxId || tx.id);
+          } else if (walletId) {
+            // Use HTTP fallback to credit wallet
+            lastCreditBalance = await this.creditWalletHttp(
+              playerId,
+              walletId,
+              internalAmount,
+              internalCurrency,
+              tx.id,
+              txType,
+              {
+                gsc: {
+                  wagerCode: tx.wager_code,
+                  roundId: tx.round_id,
+                  gameCode: tx.game_code,
+                  productCode: item.product_code,
+                  action: tx.action,
+                  prizeAmount: tx.prize_amount
+                }
+              }
+            );
+          } else {
+            this.logger.warn(`Cannot credit wallet: no walletId found for player ${playerId}`);
           }
 
           // Store GSC transaction
@@ -452,11 +638,16 @@ export class SeamlessWalletService {
           }
         }
 
-        // Get after balance
-        let afterBalance = beforeBalance + totalCredit;
+        // Get after balance - use lastCreditBalance from HTTP call, or recalculate
+        let afterBalance = lastCreditBalance;
         if (this.walletClient) {
           afterBalance = await this.walletClient.getBalance(playerId, internalCurrency);
+        } else if (!walletId) {
+          // No wallet ID, estimate balance
+          afterBalance = beforeBalance + totalCredit;
         }
+
+        this.logger.log(`Deposit complete for ${item.member_account}: before=${beforeBalance} after=${afterBalance}`);
 
         results.push({
           member_account: item.member_account,

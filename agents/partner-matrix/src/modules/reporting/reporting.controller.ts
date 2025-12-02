@@ -23,11 +23,19 @@ export class ReportingController {
     @Param('affiliateId') affiliateId: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
     return this.reportingService.getPlayerReport(
       affiliateId,
       new Date(startDate),
       new Date(endDate),
+      {
+        status,
+        page: page ? parseInt(page, 10) : 1,
+        limit: limit ? parseInt(limit, 10) : 20,
+      },
     );
   }
 
