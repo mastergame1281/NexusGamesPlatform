@@ -13,7 +13,7 @@ import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { LoginDto, RefreshTokenDto, ChangePasswordDto, SetPasswordDto } from './dto/auth.dto';
+import { LoginDto, RefreshTokenDto, ChangePasswordDto, SetPasswordDto, RegisterDto } from './dto/auth.dto';
 
 interface AuthenticatedRequest extends Request {
   user: { sub: string; email: string; type: string; code: string };
@@ -23,6 +23,24 @@ interface AuthenticatedRequest extends Request {
 @ApiTags('Authentication')
 export class AuthController {
   constructor(private authService: AuthService) {}
+
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Register new affiliate' })
+  @ApiResponse({ status: 201, description: 'Registration successful' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 409, description: 'Email already exists' })
+  @ApiResponse({ status: 404, description: 'Invalid referral code' })
+  async register(@Body() dto: RegisterDto) {
+    return this.authService.register({
+      email: dto.email,
+      password: dto.password,
+      companyName: dto.companyName,
+      contactPhone: dto.contactPhone,
+      website: dto.website,
+      referralCode: dto.referralCode,
+    });
+  }
 
   @Post('login')
   @UseGuards(LocalAuthGuard)

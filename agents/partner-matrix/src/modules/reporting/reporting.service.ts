@@ -1,6 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
+interface EnhancedPlayerReport {
+  playerId: string;
+  username: string;
+  registrationDate: Date;
+  firstDepositDate: Date | null;
+  firstDepositAmount: number;
+  totalDeposits: number;
+  totalBets: number;
+  totalWins: number;
+  netResult: number;
+  ggr: number;
+  betCount: number;
+  avgBetSize: number;
+  lastActivityDate: Date | null;
+  source: string | null;
+  currency: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
 @Injectable()
 export class ReportingService {
   constructor(private prisma: PrismaService) {}
@@ -15,66 +34,120 @@ export class ReportingService {
     const limit = Math.min(options?.limit || 20, 100);
     const skip = (page - 1) * limit;
 
+    // Get date range for period filtering (YYYY-MM format)
+    const startPeriod = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}`;
+    const endPeriod = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}`;
+
+    // Calculate 30-day threshold for active status
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
     const where: any = {
       affiliateId,
       registrationDate: { gte: startDate, lte: endDate },
     };
 
-    if (options?.status) {
-      where.status = options.status;
-    }
-
-    const [players, total, allPlayers] = await Promise.all([
+    // Get players with their activity data
+    const [players, total] = await Promise.all([
       this.prisma.playerAttribution.findMany({
         where,
         skip,
         take: limit,
         orderBy: { registrationDate: 'desc' },
-      }),
-      this.prisma.playerAttribution.count({ where }),
-      this.prisma.playerAttribution.findMany({
-        where: { affiliateId, registrationDate: { gte: startDate, lte: endDate } },
-        select: {
-          firstDepositDate: true,
-          firstDepositAmount: true,
+        include: {
+          activities: {
+            where: {
+              period: { gte: startPeriod, lte: endPeriod },
+            },
+          },
         },
       }),
+      this.prisma.playerAttribution.count({ where }),
     ]);
 
-    // Calculate summary from first deposit amounts
-    const totalDeposits = allPlayers.reduce(
-      (sum: number, p: any) => sum + parseFloat(p.firstDepositAmount?.toString() || '0'),
-      0,
-    );
-    const totalNetRevenue = totalDeposits; // Use first deposits as proxy for net revenue
+    // Format player data with enhanced metrics
+    const data: EnhancedPlayerReport[] = players.map((p: any) => {
+      // Aggregate activity data across all periods
+      const totalBets = p.activities.reduce(
+        (sum: number, a: any) => sum + parseFloat(a.totalBets?.toString() || '0'),
+        0,
+      );
+      const totalWins = p.activities.reduce(
+        (sum: number, a: any) => sum + parseFloat(a.totalWins?.toString() || '0'),
+        0,
+      );
+      const betCount = p.activities.reduce(
+        (sum: number, a: any) => sum + (a.betCount || 0),
+        0,
+      );
 
-    // Format player data per spec
-    const data = players.map((p: any) => ({
-      playerId: p.playerId,
-      username: p.username || `player_${p.playerId.slice(0, 8)}`,
-      registrationDate: p.registrationDate,
-      firstDepositDate: p.firstDepositDate,
-      firstDepositAmount: parseFloat(p.firstDepositAmount?.toString() || '0'),
-      totalDeposits: parseFloat(p.totalDeposits?.toString() || '0'),
-      totalWithdrawals: parseFloat(p.totalWithdrawals?.toString() || '0'),
-      netRevenue: parseFloat(p.netRevenue?.toString() || '0'),
-      currency: p.currency || 'USD',
-      source: p.source,
-      status: p.status || 'ACTIVE',
-    }));
+      // Calculate derived metrics
+      const netResult = totalWins - totalBets; // Player perspective (negative = player lost)
+      const ggr = totalBets - totalWins; // Operator perspective (positive = operator profit)
+      const avgBetSize = betCount > 0 ? totalBets / betCount : 0;
+
+      // Determine last activity date from activities or registration
+      const lastActivityDate = p.activities.length > 0
+        ? new Date(Math.max(...p.activities.map((a: any) => new Date(a.updatedAt).getTime())))
+        : p.firstDepositDate || p.registrationDate;
+
+      // Determine status based on last activity
+      const status: 'ACTIVE' | 'INACTIVE' = lastActivityDate && new Date(lastActivityDate) >= thirtyDaysAgo
+        ? 'ACTIVE'
+        : 'INACTIVE';
+
+      // Mask username for privacy (show first 2 chars + ***)
+      const rawUsername = (p as any).username || `player_${p.playerId.slice(0, 8)}`;
+      const maskedUsername = rawUsername.length > 2 ? rawUsername.slice(0, 2) + '***' : rawUsername;
+
+      return {
+        playerId: p.playerId,
+        username: maskedUsername,
+        registrationDate: p.registrationDate,
+        firstDepositDate: p.firstDepositDate,
+        firstDepositAmount: parseFloat(p.firstDepositAmount?.toString() || '0'),
+        totalDeposits: parseFloat(p.firstDepositAmount?.toString() || '0'), // Use first deposit as proxy
+        totalBets: Math.round(totalBets * 100) / 100,
+        totalWins: Math.round(totalWins * 100) / 100,
+        netResult: Math.round(netResult * 100) / 100,
+        ggr: Math.round(ggr * 100) / 100,
+        betCount,
+        avgBetSize: Math.round(avgBetSize * 100) / 100,
+        lastActivityDate,
+        source: p.source,
+        currency: 'USD',
+        status,
+      };
+    });
+
+    // Apply status filter if provided
+    const filteredData = options?.status
+      ? data.filter((d) => d.status === options.status)
+      : data;
+
+    // Calculate summary
+    const summaryTotalBets = filteredData.reduce((sum, p) => sum + p.totalBets, 0);
+    const summaryTotalWins = filteredData.reduce((sum, p) => sum + p.totalWins, 0);
+    const summaryGgr = filteredData.reduce((sum, p) => sum + p.ggr, 0);
+    const totalDeposits = filteredData.reduce((sum, p) => sum + p.totalDeposits, 0);
 
     return {
-      data,
+      success: true,
+      data: filteredData,
       pagination: {
         page,
         limit,
-        total,
-        totalPages: Math.ceil(total / limit),
+        total: options?.status ? filteredData.length : total,
+        totalPages: Math.ceil((options?.status ? filteredData.length : total) / limit),
       },
       summary: {
-        totalPlayers: total,
-        totalDeposits,
-        totalNetRevenue,
+        totalPlayers: options?.status ? filteredData.length : total,
+        totalDeposits: Math.round(totalDeposits * 100) / 100,
+        totalBets: Math.round(summaryTotalBets * 100) / 100,
+        totalWins: Math.round(summaryTotalWins * 100) / 100,
+        totalGgr: Math.round(summaryGgr * 100) / 100,
+        activePlayers: filteredData.filter((p) => p.status === 'ACTIVE').length,
+        inactivePlayers: filteredData.filter((p) => p.status === 'INACTIVE').length,
       },
     };
   }

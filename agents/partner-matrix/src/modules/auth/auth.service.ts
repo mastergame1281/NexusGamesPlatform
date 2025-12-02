@@ -1,10 +1,32 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Affiliate } from '@prisma/client';
+import { Affiliate, AffiliateStatus, AffiliateType } from '@prisma/client';
 import { nanoid } from 'nanoid';
+
+export interface RegisterInput {
+  email: string;
+  password: string;
+  companyName: string;
+  contactPhone?: string;
+  website?: string;
+  referralCode?: string;
+}
+
+export interface RegisterResponse {
+  success: boolean;
+  message: string;
+  data: {
+    affiliateId: string;
+    code: string;
+    email: string;
+    companyName: string;
+    status: string;
+    createdAt: Date;
+  };
+}
 
 export interface JwtPayload {
   sub: string;
@@ -195,5 +217,125 @@ export class AuthService {
       case 's': return value;
       default: return 86400;
     }
+  }
+
+  async register(input: RegisterInput): Promise<RegisterResponse> {
+    const { email, password, companyName, contactPhone, website, referralCode } = input;
+
+    // Check email uniqueness (case-insensitive)
+    const existingAffiliate = await this.prisma.affiliate.findFirst({
+      where: { contactEmail: { equals: email, mode: 'insensitive' } },
+    });
+
+    if (existingAffiliate) {
+      throw new ConflictException({
+        success: false,
+        error: 'EMAIL_EXISTS',
+        message: 'An account with this email already exists.',
+        details: [{ field: 'email', issue: `Email ${email} is already registered` }],
+      });
+    }
+
+    // Validate referral code if provided
+    let parentAffiliate: Affiliate | null = null;
+    if (referralCode) {
+      parentAffiliate = await this.prisma.affiliate.findFirst({
+        where: { code: { equals: referralCode, mode: 'insensitive' } },
+      });
+
+      if (!parentAffiliate) {
+        throw new NotFoundException({
+          success: false,
+          error: 'INVALID_REFERRAL_CODE',
+          message: 'The referral code provided does not exist.',
+          details: [{ field: 'referralCode', issue: `Code ${referralCode} not found` }],
+        });
+      }
+    }
+
+    // Generate unique affiliate code
+    const affiliateCode = await this.generateAffiliateCode();
+
+    // Hash password
+    const saltRounds = 12;
+    const passwordHash = await bcrypt.hash(password, saltRounds);
+
+    // Generate API key
+    const apiKey = `pm_${nanoid(32)}`;
+
+    // Create affiliate
+    const affiliate = await this.prisma.affiliate.create({
+      data: {
+        code: affiliateCode,
+        type: AffiliateType.AFFILIATE,
+        parentId: parentAffiliate?.id || null,
+        companyName,
+        contactEmail: email.toLowerCase(),
+        contactPhone: contactPhone || null,
+        website: website || null,
+        status: AffiliateStatus.ACTIVE,
+        tierLevel: 1,
+        kycStatus: 'PENDING',
+        passwordHash,
+        apiKey,
+        defaultCurrency: 'USD',
+        timezone: 'UTC',
+        language: 'en',
+        metadata: {},
+        tags: [],
+        attributionChain: parentAffiliate ? [parentAffiliate.id] : [],
+      } as any,
+    });
+
+    // Log registration
+    await this.prisma.auditLog.create({
+      data: {
+        entityType: 'AFFILIATE',
+        entityId: affiliate.id,
+        action: 'REGISTER',
+        after: { email, companyName, referralCode: referralCode || null },
+      },
+    });
+
+    this.logger.log(`New affiliate registered: ${affiliate.code} (${email})`);
+
+    return {
+      success: true,
+      message: 'Registration successful. Your account is now active.',
+      data: {
+        affiliateId: affiliate.id,
+        code: affiliate.code,
+        email: affiliate.contactEmail,
+        companyName: affiliate.companyName,
+        status: affiliate.status,
+        createdAt: affiliate.createdAt,
+      },
+    };
+  }
+
+  private async generateAffiliateCode(): Promise<string> {
+    const prefix = 'AFF';
+    let attempts = 0;
+    const maxAttempts = 10;
+
+    while (attempts < maxAttempts) {
+      // Generate 6-character alphanumeric code
+      const randomPart = nanoid(6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+      const code = `${prefix}${randomPart}`;
+
+      const exists = await this.prisma.affiliate.findUnique({
+        where: { code },
+        select: { id: true },
+      });
+
+      if (!exists) {
+        return code;
+      }
+
+      attempts++;
+    }
+
+    // Fallback with timestamp
+    return `${prefix}${Date.now().toString(36).toUpperCase()}`;
   }
 }
