@@ -95,6 +95,7 @@ export class WalletService {
 
       await manager.save(wallet);
 
+      // Use the same transaction manager to avoid deadlock
       await this.transactionService.create({
         walletId,
         type,
@@ -104,7 +105,7 @@ export class WalletService {
         balanceAfter: wallet.balance,
         status: TransactionStatus.COMPLETED,
         metadata,
-      });
+      }, manager);
 
       // Publish Kafka event
       this.kafkaService.publish(KafkaTopics.WALLET_CREDITED, {
@@ -144,6 +145,7 @@ export class WalletService {
 
       await manager.save(wallet);
 
+      // Use the same transaction manager to avoid deadlock
       await this.transactionService.create({
         walletId,
         type,
@@ -153,7 +155,7 @@ export class WalletService {
         balanceAfter: wallet.balance,
         status: TransactionStatus.COMPLETED,
         metadata,
-      });
+      }, manager);
 
       // Publish Kafka event
       this.kafkaService.publish(KafkaTopics.WALLET_DEBITED, {

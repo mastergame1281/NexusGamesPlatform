@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { Repository, Between, MoreThanOrEqual, LessThanOrEqual, EntityManager } from 'typeorm';
 import { Transaction, TransactionStatus } from './entities/transaction.entity';
 import { CreateTransactionDto, UpdateTransactionStatusDto, TransactionQueryDto } from './dto/transaction.dto';
 import { Wallet } from '../wallet/entities/wallet.entity';
@@ -18,9 +18,10 @@ export class TransactionService {
     private kafkaService: KafkaService,
   ) {}
 
-  async create(data: Partial<Transaction>): Promise<Transaction> {
-    const transaction = this.transactionRepo.create(data);
-    return this.transactionRepo.save(transaction);
+  async create(data: Partial<Transaction>, manager?: EntityManager): Promise<Transaction> {
+    const repo = manager ? manager.getRepository(Transaction) : this.transactionRepo;
+    const transaction = repo.create(data);
+    return repo.save(transaction);
   }
 
   async createTransaction(dto: CreateTransactionDto): Promise<Transaction> {
