@@ -39,7 +39,7 @@ interface AuthenticatedRequest {
  * Provides admin endpoints for viewing audit logs.
  */
 @ApiTags('Audit Logs')
-@Controller('api/v1/admin/audit-logs')
+@Controller('admin/audit-logs')
 // @UseGuards(JwtAuthGuard)
 // @ApiBearerAuth()
 export class AuditController {
