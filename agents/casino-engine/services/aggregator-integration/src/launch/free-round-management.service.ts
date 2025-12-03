@@ -162,6 +162,12 @@ export class FreeRoundManagementService {
     adminId: string,
     tenantId: string,
   ): Promise<FreeRoundResponseDto> {
+    // Validate tenantId is a valid UUID
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(tenantId)) {
+      throw new BadRequestException('tenantId must be a valid UUID. Please provide a valid tenant ID or authenticate with a valid token.');
+    }
+
     // Validate dates
     const validFrom = new Date(dto.validFrom);
     const validUntil = new Date(dto.validUntil);
