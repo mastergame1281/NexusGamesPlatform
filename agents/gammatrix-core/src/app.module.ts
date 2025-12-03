@@ -31,18 +31,7 @@ import { Transaction } from './modules/transaction/entities/transaction.entity';
 import { Session } from './modules/session/entities/session.entity';
 import { AuditLog } from './modules/audit/entities/audit-log.entity';
 import { KycDocument } from './modules/kyc/entities/kyc-document.entity';
-import { BonusTemplate } from './modules/bonus/entities/bonus-template.entity';
-import { PlayerBonus } from './modules/bonus/entities/player-bonus.entity';
-import { Campaign } from './modules/bonus/entities/campaign.entity';
-import { WageringProgress } from './modules/bonus/entities/wagering-progress.entity';
-import { Achievement } from './modules/bonus/entities/achievement.entity';
-import { LoyaltyTier } from './modules/bonus/entities/loyalty-tier.entity';
-import { PlayerAchievement } from './modules/bonus/entities/player-achievement.entity';
-import { Leaderboard } from './modules/bonus/entities/leaderboard.entity';
-import { PlayerLoyalty } from './modules/bonus/entities/player-loyalty.entity';
-import { Mission } from './modules/bonus/entities/mission.entity';
-import { PlayerMission } from './modules/bonus/entities/player-mission.entity';
-import { Notification } from './modules/bonus/entities/notification.entity';
+// Bonus entities removed - now managed by bonus-engine microservice
 import { Admin } from './modules/auth/entities/admin.entity';
 import { GameRound } from './modules/betting/entities/game-round.entity';
 import { Bet } from './modules/betting/entities/bet.entity';
@@ -73,18 +62,7 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
           Session,
           AuditLog,
           KycDocument,
-          BonusTemplate,
-          PlayerBonus,
-          Campaign,
-          WageringProgress,
-          Achievement,
-          LoyaltyTier,
-          PlayerAchievement,
-          Leaderboard,
-          PlayerLoyalty,
-          Mission,
-          PlayerMission,
-          Notification,
+          // Bonus entities removed - now managed by bonus-engine microservice
           Admin,
           GameRound,
           Bet,

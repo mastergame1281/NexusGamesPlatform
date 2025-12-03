@@ -18,6 +18,10 @@ import {
   CreateAdminUserDto,
   UpdateAdminUserDto,
   AuditLogQueryDto,
+  ReportsQueryDto,
+  ReportType,
+  WithdrawalsQueryDto,
+  WithdrawalStatus,
 } from './dto/admin.dto';
 
 @Injectable()
@@ -406,6 +410,170 @@ export class AdminService {
         newRegistrations,
         firstTimeDepositors: parseInt(firstTimeDepositorsResult?.count) || 0,
       },
+    };
+  }
+
+  // ============================================
+  // Reports
+  // ============================================
+
+  async getReports(query: ReportsQueryDto) {
+    const startDate = new Date(query.startDate);
+    const endDate = new Date(query.endDate);
+    const currency = query.currency || 'USD';
+
+    switch (query.type) {
+      case ReportType.REVENUE:
+        return this.getRevenueReport(startDate, endDate, currency, query.groupBy);
+      case ReportType.REGISTRATIONS:
+        return this.getRegistrationsReport(startDate, endDate, query.groupBy);
+      case ReportType.DEPOSITS:
+        return this.getDepositsReport(startDate, endDate, currency, query.groupBy);
+      case ReportType.WITHDRAWALS:
+        return this.getWithdrawalsReport(startDate, endDate, currency, query.groupBy);
+      default:
+        return { type: query.type, message: 'Report type not implemented' };
+    }
+  }
+
+  private async getRevenueReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
+    const transactions = await this.transactionRepo.createQueryBuilder('t')
+      .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
+      .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
+      .andWhere('t.currency = :currency', { currency })
+      .getMany();
+
+    const bets = transactions.filter(t => t.type === TransactionType.BET);
+    const wins = transactions.filter(t => t.type === TransactionType.WIN);
+    const deposits = transactions.filter(t => t.type === TransactionType.DEPOSIT);
+    const withdrawals = transactions.filter(t => t.type === TransactionType.WITHDRAWAL);
+
+    const totalBets = bets.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+    const totalWins = wins.reduce((sum, t) => sum + Number(t.amount), 0);
+    const totalDeposits = deposits.reduce((sum, t) => sum + Number(t.amount), 0);
+    const totalWithdrawals = withdrawals.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+
+    return {
+      type: ReportType.REVENUE,
+      period: { startDate, endDate },
+      currency,
+      summary: {
+        ggr: totalBets - totalWins,
+        ngr: totalBets - totalWins, // simplified, would include bonuses
+        totalBets,
+        totalWins,
+        totalDeposits,
+        totalWithdrawals,
+        netCashflow: totalDeposits - totalWithdrawals,
+      },
+    };
+  }
+
+  private async getRegistrationsReport(startDate: Date, endDate: Date, groupBy?: string) {
+    const players = await this.playerRepo.createQueryBuilder('p')
+      .where('p.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
+      .getMany();
+
+    return {
+      type: ReportType.REGISTRATIONS,
+      period: { startDate, endDate },
+      summary: {
+        totalRegistrations: players.length,
+        verified: players.filter(p => p.emailVerified).length,
+        active: players.filter(p => p.status === PlayerStatus.ACTIVE).length,
+      },
+    };
+  }
+
+  private async getDepositsReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
+    const deposits = await this.transactionRepo.createQueryBuilder('t')
+      .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
+      .andWhere('t.type = :type', { type: TransactionType.DEPOSIT })
+      .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
+      .andWhere('t.currency = :currency', { currency })
+      .getMany();
+
+    const total = deposits.reduce((sum, t) => sum + Number(t.amount), 0);
+
+    return {
+      type: ReportType.DEPOSITS,
+      period: { startDate, endDate },
+      currency,
+      summary: {
+        count: deposits.length,
+        total,
+        average: deposits.length > 0 ? total / deposits.length : 0,
+      },
+    };
+  }
+
+  private async getWithdrawalsReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
+    const withdrawals = await this.transactionRepo.createQueryBuilder('t')
+      .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
+      .andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL })
+      .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
+      .andWhere('t.currency = :currency', { currency })
+      .getMany();
+
+    const total = withdrawals.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+
+    return {
+      type: ReportType.WITHDRAWALS,
+      period: { startDate, endDate },
+      currency,
+      summary: {
+        count: withdrawals.length,
+        total,
+        average: withdrawals.length > 0 ? total / withdrawals.length : 0,
+      },
+    };
+  }
+
+  // ============================================
+  // Withdrawals Management
+  // ============================================
+
+  async getPendingWithdrawals(query: WithdrawalsQueryDto) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .leftJoin('wallets', 'w', 't.wallet_id = w.id')
+      .addSelect('w.player_id', 'playerId')
+      .where('t.type = :type', { type: TransactionType.WITHDRAWAL });
+
+    // Default to pending if no status specified
+    const status = query.status || WithdrawalStatus.PENDING;
+    qb.andWhere('t.status = :status', { status: status.toLowerCase() });
+
+    if (query.playerId) {
+      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
+    }
+
+    if (query.minAmount) {
+      qb.andWhere('ABS(t.amount) >= :minAmount', { minAmount: query.minAmount });
+    }
+
+    if (query.maxAmount) {
+      qb.andWhere('ABS(t.amount) <= :maxAmount', { maxAmount: query.maxAmount });
+    }
+
+    if (query.startDate) {
+      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+    }
+
+    if (query.endDate) {
+      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+    }
+
+    const [data, total] = await qb
+      .orderBy('t.created_at', 'ASC') // oldest first for processing
+      .skip(query.offset || 0)
+      .take(query.limit || 100)
+      .getManyAndCount();
+
+    return {
+      data,
+      total,
+      limit: query.limit || 100,
+      offset: query.offset || 0,
     };
   }
 }

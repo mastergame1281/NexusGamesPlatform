@@ -299,3 +299,97 @@ export interface DailySettlementReport {
     firstTimeDepositors: number;
   };
 }
+
+// ============================================
+// Reports DTOs
+// ============================================
+
+export enum ReportType {
+  REVENUE = 'REVENUE',
+  REGISTRATIONS = 'REGISTRATIONS',
+  DEPOSITS = 'DEPOSITS',
+  WITHDRAWALS = 'WITHDRAWALS',
+  PLAYER_ACTIVITY = 'PLAYER_ACTIVITY',
+  GAME_PERFORMANCE = 'GAME_PERFORMANCE',
+  COUNTRY_BREAKDOWN = 'COUNTRY_BREAKDOWN',
+}
+
+export class ReportsQueryDto {
+  @ApiProperty({ enum: ReportType })
+  @IsEnum(ReportType)
+  type: ReportType;
+
+  @ApiProperty({ description: 'Start date (ISO 8601)' })
+  @IsDateString()
+  startDate: string;
+
+  @ApiProperty({ description: 'End date (ISO 8601)' })
+  @IsDateString()
+  endDate: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  currency?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  groupBy?: 'day' | 'week' | 'month';
+}
+
+// ============================================
+// Withdrawals Management DTOs
+// ============================================
+
+export enum WithdrawalStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}
+
+export class WithdrawalsQueryDto {
+  @ApiPropertyOptional({ enum: WithdrawalStatus })
+  @IsOptional()
+  @IsEnum(WithdrawalStatus)
+  status?: WithdrawalStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  playerId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  maxAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ description: 'End date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  endDate?: string;
+
+  @ApiPropertyOptional({ default: 100 })
+  @IsOptional()
+  @IsNumber()
+  limit?: number = 100;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsNumber()
+  offset?: number = 0;
+}

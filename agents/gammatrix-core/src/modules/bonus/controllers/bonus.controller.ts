@@ -1,9 +1,6 @@
 import { Controller, Get, Post, Put, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { BonusService } from '../services/bonus.service';
-import { WageringService } from '../services/wagering.service';
-import { CreateBonusTemplateDto } from '../dto/create-bonus-template.dto';
-import { AwardBonusDto } from '../dto/award-bonus.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 
 @ApiTags('Bonus')
@@ -13,42 +10,55 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 export class BonusController {
   constructor(
     private readonly bonusService: BonusService,
-    private readonly wageringService: WageringService,
   ) {}
 
+  // ============================================
+  // Bonus Template Endpoints (proxied to bonus-engine)
+  // ============================================
+
   @Post('templates')
-  @ApiOperation({ summary: 'Create bonus template' })
-  async createTemplate(@Body() dto: CreateBonusTemplateDto) {
-    const data: any = { ...dto };
-    if (dto.validFrom) data.validFrom = new Date(dto.validFrom);
-    if (dto.validUntil) data.validUntil = new Date(dto.validUntil);
-    return this.bonusService.createBonusTemplate(data);
+  @ApiOperation({ summary: 'Create bonus template (via bonus-engine)' })
+  @ApiResponse({ status: 201, description: 'Bonus created in bonus-engine' })
+  async createTemplate(@Body() dto: any) {
+    return this.bonusService.createBonusTemplate(dto);
   }
 
   @Put('templates/:id')
-  @ApiOperation({ summary: 'Update bonus template' })
-  async updateTemplate(@Param('id') id: string, @Body() dto: Partial<CreateBonusTemplateDto>) {
-    const data: any = { ...dto };
-    if (dto.validFrom) data.validFrom = new Date(dto.validFrom);
-    if (dto.validUntil) data.validUntil = new Date(dto.validUntil);
-    return this.bonusService.updateBonusTemplate(id, data);
+  @ApiOperation({ summary: 'Update bonus template (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'Bonus updated in bonus-engine' })
+  async updateTemplate(@Param('id') id: string, @Body() dto: any) {
+    return this.bonusService.updateBonusTemplate(id, dto);
   }
 
   @Get('templates/:id')
-  @ApiOperation({ summary: 'Get bonus template' })
+  @ApiOperation({ summary: 'Get bonus template (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'Bonus from bonus-engine' })
   async getTemplate(@Param('id') id: string) {
     return this.bonusService.getBonusTemplate(id);
   }
 
   @Get('templates')
-  @ApiOperation({ summary: 'Get active bonuses' })
-  async getActiveBonuses(@Query('tenantId') tenantId: string) {
+  @ApiOperation({ summary: 'Get all bonuses (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'All bonuses from bonus-engine' })
+  async getAllBonuses(
+    @Query('tenantId') tenantId?: string,
+    @Query('status') status?: string,
+    @Query('type') type?: string,
+  ) {
+    if (status || type) {
+      return this.bonusService.getAllBonuses({ status, type });
+    }
     return this.bonusService.getActiveBonuses(tenantId);
   }
 
+  // ============================================
+  // Player Bonus Endpoints (proxied to bonus-engine)
+  // ============================================
+
   @Post('award')
-  @ApiOperation({ summary: 'Award bonus to player' })
-  async awardBonus(@Body() dto: AwardBonusDto) {
+  @ApiOperation({ summary: 'Award/claim bonus to player (via bonus-engine)' })
+  @ApiResponse({ status: 201, description: 'Bonus claimed via bonus-engine' })
+  async awardBonus(@Body() dto: { playerId: string; bonusTemplateId: string; depositAmount?: number; campaignId?: string; metadata?: any }) {
     return this.bonusService.awardBonus(dto.playerId, dto.bonusTemplateId, {
       depositAmount: dto.depositAmount,
       campaignId: dto.campaignId,
@@ -56,8 +66,23 @@ export class BonusController {
     });
   }
 
+  @Post('claim')
+  @ApiOperation({ summary: 'Claim bonus (via bonus-engine)' })
+  @ApiResponse({ status: 201, description: 'Bonus claimed' })
+  async claimBonus(
+    @Body() body: { playerId: string; bonusId: string; bonusCode?: string; depositAmount?: number },
+  ) {
+    return this.bonusService.claimBonus({
+      playerId: body.playerId,
+      bonusId: body.bonusId,
+      bonusCode: body.bonusCode,
+      depositAmount: body.depositAmount,
+    });
+  }
+
   @Get('player/:playerId')
-  @ApiOperation({ summary: 'Get player bonuses' })
+  @ApiOperation({ summary: 'Get player bonuses (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'Player bonuses from bonus-engine' })
   async getPlayerBonuses(
     @Param('playerId') playerId: string,
     @Query('status') status?: string,
@@ -66,13 +91,15 @@ export class BonusController {
   }
 
   @Get('player/:playerId/active')
-  @ApiOperation({ summary: 'Get player active bonus' })
+  @ApiOperation({ summary: 'Get player active bonus (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'Player active bonus' })
   async getActiveBonus(@Param('playerId') playerId: string) {
     return this.bonusService.getPlayerActiveBonus(playerId);
   }
 
   @Post(':bonusId/forfeit')
-  @ApiOperation({ summary: 'Forfeit bonus' })
+  @ApiOperation({ summary: 'Forfeit bonus (via bonus-engine)' })
+  @ApiResponse({ status: 200, description: 'Bonus forfeited' })
   async forfeitBonus(
     @Param('bonusId') bonusId: string,
     @Query('playerId') playerId: string,
@@ -80,24 +107,23 @@ export class BonusController {
     return this.bonusService.forfeitBonus(playerId, bonusId);
   }
 
+  // ============================================
+  // Statistics
+  // ============================================
+
   @Get('stats/:bonusTemplateId')
   @ApiOperation({ summary: 'Get bonus statistics' })
   async getBonusStats(@Param('bonusTemplateId') bonusTemplateId: string) {
     return this.bonusService.getBonusStats(bonusTemplateId);
   }
 
-  @Get('wagering/:playerBonusId/history')
-  @ApiOperation({ summary: 'Get wagering history' })
-  async getWageringHistory(
-    @Param('playerBonusId') playerBonusId: string,
-    @Query('limit') limit?: number,
-  ) {
-    return this.wageringService.getWageringHistory(playerBonusId, limit);
-  }
+  // ============================================
+  // Health Check
+  // ============================================
 
-  @Get('wagering/:playerBonusId/stats')
-  @ApiOperation({ summary: 'Get wagering stats' })
-  async getWageringStats(@Param('playerBonusId') playerBonusId: string) {
-    return this.wageringService.getWageringStats(playerBonusId);
+  @Get('health/bonus-engine')
+  @ApiOperation({ summary: 'Check bonus-engine health' })
+  async checkBonusEngineHealth() {
+    return this.bonusService.checkBonusEngineHealth();
   }
 }
