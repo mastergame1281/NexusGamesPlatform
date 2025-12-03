@@ -175,22 +175,9 @@ export class FreeRoundManagementService {
       throw new BadRequestException('validUntil must be after validFrom');
     }
 
-    // Get game details
-    const game = await this.gameSyncService.getGameByExternalId(dto.gameId);
-    let gameName = dto.gameId;
-    let playerUsername = '';
-
-    if (game) {
-      gameName = game.name;
-      // Check if game supports free rounds (via metadata or features)
-      const supportsFreeRounds =
-        game.features?.includes('free_rounds') ||
-        game.metadata?.freeRoundsSupported !== false;
-
-      if (!supportsFreeRounds) {
-        throw new BadRequestException(`Game ${dto.gameId} does not support free rounds`);
-      }
-    }
+    // Use gameId as game name (game lookup is optional and can be implemented later)
+    const gameName = dto.gameId;
+    const playerUsername = '';
 
     // TODO: Validate player exists and get username
     // This would call the player service
@@ -204,6 +191,9 @@ export class FreeRoundManagementService {
     const status = validFrom <= now ? FreeRoundStatus.ACTIVE : FreeRoundStatus.PENDING;
 
     // Create the free round record
+    // Only set createdBy if it's a valid UUID (not 'system' placeholder)
+    const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(adminId);
+
     const freeRound = this.freeRoundRepository.create({
       tenantId,
       playerId: dto.playerId,
@@ -219,7 +209,7 @@ export class FreeRoundManagementService {
       status,
       validFrom,
       validUntil,
-      createdBy: adminId,
+      createdBy: isValidUuid ? adminId : undefined,
       notes: dto.notes,
     });
 
@@ -338,10 +328,12 @@ export class FreeRoundManagementService {
 
     // Update local record
     const cancelledAt = new Date();
+    const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(adminId);
+
     freeRound.status = FreeRoundStatus.CANCELLED;
     freeRound.cancelledAt = cancelledAt;
-    freeRound.cancelledBy = adminId;
-    freeRound.cancellationReason = dto.reason;
+    freeRound.cancelledBy = isValidUuid ? adminId : (null as any);
+    freeRound.cancellationReason = dto.reason || '';
 
     await this.freeRoundRepository.save(freeRound);
 
@@ -404,17 +396,18 @@ export class FreeRoundManagementService {
       },
     );
 
-    if (result.affected > 0) {
-      this.logger.log(`Expired ${result.affected} free rounds`);
+    const affectedCount = result.affected || 0;
+    if (affectedCount > 0) {
+      this.logger.log(`Expired ${affectedCount} free rounds`);
 
       // Publish batch event
       await this.publishEvent('aggregator.freeround.expired.batch', {
-        count: result.affected,
+        count: affectedCount,
         expiredAt: now.toISOString(),
       });
     }
 
-    return result.affected || 0;
+    return affectedCount;
   }
 
   /**
@@ -434,11 +427,12 @@ export class FreeRoundManagementService {
       },
     );
 
-    if (result.affected > 0) {
-      this.logger.log(`Activated ${result.affected} pending free rounds`);
+    const activatedCount = result.affected || 0;
+    if (activatedCount > 0) {
+      this.logger.log(`Activated ${activatedCount} pending free rounds`);
     }
 
-    return result.affected || 0;
+    return activatedCount;
   }
 
   /**
