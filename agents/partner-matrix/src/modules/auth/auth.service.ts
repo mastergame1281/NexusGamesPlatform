@@ -268,7 +268,7 @@ export class AuthService {
       data: {
         code: affiliateCode,
         type: AffiliateType.AFFILIATE,
-        parentId: parentAffiliate?.id || null,
+        ...(parentAffiliate && { parent: { connect: { id: parentAffiliate.id } } }),
         companyName,
         contactEmail: email.toLowerCase(),
         contactPhone: contactPhone || null,
@@ -283,8 +283,7 @@ export class AuthService {
         language: 'en',
         metadata: {},
         tags: [],
-        attributionChain: parentAffiliate ? [parentAffiliate.id] : [],
-      } as any,
+      },
     });
 
     // Log registration
