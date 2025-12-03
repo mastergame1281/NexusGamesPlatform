@@ -14,6 +14,8 @@ import {
   CreateAdminUserDto,
   UpdateAdminUserDto,
   AuditLogQueryDto,
+  ReportsQueryDto,
+  WithdrawalsQueryDto,
 } from './dto/admin.dto';
 
 @ApiTags('Admin')
@@ -27,6 +29,12 @@ export class AdminController {
   @Get('dashboard')
   @ApiOperation({ summary: 'Get dashboard statistics' })
   async getDashboardStats(): Promise<DashboardStats> {
+    return this.dashboardService.getDashboardStats();
+  }
+
+  @Get('dashboard/stats')
+  @ApiOperation({ summary: 'Get dashboard statistics (alias)' })
+  async getDashboardStatsAlias(): Promise<DashboardStats> {
     return this.dashboardService.getDashboardStats();
   }
 
@@ -141,6 +149,15 @@ export class AdminController {
   // Reporting Endpoints
   // ============================================
 
+  @Get('reports')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get general reports (revenue, registrations, countries)' })
+  @ApiResponse({ status: 200, description: 'Report data based on type and date range' })
+  async getReports(@Query() query: ReportsQueryDto) {
+    return this.adminService.getReports(query);
+  }
+
   @Get('reports/daily-settlement')
   @UseGuards(ServiceAuthGuard)
   @ApiBearerAuth()
@@ -148,5 +165,18 @@ export class AdminController {
   @ApiResponse({ status: 200, description: 'Daily settlement report with deposits, withdrawals, GGR' })
   async getDailySettlement(@Query() query: DailySettlementQueryDto) {
     return this.adminService.getDailySettlement(query);
+  }
+
+  // ============================================
+  // Withdrawals Management Endpoints
+  // ============================================
+
+  @Get('withdrawals/pending')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get pending withdrawals for admin approval' })
+  @ApiResponse({ status: 200, description: 'Paginated list of pending withdrawals' })
+  async getPendingWithdrawals(@Query() query: WithdrawalsQueryDto) {
+    return this.adminService.getPendingWithdrawals(query);
   }
 }

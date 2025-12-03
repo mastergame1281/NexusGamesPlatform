@@ -478,26 +478,72 @@ model Notification {
   @@map("notifications")
 }
 
+enum FraudAlertStatus {
+  PENDING
+  INVESTIGATING
+  RESOLVED
+  FALSE_POSITIVE
+  ESCALATED
+}
+
+enum FraudAlertType {
+  DUPLICATE_ACCOUNT
+  SUSPICIOUS_PATTERN
+  BONUS_ABUSE
+  COLLUSION
+  VELOCITY
+  CLICK_FRAUD
+  HIGH_STAKE
+  RAPID_BETTING
+  UNUSUAL_PATTERN
+}
+
+enum FraudSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 model FraudLog {
-  id          String   @id @default(uuid())
+  id          String           @id @default(uuid())
 
   type        String
+  alertType   FraudAlertType?  @map("alert_type")
   severity    String
+  severityLevel FraudSeverity? @map("severity_level")
 
-  affiliateId String?  @map("affiliate_id")
-  playerId    String?  @map("player_id")
+  affiliateId String?          @map("affiliate_id")
+  playerId    String?          @map("player_id")
+  transactionId String?        @map("transaction_id")
 
-  ipAddress   String   @map("ip_address")
+  ipAddress   String           @map("ip_address")
 
   description String
   data        Json
 
-  actionTaken String?  @map("action_taken")
+  // Status workflow
+  status      FraudAlertStatus @default(PENDING)
+  actionTaken String?          @map("action_taken")
 
-  createdAt   DateTime @default(now()) @map("created_at")
+  // Assignment and resolution
+  assignedTo  String?          @map("assigned_to")
+  assignedAt  DateTime?        @map("assigned_at")
+  resolvedBy  String?          @map("resolved_by")
+  resolvedAt  DateTime?        @map("resolved_at")
+  resolution  String?
+
+  // Risk score (0-100)
+  riskScore   Int?             @map("risk_score")
+
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
 
   @@index([type, createdAt])
   @@index([affiliateId])
+  @@index([status])
+  @@index([severity])
+  @@index([playerId])
   @@map("fraud_logs")
 }
 

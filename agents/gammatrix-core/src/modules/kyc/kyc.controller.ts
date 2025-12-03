@@ -16,7 +16,7 @@ class PaginationDto {
 }
 
 @ApiTags('Compliance - KYC')
-@Controller('api/v1/compliance/kyc')
+@Controller('compliance/kyc')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class KycController {
