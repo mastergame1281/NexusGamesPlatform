@@ -17,6 +17,7 @@ import { KycModule } from './modules/kyc/kyc.module';
 import { BonusModule } from './modules/bonus/bonus.module';
 import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { BettingModule } from './modules/betting/betting.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -43,6 +44,8 @@ import { Mission } from './modules/bonus/entities/mission.entity';
 import { PlayerMission } from './modules/bonus/entities/player-mission.entity';
 import { Notification } from './modules/bonus/entities/notification.entity';
 import { Admin } from './modules/auth/entities/admin.entity';
+import { GameRound } from './modules/betting/entities/game-round.entity';
+import { Bet } from './modules/betting/entities/bet.entity';
 import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 
 @Module({
@@ -83,6 +86,8 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
           PlayerMission,
           Notification,
           Admin,
+          GameRound,
+          Bet,
         ],
         dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
         synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
@@ -113,6 +118,7 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
     KycModule,
     BonusModule,
     AdminModule,
+    BettingModule,
   ],
   providers: [
     // Global audit log interceptor - auto-captures all POST/PUT/DELETE operations

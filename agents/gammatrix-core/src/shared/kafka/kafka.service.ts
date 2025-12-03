@@ -3,19 +3,29 @@ import { ConfigService } from '@nestjs/config';
 import { Kafka, Producer, Consumer, logLevel } from 'kafkajs';
 
 export enum KafkaTopics {
+  // Wallet events
   WALLET_CREDITED = 'gammatrix.wallet.credited',
   WALLET_DEBITED = 'gammatrix.wallet.debited',
   WALLET_LOCKED = 'gammatrix.wallet.locked',
   WALLET_UNLOCKED = 'gammatrix.wallet.unlocked',
+  // Transaction events
   TRANSACTION_CREATED = 'gammatrix.transaction.created',
   TRANSACTION_COMPLETED = 'gammatrix.transaction.completed',
   TRANSACTION_FAILED = 'gammatrix.transaction.failed',
+  // Player events
   PLAYER_REGISTERED = 'gammatrix.player.registered',
   PLAYER_VERIFIED = 'gammatrix.player.verified',
   PLAYER_SELF_EXCLUDED = 'gammatrix.player.self_excluded',
   PLAYER_FROZEN = 'gammatrix.player.frozen',
+  // Session events
   SESSION_STARTED = 'gammatrix.session.started',
   SESSION_ENDED = 'gammatrix.session.ended',
+  // Betting events
+  BET_PLACED = 'gammatrix.bet.placed',
+  BET_WON = 'gammatrix.bet.won',
+  BET_REFUNDED = 'gammatrix.bet.refunded',
+  ROUND_STARTED = 'gammatrix.round.started',
+  ROUND_SETTLED = 'gammatrix.round.settled',
 }
 
 @Injectable()

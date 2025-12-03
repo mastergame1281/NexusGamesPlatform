@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Wallet, WalletType, WalletStatus } from './entities/wallet.entity';
 import { TransactionService } from '../transaction/transaction.service';
-import { TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
+import { Transaction, TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
 import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 
 @Injectable()
@@ -88,23 +88,25 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
-      const balanceBefore = wallet.balance;
-      wallet.balance += amount;
-      wallet.availableBalance += amount;
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore + amount;
+      wallet.availableBalance = Number(wallet.availableBalance) + amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
 
-      await this.transactionService.create({
+      // Create transaction record atomically using manager.save() directly
+      const txn = manager.create(Transaction, {
         walletId,
         type,
         amount,
         currency: wallet.currency,
         balanceBefore,
-        balanceAfter: wallet.balance,
+        balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
         metadata,
       });
+      await manager.save(txn);
 
       // Publish Kafka event
       this.kafkaService.publish(KafkaTopics.WALLET_CREDITED, {
@@ -133,27 +135,30 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
-      if (wallet.availableBalance < amount) {
+      const availableBalance = Number(wallet.availableBalance);
+      if (availableBalance < amount) {
         throw new BadRequestException('Insufficient balance');
       }
 
-      const balanceBefore = wallet.balance;
-      wallet.balance -= amount;
-      wallet.availableBalance -= amount;
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore - amount;
+      wallet.availableBalance = availableBalance - amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
 
-      await this.transactionService.create({
+      // Create transaction record atomically using manager.save() directly
+      const txn = manager.create(Transaction, {
         walletId,
         type,
         amount: -amount,
         currency: wallet.currency,
         balanceBefore,
-        balanceAfter: wallet.balance,
+        balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
         metadata,
       });
+      await manager.save(txn);
 
       // Publish Kafka event
       this.kafkaService.publish(KafkaTopics.WALLET_DEBITED, {
@@ -174,12 +179,13 @@ export class WalletService {
   async reserve(walletId: string, amount: number): Promise<void> {
     const wallet = await this.findOne(walletId);
 
-    if (wallet.availableBalance < amount) {
+    const availableBalance = Number(wallet.availableBalance);
+    if (availableBalance < amount) {
       throw new BadRequestException('Insufficient balance');
     }
 
-    wallet.availableBalance -= amount;
-    wallet.reservedBalance += amount;
+    wallet.availableBalance = availableBalance - amount;
+    wallet.reservedBalance = Number(wallet.reservedBalance) + amount;
 
     await this.walletRepo.save(wallet);
   }
@@ -187,12 +193,13 @@ export class WalletService {
   async release(walletId: string, amount: number): Promise<void> {
     const wallet = await this.findOne(walletId);
 
-    if (wallet.reservedBalance < amount) {
+    const reservedBalance = Number(wallet.reservedBalance);
+    if (reservedBalance < amount) {
       throw new BadRequestException('Insufficient reserved balance');
     }
 
-    wallet.reservedBalance -= amount;
-    wallet.availableBalance += amount;
+    wallet.reservedBalance = reservedBalance - amount;
+    wallet.availableBalance = Number(wallet.availableBalance) + amount;
 
     await this.walletRepo.save(wallet);
   }
