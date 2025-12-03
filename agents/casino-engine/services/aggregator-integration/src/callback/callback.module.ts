@@ -10,6 +10,7 @@ import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
 import { AggregatorModule } from '../aggregator/aggregator.module';
 import { SessionModule } from '../session/session.module';
+import { BettingClient } from '../clients/betting.client';
 
 @Module({
   imports: [
@@ -23,11 +24,13 @@ import { SessionModule } from '../session/session.module';
   providers: [
     SeamlessWalletService,
     PlayerMappingService,
-    GscCallbackAuthGuard
+    GscCallbackAuthGuard,
+    BettingClient
   ],
   exports: [
     SeamlessWalletService,
-    PlayerMappingService
+    PlayerMappingService,
+    BettingClient
   ]
 })
 export class CallbackModule {}
