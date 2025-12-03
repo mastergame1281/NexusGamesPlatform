@@ -14,22 +14,31 @@ async function bootstrap() {
     }),
   );
 
-  // Kafka disabled temporarily
-  // app.connectMicroservice<MicroserviceOptions>({
-  //   transport: Transport.KAFKA,
-  //   options: {
-  //     client: {
-  //       brokers: [process.env.KAFKA_BROKER || 'localhost:9092'],
-  //     },
-  //     consumer: {
-  //       groupId: 'bonus-engine-consumer',
-  //     },
-  //   },
-  // });
+  // Connect to Kafka microservice if KAFKA_BROKER is configured
+  const kafkaBroker = process.env.KAFKA_BROKER;
+  if (kafkaBroker) {
+    app.connectMicroservice<MicroserviceOptions>({
+      transport: Transport.KAFKA,
+      options: {
+        client: {
+          clientId: 'bonus-engine',
+          brokers: [kafkaBroker],
+        },
+        consumer: {
+          groupId: 'bonus-engine-consumer',
+        },
+      },
+    });
+    console.log(`📡 Kafka microservice configured with broker: ${kafkaBroker}`);
+  } else {
+    console.log('⚠️ KAFKA_BROKER not configured - running without Kafka');
+  }
 
   app.enableCors();
 
-  // await app.startAllMicroservices();
+  if (kafkaBroker) {
+    await app.startAllMicroservices();
+  }
   await app.listen(process.env.PORT || 8004);
 
   console.log(`🎁 Bonus Engine running on port ${process.env.PORT || 8004}`);

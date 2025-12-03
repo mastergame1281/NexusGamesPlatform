@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThan } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -6,16 +6,20 @@ import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
+import { KafkaService } from '../../shared/kafka/kafka.service';
 import dayjs from 'dayjs';
 
 @Injectable()
 export class BonusService {
+  private readonly logger = new Logger(BonusService.name);
+
   constructor(
     @InjectRepository(Bonus)
     private bonusRepo: Repository<Bonus>,
     @InjectRepository(PlayerBonus)
     private playerBonusRepo: Repository<PlayerBonus>,
     private eventEmitter: EventEmitter2,
+    @Optional() private kafkaService?: KafkaService,
   ) {}
 
   async createBonus(dto: CreateBonusDto): Promise<Bonus> {
@@ -96,6 +100,14 @@ export class BonusService {
       amount: bonusAmount,
     });
 
+    // Publish to Kafka
+    this.kafkaService?.publishBonusClaimed({
+      playerId: dto.playerId,
+      bonusId: bonus.id,
+      playerBonusId: playerBonus.id,
+      amount: bonusAmount,
+    });
+
     return playerBonus;
   }
 
@@ -129,7 +141,23 @@ export class BonusService {
 
     this.eventEmitter.emit('bonus.forfeited', { playerBonusId, playerId });
 
+    // Publish to Kafka
+    this.kafkaService?.publishBonusForfeited({ playerId, playerBonusId });
+
     return playerBonus;
+  }
+
+  /**
+   * Find bonuses that should be auto-claimed
+   */
+  async findAutoclaimBonuses(type: string): Promise<Bonus[]> {
+    return this.bonusRepo.find({
+      where: {
+        type: type as BonusType,
+        status: BonusStatus.ACTIVE,
+        isAutoClaim: true,
+      },
+    });
   }
 
   private async checkEligibility(

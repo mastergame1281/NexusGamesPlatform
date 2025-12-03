@@ -1,19 +1,23 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { LoyaltyTier } from './entities/loyalty-tier.entity';
 import { PlayerLoyalty } from './entities/player-loyalty.entity';
+import { KafkaService } from '../../shared/kafka/kafka.service';
 
 @Injectable()
 export class LoyaltyService {
+  private readonly logger = new Logger(LoyaltyService.name);
+
   constructor(
     @InjectRepository(LoyaltyTier)
     private tierRepo: Repository<LoyaltyTier>,
     @InjectRepository(PlayerLoyalty)
     private playerLoyaltyRepo: Repository<PlayerLoyalty>,
     private eventEmitter: EventEmitter2,
+    @Optional() private kafkaService?: KafkaService,
   ) {}
 
   async initializePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
@@ -110,6 +114,29 @@ export class LoyaltyService {
     }
 
     return playerLoyalty;
+  }
+
+  /**
+   * Get or create player loyalty (alias for Kafka listener)
+   */
+  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+    return this.getPlayerLoyalty(playerId);
+  }
+
+  /**
+   * Award points (alias for Kafka listener)
+   */
+  async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLoyalty> {
+    const result = await this.awardLoyaltyPoints(playerId, points, reason);
+
+    // Publish to Kafka
+    this.kafkaService?.publishLoyaltyPointsAwarded({
+      playerId,
+      points,
+      reason,
+    });
+
+    return result;
   }
 
   async getAllTiers(): Promise<LoyaltyTier[]> {

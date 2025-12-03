@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -8,10 +8,13 @@ import { PlayerAchievement } from './entities/player-achievement.entity';
 import { PlayerLevel } from './entities/player-level.entity';
 import { Leaderboard, LeaderboardType, LeaderboardMetric } from './entities/leaderboard.entity';
 import { LeaderboardEntry } from './entities/leaderboard-entry.entity';
+import { KafkaService } from '../../shared/kafka/kafka.service';
 import * as dayjs from 'dayjs';
 
 @Injectable()
 export class GamificationService {
+  private readonly logger = new Logger(GamificationService.name);
+
   constructor(
     @InjectRepository(Achievement)
     private achievementRepo: Repository<Achievement>,
@@ -24,6 +27,7 @@ export class GamificationService {
     @InjectRepository(LeaderboardEntry)
     private leaderboardEntryRepo: Repository<LeaderboardEntry>,
     private eventEmitter: EventEmitter2,
+    @Optional() private kafkaService?: KafkaService,
   ) {}
 
   async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLevel> {
@@ -116,6 +120,94 @@ export class GamificationService {
       .getMany();
 
     return achievements;
+  }
+
+  /**
+   * Get or create player level (for Kafka listener)
+   */
+  async getOrCreatePlayerLevel(playerId: string): Promise<PlayerLevel> {
+    let playerLevel = await this.playerLevelRepo.findOne({ where: { playerId } });
+
+    if (!playerLevel) {
+      playerLevel = this.playerLevelRepo.create({
+        playerId,
+        currentLevel: 1,
+        totalPoints: 0,
+        currentLevelPoints: 0,
+        pointsToNextLevel: this.calculatePointsForLevel(2),
+      });
+      await this.playerLevelRepo.save(playerLevel);
+    }
+
+    return playerLevel;
+  }
+
+  /**
+   * Check achievements based on type and context (for Kafka listener)
+   */
+  async checkAchievementsByType(playerId: string, type: string, context: { amount?: number } = {}): Promise<void> {
+    // Map type to metric
+    const metricMap: Record<string, string> = {
+      WIN: 'total_wins',
+      BET: 'total_bets',
+      DEPOSIT: 'total_deposits',
+    };
+
+    const metric = metricMap[type] || type.toLowerCase();
+
+    if (context.amount) {
+      await this.checkAchievementsByMetric(playerId, metric, context.amount);
+    }
+  }
+
+  private async checkAchievementsByMetric(playerId: string, metric: string, value: number): Promise<void> {
+    const achievements = await this.achievementRepo.find({
+      where: { isActive: true },
+    });
+
+    for (const achievement of achievements) {
+      if (achievement.criteria?.metric !== metric) continue;
+
+      let playerAchievement = await this.playerAchievementRepo.findOne({
+        where: { playerId, achievementId: achievement.id },
+      });
+
+      if (!playerAchievement) {
+        playerAchievement = this.playerAchievementRepo.create({
+          playerId,
+          achievementId: achievement.id,
+          progress: 0,
+        });
+      }
+
+      if (playerAchievement.isCompleted) continue;
+
+      playerAchievement.progress = value;
+
+      if (value >= (achievement.criteria?.threshold || 0)) {
+        playerAchievement.isCompleted = true;
+        playerAchievement.completedAt = new Date();
+
+        await this.playerAchievementRepo.save(playerAchievement);
+        await this.awardPoints(playerId, achievement.pointsReward, `Achievement: ${achievement.name}`);
+
+        this.eventEmitter.emit('achievement.unlocked', {
+          playerId,
+          achievementId: achievement.id,
+          achievementName: achievement.name,
+          pointsAwarded: achievement.pointsReward,
+        });
+
+        // Publish to Kafka
+        this.kafkaService?.publishAchievementUnlocked({
+          playerId,
+          achievementId: achievement.id,
+          achievementName: achievement.name,
+        });
+      } else {
+        await this.playerAchievementRepo.save(playerAchievement);
+      }
+    }
   }
 
   async updateLeaderboard(

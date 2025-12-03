@@ -9,6 +9,8 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
+import { KafkaModule } from './shared/kafka/kafka.module';
+import { KafkaListener } from './shared/kafka/kafka.listener';
 import { BonusModule } from './modules/bonus/bonus.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
 import { WageringModule } from './modules/wagering/wagering.module';
@@ -99,6 +101,7 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
 
+    KafkaModule,
     BonusModule,
     CampaignModule,
     WageringModule,
@@ -107,6 +110,6 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
     NotificationModule,
     HealthModule,
   ],
-  providers: [JSONScalar],
+  providers: [JSONScalar, KafkaListener],
 })
 export class AppModule {}

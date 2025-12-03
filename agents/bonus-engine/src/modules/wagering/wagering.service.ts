@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
 import { Bonus } from '../bonus/entities/bonus.entity';
+import { KafkaService } from '../../shared/kafka/kafka.service';
 
 interface BetEvent {
   playerId: string;
@@ -16,8 +17,17 @@ interface BetEvent {
   timestamp: Date;
 }
 
+interface TrackWageringInput {
+  playerId: string;
+  betAmount: number;
+  gameId?: string;
+  gameCategory?: string;
+  contributionPercent?: number;
+}
+
 @Injectable()
 export class WageringService {
+  private readonly logger = new Logger(WageringService.name);
   private readonly defaultContributions: Record<string, number> = {
     slots: 100,
     'table-games': 10,
@@ -36,6 +46,7 @@ export class WageringService {
     @InjectRepository(Bonus)
     private bonusRepo: Repository<Bonus>,
     private eventEmitter: EventEmitter2,
+    @Optional() private kafkaService?: KafkaService,
   ) {}
 
   async processBet(event: BetEvent): Promise<void> {
@@ -187,6 +198,68 @@ export class WageringService {
       playerId: playerBonus.playerId,
       withdrawableAmount: playerBonus.withdrawableAmount,
     });
+
+    // Publish to Kafka
+    this.kafkaService?.publishWageringCompleted({
+      playerId: playerBonus.playerId,
+      playerBonusId: playerBonus.id,
+      totalWagered: playerBonus.wageringCompleted,
+      convertedAmount: playerBonus.withdrawableAmount,
+    });
+  }
+
+  /**
+   * Track wagering from Kafka bet events
+   */
+  async trackWagering(input: TrackWageringInput): Promise<void> {
+    const activeBonuses = await this.playerBonusRepo.find({
+      where: {
+        playerId: input.playerId,
+        status: PlayerBonusStatus.ACTIVE,
+      },
+      relations: ['bonus'],
+    });
+
+    if (!activeBonuses.length) {
+      this.logger.debug(`No active bonuses for player ${input.playerId}`);
+      return;
+    }
+
+    for (const playerBonus of activeBonuses) {
+      const contributionRate = input.contributionPercent ??
+        this.getContributionRate(input.gameCategory || 'slots', playerBonus.bonus?.gameContributions);
+
+      const wageringContribution = (input.betAmount * contributionRate) / 100;
+
+      if (wageringContribution === 0) continue;
+
+      const transaction = this.transactionRepo.create({
+        playerBonusId: playerBonus.id,
+        playerId: input.playerId,
+        gameId: input.gameId || 'unknown',
+        gameName: input.gameId || 'Unknown Game',
+        gameCategory: input.gameCategory || 'slots',
+        betAmount: input.betAmount,
+        winAmount: 0,
+        contributionRate,
+        wageringContribution,
+      });
+
+      await this.transactionRepo.save(transaction);
+
+      playerBonus.wageringCompleted += wageringContribution;
+
+      if (playerBonus.wageringCompleted >= playerBonus.wageringRequired) {
+        await this.completeWagering(playerBonus);
+      } else {
+        playerBonus.status = PlayerBonusStatus.WAGERING;
+        await this.playerBonusRepo.save(playerBonus);
+      }
+
+      this.logger.debug(
+        `Wagering updated for player ${input.playerId}: ${playerBonus.wageringCompleted}/${playerBonus.wageringRequired}`,
+      );
+    }
   }
 
   private getContributionRate(
