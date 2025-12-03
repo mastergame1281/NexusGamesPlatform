@@ -67,28 +67,20 @@ export class SeamlessWalletService {
   }
 
   /**
-   * Fetch balance from GamMatrix Core using JWT from session
-   * Returns 0 if session not found or auth fails - GSC expects SUCCESS response
+   * Fetch balance from GamMatrix Core using JWT from session or internal API key
+   * Returns 0 if auth fails - GSC expects SUCCESS response
    */
   private async fetchWalletBalance(playerId: string, currency: string, memberAccount: string): Promise<number> {
+    // Always use internal API key - more reliable than session-based JWT
+    // Session JWT can expire, causing 401 errors for active players
+    const headers: Record<string, string> = { 'X-Internal-Api-Key': this.internalApiKey };
+    this.logger.debug(`Using internal API key for balance lookup: ${memberAccount}`);
+
     try {
-      // Get session to retrieve JWT
-      const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
-
-      if (!session || !session.authToken) {
-        // No session found - this happens when GSC calls balance before game launch completes
-        // or session expired. Return 0 balance - GSC still expects SUCCESS response
-        this.logger.warn(`No session or JWT found for member ${memberAccount}, returning 0 balance`);
-        return 0;
-      }
-
-      // Get player wallets from GamMatrix Core with JWT
-      // Note: GamMatrix Core has global prefix /api/v1
+      // Get player wallets from GamMatrix Core
       const response = await firstValueFrom(
         this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
-          headers: {
-            'Authorization': session.authToken
-          }
+          headers
         })
       );
 
@@ -105,19 +97,9 @@ export class SeamlessWalletService {
 
       this.logger.debug(`Found wallet for ${playerId}: balance=${wallet.availableBalance} ${wallet.currency}`);
 
-      // Extend session TTL on successful use
-      await this.sessionStoreService.extendSession(session.sessionId, memberAccount);
-
       return wallet.availableBalance || 0;
     } catch (error) {
       this.logger.error(`Failed to fetch wallet balance for ${playerId}: ${error.message}`);
-
-      // If JWT expired or invalid (401), return 0 balance and log warning
-      // This allows the game to load - player can still play with 0 balance
-      if (error.response?.status === 401) {
-        this.logger.warn(`JWT auth failed for player ${playerId}, returning 0 balance`);
-        return 0;
-      }
 
       // If wallet not found (404), return 0 balance - player just has no wallet yet
       if (error.response?.status === 404) {
@@ -223,18 +205,21 @@ export class SeamlessWalletService {
    */
   private async getWalletId(playerId: string, currency: string, memberAccount: string): Promise<string | null> {
     try {
+      // First try session-based auth
       const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
 
-      if (!session || !session.authToken) {
-        this.logger.warn(`No session for wallet lookup: ${memberAccount}`);
-        return null;
+      let headers: Record<string, string>;
+      if (session?.authToken) {
+        headers = { 'Authorization': session.authToken };
+      } else {
+        // Fallback to internal API key for service-to-service calls
+        this.logger.debug(`Using internal API key for wallet lookup: ${memberAccount}`);
+        headers = { 'X-Internal-Api-Key': this.internalApiKey };
       }
 
       const response = await firstValueFrom(
         this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
-          headers: {
-            'Authorization': session.authToken
-          }
+          headers
         })
       );
 
@@ -369,7 +354,7 @@ export class SeamlessWalletService {
                 externalRoundId: tx.round_id || tx.wager_code,
                 externalWagerCode: tx.wager_code,
                 action: this.bettingClient.mapGscActionToBetAction(tx.action),
-                amount: internalAmount,
+                amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
                 currency: internalCurrency,
                 gameCode: tx.game_code,
                 gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
@@ -502,7 +487,7 @@ export class SeamlessWalletService {
                 externalRoundId: tx.round_id || tx.wager_code,
                 externalWagerCode: tx.wager_code,
                 action: this.bettingClient.mapGscActionToBetAction(tx.action),
-                amount: internalAmount,
+                amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
                 currency: internalCurrency,
                 gameCode: tx.game_code,
                 gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
