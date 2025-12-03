@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 // import { GraphQLModule } from '@nestjs/graphql';
@@ -42,6 +43,7 @@ import { Mission } from './modules/bonus/entities/mission.entity';
 import { PlayerMission } from './modules/bonus/entities/player-mission.entity';
 import { Notification } from './modules/bonus/entities/notification.entity';
 import { Admin } from './modules/auth/entities/admin.entity';
+import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 
 @Module({
   imports: [
@@ -111,6 +113,13 @@ import { Admin } from './modules/auth/entities/admin.entity';
     KycModule,
     BonusModule,
     AdminModule,
+  ],
+  providers: [
+    // Global audit log interceptor - auto-captures all POST/PUT/DELETE operations
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuditLogInterceptor,
+    },
   ],
 })
 export class AppModule {}

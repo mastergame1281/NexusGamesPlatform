@@ -14,6 +14,7 @@ pr:
     - staging
 
 parameters:
+  # Stage-level controls
   - name: skipTests
     displayName: 'Skip Tests Stage'
     type: boolean
@@ -24,6 +25,52 @@ parameters:
     default: false
   - name: skipDeploy
     displayName: 'Skip Deploy Stage'
+    type: boolean
+    default: false
+
+  # Microservice-level controls - set to true to SKIP that service
+  - name: skipKongGateway
+    displayName: 'Skip Kong Gateway'
+    type: boolean
+    default: false
+  - name: skipGammatrixCore
+    displayName: 'Skip Gammatrix Core'
+    type: boolean
+    default: false
+  - name: skipCasinoEngine
+    displayName: 'Skip Casino Engine'
+    type: boolean
+    default: false
+  - name: skipOddsMatrix
+    displayName: 'Skip Odds Matrix'
+    type: boolean
+    default: false
+  - name: skipBonusEngine
+    displayName: 'Skip Bonus Engine'
+    type: boolean
+    default: false
+  - name: skipMoneyMatrix
+    displayName: 'Skip Money Matrix'
+    type: boolean
+    default: false
+  - name: skipPartnerMatrix
+    displayName: 'Skip Partner Matrix'
+    type: boolean
+    default: false
+  - name: skipDataHub
+    displayName: 'Skip Data Hub'
+    type: boolean
+    default: false
+  - name: skipComplianceEngine
+    displayName: 'Skip Compliance Engine'
+    type: boolean
+    default: false
+  - name: skipAnalyticsPlatform
+    displayName: 'Skip Analytics Platform'
+    type: boolean
+    default: false
+  - name: skipWhiteLabelEngine
+    displayName: 'Skip White Label Engine'
     type: boolean
     default: false
 
@@ -87,6 +134,7 @@ stages:
   jobs:
   - job: BuildKongGateway
     displayName: 'Build Kong Gateway'
+    condition: eq(${{ parameters.skipKongGateway }}, false)
     steps:
     - powershell: |
         Write-Host "Cleaning Docker build cache to prevent corruption errors..."
@@ -117,66 +165,312 @@ stages:
           $(imageTag)
           $(latestTag)
 
-  - job: BuildMicroservices
-    displayName: 'Build Microservices'
+  # Individual microservice build jobs with skip conditions
+  - job: BuildGammatrixCore
+    displayName: 'Build Gammatrix Core'
     dependsOn: BuildKongGateway
-    strategy:
-      maxParallel: 1
-      matrix:
-        GammatrixCore:
-          serviceName: 'gammatrix-core'
-          dockerfile: 'agents/gammatrix-core/Dockerfile'
-        CasinoEngine:
-          serviceName: 'casino-engine'
-          dockerfile: 'agents/casino-engine/Dockerfile'
-        OddsMatrix:
-          serviceName: 'odds-matrix'
-          dockerfile: 'agents/odds-matrix/Dockerfile'
-        BonusEngine:
-          serviceName: 'bonus-engine'
-          dockerfile: 'agents/bonus-engine/Dockerfile'
-        MoneyMatrix:
-          serviceName: 'money-matrix'
-          dockerfile: 'agents/money-matrix/Dockerfile'
-        PartnerMatrix:
-          serviceName: 'partner-matrix'
-          dockerfile: 'agents/partner-matrix/Dockerfile'
-        DataHub:
-          serviceName: 'data-hub'
-          dockerfile: 'agents/data-hub/Dockerfile'
-        ComplianceEngine:
-          serviceName: 'compliance-engine'
-          dockerfile: 'agents/compliance-engine/Dockerfile'
-        AnalyticsPlatform:
-          serviceName: 'analytics-platform'
-          dockerfile: 'agents/analytics-platform/Dockerfile'
-        WhiteLabelEngine:
-          serviceName: 'white-label-engine'
-          dockerfile: 'agents/white-label-engine/Dockerfile'
+    condition: and(not(failed('BuildKongGateway')), eq(${{ parameters.skipGammatrixCore }}, false))
     steps:
     - powershell: |
         Write-Host "Cleaning Docker build cache..."
         docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
       displayName: 'Clean Docker build cache'
       continueOnError: true
-
     - task: Docker@2
-      displayName: 'Build $(serviceName)'
+      displayName: 'Build gammatrix-core'
       inputs:
         containerRegistry: 'nexusgames-acr'
-        repository: '$(serviceName)'
+        repository: 'gammatrix-core'
         command: 'build'
-        Dockerfile: '$(dockerfile)'
+        Dockerfile: 'agents/gammatrix-core/Dockerfile'
         buildContext: '$(Build.SourcesDirectory)'
         tags: |
           $(imageTag)
           $(latestTag)
-
     - task: Docker@2
-      displayName: 'Push $(serviceName)'
+      displayName: 'Push gammatrix-core'
       inputs:
         containerRegistry: 'nexusgames-acr'
-        repository: '$(serviceName)'
+        repository: 'gammatrix-core'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildCasinoEngine
+    displayName: 'Build Casino Engine'
+    dependsOn: BuildGammatrixCore
+    condition: and(not(failed('BuildGammatrixCore')), eq(${{ parameters.skipCasinoEngine }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build casino-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'casino-engine'
+        command: 'build'
+        Dockerfile: 'agents/casino-engine/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push casino-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'casino-engine'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildOddsMatrix
+    displayName: 'Build Odds Matrix'
+    dependsOn: BuildCasinoEngine
+    condition: and(not(failed('BuildCasinoEngine')), eq(${{ parameters.skipOddsMatrix }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build odds-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'odds-matrix'
+        command: 'build'
+        Dockerfile: 'agents/odds-matrix/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push odds-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'odds-matrix'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildBonusEngine
+    displayName: 'Build Bonus Engine'
+    dependsOn: BuildOddsMatrix
+    condition: and(not(failed('BuildOddsMatrix')), eq(${{ parameters.skipBonusEngine }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build bonus-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'bonus-engine'
+        command: 'build'
+        Dockerfile: 'agents/bonus-engine/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push bonus-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'bonus-engine'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildMoneyMatrix
+    displayName: 'Build Money Matrix'
+    dependsOn: BuildBonusEngine
+    condition: and(not(failed('BuildBonusEngine')), eq(${{ parameters.skipMoneyMatrix }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build money-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'money-matrix'
+        command: 'build'
+        Dockerfile: 'agents/money-matrix/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push money-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'money-matrix'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildPartnerMatrix
+    displayName: 'Build Partner Matrix'
+    dependsOn: BuildMoneyMatrix
+    condition: and(not(failed('BuildMoneyMatrix')), eq(${{ parameters.skipPartnerMatrix }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build partner-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'partner-matrix'
+        command: 'build'
+        Dockerfile: 'agents/partner-matrix/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push partner-matrix'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'partner-matrix'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildDataHub
+    displayName: 'Build Data Hub'
+    dependsOn: BuildPartnerMatrix
+    condition: and(not(failed('BuildPartnerMatrix')), eq(${{ parameters.skipDataHub }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build data-hub'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'data-hub'
+        command: 'build'
+        Dockerfile: 'agents/data-hub/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push data-hub'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'data-hub'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildComplianceEngine
+    displayName: 'Build Compliance Engine'
+    dependsOn: BuildDataHub
+    condition: and(not(failed('BuildDataHub')), eq(${{ parameters.skipComplianceEngine }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build compliance-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'compliance-engine'
+        command: 'build'
+        Dockerfile: 'agents/compliance-engine/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push compliance-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'compliance-engine'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildAnalyticsPlatform
+    displayName: 'Build Analytics Platform'
+    dependsOn: BuildComplianceEngine
+    condition: and(not(failed('BuildComplianceEngine')), eq(${{ parameters.skipAnalyticsPlatform }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build analytics-platform'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'analytics-platform'
+        command: 'build'
+        Dockerfile: 'agents/analytics-platform/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push analytics-platform'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'analytics-platform'
+        command: 'push'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+
+  - job: BuildWhiteLabelEngine
+    displayName: 'Build White Label Engine'
+    dependsOn: BuildAnalyticsPlatform
+    condition: and(not(failed('BuildAnalyticsPlatform')), eq(${{ parameters.skipWhiteLabelEngine }}, false))
+    steps:
+    - powershell: |
+        Write-Host "Cleaning Docker build cache..."
+        docker builder prune -af --filter "until=24h" 2>&1 | Out-Null
+      displayName: 'Clean Docker build cache'
+      continueOnError: true
+    - task: Docker@2
+      displayName: 'Build white-label-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'white-label-engine'
+        command: 'build'
+        Dockerfile: 'agents/white-label-engine/Dockerfile'
+        buildContext: '$(Build.SourcesDirectory)'
+        tags: |
+          $(imageTag)
+          $(latestTag)
+    - task: Docker@2
+      displayName: 'Push white-label-engine'
+      inputs:
+        containerRegistry: 'nexusgames-acr'
+        repository: 'white-label-engine'
         command: 'push'
         tags: |
           $(imageTag)
@@ -228,6 +522,7 @@ stages:
         kubectl wait --for=condition=ready pod -l app=kong-postgres -n gateway --timeout=300s
         Write-Host "Kong PostgreSQL ready"
       displayName: 'Deploy Kong PostgreSQL'
+      condition: eq(${{ parameters.skipKongGateway }}, false)
 
     - powershell: |
         Write-Host "[2/7] Running Kong migrations..."
@@ -236,6 +531,7 @@ stages:
         kubectl wait --for=condition=complete job/kong-migration -n gateway --timeout=300s
         Write-Host "Kong migrations complete"
       displayName: 'Run Kong migrations'
+      condition: eq(${{ parameters.skipKongGateway }}, false)
 
     - powershell: |
         Write-Host "[3/7] Deploying Kong Gateway..."
@@ -244,6 +540,7 @@ stages:
         kubectl wait --for=condition=ready pod -l app=kong-gateway -n gateway --timeout=300s
         Write-Host "Kong Gateway ready"
       displayName: 'Deploy Kong Gateway'
+      condition: eq(${{ parameters.skipKongGateway }}, false)
 
     - powershell: |
         Write-Host "[4/7] Deploying Redis..."
@@ -305,16 +602,82 @@ stages:
         Write-Host "Kong routes configured"
       displayName: 'Configure Kong routes'
 
+    # Deploy backend services individually with skip conditions
     - powershell: |
-        Write-Host "[7/7] Deploying backend services with Kustomize..."
+        Write-Host "[7/7] Deploying backend services..."
         kubectl apply -k infrastructure/k8s/overlays/staging
-        Write-Host "Waiting for deployments..."
-        $services = @("gammatrix-core","casino-engine","odds-matrix","bonus-engine","money-matrix","partner-matrix","data-hub","compliance-engine","analytics-platform","white-label-engine")
-        foreach ($svc in $services) {
-          kubectl rollout status deployment/$svc -n applications --timeout=300s
-        }
-        Write-Host "All backend services deployed"
-      displayName: 'Deploy backend services'
+        Write-Host "Backend manifests applied"
+      displayName: 'Apply Kustomize manifests'
+
+    - powershell: |
+        Write-Host "Deploying gammatrix-core..."
+        kubectl rollout status deployment/gammatrix-core -n applications --timeout=300s
+        Write-Host "gammatrix-core deployed"
+      displayName: 'Deploy Gammatrix Core'
+      condition: eq(${{ parameters.skipGammatrixCore }}, false)
+
+    - powershell: |
+        Write-Host "Deploying casino-engine..."
+        kubectl rollout status deployment/casino-engine -n applications --timeout=300s
+        Write-Host "casino-engine deployed"
+      displayName: 'Deploy Casino Engine'
+      condition: eq(${{ parameters.skipCasinoEngine }}, false)
+
+    - powershell: |
+        Write-Host "Deploying odds-matrix..."
+        kubectl rollout status deployment/odds-matrix -n applications --timeout=300s
+        Write-Host "odds-matrix deployed"
+      displayName: 'Deploy Odds Matrix'
+      condition: eq(${{ parameters.skipOddsMatrix }}, false)
+
+    - powershell: |
+        Write-Host "Deploying bonus-engine..."
+        kubectl rollout status deployment/bonus-engine -n applications --timeout=300s
+        Write-Host "bonus-engine deployed"
+      displayName: 'Deploy Bonus Engine'
+      condition: eq(${{ parameters.skipBonusEngine }}, false)
+
+    - powershell: |
+        Write-Host "Deploying money-matrix..."
+        kubectl rollout status deployment/money-matrix -n applications --timeout=300s
+        Write-Host "money-matrix deployed"
+      displayName: 'Deploy Money Matrix'
+      condition: eq(${{ parameters.skipMoneyMatrix }}, false)
+
+    - powershell: |
+        Write-Host "Deploying partner-matrix..."
+        kubectl rollout status deployment/partner-matrix -n applications --timeout=300s
+        Write-Host "partner-matrix deployed"
+      displayName: 'Deploy Partner Matrix'
+      condition: eq(${{ parameters.skipPartnerMatrix }}, false)
+
+    - powershell: |
+        Write-Host "Deploying data-hub..."
+        kubectl rollout status deployment/data-hub -n applications --timeout=300s
+        Write-Host "data-hub deployed"
+      displayName: 'Deploy Data Hub'
+      condition: eq(${{ parameters.skipDataHub }}, false)
+
+    - powershell: |
+        Write-Host "Deploying compliance-engine..."
+        kubectl rollout status deployment/compliance-engine -n applications --timeout=300s
+        Write-Host "compliance-engine deployed"
+      displayName: 'Deploy Compliance Engine'
+      condition: eq(${{ parameters.skipComplianceEngine }}, false)
+
+    - powershell: |
+        Write-Host "Deploying analytics-platform..."
+        kubectl rollout status deployment/analytics-platform -n applications --timeout=300s
+        Write-Host "analytics-platform deployed"
+      displayName: 'Deploy Analytics Platform'
+      condition: eq(${{ parameters.skipAnalyticsPlatform }}, false)
+
+    - powershell: |
+        Write-Host "Deploying white-label-engine..."
+        kubectl rollout status deployment/white-label-engine -n applications --timeout=300s
+        Write-Host "white-label-engine deployed"
+      displayName: 'Deploy White Label Engine'
+      condition: eq(${{ parameters.skipWhiteLabelEngine }}, false)
 
     - powershell: |
         Write-Host "=========================================="

@@ -8,6 +8,59 @@ import { ApiKeyScope } from './entities/tenant-api-key.entity';
 export class ApiKeyController {
   constructor(private readonly apiKeyService: ApiKeyService) {}
 
+  /**
+   * List API keys - supports both query param and path param for tenantId
+   * GET /api-keys?tenantId=xxx (frontend expected format)
+   */
+  @Get()
+  @ApiOperation({ summary: 'Get all API keys for tenant' })
+  @ApiResponse({ status: 200, description: 'Returns all API keys with pagination' })
+  async findAll(
+    @Query('tenantId') tenantId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (!tenantId) {
+      return { success: false, error: { code: 'VALIDATION_ERROR', message: 'tenantId is required' } };
+    }
+
+    const keys = await this.apiKeyService.findByTenantId(tenantId);
+
+    // Apply pagination
+    const pageNum = page ? parseInt(page, 10) : 0;
+    const limitNum = limit ? Math.min(parseInt(limit, 10), 100) : 20;
+    const startIdx = pageNum * limitNum;
+    const endIdx = startIdx + limitNum;
+
+    return {
+      data: keys.slice(startIdx, endIdx).map(key => ({
+        id: key.id,
+        tenantId: key.tenantId,
+        name: key.name,
+        keyPrefix: key.key.substring(0, 12) + '****', // Mask the key
+        scope: key.scope,
+        status: key.status,
+        permissions: key.permissions,
+        rateLimits: {
+          perMinute: key.rateLimitPerMinute,
+          perHour: key.rateLimitPerHour,
+          perDay: key.rateLimitPerDay,
+        },
+        totalRequests: key.totalRequests,
+        lastUsedAt: key.lastUsedAt?.toISOString(),
+        lastUsedIp: key.lastUsedIp,
+        expiresAt: key.expiresAt?.toISOString(),
+        createdAt: key.createdAt.toISOString(),
+      })),
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: keys.length,
+        totalPages: Math.ceil(keys.length / limitNum),
+      },
+    };
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create new API key' })
   @ApiResponse({ status: 201, description: 'API key created successfully' })
@@ -16,12 +69,28 @@ export class ApiKeyController {
     @Body('name') name: string,
     @Body('scope') scope: ApiKeyScope,
     @Body('permissions') permissions?: any,
+    @Body('expiresAt') expiresAt?: string,
   ) {
-    return this.apiKeyService.create(tenantId, name, scope, permissions);
+    const result = await this.apiKeyService.create(tenantId, name, scope, permissions);
+
+    // Return in frontend-expected format with the full key shown ONCE
+    return {
+      success: true,
+      data: {
+        id: result.apiKey.id,
+        key: result.plainSecret, // FULL KEY - shown only once
+        keyPrefix: result.apiKey.key.substring(0, 12) + '****',
+        name: result.apiKey.name,
+        scope: result.apiKey.scope,
+        permissions: result.apiKey.permissions,
+        createdAt: result.apiKey.createdAt.toISOString(),
+      },
+      message: "API key created. Save this key - it won't be shown again!",
+    };
   }
 
   @Get('tenant/:tenantId')
-  @ApiOperation({ summary: 'Get all API keys for tenant' })
+  @ApiOperation({ summary: 'Get all API keys for tenant (legacy path)' })
   @ApiResponse({ status: 200, description: 'Returns all API keys' })
   async findByTenantId(@Param('tenantId') tenantId: string) {
     return this.apiKeyService.findByTenantId(tenantId);
