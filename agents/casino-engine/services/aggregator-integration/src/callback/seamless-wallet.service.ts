@@ -636,10 +636,65 @@ export class SeamlessWalletService {
           });
         }
 
-        // TODO: Trigger wagering contribution tracking for bonuses
+        // Publish Kafka events for wagering contribution tracking and analytics
+        await this.publishBettingEvents(wager, playerId);
       } catch (error) {
         this.logger.error(`Push bet data error for wager ${wager.wager_code}`, error);
       }
+    }
+  }
+
+  /**
+   * Publish betting events to Kafka for bonus wagering tracking and analytics
+   */
+  private async publishBettingEvents(wager: PushBetDataWagerDto, playerId: string): Promise<void> {
+    try {
+      const provider = 'GSC'; // GSC aggregator
+
+      // Publish BET_PLACED event when wager starts (RUNNING status or first SETTLED)
+      if (wager.wager_status === 'RUNNING' || wager.bet_amount > 0) {
+        await this.kafkaService.publishBetPlaced({
+          playerId,
+          memberAccount: wager.member_account,
+          wagerCode: wager.wager_code,
+          roundId: wager.round_id || wager.wager_code,
+          betAmount: wager.bet_amount,
+          currency: wager.currency || 'USD',
+          gameCode: wager.game_code || 'UNKNOWN',
+          gameType: wager.game_type || 'SLOT',
+          productCode: wager.product_code || 0,
+          provider,
+        });
+        this.logger.debug(`Published BET_PLACED event for wager ${wager.wager_code}`);
+      }
+
+      // Publish ROUND_COMPLETED event when wager is settled
+      if (wager.wager_status === 'SETTLED' && wager.settled_at) {
+        const winAmount = (wager.prize_amount || 0) + (wager.tip_amount || 0);
+        const netResult = winAmount - wager.bet_amount;
+
+        await this.kafkaService.publishRoundCompleted({
+          playerId,
+          memberAccount: wager.member_account,
+          wagerCode: wager.wager_code,
+          roundId: wager.round_id || wager.wager_code,
+          betAmount: wager.bet_amount,
+          validBetAmount: wager.valid_bet_amount,
+          prizeAmount: wager.prize_amount || 0,
+          tipAmount: wager.tip_amount || 0,
+          currency: wager.currency || 'USD',
+          gameCode: wager.game_code || 'UNKNOWN',
+          gameType: wager.game_type || 'SLOT',
+          productCode: wager.product_code || 0,
+          provider,
+          winAmount,
+          netResult,
+        });
+        this.logger.debug(`Published ROUND_COMPLETED event for wager ${wager.wager_code} (net: ${netResult})`);
+      }
+    } catch (error) {
+      // Don't fail the whole operation if Kafka publish fails
+      this.logger.warn(`Failed to publish Kafka events for wager ${wager.wager_code}: ${error.message}`);
     }
   }
 
