@@ -96,6 +96,14 @@ export class TenantConfig {
       decimalSeparator: string;
       thousandsSeparator: string;
     };
+    rates?: Record<string, number>; // Exchange rates relative to default currency
+    displayFormats?: Record<string, {
+      symbol: string;
+      symbolPosition: 'before' | 'after';
+      decimalSeparator: string;
+      thousandsSeparator: string;
+      decimalPlaces: number;
+    }>;
   };
 
   // Payment methods

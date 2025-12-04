@@ -3,11 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { CircuitBreakerService } from '../common/resilience/circuit-breaker.service';
+import { matchesPermission } from '../common/auth-utils';
 
 export interface AuthServiceConfig {
   baseUrl: string;
   apiKey: string;
   timeout: number;
+  serviceAccountToken?: string;
 }
 
 export interface TokenValidationResponse {
@@ -23,6 +25,12 @@ export interface TokenValidationResponse {
   error?: string;
 }
 
+export interface TokenRefreshResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
 export interface PlayerProfile {
   id: string;
   email: string;
@@ -33,6 +41,8 @@ export interface PlayerProfile {
   mfaEnabled: boolean;
   lastLoginAt?: Date;
   createdAt: Date;
+  roles?: string[];
+  permissions?: string[];
 }
 
 @Injectable()
@@ -53,6 +63,7 @@ export class AuthServiceClient {
         this.configService.get<string>('AUTH_SERVICE_API_KEY') ||
         'internal-api-key',
       timeout: this.configService.get<number>('AUTH_SERVICE_TIMEOUT') || 5000,
+      serviceAccountToken: this.configService.get<string>('SERVICE_ACCOUNT_TOKEN'),
     };
 
     this.logger.log(
@@ -209,6 +220,138 @@ export class AuthServiceClient {
         reason: 'Verification service unavailable',
       };
     }
+  }
+
+  /**
+   * Refresh JWT token
+   */
+  async refreshToken(refreshToken: string): Promise<TokenRefreshResponse | null> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-refresh-token',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/token/refresh`,
+              { refreshToken },
+              {
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.debug('Token refreshed successfully');
+      return response;
+    } catch (error) {
+      this.logger.error(
+        `Token refresh failed: ${error.message}`,
+        error.stack,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Get service account token for internal operations
+   */
+  async getServiceAccountToken(): Promise<string | null> {
+    // Return cached service account token if available
+    if (this.config.serviceAccountToken) {
+      return this.config.serviceAccountToken;
+    }
+
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-service-token',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/internal/service-token`,
+              {
+                serviceName: 'white-label-engine',
+              },
+              {
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.debug('Service account token obtained');
+      return response.accessToken;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get service account token: ${error.message}`,
+        error.stack,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Check if user has specific permission
+   */
+  async hasPermission(
+    userId: string,
+    requiredPermission: string,
+  ): Promise<boolean> {
+    try {
+      const profile = await this.getPlayerProfile(userId);
+      if (!profile || !profile.permissions) return false;
+
+      // Check if any user permission matches the required permission
+      return profile.permissions.some((userPerm) =>
+        matchesPermission(userPerm, requiredPermission),
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to check permission: ${error.message}`,
+        error.stack,
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Check if user has any of the specified permissions
+   */
+  async hasAnyPermission(
+    userId: string,
+    requiredPermissions: string[],
+  ): Promise<boolean> {
+    for (const permission of requiredPermissions) {
+      if (await this.hasPermission(userId, permission)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Check if user has all specified permissions
+   */
+  async hasAllPermissions(
+    userId: string,
+    requiredPermissions: string[],
+  ): Promise<boolean> {
+    for (const permission of requiredPermissions) {
+      if (!(await this.hasPermission(userId, permission))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
