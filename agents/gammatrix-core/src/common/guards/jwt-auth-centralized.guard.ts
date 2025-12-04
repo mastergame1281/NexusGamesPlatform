@@ -54,10 +54,26 @@ export class JwtAuthCentralizedGuard implements CanActivate {
       return true;
     }
 
+    // Check for internal API key (for service-to-service calls)
+    const internalApiKey = request.headers['x-internal-api-key'] as string;
+    const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY');
+
+    if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
+      this.logger.debug('[Guard] Internal API key validated - allowing service access');
+      // Set a service user for internal calls
+      request.user = {
+        sub: 'internal-service',
+        tenantId: 'default',
+        type: 'service',
+        roles: ['service'],
+      };
+      return true;
+    }
+
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {
-      this.logger.warn('No authorization token provided');
+      this.logger.warn('No authorization token or internal API key provided');
       throw new UnauthorizedException('No authorization token provided');
     }
 
