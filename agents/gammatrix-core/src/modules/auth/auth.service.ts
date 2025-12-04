@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, Logger, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,6 +12,7 @@ import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { WalletType } from '../wallet/entities/wallet.entity';
+import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 
 @Injectable()
 export class AuthService {
@@ -27,6 +28,7 @@ export class AuthService {
     private jwtService: JwtService,
     private config: ConfigService,
     private walletService: WalletService,
+    @Optional() private kafkaService?: KafkaService,
   ) {}
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
@@ -54,6 +56,16 @@ export class AuthService {
       // Log but don't fail registration if wallet creation fails
       this.logger.error(`Failed to create wallet for player ${savedPlayer.id}: ${error.message}`);
     }
+
+    // Publish player registered event for bonus-engine
+    this.kafkaService?.publish(KafkaTopics.PLAYER_REGISTERED, {
+      playerId: savedPlayer.id,
+      email: savedPlayer.email,
+      username: savedPlayer.username,
+      tenantId: savedPlayer.tenantId,
+      currency,
+      registrationIp: ip,
+    }, savedPlayer.id);
 
     return savedPlayer;
   }
