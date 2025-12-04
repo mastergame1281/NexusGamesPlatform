@@ -275,6 +275,10 @@ export class DepositRequestDto extends GscCallbackBaseDto {
 
   @IsString()
   currency: string;
+
+  @IsString()
+  @IsOptional()
+  game_type?: string;
 }
 
 export class DepositBatchResponseDto {

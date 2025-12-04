@@ -205,17 +205,10 @@ export class SeamlessWalletService {
    */
   private async getWalletId(playerId: string, currency: string, memberAccount: string): Promise<string | null> {
     try {
-      // First try session-based auth
-      const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
-
-      let headers: Record<string, string>;
-      if (session?.authToken) {
-        headers = { 'Authorization': session.authToken };
-      } else {
-        // Fallback to internal API key for service-to-service calls
-        this.logger.debug(`Using internal API key for wallet lookup: ${memberAccount}`);
-        headers = { 'X-Internal-Api-Key': this.internalApiKey };
-      }
+      // Always use internal API key for callback operations (session tokens may expire)
+      // Session-based auth is only reliable during active game sessions
+      this.logger.debug(`Using internal API key for wallet lookup: ${memberAccount}`);
+      const headers = { 'X-Internal-Api-Key': this.internalApiKey };
 
       const response = await firstValueFrom(
         this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
