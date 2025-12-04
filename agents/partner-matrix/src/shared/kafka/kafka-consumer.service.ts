@@ -131,37 +131,115 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
-    // Check if registration has tracking clickId
-    if (!event.metadata?.clickId) {
-      this.logger.debug(`Player ${event.playerId} registered without tracking`);
-      return;
+    // Try to determine affiliateId from affiliateCode if not directly provided
+    let affiliateId = event.metadata?.affiliateId;
+    const affiliateCode = event.metadata?.affiliateCode;
+    const clickId = event.metadata?.clickId;
+
+    // If we have affiliateCode but no affiliateId, look up the affiliate
+    if (!affiliateId && affiliateCode) {
+      const affiliate = await this.prisma.affiliate.findUnique({
+        where: { code: affiliateCode },
+        select: { id: true, status: true },
+      });
+      if (affiliate && affiliate.status === 'ACTIVE') {
+        affiliateId = affiliate.id;
+        this.logger.log(`Resolved affiliate code ${affiliateCode} to ID ${affiliateId}`);
+      } else if (affiliate) {
+        this.logger.warn(`Affiliate ${affiliateCode} exists but is not active (status: ${affiliate.status})`);
+        return;
+      } else {
+        this.logger.warn(`Affiliate code ${affiliateCode} not found`);
+        return;
+      }
     }
 
-    const affiliateId = event.metadata.affiliateId;
+    // If no affiliate attribution, check if there's a clickId to look up
+    if (!affiliateId && clickId) {
+      const click = await this.prisma.trackingClick.findUnique({
+        where: { clickId },
+        select: { affiliateId: true },
+      });
+      if (click) {
+        affiliateId = click.affiliateId;
+        this.logger.log(`Resolved clickId ${clickId} to affiliate ${affiliateId}`);
+      }
+    }
+
+    // If still no affiliateId, player registered without affiliate tracking
     if (!affiliateId) {
-      this.logger.debug(`Player ${event.playerId} has clickId but no affiliateId`);
+      this.logger.debug(`Player ${event.playerId} registered without affiliate tracking`);
       return;
     }
 
-    // Track registration conversion
-    await this.trackingService.trackEvent({
-      type: 'REGISTRATION',
-      affiliateId,
-      playerId: event.playerId,
-      clickId: event.metadata.clickId,
-      ip: event.registrationIp || '',
-      userAgent: event.metadata.userAgent || '',
-      data: {
-        source: event.metadata.source,
-        medium: event.metadata.medium,
-        campaign: event.metadata.campaign,
-      },
-    });
+    // Create player attribution record directly
+    try {
+      await this.prisma.playerAttribution.create({
+        data: {
+          playerId: event.playerId,
+          affiliateId,
+          clickId: clickId || null,
+          attributionType: clickId ? 'LAST_CLICK' : 'DIRECT_CODE',
+          registrationDate: new Date(),
+          source: event.metadata?.source || null,
+          medium: event.metadata?.medium || null,
+          campaign: event.metadata?.campaign || null,
+          attributionChain: await this.buildAttributionChain(affiliateId),
+        },
+      });
+      this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId}`);
+    } catch (error) {
+      // Attribution might already exist
+      this.logger.warn(`Failed to create attribution for player ${event.playerId}: ${error.message}`);
+      return;
+    }
+
+    // Track registration conversion if we have a clickId
+    if (clickId) {
+      await this.trackingService.trackEvent({
+        type: 'REGISTRATION',
+        affiliateId,
+        playerId: event.playerId,
+        clickId,
+        ip: event.registrationIp || '',
+        userAgent: event.metadata?.userAgent || '',
+        data: {
+          source: event.metadata?.source,
+          medium: event.metadata?.medium,
+          campaign: event.metadata?.campaign,
+        },
+      });
+    }
 
     this.logger.log(`Tracked registration for player ${event.playerId} from affiliate ${affiliateId}`);
 
     // Check for CPA commission on registration
     await this.commissionService.checkCpaCommission(affiliateId, event.playerId, 'REGISTRATION');
+  }
+
+  private async buildAttributionChain(affiliateId: string): Promise<any[]> {
+    const chain: Array<{ affiliateId: string; code: string; type: string; level: number }> = [];
+    let currentId: string | null = affiliateId;
+
+    while (currentId) {
+      const result = await this.prisma.affiliate.findUnique({
+        where: { id: currentId },
+        select: { id: true, code: true, type: true, tierLevel: true, parentId: true },
+      }) as { id: string; code: string; type: string; tierLevel: number; parentId: string | null } | null;
+
+      if (!result) break;
+
+      chain.push({
+        affiliateId: result.id,
+        code: result.code,
+        type: result.type,
+        level: result.tierLevel,
+      });
+
+      currentId = result.parentId;
+    }
+
+    return chain;
   }
 
   private async handleWalletCredited(event: WalletCreditedEvent) {

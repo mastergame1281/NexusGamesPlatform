@@ -1,5 +1,5 @@
-import { IsString, IsEmail, MinLength, IsNotEmpty } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsString, IsEmail, MinLength, IsNotEmpty, IsOptional, IsUrl, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LoginDto {
   @ApiProperty({ example: 'affiliate@example.com' })
@@ -36,4 +36,36 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(8)
   newPassword: string;
+}
+
+export class RegisterDto {
+  @ApiProperty({ example: 'affiliate@example.com' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({ minLength: 8, example: 'SecurePass123!' })
+  @IsString()
+  @MinLength(8)
+  password: string;
+
+  @ApiProperty({ example: 'My Company LLC' })
+  @IsString()
+  @IsNotEmpty()
+  companyName: string;
+
+  @ApiPropertyOptional({ example: '+1234567890' })
+  @IsOptional()
+  @IsString()
+  contactPhone?: string;
+
+  @ApiPropertyOptional({ example: 'https://mycompany.com' })
+  @IsOptional()
+  @IsUrl()
+  website?: string;
+
+  @ApiPropertyOptional({ example: 'AFF123456', description: 'Referral code to link as downline' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^AFF[A-Z0-9]{6,10}$/i, { message: 'Invalid referral code format' })
+  referralCode?: string;
 }

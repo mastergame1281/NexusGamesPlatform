@@ -28,14 +28,17 @@ export class AuthService {
     private jwtService: JwtService,
     private config: ConfigService,
     private walletService: WalletService,
-    @Optional() private kafkaService?: KafkaService,
+@Optional() private kafkaService?: KafkaService,
   ) {}
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
+    // Remove affiliate fields from player entity (they're not stored in Player table)
+    const { affiliateCode, clickId, ...playerData } = dto;
+
     const player = this.playerRepo.create({
-      ...dto,
+      ...playerData,
       password: hashedPassword,
       registrationIp: ip,
       tenantId: dto.tenantId || 'default',
@@ -57,15 +60,30 @@ export class AuthService {
       this.logger.error(`Failed to create wallet for player ${savedPlayer.id}: ${error.message}`);
     }
 
-    // Publish player registered event for bonus-engine
-    this.kafkaService?.publish(KafkaTopics.PLAYER_REGISTERED, {
-      playerId: savedPlayer.id,
-      email: savedPlayer.email,
-      username: savedPlayer.username,
-      tenantId: savedPlayer.tenantId,
-      currency,
-      registrationIp: ip,
-    }, savedPlayer.id);
+    // Emit player registered event for partner-matrix affiliate tracking and bonus-engine
+    // This will be consumed by partner-matrix to create PlayerAttribution
+    this.kafkaService?.publish(
+      KafkaTopics.PLAYER_REGISTERED,
+      {
+        eventType: 'player.registered',
+        playerId: savedPlayer.id,
+        username: savedPlayer.username,
+        email: savedPlayer.email,
+        tenantId: savedPlayer.tenantId,
+        currency,
+        registrationIp: ip,
+        timestamp: new Date(),
+        metadata: {
+          affiliateCode: affiliateCode || null,
+          clickId: clickId || null,
+        },
+      },
+      savedPlayer.id,
+    );
+
+    if (affiliateCode || clickId) {
+      this.logger.log(`Player ${savedPlayer.id} registered with affiliate code: ${affiliateCode}, clickId: ${clickId}`);
+    }
 
     return savedPlayer;
   }
