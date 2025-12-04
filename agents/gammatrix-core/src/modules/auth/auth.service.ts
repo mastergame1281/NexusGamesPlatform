@@ -89,39 +89,55 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, ip: string, userAgent: string) {
-    const player = await this.validatePlayer(dto.email, dto.password);
+    try {
+      this.logger.log(`Login attempt for: ${dto.email} from IP: ${ip}`);
 
-    const payload = {
-      sub: player.id,
-      email: player.email,
-      tenantId: player.tenantId,
-    };
+      const player = await this.validatePlayer(dto.email, dto.password);
+      this.logger.log(`Player validated: ${player.id}`);
 
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.config.get('JWT_REFRESH_SECRET'),
-      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
-    });
-
-    await this.createSession(player.id, accessToken, refreshToken, ip, userAgent);
-
-    await this.playerRepo.update(player.id, {
-      lastLoginAt: new Date(),
-      lastLoginIp: ip,
-      loginCount: () => 'login_count + 1',
-    });
-
-    return {
-      accessToken,
-      refreshToken,
-      player: {
-        id: player.id,
+      const payload = {
+        sub: player.id,
         email: player.email,
-        username: player.username,
-        firstName: player.firstName,
-        lastName: player.lastName,
-      },
-    };
+        tenantId: player.tenantId,
+      };
+
+      this.logger.log('Signing access token...');
+      const accessToken = this.jwtService.sign(payload);
+
+      this.logger.log('Signing refresh token...');
+      const refreshToken = this.jwtService.sign(payload, {
+        secret: this.config.get('JWT_REFRESH_SECRET'),
+        expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
+      });
+
+      this.logger.log('Creating session...');
+      await this.createSession(player.id, accessToken, refreshToken, ip, userAgent);
+
+      this.logger.log('Updating player stats...');
+      await this.playerRepo.update(player.id, {
+        lastLoginAt: new Date(),
+        lastLoginIp: ip,
+        loginCount: () => 'login_count + 1',
+      });
+
+      const response = {
+        accessToken,
+        refreshToken,
+        player: {
+          id: player.id,
+          email: player.email,
+          username: player.username,
+          firstName: player.firstName,
+          lastName: player.lastName,
+        },
+      };
+
+      this.logger.log(`Login successful for: ${player.email}`);
+      return response;
+    } catch (error) {
+      this.logger.error(`Login failed for ${dto.email}: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
   async validatePlayer(emailOrUsername: string, password: string): Promise<Player> {

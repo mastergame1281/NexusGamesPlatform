@@ -15,6 +15,9 @@ data:
   # Gammatrix Core URL
   gammatrix-core-url: "http://gammatrix-core.applications.svc.cluster.local:8001"
 
+  # Auth Service URL
+  auth-service-url: "http://auth-service.applications.svc.cluster.local:3000"
+
   # Application configuration
   log-level: "info"
   node-env: "production"

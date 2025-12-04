@@ -20,7 +20,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
-import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { JwtAuthGuard, RolesGuard } from './common/guards';
 
 @Module({
   imports: [
@@ -85,6 +85,10 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
     },
   ],
 })

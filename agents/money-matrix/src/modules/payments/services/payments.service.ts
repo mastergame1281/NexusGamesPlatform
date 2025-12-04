@@ -8,6 +8,7 @@ import { TransactionService } from '@modules/transactions/services/transaction.s
 import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
 import { WalletsService } from '@modules/wallets/services/wallets.service';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
+import { AuthServiceClient } from '@clients/auth-service.client';
 import {
   TransactionType,
   TransactionStatus,
@@ -30,6 +31,7 @@ export class PaymentsService {
     private readonly paymentMethodService: PaymentMethodService,
     private readonly walletsService: WalletsService,
     private readonly kafkaProducer: KafkaProducerService,
+    private readonly authServiceClient: AuthServiceClient,
   ) {}
 
   /**
@@ -43,6 +45,14 @@ export class PaymentsService {
     userAgent?: string,
   ): Promise<PaymentStatusResponse> {
     this.logger.log(`Initiating deposit for user ${userId}: ${dto.amount} ${dto.currency}`);
+
+    // 0. Verify player eligibility
+    const eligibility = await this.authServiceClient.verifyPlayerEligibility(userId);
+    if (!eligibility.eligible) {
+      throw new ForbiddenException(
+        `Player not eligible for transactions: ${eligibility.reason}`,
+      );
+    }
 
     // 1. Get and validate payment method
     const paymentMethod = await this.paymentMethodService.findById(dto.paymentMethodId);
@@ -132,6 +142,14 @@ export class PaymentsService {
     userAgent?: string,
   ): Promise<PaymentStatusResponse> {
     this.logger.log(`Initiating withdrawal for user ${userId}: ${dto.amount} ${dto.currency}`);
+
+    // 0. Verify player eligibility
+    const eligibility = await this.authServiceClient.verifyPlayerEligibility(userId);
+    if (!eligibility.eligible) {
+      throw new ForbiddenException(
+        `Player not eligible for transactions: ${eligibility.reason}`,
+      );
+    }
 
     // 1. Get and validate payment method
     const paymentMethod = await this.paymentMethodService.findById(dto.paymentMethodId);

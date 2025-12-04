@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { HttpModule } from '@nestjs/axios';
 // import { GraphQLModule } from '@nestjs/graphql';
 // import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 // import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
@@ -37,12 +40,39 @@ import { GameRound } from './modules/betting/entities/game-round.entity';
 import { Bet } from './modules/betting/entities/bet.entity';
 import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 
+// Centralized Auth Components
+import { JwtAuthCentralizedGuard } from './common/guards/jwt-auth-centralized.guard';
+import { RolesCentralizedGuard } from './common/guards/roles-centralized.guard';
+import { AuthServiceClient } from './clients/auth-service.client';
+import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
     }),
+
+    // JWT Module for centralized auth
+    JwtModule.registerAsync({
+      global: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    // Passport Module
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+
+    // HTTP Module (required for AuthServiceClient)
+    HttpModule.register({
+      timeout: 5000,
+      maxRedirects: 5,
+    }),
+
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -99,6 +129,20 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
     BettingModule,
   ],
   providers: [
+    // Centralized Auth Infrastructure
+    AuthServiceClient,
+    CircuitBreakerService,
+
+    // Global Guards - Centralized Auth
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthCentralizedGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesCentralizedGuard,
+    },
+
     // Global audit log interceptor - auto-captures all POST/PUT/DELETE operations
     {
       provide: APP_INTERCEPTOR,

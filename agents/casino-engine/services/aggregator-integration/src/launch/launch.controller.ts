@@ -8,7 +8,8 @@ import {
   Logger,
   HttpException,
   HttpStatus,
-  Headers
+  Headers,
+  Request
 } from '@nestjs/common';
 import { GameLaunchService, LaunchOptions } from './game-launch.service';
 import { GscFreeRoundService } from './gsc-freeround.service';
@@ -18,8 +19,11 @@ import { Type } from 'class-transformer';
 
 // DTOs
 class LaunchGameDto {
+  // playerId is extracted from JWT token, not from body anymore
+  // However, we allow it in the body for backward compatibility (it will be ignored)
   @IsString()
-  playerId: string;
+  @IsOptional()
+  playerId?: string;
 
   @IsString()
   @IsOptional()
@@ -58,8 +62,11 @@ class LaunchGameDto {
 }
 
 class LaunchSuperLobbyDto {
+  // playerId is extracted from JWT token
+  // However, we allow it in the body for backward compatibility (it will be ignored)
   @IsString()
-  playerId: string;
+  @IsOptional()
+  playerId?: string;
 
   @IsString()
   @IsOptional()
@@ -80,8 +87,11 @@ class LaunchSuperLobbyDto {
 
 // DTO for launching products directly (without gameId) - for SPORT_BOOK products
 class LaunchProductDto {
+  // playerId is extracted from JWT token
+  // However, we allow it in the body for backward compatibility (it will be ignored)
   @IsString()
-  playerId: string;
+  @IsOptional()
+  playerId?: string;
 
   @IsNumber()
   productCode: number;
@@ -165,7 +175,16 @@ export class LaunchController {
    * - With productCode + gameType (no gameId): launches product directly (for SPORT_BOOK)
    */
   @Post('game')
-  async launchGame(@Body() dto: LaunchGameDto, @Headers('authorization') authHeader?: string) {
+  async launchGame(@Body() dto: LaunchGameDto, @Request() req: any, @Headers('authorization') authHeader?: string) {
+    // Extract playerId from JWT token
+    const playerId = req.user?.sub;
+    if (!playerId) {
+      throw new HttpException(
+        { success: false, message: 'Player ID not found in token' },
+        HttpStatus.UNAUTHORIZED
+      );
+    }
+
     const options: LaunchOptions = {
       language: dto.language,
       platform: dto.platform,
@@ -180,18 +199,18 @@ export class LaunchController {
 
       // Product launch (SPORT_BOOK products without gameList)
       if (dto.productCode && dto.gameType && !dto.gameId) {
-        this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${dto.playerId}`);
+        this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${playerId}`);
         result = await this.gameLaunchService.launchProduct(
-          dto.playerId,
+          playerId,
           dto.productCode,
           dto.gameType,
           options
         );
       } else if (dto.gameId) {
         // Standard game launch
-        this.logger.log(`Launching game ${dto.gameId} for player ${dto.playerId}`);
+        this.logger.log(`Launching game ${dto.gameId} for player ${playerId}`);
         result = await this.gameLaunchService.launchGame(
-          dto.playerId,
+          playerId,
           dto.gameId,
           options
         );
@@ -222,8 +241,17 @@ export class LaunchController {
    * Launch super lobby
    */
   @Post('super-lobby')
-  async launchSuperLobby(@Body() dto: LaunchSuperLobbyDto) {
-    this.logger.log(`Launching super lobby for player ${dto.playerId}`);
+  async launchSuperLobby(@Body() dto: LaunchSuperLobbyDto, @Request() req: any) {
+    // Extract playerId from JWT token
+    const playerId = req.user?.sub;
+    if (!playerId) {
+      throw new HttpException(
+        { success: false, message: 'Player ID not found in token' },
+        HttpStatus.UNAUTHORIZED
+      );
+    }
+
+    this.logger.log(`Launching super lobby for player ${playerId}`);
 
     try {
       const options: LaunchOptions = {
@@ -233,7 +261,7 @@ export class LaunchController {
         returnUrl: dto.returnUrl
       };
 
-      const result = await this.gameLaunchService.launchSuperLobby(dto.playerId, options);
+      const result = await this.gameLaunchService.launchSuperLobby(playerId, options);
 
       return {
         success: true,
@@ -255,8 +283,17 @@ export class LaunchController {
    * Launch a product directly (without gameId) - for SPORT_BOOK products
    */
   @Post('product')
-  async launchProduct(@Body() dto: LaunchProductDto, @Headers('authorization') authHeader?: string) {
-    this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${dto.playerId}`);
+  async launchProduct(@Body() dto: LaunchProductDto, @Request() req: any, @Headers('authorization') authHeader?: string) {
+    // Extract playerId from JWT token
+    const playerId = req.user?.sub;
+    if (!playerId) {
+      throw new HttpException(
+        { success: false, message: 'Player ID not found in token' },
+        HttpStatus.UNAUTHORIZED
+      );
+    }
+
+    this.logger.log(`Launching product ${dto.productCode} (${dto.gameType}) for player ${playerId}`);
 
     try {
       const options: LaunchOptions = {
@@ -269,7 +306,7 @@ export class LaunchController {
       };
 
       const result = await this.gameLaunchService.launchProduct(
-        dto.playerId,
+        playerId,
         dto.productCode,
         dto.gameType,
         options

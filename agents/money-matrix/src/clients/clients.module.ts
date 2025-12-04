@@ -2,6 +2,8 @@ import { Module, Global } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GammatrixCoreClient } from './gammatrix-core.client';
+import { AuthServiceClient } from './auth-service.client';
+import { ResilienceModule } from '@common/resilience/resilience.module';
 
 @Global()
 @Module({
@@ -19,8 +21,9 @@ import { GammatrixCoreClient } from './gammatrix-core.client';
       }),
     }),
     ConfigModule,
+    ResilienceModule,
   ],
-  providers: [GammatrixCoreClient],
-  exports: [GammatrixCoreClient],
+  providers: [GammatrixCoreClient, AuthServiceClient],
+  exports: [GammatrixCoreClient, AuthServiceClient],
 })
 export class ClientsModule {}

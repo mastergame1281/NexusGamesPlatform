@@ -2,6 +2,7 @@ import { Controller, Post, Body, UseGuards, Logger, Req, HttpCode } from '@nestj
 import { GscCallbackAuthGuard } from './callback-auth.guard';
 import { SeamlessWalletService } from './seamless-wallet.service';
 import { GscErrorCode } from '../aggregator/gsc/gsc.types';
+import { Public } from '../common/decorators/public.decorator';
 import {
   BalanceRequestDto,
   BalanceBatchResponseDto,
@@ -14,6 +15,7 @@ import {
 } from './dto/callback.dto';
 
 @Controller('seamless')
+@Public()
 @UseGuards(GscCallbackAuthGuard)
 export class SeamlessWalletController {
   private readonly logger = new Logger(SeamlessWalletController.name);

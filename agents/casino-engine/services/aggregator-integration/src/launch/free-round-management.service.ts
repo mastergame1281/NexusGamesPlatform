@@ -176,7 +176,7 @@ export class FreeRoundManagementService {
     }
 
     // Get game details
-    const game = await this.gameSyncService.getGameByExternalId(dto.gameId);
+    const game = await (this.gameSyncService as any).getGameByExternalId(dto.gameId);
     let gameName = dto.gameId;
     let playerUsername = '';
 
@@ -341,7 +341,7 @@ export class FreeRoundManagementService {
     freeRound.status = FreeRoundStatus.CANCELLED;
     freeRound.cancelledAt = cancelledAt;
     freeRound.cancelledBy = adminId;
-    freeRound.cancellationReason = dto.reason;
+    freeRound.cancellationReason = dto.reason || '';
 
     await this.freeRoundRepository.save(freeRound);
 
@@ -404,7 +404,7 @@ export class FreeRoundManagementService {
       },
     );
 
-    if (result.affected > 0) {
+    if (result.affected && result.affected > 0) {
       this.logger.log(`Expired ${result.affected} free rounds`);
 
       // Publish batch event
@@ -434,7 +434,7 @@ export class FreeRoundManagementService {
       },
     );
 
-    if (result.affected > 0) {
+    if (result.affected && result.affected > 0) {
       this.logger.log(`Activated ${result.affected} pending free rounds`);
     }
 

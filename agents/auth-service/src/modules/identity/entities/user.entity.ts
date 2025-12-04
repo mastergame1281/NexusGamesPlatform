@@ -1,0 +1,89 @@
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
+
+export enum UserType {
+  PLAYER = 'player',
+  AFFILIATE = 'affiliate',
+  ADMIN = 'admin',
+  SERVICE = 'service',
+}
+
+export enum UserStatus {
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+  SUSPENDED = 'suspended',
+  BANNED = 'banned',
+}
+
+@Entity('users')
+@Index(['email', 'tenantId'], { unique: true })
+@Index(['username', 'tenantId'], { unique: true })
+export class User {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  @Index()
+  email: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Index()
+  username: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  passwordHash: string;
+
+  @Column({
+    type: 'enum',
+    enum: UserType,
+    default: UserType.PLAYER,
+  })
+  type: UserType;
+
+  @Column({
+    type: 'enum',
+    enum: UserStatus,
+    default: UserStatus.ACTIVE,
+  })
+  status: UserStatus;
+
+  @Column({ type: 'varchar', length: 50, default: 'default' })
+  @Index()
+  tenantId: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  roles: string[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadata: Record<string, any>;
+
+  @Column({ type: 'boolean', default: false })
+  emailVerified: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  emailVerifiedAt: Date;
+
+  @Column({ type: 'boolean', default: false })
+  mfaEnabled: boolean;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  mfaSecret: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lastLoginAt: Date;
+
+  @Column({ type: 'varchar', length: 45, nullable: true })
+  lastLoginIp: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

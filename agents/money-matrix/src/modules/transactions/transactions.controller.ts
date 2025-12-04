@@ -16,6 +16,7 @@ import { TransactionService } from './services/transaction.service';
 import { CreateTransactionDto, RefundTransactionDto } from './dto/create-transaction.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload, JwtAuthGuard } from '@common/guards/jwt-auth.guard';
+import { Roles } from '@common/guards/roles.guard';
 
 @ApiTags('Transactions')
 @Controller('transactions')
@@ -181,6 +182,7 @@ export class WithdrawalsController {
    * GET /withdrawals/pending
    */
   @Get('pending')
+  @Roles('admin', 'operator')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get pending withdrawals for admin approval' })
@@ -201,6 +203,7 @@ export class WithdrawalsController {
    * PUT /withdrawals/:id/status
    */
   @Put(':id/status')
+  @Roles('admin', 'operator')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Approve or reject a pending withdrawal' })

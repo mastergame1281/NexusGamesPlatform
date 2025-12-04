@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Req, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Req, UseGuards, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -6,13 +6,17 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(private authService: AuthService) {}
 
   @Post('register')
+  @Public()
   @ApiOperation({ summary: 'Register new player' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
@@ -20,14 +24,24 @@ export class AuthController {
   }
 
   @Post('login')
+  @Public()
   @ApiOperation({ summary: 'Player login' })
   async login(@Body() dto: LoginDto, @Req() req: Request) {
-    const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
-    const userAgent = req.headers['user-agent'] || '';
-    return this.authService.login(dto, ip, userAgent);
+    try {
+      this.logger.log(`[Controller] Login request received for: ${dto.email}`);
+      const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
+      const userAgent = req.headers['user-agent'] || '';
+      const result = await this.authService.login(dto, ip, userAgent);
+      this.logger.log(`[Controller] Login response ready for: ${dto.email}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[Controller] Login error for ${dto.email}: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
   @Post('refresh')
+  @Public()
   @ApiOperation({ summary: 'Refresh access token' })
   async refresh(@Body('refreshToken') refreshToken: string) {
     return this.authService.refreshToken(refreshToken);
@@ -44,12 +58,14 @@ export class AuthController {
   // ==================== ADMIN AUTHENTICATION ====================
 
   @Post('admin/register')
+  @Public()
   @ApiOperation({ summary: 'Register new admin' })
   async adminRegister(@Body() dto: AdminRegisterDto) {
     return this.authService.adminRegister(dto);
   }
 
   @Post('admin/login')
+  @Public()
   @ApiOperation({ summary: 'Admin login' })
   async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
@@ -58,6 +74,7 @@ export class AuthController {
   }
 
   @Post('admin/refresh')
+  @Public()
   @ApiOperation({ summary: 'Refresh admin access token' })
   async adminRefresh(@Body('refreshToken') refreshToken: string) {
     return this.authService.adminRefreshToken(refreshToken);

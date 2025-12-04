@@ -81,3 +81,14 @@ spec:
     ports:
     - protocol: TCP
       port: 5432
+  # Allow to Auth Service
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: applications
+      podSelector:
+        matchLabels:
+          app: auth-service
+    ports:
+    - protocol: TCP
+      port: 3000

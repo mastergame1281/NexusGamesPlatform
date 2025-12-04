@@ -43,6 +43,7 @@ declare -A SERVICES=(
   ["white-label-engine"]="8010"
   ["aggregator-integration"]="3007"
   ["game-catalog"]="3001"
+  ["auth-service"]="3000"
 )
 
 declare -A ROUTE_PATHS=(
@@ -58,6 +59,7 @@ declare -A ROUTE_PATHS=(
   ["white-label-engine"]="/whitelabel"
   ["aggregator-integration"]="/v1/api/seamless"
   ["game-catalog"]="/game-catalog"
+  ["auth-service"]="/auth-api"
 )
 
 # Services that should NOT strip the path prefix
@@ -68,12 +70,13 @@ declare -A NO_STRIP_PATH=(
 # Additional routes that map to existing services
 # These are configured after the main service routes
 declare -A ADDITIONAL_ROUTES=(
-  # API v1 routes to gammatrix-core
+  # API v1 routes
   ["api-v1-admin"]="/api/v1/admin|gammatrix-core|false"
   ["api-v1-players"]="/api/v1/players|gammatrix-core|false"
   ["api-v1-wallets"]="/api/v1/wallets|gammatrix-core|false"
   ["api-v1-transactions"]="/api/v1/transactions|gammatrix-core|false"
-  ["api-v1-auth"]="/api/v1/auth|gammatrix-core|false"
+  ["api-v1-auth"]="/api/v1/auth/|gammatrix-core|false"
+  ["api-v1-internal-tokens"]="/api/v1/internal/tokens|auth-service|false"
   ["api-v1-compliance"]="/api/v1/compliance|gammatrix-core|false"
   # Aggregator route
   ["aggregator"]="/aggregator|aggregator-integration|true"
@@ -86,7 +89,7 @@ declare -A ADDITIONAL_ROUTES=(
   # Affiliates alias for partner-matrix
   ["affiliates"]="/affiliates|partner-matrix|true"
   # Auth route (without /api/v1 prefix) for frontend compatibility
-  ["auth"]="/auth|gammatrix-core|false"
+  ["auth"]="/auth|auth-service|true"
   # Providers route to game-catalog (casino-engine microservice)
   ["providers"]="/providers|game-catalog|true"
   # Partners route for partner-matrix

@@ -1,7 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
 import { AggregatorService } from '../aggregator/aggregator.service';
+import { Public } from '../common/decorators/public.decorator';
 
 @Controller('health')
+@Public()
 export class HealthController {
   constructor(private aggregatorService: AggregatorService) {}
 

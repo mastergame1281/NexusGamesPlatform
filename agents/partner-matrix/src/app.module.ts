@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BullModule } from '@nestjs/bull';
 import { ScheduleModule } from '@nestjs/schedule';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { HttpModule } from '@nestjs/axios';
+import { APP_GUARD } from '@nestjs/core';
 
 // Modules
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
@@ -21,12 +25,38 @@ import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
 
+// Auth Components
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { AuthServiceClient } from './clients/auth-service.client';
+import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+
 @Module({
   imports: [
     // Config
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+    }),
+
+    // JWT Module
+    JwtModule.registerAsync({
+      global: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    // Passport Module
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+
+    // HTTP Module (required for AuthServiceClient)
+    HttpModule.register({
+      timeout: 5000,
+      maxRedirects: 5,
     }),
 
     // Event Emitter
@@ -62,6 +92,20 @@ import { KafkaModule } from './shared/kafka/kafka.module';
     HealthModule,
     AdminModule,
     KafkaModule,
+  ],
+  providers: [
+    // Auth Infrastructure
+    AuthServiceClient,
+    CircuitBreakerService,
+    // Global Guards
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
   ],
 })
 export class AppModule {}

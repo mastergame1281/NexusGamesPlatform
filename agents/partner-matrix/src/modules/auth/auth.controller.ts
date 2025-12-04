@@ -14,6 +14,7 @@ import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LoginDto, RefreshTokenDto, ChangePasswordDto, SetPasswordDto, RegisterDto } from './dto/auth.dto';
+import { Public } from '../../common/decorators/public.decorator';
 
 interface AuthenticatedRequest extends Request {
   user: { sub: string; email: string; type: string; code: string };
@@ -25,6 +26,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Post('register')
+  @Public()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register new affiliate' })
   @ApiResponse({ status: 201, description: 'Registration successful' })
@@ -43,6 +45,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Public()
   @UseGuards(LocalAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Affiliate login' })
@@ -53,6 +56,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token' })
   @ApiResponse({ status: 200, description: 'Token refreshed' })

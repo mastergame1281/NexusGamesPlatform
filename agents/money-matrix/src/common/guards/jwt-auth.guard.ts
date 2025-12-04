@@ -10,10 +10,12 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { AuthServiceClient } from '@clients/auth-service.client';
 
 export interface JwtPayload {
   sub: string;        // Player/User UUID
   email?: string;
+  type?: string;      // User type: player, admin, affiliate, service
   tenantId: string;
   roles?: string[];
   iat?: number;
@@ -32,6 +34,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly reflector: Reflector,
+    private readonly authServiceClient: AuthServiceClient,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -64,16 +67,35 @@ export class JwtAuthGuard implements CanActivate {
         return true;
       }
 
-      // Fallback: validate JWT ourselves (for local development)
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret: this.configService.get<string>('JWT_SECRET'),
-      });
+      // Validate token with auth-service
+      const validation = await this.authServiceClient.validateToken(token);
 
-      request.user = payload;
+      if (!validation.valid || !validation.payload) {
+        this.logger.warn(
+          `Token validation failed: ${validation.error || 'Invalid token'}`,
+        );
+        throw new UnauthorizedException(
+          validation.error || 'Invalid or expired token',
+        );
+      }
+
+      // Set user from validated payload
+      request.user = {
+        sub: validation.payload.sub,
+        email: validation.payload.email,
+        type: validation.payload.type,
+        tenantId: validation.payload.tenantId,
+        roles: validation.payload.roles || [],
+      };
+
+      this.logger.debug(`Token validated for user: ${request.user.sub}`);
       return true;
     } catch (error) {
-      this.logger.warn(`JWT validation failed: ${error.message}`);
-      throw new UnauthorizedException('Invalid or expired token');
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
+      this.logger.error(`JWT validation error: ${error.message}`, error.stack);
+      throw new UnauthorizedException('Token validation failed');
     }
   }
 
