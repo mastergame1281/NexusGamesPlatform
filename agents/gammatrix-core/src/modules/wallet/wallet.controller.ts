@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { WalletService } from './wallet.service';
 import {
@@ -12,7 +12,6 @@ import {
 } from './dto/wallet.dto';
 import { WalletType } from './entities/wallet.entity';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { RolesCentralizedGuard } from '../../common/guards/roles-centralized.guard';
 
 @ApiTags('wallets')
 @Controller('wallets')
@@ -144,7 +143,6 @@ export class WalletController {
 
   @Post(':id/lock')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RolesCentralizedGuard)
   @Roles('admin', 'operator', 'service')
   @ApiOperation({ summary: 'Lock wallet (fraud prevention, investigation) - Admin/Operator only' })
   @ApiResponse({ status: 200, description: 'Wallet locked' })
@@ -157,7 +155,6 @@ export class WalletController {
 
   @Post(':id/unlock')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RolesCentralizedGuard)
   @Roles('admin', 'operator', 'service')
   @ApiOperation({ summary: 'Unlock wallet - Admin/Operator only' })
   @ApiResponse({ status: 200, description: 'Wallet unlocked' })
