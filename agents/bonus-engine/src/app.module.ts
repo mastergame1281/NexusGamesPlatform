@@ -1,11 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { GraphQLModule } from '@nestjs/graphql';
-import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
-import { join } from 'path';
-import { BullModule } from '@nestjs/bull';
-import { CacheModule } from '@nestjs/cache-manager';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
@@ -18,7 +13,6 @@ import { GamificationModule } from './modules/gamification/gamification.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { HealthModule } from './modules/health/health.module';
-import { JSONScalar } from './common/scalars/json.scalar';
 
 // Import all entities
 import { Bonus } from './modules/bonus/entities/bonus.entity';
@@ -76,30 +70,6 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
       }),
     }),
 
-    GraphQLModule.forRoot<ApolloDriverConfig>({
-      driver: ApolloDriver,
-      autoSchemaFile: true,
-      playground: true,
-      buildSchemaOptions: {
-        numberScalarMode: 'integer',
-      },
-    }),
-
-    // CacheModule.register({
-    //   isGlobal: true,
-    //   ttl: 300,
-    // }),
-
-    // BullModule.forRootAsync({
-    //   inject: [ConfigService],
-    //   useFactory: (config: ConfigService) => ({
-    //     redis: {
-    //       host: config.get('REDIS_HOST', 'localhost'),
-    //       port: config.get('REDIS_PORT', 6379),
-    //     },
-    //   }),
-    // }),
-
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
 
@@ -112,6 +82,6 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
     NotificationModule,
     HealthModule,
   ],
-  providers: [JSONScalar, KafkaListener],
+  providers: [KafkaListener],
 })
 export class AppModule {}

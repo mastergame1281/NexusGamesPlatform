@@ -1,5 +1,4 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
-import { ObjectType, Field, ID, registerEnumType } from '@nestjs/graphql';
 
 export enum NotificationChannel {
   EMAIL = 'EMAIL',
@@ -20,49 +19,35 @@ export enum NotificationType {
   CAMPAIGN_OFFER = 'CAMPAIGN_OFFER',
 }
 
-registerEnumType(NotificationChannel, { name: 'NotificationChannel' });
-registerEnumType(NotificationType, { name: 'NotificationType' });
-
 @Entity('notification_templates')
-@ObjectType()
 export class NotificationTemplate {
   @PrimaryGeneratedColumn('uuid')
-  @Field(() => ID)
   id: string;
 
   @Column()
-  @Field()
   name: string;
 
   @Column({ type: 'enum', enum: NotificationType })
-  @Field(() => NotificationType)
   type: NotificationType;
 
   @Column({ type: 'enum', enum: NotificationChannel })
-  @Field(() => NotificationChannel)
   channel: NotificationChannel;
 
   @Column({ nullable: true })
-  @Field({ nullable: true })
   subject: string;
 
   @Column({ type: 'text' })
-  @Field()
   template: string;
 
   @Column({ type: 'jsonb', nullable: true })
-  @Field(() => String, { nullable: true })
   variables: string[];
 
   @Column({ default: true })
-  @Field()
   isActive: boolean;
 
   @CreateDateColumn()
-  @Field()
   createdAt: Date;
 
   @UpdateDateColumn()
-  @Field()
   updatedAt: Date;
 }
