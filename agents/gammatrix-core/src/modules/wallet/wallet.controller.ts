@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { WalletService } from './wallet.service';
 import {
@@ -11,6 +11,8 @@ import {
   WalletOperationResponseDto
 } from './dto/wallet.dto';
 import { WalletType } from './entities/wallet.entity';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { RolesCentralizedGuard } from '../../common/guards/roles-centralized.guard';
 
 @ApiTags('wallets')
 @Controller('wallets')
@@ -142,8 +144,11 @@ export class WalletController {
 
   @Post(':id/lock')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Lock wallet (fraud prevention, investigation)' })
+  @UseGuards(RolesCentralizedGuard)
+  @Roles('admin', 'operator', 'service')
+  @ApiOperation({ summary: 'Lock wallet (fraud prevention, investigation) - Admin/Operator only' })
   @ApiResponse({ status: 200, description: 'Wallet locked' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async lock(@Param('id') id: string, @Body() dto: LockWalletDto) {
     const wallet = await this.walletService.lock(id, dto.reason, dto.lockedBy);
@@ -152,8 +157,11 @@ export class WalletController {
 
   @Post(':id/unlock')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Unlock wallet' })
+  @UseGuards(RolesCentralizedGuard)
+  @Roles('admin', 'operator', 'service')
+  @ApiOperation({ summary: 'Unlock wallet - Admin/Operator only' })
   @ApiResponse({ status: 200, description: 'Wallet unlocked' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async unlock(@Param('id') id: string, @Body() dto: UnlockWalletDto) {
     const wallet = await this.walletService.unlock(id, dto.unlockedBy);
