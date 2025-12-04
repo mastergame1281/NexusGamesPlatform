@@ -264,7 +264,7 @@ if [ -z "$CORS_PLUGIN" ] || [ "$CORS_PLUGIN" == "null" ]; then
       \"config\": {
         \"origins\": ${CORS_ORIGINS},
         \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
-        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
         \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
         \"credentials\": true,
         \"max_age\": 3600
@@ -279,7 +279,7 @@ else
       \"config\": {
         \"origins\": ${CORS_ORIGINS},
         \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
-        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
         \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
         \"credentials\": true,
         \"max_age\": 3600
