@@ -1,7 +1,6 @@
-import { Controller, Get, Post, Param, Body, UseGuards, Query, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { WalletService } from './wallet.service';
-import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import {
   CreateWalletDto,
   CreditWalletDto,
@@ -15,10 +14,7 @@ import { WalletType } from './entities/wallet.entity';
 
 @ApiTags('wallets')
 @Controller('wallets')
-@UseGuards(ServiceAuthGuard)
 @ApiBearerAuth()
-@ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
-@ApiHeader({ name: 'X-Service-Name', description: 'Calling service name', required: false })
 export class WalletController {
   constructor(private walletService: WalletService) {}
 

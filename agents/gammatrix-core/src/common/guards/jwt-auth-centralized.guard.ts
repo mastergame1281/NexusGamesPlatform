@@ -72,29 +72,45 @@ export class JwtAuthCentralizedGuard implements CanActivate {
         return true;
       }
 
-      // Validate token with auth-service
+      // Try to validate token with auth-service first
       const validation = await this.authServiceClient.validateToken(token);
 
-      if (!validation.valid || !validation.payload) {
-        this.logger.warn(
-          `Token validation failed: ${validation.error || 'Invalid token'}`,
-        );
-        throw new UnauthorizedException(
-          validation.error || 'Invalid or expired token',
-        );
+      if (validation.valid && validation.payload) {
+        // Auth-service validation succeeded
+        request.user = {
+          sub: validation.payload.sub,
+          email: validation.payload.email,
+          type: validation.payload.type,
+          tenantId: validation.payload.tenantId,
+          roles: validation.payload.roles || [],
+        };
+        this.logger.debug(`Token validated via auth-service for user: ${request.user.sub}`);
+        return true;
       }
 
-      // Set user from validated payload
-      request.user = {
-        sub: validation.payload.sub,
-        email: validation.payload.email,
-        type: validation.payload.type,
-        tenantId: validation.payload.tenantId,
-        roles: validation.payload.roles || [],
-      };
+      // Fallback: Try local JWT validation (for gammatrix-core generated tokens)
+      try {
+        this.logger.debug('Auth-service validation failed, trying local JWT validation');
+        const payload = this.jwtService.verify(token, {
+          secret: this.configService.get<string>('JWT_SECRET'),
+        }) as JwtPayload;
 
-      this.logger.debug(`Token validated for user: ${request.user.sub}`);
-      return true;
+        request.user = {
+          sub: payload.sub,
+          email: payload.email,
+          type: payload.type,
+          tenantId: payload.tenantId,
+          roles: payload.roles || [],
+        };
+
+        this.logger.debug(`Token validated locally for user: ${request.user.sub}`);
+        return true;
+      } catch (localError) {
+        this.logger.warn(
+          `Both auth-service and local validation failed: ${validation.error || 'Invalid token'}`,
+        );
+        throw new UnauthorizedException('Invalid or expired token');
+      }
     } catch (error) {
       if (error instanceof UnauthorizedException) {
         throw error;
