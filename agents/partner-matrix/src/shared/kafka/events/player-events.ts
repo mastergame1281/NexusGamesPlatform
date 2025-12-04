@@ -8,6 +8,7 @@ export interface PlayerRegisteredEvent {
   metadata?: {
     clickId?: string;
     affiliateId?: string;
+    affiliateCode?: string;  // Affiliate code from ref URL parameter
     trackingCode?: string;
     userAgent?: string;
     landingPage?: string;

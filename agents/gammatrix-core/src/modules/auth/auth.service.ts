@@ -12,6 +12,7 @@ import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { WalletType } from '../wallet/entities/wallet.entity';
+import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 
 @Injectable()
 export class AuthService {
@@ -27,13 +28,17 @@ export class AuthService {
     private jwtService: JwtService,
     private config: ConfigService,
     private walletService: WalletService,
+    private kafkaService: KafkaService,
   ) {}
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
+    // Remove affiliate fields from player entity (they're not stored in Player table)
+    const { affiliateCode, clickId, ...playerData } = dto;
+
     const player = this.playerRepo.create({
-      ...dto,
+      ...playerData,
       password: hashedPassword,
       registrationIp: ip,
       tenantId: dto.tenantId || 'default',
@@ -53,6 +58,29 @@ export class AuthService {
     } catch (error) {
       // Log but don't fail registration if wallet creation fails
       this.logger.error(`Failed to create wallet for player ${savedPlayer.id}: ${error.message}`);
+    }
+
+    // Emit player registered event for partner-matrix affiliate tracking
+    // This will be consumed by partner-matrix to create PlayerAttribution
+    await this.kafkaService.publish(
+      KafkaTopics.PLAYER_REGISTERED,
+      {
+        eventType: 'player.registered',
+        playerId: savedPlayer.id,
+        username: savedPlayer.username,
+        email: savedPlayer.email,
+        registrationIp: ip,
+        timestamp: new Date(),
+        metadata: {
+          affiliateCode: affiliateCode || null,
+          clickId: clickId || null,
+        },
+      },
+      savedPlayer.id,
+    );
+
+    if (affiliateCode || clickId) {
+      this.logger.log(`Player ${savedPlayer.id} registered with affiliate code: ${affiliateCode}, clickId: ${clickId}`);
     }
 
     return savedPlayer;
