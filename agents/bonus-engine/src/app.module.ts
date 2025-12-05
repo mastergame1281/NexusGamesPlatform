@@ -3,6 +3,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { JwtModule } from '@nestjs/jwt';
+import { HttpModule } from '@nestjs/axios';
+import { APP_GUARD } from '@nestjs/core';
 
 import { KafkaModule } from './shared/kafka/kafka.module';
 import { KafkaListener } from './shared/kafka/kafka.listener';
@@ -13,6 +16,12 @@ import { GamificationModule } from './modules/gamification/gamification.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { HealthModule } from './modules/health/health.module';
+
+// Auth
+import { AuthServiceClient } from './clients/auth-service.client';
+import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 
 // Import all entities
 import { Bonus } from './modules/bonus/entities/bonus.entity';
@@ -73,15 +82,40 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
 
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret-change-in-production',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    HttpModule.register({
+      timeout: 5000,
+      maxRedirects: 5,
+    }),
+
     KafkaModule,
+    HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id
     BonusModule,
     CampaignModule,
     WageringModule,
     GamificationModule,
     LoyaltyModule,
     NotificationModule,
-    HealthModule,
   ],
-  providers: [KafkaListener],
+  providers: [
+    KafkaListener,
+    AuthServiceClient,
+    CircuitBreakerService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
 })
 export class AppModule {}

@@ -56,6 +56,12 @@ export class CampaignService {
     return this.campaignRepo.save(campaign);
   }
 
+  async deleteCampaign(id: string): Promise<void> {
+    const campaign = await this.findOne(id);
+    await this.campaignRepo.remove(campaign);
+    this.eventEmitter.emit('campaign.deleted', { campaignId: id });
+  }
+
   async selectVariant(campaignId: string, playerId: string): Promise<CampaignVariant> {
     const campaign = await this.findOne(campaignId);
 
