@@ -27,9 +27,9 @@ export class FraudService {
   async createAlert(data: CreateFraudAlertDto): Promise<FraudAlertResponse> {
     const alert = await this.prisma.fraudLog.create({
       data: {
-        type: data.type,
+        type: data.type as string,
         alertType: data.type,
-        severity: data.severity,
+        severity: data.severity as string,
         severityLevel: data.severity,
         affiliateId: data.affiliateId,
         playerId: data.playerId,
