@@ -1,6 +1,9 @@
-import { Controller, Get, Post, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { TenantService } from '../tenant/tenant.service';
+import { CreateTenantDto } from '../tenant/dto/create-tenant.dto';
+import { UpdateTenantDto } from '../tenant/dto/update-tenant.dto';
 import { TenantStatus, TenantTier } from '../tenant/entities/tenant.entity';
 
 class TenantFiltersDto {
@@ -22,9 +25,11 @@ class UpgradeTierDto {
 @Controller('admin')
 @ApiTags('admin')
 @ApiBearerAuth()
-// @UseGuards(SuperAdminGuard) - Add when auth is implemented
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly tenantService: TenantService,
+  ) {}
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Get admin dashboard metrics' })
@@ -40,11 +45,27 @@ export class AdminController {
     return this.adminService.getTenants(filters);
   }
 
+  @Post('tenants')
+  @ApiOperation({ summary: 'Create new tenant' })
+  @ApiResponse({ status: 201, description: 'Tenant created successfully' })
+  @ApiResponse({ status: 409, description: 'Slug or subdomain already exists' })
+  async createTenant(@Body() createTenantDto: CreateTenantDto) {
+    return this.tenantService.create(createTenantDto);
+  }
+
   @Get('tenants/:id')
   @ApiOperation({ summary: 'Get tenant details' })
   @ApiResponse({ status: 200, description: 'Tenant details' })
   async getTenant(@Param('id') id: string) {
     return this.adminService.getTenantDetails(id);
+  }
+
+  @Put('tenants/:id')
+  @ApiOperation({ summary: 'Update tenant' })
+  @ApiResponse({ status: 200, description: 'Tenant updated successfully' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  async updateTenant(@Param('id') id: string, @Body() updateTenantDto: UpdateTenantDto) {
+    return this.tenantService.update(id, updateTenantDto);
   }
 
   @Post('tenants/:id/provision')

@@ -180,6 +180,220 @@ export class TenantService {
     await this.tenantRepository.save(tenant);
   }
 
+  // ==================== CONFIG OPERATIONS ====================
+
+  async getConfig(tenantId: string): Promise<TenantConfig> {
+    const config = await this.configRepository.findOne({
+      where: { tenantId },
+    });
+
+    if (!config) {
+      throw new NotFoundException('Tenant config not found');
+    }
+
+    return config;
+  }
+
+  async updateConfig(tenantId: string, updateData: Partial<TenantConfig>): Promise<TenantConfig> {
+    // Verify tenant exists
+    await this.findOne(tenantId);
+
+    let config = await this.configRepository.findOne({
+      where: { tenantId },
+    });
+
+    if (!config) {
+      // Create default config if doesn't exist
+      config = await this.createDefaultConfig(tenantId);
+    }
+
+    // Merge updates (deep merge for nested objects)
+    if (updateData.featureFlags) {
+      config.featureFlags = { ...config.featureFlags, ...updateData.featureFlags };
+    }
+    if (updateData.pricing) {
+      config.pricing = { ...config.pricing, ...updateData.pricing };
+    }
+    if (updateData.limits) {
+      config.limits = { ...config.limits, ...updateData.limits };
+    }
+    if (updateData.jurisdictions) {
+      config.jurisdictions = { ...config.jurisdictions, ...updateData.jurisdictions };
+    }
+    if (updateData.languages) {
+      config.languages = { ...config.languages, ...updateData.languages };
+    }
+    if (updateData.currencies) {
+      config.currencies = { ...config.currencies, ...updateData.currencies };
+    }
+    if (updateData.paymentMethods) {
+      config.paymentMethods = { ...config.paymentMethods, ...updateData.paymentMethods };
+    }
+    if (updateData.communication) {
+      config.communication = { ...config.communication, ...updateData.communication };
+    }
+    if (updateData.compliance) {
+      config.compliance = { ...config.compliance, ...updateData.compliance };
+    }
+    if (updateData.integrations) {
+      config.integrations = { ...config.integrations, ...updateData.integrations };
+    }
+    if (updateData.products) {
+      config.products = updateData.products;
+    }
+    if (updateData.metadata) {
+      config.metadata = { ...config.metadata, ...updateData.metadata };
+    }
+
+    return this.configRepository.save(config);
+  }
+
+  // ==================== BRANDING/THEME OPERATIONS ====================
+
+  async getBranding(tenantId: string): Promise<TenantTheme> {
+    const theme = await this.themeRepository.findOne({
+      where: { tenantId },
+    });
+
+    if (!theme) {
+      throw new NotFoundException('Tenant branding not found');
+    }
+
+    return theme;
+  }
+
+  async updateBranding(tenantId: string, updateData: Partial<TenantTheme>): Promise<TenantTheme> {
+    // Verify tenant exists
+    const tenant = await this.findOne(tenantId);
+
+    let theme = await this.themeRepository.findOne({
+      where: { tenantId },
+    });
+
+    if (!theme) {
+      // Create default theme if doesn't exist
+      theme = await this.createDefaultTheme(tenantId, tenant.name);
+    }
+
+    // Merge updates
+    if (updateData.brandName !== undefined) theme.brandName = updateData.brandName;
+    if (updateData.tagline !== undefined) theme.tagline = updateData.tagline;
+    if (updateData.logoUrl !== undefined) theme.logoUrl = updateData.logoUrl;
+    if (updateData.logoDarkUrl !== undefined) theme.logoDarkUrl = updateData.logoDarkUrl;
+    if (updateData.faviconUrl !== undefined) theme.faviconUrl = updateData.faviconUrl;
+    if (updateData.bannerUrl !== undefined) theme.bannerUrl = updateData.bannerUrl;
+    if (updateData.customCss !== undefined) theme.customCss = updateData.customCss;
+
+    if (updateData.colors) {
+      theme.colors = { ...theme.colors, ...updateData.colors };
+    }
+    if (updateData.typography) {
+      theme.typography = { ...theme.typography, ...updateData.typography };
+    }
+    if (updateData.layout) {
+      theme.layout = { ...theme.layout, ...updateData.layout };
+    }
+    if (updateData.emailTemplate) {
+      theme.emailTemplate = { ...theme.emailTemplate, ...updateData.emailTemplate };
+    }
+    if (updateData.smsTemplate) {
+      theme.smsTemplate = { ...theme.smsTemplate, ...updateData.smsTemplate };
+    }
+    if (updateData.seo) {
+      theme.seo = { ...theme.seo, ...updateData.seo };
+    }
+    if (updateData.metadata) {
+      theme.metadata = { ...theme.metadata, ...updateData.metadata };
+    }
+
+    return this.themeRepository.save(theme);
+  }
+
+  async updateBrandingLogo(tenantId: string, logoUrl: string): Promise<{ logoUrl: string }> {
+    const theme = await this.getBranding(tenantId);
+    theme.logoUrl = logoUrl;
+    await this.themeRepository.save(theme);
+    return { logoUrl };
+  }
+
+  // ==================== CURRENCIES OPERATIONS ====================
+
+  async getCurrencies(tenantId: string): Promise<any[]> {
+    const config = await this.getConfig(tenantId);
+
+    // Transform currencies config to expected format
+    const currencies = config.currencies.supported.map((code) => {
+      const format = config.currencies.displayFormats?.[code] || {
+        symbol: code,
+        symbolPosition: config.currencies.displayFormat.symbolPosition,
+        decimalSeparator: config.currencies.displayFormat.decimalSeparator,
+        thousandsSeparator: config.currencies.displayFormat.thousandsSeparator,
+        decimalPlaces: 2,
+      };
+
+      return {
+        code,
+        symbol: format.symbol,
+        name: this.getCurrencyName(code),
+        exchangeRate: config.currencies.rates?.[code] || 1.0,
+        decimalPlaces: format.decimalPlaces,
+        isDefault: code === config.currencies.default,
+        isActive: true,
+      };
+    });
+
+    return currencies;
+  }
+
+  async updateCurrencies(tenantId: string, currencies: any[]): Promise<any[]> {
+    const config = await this.getConfig(tenantId);
+
+    // Build updated currencies config
+    const supported = currencies.filter(c => c.isActive !== false).map(c => c.code);
+    const defaultCurrency = currencies.find(c => c.isDefault)?.code || supported[0];
+    const rates: Record<string, number> = {};
+    const displayFormats: Record<string, any> = {};
+
+    currencies.forEach(c => {
+      if (c.exchangeRate) rates[c.code] = c.exchangeRate;
+      displayFormats[c.code] = {
+        symbol: c.symbol || c.code,
+        symbolPosition: 'before',
+        decimalSeparator: '.',
+        thousandsSeparator: ',',
+        decimalPlaces: c.decimalPlaces || 2,
+      };
+    });
+
+    config.currencies = {
+      ...config.currencies,
+      default: defaultCurrency,
+      supported,
+      rates,
+      displayFormats,
+    };
+
+    await this.configRepository.save(config);
+
+    return this.getCurrencies(tenantId);
+  }
+
+  private getCurrencyName(code: string): string {
+    const names: Record<string, string> = {
+      USD: 'US Dollar',
+      EUR: 'Euro',
+      GBP: 'British Pound',
+      JPY: 'Japanese Yen',
+      CNY: 'Chinese Yuan',
+      INR: 'Indian Rupee',
+      BRL: 'Brazilian Real',
+      CAD: 'Canadian Dollar',
+      AUD: 'Australian Dollar',
+      KRW: 'South Korean Won',
+    };
+    return names[code] || code;
+  }
+
   private getDefaultResourceLimits(tier: TenantTier) {
     const limits = {
       [TenantTier.FREE]: {
