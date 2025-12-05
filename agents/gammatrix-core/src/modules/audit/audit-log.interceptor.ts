@@ -166,7 +166,7 @@ export class AuditLogInterceptor implements NestInterceptor {
         level,
         entityType,
         entityId: entityId || 'unknown',
-        playerId,
+        playerId: playerId || undefined,
         adminId,
         oldValues: null, // Would need to fetch before state for updates
         newValues: this.sanitizeData(result?.data || result),

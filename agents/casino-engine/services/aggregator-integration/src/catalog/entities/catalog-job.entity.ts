@@ -40,10 +40,10 @@ export class CatalogJob {
   })
   status: CatalogJobStatus;
 
-  @Column({ name: 'provider_code', nullable: true })
+  @Column({ name: 'provider_code', type: 'varchar', nullable: true })
   providerCode: string | null;
 
-  @Column({ name: 'initiated_by', nullable: true })
+  @Column({ name: 'initiated_by', type: 'varchar', nullable: true })
   initiatedBy: string | null;
 
   // Progress tracking
@@ -77,11 +77,11 @@ export class CatalogJob {
     duration?: number;
   } | null;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ name: 'error', type: 'text', nullable: true })
   error: string | null;
 
   // Bull job reference
-  @Column({ name: 'bull_job_id', nullable: true })
+  @Column({ name: 'bull_job_id', type: 'varchar', nullable: true })
   bullJobId: string | null;
 
   @Column({ name: 'started_at', type: 'timestamp', nullable: true })

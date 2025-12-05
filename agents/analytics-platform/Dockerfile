@@ -10,7 +10,7 @@ RUN apk add --no-cache python3 make g++
 COPY agents/analytics-platform/package*.json ./
 
 # Install ALL dependencies (including devDependencies for TypeScript build)
-RUN npm ci
+RUN npm install --no-package-lock
 
 # Copy source code and config
 COPY agents/analytics-platform/tsconfig.json ./
@@ -32,8 +32,8 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 # Copy package files and install production dependencies only
-COPY agents/analytics-platform/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY agents/analytics-platform/package.json ./
+RUN npm install --omit=dev --no-package-lock && npm cache clean --force
 
 # Copy built application from builder
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
@@ -45,4 +45,4 @@ EXPOSE 8009
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8009/health || exit 1
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/main.js"]

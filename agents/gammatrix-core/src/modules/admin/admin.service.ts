@@ -18,6 +18,8 @@ import {
   CreateAdminUserDto,
   UpdateAdminUserDto,
   AuditLogQueryDto,
+  ReportsQueryDto,
+  WithdrawalsQueryDto,
 } from './dto/admin.dto';
 
 @Injectable()
@@ -406,6 +408,150 @@ export class AdminService {
         newRegistrations,
         firstTimeDepositors: parseInt(firstTimeDepositorsResult?.count) || 0,
       },
+    };
+  }
+
+  // ============================================
+  // General Reports
+  // ============================================
+
+  async getReports(query: ReportsQueryDto) {
+    const { type, startDate, endDate, currency, limit, offset } = query;
+
+    // If type is specified, route to specific report
+    if (type === 'daily-settlement' && startDate) {
+      return this.getDailySettlement({ date: startDate, currency });
+    }
+
+    // Default: return revenue report over date range
+    const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate) : new Date();
+    const curr = currency || 'USD';
+
+    const transactionsQb = this.transactionRepo.createQueryBuilder('t')
+      .where('t.created_at BETWEEN :start AND :end', { start, end })
+      .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
+      .andWhere('t.currency = :currency', { currency: curr });
+
+    // Revenue metrics
+    const deposits = await transactionsQb.clone()
+      .andWhere('t.type = :type', { type: TransactionType.DEPOSIT })
+      .select('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
+      .getRawOne();
+
+    const withdrawals = await transactionsQb.clone()
+      .andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL })
+      .select('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .getRawOne();
+
+    const bets = await transactionsQb.clone()
+      .andWhere('t.type = :type', { type: TransactionType.BET })
+      .select('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .getRawOne();
+
+    const wins = await transactionsQb.clone()
+      .andWhere('t.type = :type', { type: TransactionType.WIN })
+      .select('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
+      .getRawOne();
+
+    // Player registrations over the period
+    const registrations = await this.playerRepo.count({
+      where: {
+        createdAt: Between(start, end),
+      },
+    });
+
+    // Countries distribution
+    const countriesResult = await this.playerRepo.createQueryBuilder('p')
+      .select('p.country', 'country')
+      .addSelect('COUNT(*)', 'count')
+      .where('p.created_at BETWEEN :start AND :end', { start, end })
+      .groupBy('p.country')
+      .orderBy('count', 'DESC')
+      .limit(10)
+      .getRawMany();
+
+    const totalDeposits = parseFloat(deposits.total) || 0;
+    const totalWithdrawals = parseFloat(withdrawals.total) || 0;
+    const totalBets = parseFloat(bets.total) || 0;
+    const totalWins = parseFloat(wins.total) || 0;
+
+    return {
+      period: {
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+      },
+      currency: curr,
+      revenue: {
+        deposits: {
+          count: parseInt(deposits.count) || 0,
+          total: totalDeposits,
+        },
+        withdrawals: {
+          count: parseInt(withdrawals.count) || 0,
+          total: totalWithdrawals,
+        },
+        bets: {
+          count: parseInt(bets.count) || 0,
+          total: totalBets,
+        },
+        wins: {
+          count: parseInt(wins.count) || 0,
+          total: totalWins,
+        },
+        ggr: totalBets - totalWins,
+        netRevenue: totalDeposits - totalWithdrawals,
+      },
+      registrations: {
+        total: registrations,
+      },
+      countries: countriesResult.map(c => ({
+        country: c.country || 'Unknown',
+        count: parseInt(c.count) || 0,
+      })),
+    };
+  }
+
+  // ============================================
+  // Withdrawals Management
+  // ============================================
+
+  async getPendingWithdrawals(query: WithdrawalsQueryDto) {
+    const qb = this.transactionRepo.createQueryBuilder('t');
+
+    // Default to PENDING status if not specified
+    const status = query.status || 'PENDING';
+    qb.andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL });
+    qb.andWhere('t.status = :status', { status });
+
+    if (query.playerId) {
+      qb.innerJoin('wallets', 'w', 't.wallet_id = w.id');
+      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
+    }
+
+    if (query.startDate) {
+      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+    }
+
+    if (query.endDate) {
+      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+    }
+
+    const [data, total] = await qb
+      .orderBy('t.created_at', 'DESC')
+      .skip(query.offset || 0)
+      .take(query.limit || 50)
+      .getManyAndCount();
+
+    return {
+      data,
+      total,
+      limit: query.limit || 50,
+      offset: query.offset || 0,
     };
   }
 }
