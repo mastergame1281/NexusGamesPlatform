@@ -1,0 +1,100 @@
+import { IsEnum, IsString, IsNumber, IsOptional, IsBoolean, IsDateString, IsObject, Min, Max } from 'class-validator';
+import { BonusType, BonusStatus } from '../entities/bonus.entity';
+
+export class UpdateBonusDto {
+  @IsString()
+  @IsOptional()
+  name?: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsEnum(BonusType)
+  @IsOptional()
+  type?: BonusType;
+
+  @IsEnum(BonusStatus)
+  @IsOptional()
+  status?: BonusStatus;
+
+  @IsNumber()
+  @IsOptional()
+  amount?: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  @IsOptional()
+  percentage?: number;
+
+  @IsNumber()
+  @IsOptional()
+  minDeposit?: number;
+
+  @IsNumber()
+  @IsOptional()
+  maxBonus?: number;
+
+  @IsNumber()
+  @Min(1)
+  @IsOptional()
+  wageringMultiplier?: number;
+
+  @IsNumber()
+  @Min(1)
+  @IsOptional()
+  validityDays?: number;
+
+  @IsNumber()
+  @IsOptional()
+  freeSpinsCount?: number;
+
+  @IsString()
+  @IsOptional()
+  freeSpinsGame?: string;
+
+  @IsNumber()
+  @IsOptional()
+  freeBetAmount?: number;
+
+  @IsObject()
+  @IsOptional()
+  eligibilityCriteria?: Record<string, any>;
+
+  @IsObject()
+  @IsOptional()
+  gameContributions?: Record<string, number>;
+
+  @IsObject()
+  @IsOptional()
+  termsAndConditions?: Record<string, any>;
+
+  @IsNumber()
+  @IsOptional()
+  priority?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  isAutoClaim?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiresCode?: boolean;
+
+  @IsString()
+  @IsOptional()
+  bonusCode?: string;
+
+  @IsDateString()
+  @IsOptional()
+  startDate?: Date;
+
+  @IsDateString()
+  @IsOptional()
+  endDate?: Date;
+
+  @IsString()
+  @IsOptional()
+  campaignId?: string;
+}

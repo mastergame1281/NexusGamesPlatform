@@ -24,7 +24,7 @@ spec:
     spec:
       containers:
       - name: bonus-engine
-        image: nexusgamesstaging.azurecr.io/bonus-engine:staging-latest
+        image: nexusgamesstaging.azurecr.io/bonus-engine:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8004
@@ -34,6 +34,17 @@ spec:
           value: "8004"
         - name: NODE_ENV
           value: staging
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: auth-secrets
+              key: jwt-secret
+        - name: AUTH_SERVICE_URL
+          value: "http://auth-service.applications.svc.cluster.local:3000"
+        - name: AUTH_SERVICE_API_KEY
+          value: "internal-api-key"
+        - name: INTERNAL_API_KEY
+          value: "internal-api-key"
         - name: DB_HOST
           valueFrom:
             secretKeyRef:

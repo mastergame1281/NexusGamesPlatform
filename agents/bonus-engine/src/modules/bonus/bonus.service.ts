@@ -124,6 +124,12 @@ export class BonusService {
     return query.orderBy('pb.createdAt', 'DESC').getMany();
   }
 
+  async deleteBonus(id: string): Promise<void> {
+    const bonus = await this.findOne(id);
+    await this.bonusRepo.remove(bonus);
+    this.eventEmitter.emit('bonus.deleted', { bonusId: id });
+  }
+
   async forfeitBonus(playerBonusId: string, playerId: string): Promise<PlayerBonus> {
     const playerBonus = await this.playerBonusRepo.findOne({
       where: { id: playerBonusId, playerId },
