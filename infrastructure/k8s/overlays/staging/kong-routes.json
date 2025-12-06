@@ -1,6 +1,13 @@
 {
   "routes": [
     {
+      "name": "notifications-route",
+      "service": "notification-gateway",
+      "paths": ["/notifications"],
+      "strip_path": false,
+      "protocols": ["http", "https"]
+    },
+    {
       "name": "gammatrix-route",
       "service": "gammatrix-core",
       "paths": ["/gammatrix"],

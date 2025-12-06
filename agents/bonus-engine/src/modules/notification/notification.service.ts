@@ -167,14 +167,6 @@ export class NotificationService {
     await this.logRepo.save(log);
   }
 
-  async getPlayerNotifications(playerId: string, limit = 50): Promise<NotificationLog[]> {
-    return this.logRepo.find({
-      where: { playerId },
-      order: { createdAt: 'DESC' },
-      take: limit,
-    });
-  }
-
   private populateTemplate(template: string, data: Record<string, any>): string {
     let result = template;
 

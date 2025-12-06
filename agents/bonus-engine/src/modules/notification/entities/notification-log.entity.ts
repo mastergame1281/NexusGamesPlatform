@@ -46,6 +46,12 @@ export class NotificationLog {
   @Column({ type: 'timestamp', nullable: true })
   openedAt: Date;
 
+  @Column({ default: false })
+  isRead: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  readAt: Date;
+
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any>;
 
