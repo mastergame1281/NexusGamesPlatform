@@ -13,6 +13,7 @@ import { AdminRegisterDto } from './dto/admin-register.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { WalletType } from '../wallet/entities/wallet.entity';
 import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
+import { AuthServiceClient } from '../../clients/auth-service.client';
 
 @Injectable()
 export class AuthService {
@@ -28,7 +29,8 @@ export class AuthService {
     private jwtService: JwtService,
     private config: ConfigService,
     private walletService: WalletService,
-@Optional() private kafkaService?: KafkaService,
+    @Optional() private kafkaService?: KafkaService,
+    @Optional() private authServiceClient?: AuthServiceClient,
   ) {}
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
@@ -84,6 +86,23 @@ export class AuthService {
     if (affiliateCode || clickId) {
       this.logger.log(`Player ${savedPlayer.id} registered with affiliate code: ${affiliateCode}, clickId: ${clickId}`);
     }
+
+    // Sync player to auth-service to ensure both DBs have same UUID
+    // This is non-blocking - registration succeeds even if sync fails
+    this.authServiceClient?.syncPlayerToAuthService({
+      id: savedPlayer.id,
+      email: savedPlayer.email,
+      username: savedPlayer.username,
+      passwordHash: hashedPassword,
+      tenantId: savedPlayer.tenantId,
+      firstName: savedPlayer.firstName,
+      lastName: savedPlayer.lastName,
+      phone: savedPlayer.phone,
+      country: savedPlayer.country,
+      currency,
+    }).catch(err => {
+      this.logger.warn(`Auth-service sync failed for player ${savedPlayer.id}: ${err.message}`);
+    });
 
     return savedPlayer;
   }

@@ -18,6 +18,7 @@ import {
 } from './dto/token-introspect.dto';
 import { TokenService } from '../token/token.service';
 import { UserRepository } from '../identity/repositories/user.repository';
+import { UserType, UserStatus } from '../identity/entities/user.entity';
 
 @ApiTags('Internal API')
 @ApiSecurity('internal-api-key')
@@ -126,6 +127,84 @@ export class InternalController {
       roles: user.roles,
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
+    };
+  }
+
+  /**
+   * Sync user from gammatrix-core
+   * POST /api/v1/internal/users/sync
+   * Creates or updates user with specified ID to ensure UUID consistency
+   */
+  @Post('users/sync')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sync user from external service',
+    description: 'Create or update user with pre-generated UUID for cross-service consistency',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'User synced successfully',
+  })
+  async syncUser(
+    @Body() dto: {
+      id: string;
+      email: string;
+      username: string;
+      passwordHash: string;
+      type: 'player' | 'admin' | 'affiliate' | 'service';
+      status: string;
+      tenantId: string;
+      metadata?: Record<string, any>;
+    },
+  ) {
+    this.logger.log(`Syncing user from external service: ${dto.email} (${dto.id})`);
+
+    // Check if user already exists by ID
+    let user = await this.userRepository.findById(dto.id);
+
+    // Map string type to enum
+    const userType = UserType[dto.type.toUpperCase() as keyof typeof UserType] || UserType.PLAYER;
+    const userStatus = UserStatus[dto.status.toUpperCase() as keyof typeof UserStatus] || UserStatus.ACTIVE;
+
+    if (user) {
+      // Update existing user
+      user = await this.userRepository.update(dto.id, {
+        email: dto.email,
+        username: dto.username,
+        passwordHash: dto.passwordHash,
+        type: userType,
+        status: userStatus,
+        tenantId: dto.tenantId,
+        metadata: dto.metadata,
+      });
+      this.logger.log(`User ${dto.id} updated via sync`);
+    } else {
+      // Check if email already exists with different ID
+      const existingByEmail = await this.userRepository.findByEmail(dto.email, dto.tenantId);
+      if (existingByEmail) {
+        // Update the existing user's ID to match gammatrix
+        await this.userRepository.delete(existingByEmail.id);
+        this.logger.warn(`Deleted duplicate user ${existingByEmail.id} to sync with gammatrix ID ${dto.id}`);
+      }
+
+      // Create new user with specified ID
+      user = await this.userRepository.create({
+        id: dto.id,
+        email: dto.email,
+        username: dto.username,
+        passwordHash: dto.passwordHash,
+        type: userType,
+        status: userStatus,
+        tenantId: dto.tenantId,
+        metadata: dto.metadata,
+      });
+      this.logger.log(`User ${dto.id} created via sync`);
+    }
+
+    return {
+      success: true,
+      id: user.id,
+      email: user.email,
     };
   }
 

@@ -25,7 +25,7 @@ export enum UserStatus {
 @Index(['email', 'tenantId'], { unique: true })
 @Index(['username', 'tenantId'], { unique: true })
 export class User {
-  @PrimaryGeneratedColumn('uuid')
+  @Column({ type: 'uuid', primary: true, default: () => 'uuid_generate_v4()' })
   id: string;
 
   @Column({ type: 'varchar', length: 255 })

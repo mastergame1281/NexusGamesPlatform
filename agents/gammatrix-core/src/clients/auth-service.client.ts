@@ -212,6 +212,70 @@ export class AuthServiceClient {
   }
 
   /**
+   * Sync player to auth-service after registration in gammatrix
+   * This ensures both databases have the same user with the same UUID
+   */
+  async syncPlayerToAuthService(player: {
+    id: string;
+    email: string;
+    username: string;
+    passwordHash: string;
+    tenantId: string;
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    country?: string;
+    currency?: string;
+  }): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.circuitBreaker.execute(
+        'auth-service-sync-player',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/internal/users/sync`,
+              {
+                id: player.id,
+                email: player.email,
+                username: player.username,
+                passwordHash: player.passwordHash,
+                type: 'player',
+                status: 'active',
+                tenantId: player.tenantId,
+                metadata: {
+                  firstName: player.firstName,
+                  lastName: player.lastName,
+                  phone: player.phone,
+                  country: player.country,
+                  currency: player.currency,
+                },
+              },
+              {
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.log(`Player ${player.id} synced to auth-service`);
+      return { success: true };
+    } catch (error) {
+      this.logger.error(
+        `Failed to sync player to auth-service: ${error.message}`,
+        error.stack,
+      );
+      // Don't fail registration if sync fails - it can be retried
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
    * Health check for auth-service
    */
   async healthCheck(): Promise<boolean> {
