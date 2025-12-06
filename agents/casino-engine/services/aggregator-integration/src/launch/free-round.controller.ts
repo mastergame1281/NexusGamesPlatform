@@ -49,10 +49,10 @@ interface AuthenticatedRequest {
  * Free Round Management Controller
  *
  * Provides admin endpoints for managing free round allocations.
- * Routes: /v1/api/launch/freeround (global prefix + controller path)
+ * Routes: /v1/api/launch/admin/freeround (global prefix + controller path)
  */
-@ApiTags('Free Rounds')
-@Controller('launch/freeround')
+@ApiTags('Free Rounds Admin')
+@Controller('launch/admin/freeround')
 // @UseGuards(JwtAuthGuard) // Enable when auth is integrated
 // @ApiBearerAuth()
 export class FreeRoundController {

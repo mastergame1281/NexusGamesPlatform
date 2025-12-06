@@ -40,29 +40,29 @@ export class CatalogJob {
   })
   status: CatalogJobStatus;
 
-  @Column({ type: 'varchar', name: 'provider_code', nullable: true })
+  @Column({ name: 'provider_code', type: 'varchar', nullable: true })
   providerCode: string | null;
 
-  @Column({ type: 'varchar', name: 'initiated_by', nullable: true })
+  @Column({ name: 'initiated_by', type: 'varchar', nullable: true })
   initiatedBy: string | null;
 
   // Progress tracking
-  @Column({ type: 'int', name: 'total_items', default: 0 })
+  @Column({ name: 'total_items', default: 0 })
   totalItems: number;
 
-  @Column({ type: 'int', name: 'processed_items', default: 0 })
+  @Column({ name: 'processed_items', default: 0 })
   processedItems: number;
 
-  @Column({ type: 'int', name: 'created_items', default: 0 })
+  @Column({ name: 'created_items', default: 0 })
   createdItems: number;
 
-  @Column({ type: 'int', name: 'updated_items', default: 0 })
+  @Column({ name: 'updated_items', default: 0 })
   updatedItems: number;
 
-  @Column({ type: 'int', name: 'skipped_items', default: 0 })
+  @Column({ name: 'skipped_items', default: 0 })
   skippedItems: number;
 
-  @Column({ type: 'int', name: 'failed_items', default: 0 })
+  @Column({ name: 'failed_items', default: 0 })
   failedItems: number;
 
   // Results
@@ -77,11 +77,11 @@ export class CatalogJob {
     duration?: number;
   } | null;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ name: 'error', type: 'text', nullable: true })
   error: string | null;
 
   // Bull job reference
-  @Column({ type: 'varchar', name: 'bull_job_id', nullable: true })
+  @Column({ name: 'bull_job_id', type: 'varchar', nullable: true })
   bullJobId: string | null;
 
   @Column({ name: 'started_at', type: 'timestamp', nullable: true })
