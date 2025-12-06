@@ -123,11 +123,11 @@ export class AuthServiceClient {
    */
   async getPlayerProfile(userId: string): Promise<PlayerProfile | null> {
     try {
-      const response = await this.circuitBreaker.execute(
+      const response = await this.circuitBreaker.execute<PlayerProfile>(
         'auth-service-get-profile',
         async () => {
           const result = await firstValueFrom(
-            this.httpService.get(
+            this.httpService.get<PlayerProfile>(
               `${this.config.baseUrl}/api/v1/internal/users/${userId}`,
               {
                 headers: {
@@ -217,7 +217,7 @@ export class AuthServiceClient {
   async healthCheck(): Promise<boolean> {
     try {
       const response = await firstValueFrom(
-        this.httpService.get(`${this.config.baseUrl}/health`, {
+        this.httpService.get<{ status: string }>(`${this.config.baseUrl}/health`, {
           timeout: 2000,
         }),
       );
