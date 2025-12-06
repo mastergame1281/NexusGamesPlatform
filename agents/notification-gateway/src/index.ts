@@ -309,17 +309,11 @@ const httpServer = createServer(async (req, res) => {
       return;
     }
 
-    // PATCH /notifications/:id/read?playerId=xxx
+    // PATCH /notifications/:id/read
     const readMatch = path.match(/^\/notifications\/([^/]+)\/read$/);
     if (readMatch && req.method === 'PATCH') {
       const id = readMatch[1];
       const playerId = payload!.sub;
-
-      if (!isValidUUID(id)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Bad Request', message: 'Invalid notification ID' }));
-        return;
-      }
 
       const updated = await notificationRepo.markAsRead(id, playerId);
       if (!updated) {
