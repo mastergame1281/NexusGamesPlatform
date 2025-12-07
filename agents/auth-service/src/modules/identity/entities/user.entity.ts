@@ -60,7 +60,7 @@ export class User {
   @Column({ type: 'jsonb', nullable: true })
   roles: string[];
 
-  @Column({ type: 'jsonb', nullable: true, default: [] })
+  @Column({ type: 'text', array: true, default: '{}' })
   permissions: string[];
 
   @Column({ type: 'jsonb', nullable: true })

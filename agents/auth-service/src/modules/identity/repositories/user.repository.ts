@@ -62,4 +62,37 @@ export class UserRepository {
       lastLoginIp: ip,
     });
   }
+
+  /**
+   * Find all users by type with optional filters
+   */
+  async findByType(
+    type: string,
+    filters?: {
+      tenantId?: string;
+      status?: string;
+    },
+  ): Promise<User[]> {
+    const query = this.repository.createQueryBuilder('user');
+    query.where('user.type = :type', { type });
+
+    if (filters?.tenantId) {
+      query.andWhere('user.tenantId = :tenantId', { tenantId: filters.tenantId });
+    }
+    if (filters?.status) {
+      query.andWhere('user.status = :status', { status: filters.status });
+    }
+
+    return query.orderBy('user.createdAt', 'DESC').getMany();
+  }
+
+  /**
+   * Find all users for a tenant
+   */
+  async findByTenant(tenantId: string): Promise<User[]> {
+    return this.repository.find({
+      where: { tenantId },
+      order: { createdAt: 'DESC' },
+    });
+  }
 }

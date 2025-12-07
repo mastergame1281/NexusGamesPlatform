@@ -15,6 +15,7 @@ import { MfaModule } from './modules/mfa/mfa.module';
 import { TenantModule } from './modules/tenant/tenant.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { InternalModule } from './modules/internal/internal.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 // Config
 import { databaseConfig } from './config/database.config';
@@ -65,6 +66,7 @@ import { HealthController } from './health.controller';
     TenantModule,
     AuditModule,
     InternalModule,
+    AdminModule,
   ],
   controllers: [HealthController],
 })
