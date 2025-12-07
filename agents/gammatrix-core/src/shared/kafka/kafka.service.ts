@@ -36,9 +36,12 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   private consumer: Consumer | null = null;
   private isConnected = false;
   private readonly enabled: boolean;
+  private readonly enableConsumer: boolean;
 
   constructor(private config: ConfigService) {
     this.enabled = this.config.get('KAFKA_ENABLED', 'false') === 'true';
+    // Consumer is disabled by default for gammatrix-core (it's primarily a producer)
+    this.enableConsumer = this.config.get('KAFKA_CONSUMER_ENABLED', 'false') === 'true';
   }
 
   async onModuleInit() {
@@ -69,11 +72,15 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       this.isConnected = true;
       this.logger.log(`Kafka producer connected to ${brokers.join(', ')}`);
 
-      // Consumer setup (optional, only if subscribing)
-      const groupId = this.config.get('KAFKA_GROUP_ID', 'gammatrix-core-group');
-      this.consumer = this.kafka.consumer({ groupId });
-      await this.consumer.connect();
-      this.logger.log(`Kafka consumer connected (group: ${groupId})`);
+      // Consumer setup (only if explicitly enabled via KAFKA_CONSUMER_ENABLED=true)
+      if (this.enableConsumer) {
+        const groupId = this.config.get('KAFKA_GROUP_ID', 'gammatrix-core-group');
+        this.consumer = this.kafka.consumer({ groupId });
+        await this.consumer.connect();
+        this.logger.log(`Kafka consumer connected (group: ${groupId})`);
+      } else {
+        this.logger.log('Kafka consumer disabled (producer-only mode)');
+      }
     } catch (error) {
       this.logger.error(`Failed to connect to Kafka: ${error.message}`);
       this.isConnected = false;
