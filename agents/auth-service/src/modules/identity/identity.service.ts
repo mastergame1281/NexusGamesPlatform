@@ -35,6 +35,7 @@ export interface RegisterDto {
 export interface LoginDto {
   email: string;
   password: string;
+  tenantId?: string;
 }
 
 export interface ChangePasswordDto {
@@ -200,7 +201,7 @@ export class IdentityService {
    * Login user
    */
   async login(dto: LoginDto, ip: string, userAgent: string) {
-    const tenantId = 'default'; // TODO: Extract from request context
+    const tenantId = dto.tenantId || 'default';
 
     // Find user by email
     const user = await this.userRepository.findByEmailOrUsername(
