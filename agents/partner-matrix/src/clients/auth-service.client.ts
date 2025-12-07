@@ -35,6 +35,28 @@ export interface PlayerProfile {
   createdAt: Date;
 }
 
+export interface AuthLoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: {
+    id: string;
+    email: string;
+    type: string;
+  };
+}
+
+export interface SyncUserInput {
+  id: string;
+  email: string;
+  username: string;
+  passwordHash: string;
+  type: 'player' | 'admin' | 'affiliate' | 'service';
+  status: string;
+  tenantId: string;
+  metadata?: Record<string, any>;
+}
+
 @Injectable()
 export class AuthServiceClient {
   private readonly logger = new Logger(AuthServiceClient.name);
@@ -58,6 +80,60 @@ export class AuthServiceClient {
     this.logger.log(
       `Auth Service Client initialized: ${this.config.baseUrl}`,
     );
+  }
+
+  /**
+   * Login via auth-service
+   */
+  async login(email: string, password: string): Promise<AuthLoginResponse> {
+    const result = await firstValueFrom(
+      this.httpService.post(
+        `${this.config.baseUrl}/api/v1/auth/login`,
+        { email, password },
+        {
+          headers: { 'Content-Type': 'application/json' },
+          timeout: this.config.timeout,
+        },
+      ),
+    );
+    return result.data;
+  }
+
+  /**
+   * Refresh token via auth-service
+   */
+  async refreshToken(refreshToken: string): Promise<AuthLoginResponse> {
+    const result = await firstValueFrom(
+      this.httpService.post(
+        `${this.config.baseUrl}/api/v1/auth/refresh`,
+        { refreshToken },
+        {
+          headers: { 'Content-Type': 'application/json' },
+          timeout: this.config.timeout,
+        },
+      ),
+    );
+    return result.data;
+  }
+
+  /**
+   * Sync user to auth-service (create or update)
+   */
+  async syncUser(input: SyncUserInput): Promise<{ success: boolean; id: string; email: string }> {
+    const result = await firstValueFrom(
+      this.httpService.post(
+        `${this.config.baseUrl}/api/v1/internal/users/sync`,
+        input,
+        {
+          headers: {
+            'X-Internal-Api-Key': this.config.apiKey,
+            'Content-Type': 'application/json',
+          },
+          timeout: this.config.timeout,
+        },
+      ),
+    );
+    return result.data;
   }
 
   /**

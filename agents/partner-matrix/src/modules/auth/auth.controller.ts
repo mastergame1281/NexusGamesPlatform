@@ -52,7 +52,7 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
   async login(@Req() req: AuthenticatedRequest, @Body() loginDto: LoginDto) {
-    return this.authService.login(req.user as any);
+    return this.authService.login(req.user as any, loginDto.password);
   }
 
   @Post('refresh')
@@ -62,6 +62,14 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Token refreshed' })
   @ApiResponse({ status: 401, description: 'Invalid refresh token' })
   async refresh(@Body() dto: RefreshTokenDto) {
+    return this.authService.refreshToken(dto.refreshToken);
+  }
+
+  @Post('refresh-token')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Refresh access token (alias)' })
+  async refreshToken(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto.refreshToken);
   }
 
@@ -124,3 +132,4 @@ export class AuthController {
     return { apiKey: newApiKey };
   }
 }
+

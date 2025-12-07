@@ -18,6 +18,7 @@ import { AuthServiceClient } from '../../clients/auth-service.client';
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly useCentralizedAuth: boolean;
 
   constructor(
     @InjectRepository(Player)
@@ -31,7 +32,10 @@ export class AuthService {
     private walletService: WalletService,
     @Optional() private kafkaService?: KafkaService,
     @Optional() private authServiceClient?: AuthServiceClient,
-  ) {}
+  ) {
+    this.useCentralizedAuth = this.config.get('USE_CENTRALIZED_AUTH', 'false') === 'true';
+    this.logger.log(`Centralized auth mode: ${this.useCentralizedAuth ? 'ENABLED' : 'DISABLED (fallback)'}`);
+  }
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
@@ -111,8 +115,45 @@ export class AuthService {
     try {
       this.logger.log(`Login attempt for: ${dto.email} from IP: ${ip}`);
 
+      // Try centralized auth first if enabled
+      if (this.useCentralizedAuth && this.authServiceClient) {
+        const authResult = await this.authServiceClient.login(dto.email, dto.password);
+        if (authResult) {
+          this.logger.log(`Login via auth-service successful for: ${dto.email}`);
+
+          // Update local player stats
+          await this.playerRepo.update(authResult.user.id, {
+            lastLoginAt: new Date(),
+            lastLoginIp: ip,
+            loginCount: () => 'login_count + 1',
+          });
+
+          // Get player details for response
+          const player = await this.playerRepo.findOne({ where: { id: authResult.user.id } });
+
+          return {
+            accessToken: authResult.accessToken,
+            refreshToken: authResult.refreshToken,
+            player: player ? {
+              id: player.id,
+              email: player.email,
+              username: player.username,
+              firstName: player.firstName,
+              lastName: player.lastName,
+            } : {
+              id: authResult.user.id,
+              email: authResult.user.email,
+              username: authResult.user.email.split('@')[0],
+            },
+          };
+        }
+        // If auth-service fails, fall through to local auth
+        this.logger.warn(`Auth-service login failed, falling back to local auth for: ${dto.email}`);
+      }
+
+      // Local authentication (fallback or primary if centralized disabled)
       const player = await this.validatePlayer(dto.email, dto.password);
-      this.logger.log(`Player validated: ${player.id}`);
+      this.logger.log(`Player validated locally: ${player.id}`);
 
       const payload = {
         sub: player.id,

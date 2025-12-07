@@ -16,3 +16,5 @@ data:
   log-level: "info"
   node-env: "staging"
   api-prefix: "/api/v1"
+  use-centralized-auth: "true"
+  auth-service-url: "http://auth-service.applications.svc.cluster.local:3000"

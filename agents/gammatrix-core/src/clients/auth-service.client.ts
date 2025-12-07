@@ -291,4 +291,120 @@ export class AuthServiceClient {
       return false;
     }
   }
+
+  /**
+   * Login via auth-service (centralized auth)
+   */
+  async login(email: string, password: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    user: {
+      id: string;
+      email: string;
+      type: string;
+      roles: string[];
+    };
+  } | null> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-login',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/auth/login`,
+              { email, password },
+              {
+                headers: { 'Content-Type': 'application/json' },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.log(`Login successful via auth-service for: ${email}`);
+      return response;
+    } catch (error) {
+      this.logger.error(`Auth-service login failed: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Register via auth-service (centralized auth)
+   */
+  async register(data: {
+    email: string;
+    password: string;
+    username?: string;
+    tenantId?: string;
+    type: 'PLAYER' | 'AFFILIATE';
+    metadata?: Record<string, any>;
+  }): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    user: {
+      id: string;
+      email: string;
+      type: string;
+    };
+  } | null> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-register',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/auth/register`,
+              data,
+              {
+                headers: { 'Content-Type': 'application/json' },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.log(`Registration successful via auth-service for: ${data.email}`);
+      return response;
+    } catch (error) {
+      this.logger.error(`Auth-service registration failed: ${error.message}`);
+      throw error; // Re-throw for proper error handling
+    }
+  }
+
+  /**
+   * Refresh token via auth-service
+   */
+  async refreshToken(refreshToken: string): Promise<{
+    accessToken: string;
+    refreshToken?: string;
+  } | null> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-refresh',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/auth/refresh`,
+              { refreshToken },
+              {
+                headers: { 'Content-Type': 'application/json' },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      return response;
+    } catch (error) {
+      this.logger.error(`Auth-service token refresh failed: ${error.message}`);
+      return null;
+    }
+  }
 }

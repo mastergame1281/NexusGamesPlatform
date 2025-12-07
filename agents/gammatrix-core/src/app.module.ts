@@ -21,6 +21,7 @@ import { BonusModule } from './modules/bonus/bonus.module';
 import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { BettingModule } from './modules/betting/betting.module';
+import { InternalModule } from './modules/internal/internal.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -127,6 +128,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     BonusModule,
     AdminModule,
     BettingModule,
+    InternalModule,
   ],
   providers: [
     // Centralized Auth Infrastructure

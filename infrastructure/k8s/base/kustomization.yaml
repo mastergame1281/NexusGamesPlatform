@@ -68,3 +68,6 @@ resources:
   - agents/free-rounds-service.yaml
   - agents/content-service-deployment.yaml
   - agents/content-service-service.yaml
+  # Notification gateway
+  - agents/notification-gateway/deployment.yaml
+  - agents/notification-gateway/kong-route.yaml

@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthServiceClient } from '../../clients/auth-service.client';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -28,15 +28,6 @@ export interface RegisterResponse {
   };
 }
 
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  type: string;
-  code: string;
-  iat?: number;
-  exp?: number;
-}
-
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
@@ -59,8 +50,8 @@ export class AuthService {
 
   constructor(
     private prisma: PrismaService,
-    private jwtService: JwtService,
     private configService: ConfigService,
+    private authServiceClient: AuthServiceClient,
   ) {}
 
   async validateAffiliate(email: string, password: string): Promise<Affiliate | null> {
@@ -84,55 +75,41 @@ export class AuthService {
     return affiliate;
   }
 
-  async login(affiliate: Affiliate): Promise<LoginResponse> {
-    const payload: JwtPayload = {
-      sub: affiliate.id,
-      email: affiliate.contactEmail,
-      type: affiliate.type,
-      code: affiliate.code,
-    };
+  async login(affiliate: Affiliate, password: string): Promise<LoginResponse> {
+    try {
+      // Login via auth-service to get valid tokens
+      const authResponse = await this.authServiceClient.login(affiliate.contactEmail, password);
 
-    const expiresIn = this.getExpiresInSeconds();
-
-    return {
-      accessToken: this.jwtService.sign(payload),
-      refreshToken: this.jwtService.sign(payload, { expiresIn: '7d' }),
-      expiresIn,
-      affiliate: {
-        id: affiliate.id,
-        code: affiliate.code,
-        companyName: affiliate.companyName,
-        type: affiliate.type,
-        status: affiliate.status,
-      },
-    };
+      return {
+        accessToken: authResponse.accessToken,
+        refreshToken: authResponse.refreshToken,
+        expiresIn: authResponse.expiresIn,
+        affiliate: {
+          id: affiliate.id,
+          code: affiliate.code,
+          companyName: affiliate.companyName,
+          type: affiliate.type,
+          status: affiliate.status,
+        },
+      };
+    } catch (error) {
+      this.logger.error(`Auth-service login failed: ${error.message}`);
+      throw new UnauthorizedException('Authentication failed');
+    }
   }
 
   async refreshToken(token: string): Promise<AuthTokens> {
     try {
-      const decoded = this.jwtService.verify<JwtPayload>(token);
-
-      const affiliate = await this.prisma.affiliate.findUnique({
-        where: { id: decoded.sub },
-      });
-
-      if (!affiliate || affiliate.status !== 'ACTIVE') {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
-
-      const payload: JwtPayload = {
-        sub: affiliate.id,
-        email: affiliate.contactEmail,
-        type: affiliate.type,
-        code: affiliate.code,
-      };
+      // Refresh via auth-service
+      const authResponse = await this.authServiceClient.refreshToken(token);
 
       return {
-        accessToken: this.jwtService.sign(payload),
-        refreshToken: this.jwtService.sign(payload, { expiresIn: '7d' }),
-        expiresIn: this.getExpiresInSeconds(),
+        accessToken: authResponse.accessToken,
+        refreshToken: authResponse.refreshToken,
+        expiresIn: authResponse.expiresIn,
       };
     } catch (error) {
+      this.logger.error(`Token refresh failed: ${error.message}`);
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
   }
@@ -159,10 +136,25 @@ export class AuthService {
     const saltRounds = 12;
     const passwordHash = await bcrypt.hash(password, saltRounds);
 
-    await this.prisma.affiliate.update({
+    const affiliate = await this.prisma.affiliate.update({
       where: { id: affiliateId },
       data: { passwordHash },
     });
+
+    // Update password in auth-service
+    try {
+      await this.authServiceClient.syncUser({
+        id: affiliate.id,
+        email: affiliate.contactEmail,
+        username: affiliate.contactEmail,
+        passwordHash,
+        type: 'affiliate',
+        status: affiliate.status.toLowerCase(),
+        tenantId: 'default',
+      });
+    } catch (error) {
+      this.logger.error(`Failed to sync password to auth-service: ${error.message}`);
+    }
 
     this.logger.log(`Password set for affiliate ${affiliateId}`);
   }
@@ -200,23 +192,6 @@ export class AuthService {
     return this.prisma.affiliate.findUnique({
       where: { id },
     });
-  }
-
-  private getExpiresInSeconds(): number {
-    const expiresIn = this.configService.get<string>('JWT_EXPIRES_IN', '24h');
-    const match = expiresIn.match(/^(\d+)([hdms])$/);
-    if (!match) return 86400; // Default 24 hours
-
-    const value = parseInt(match[1], 10);
-    const unit = match[2];
-
-    switch (unit) {
-      case 'h': return value * 3600;
-      case 'd': return value * 86400;
-      case 'm': return value * 60;
-      case 's': return value;
-      default: return 86400;
-    }
   }
 
   async register(input: RegisterInput): Promise<RegisterResponse> {
@@ -263,9 +238,34 @@ export class AuthService {
     // Generate API key
     const apiKey = `pm_${nanoid(32)}`;
 
-    // Create affiliate
+    // Generate affiliate ID
+    const affiliateId = crypto.randomUUID();
+
+    // Create user in auth-service FIRST (this is the source of truth for authentication)
+    try {
+      await this.authServiceClient.syncUser({
+        id: affiliateId,
+        email: email.toLowerCase(),
+        username: email.toLowerCase(),
+        passwordHash,
+        type: 'affiliate',
+        status: 'active',
+        tenantId: 'default',
+        metadata: {
+          affiliateCode,
+          companyName,
+        },
+      });
+      this.logger.log(`Created affiliate ${affiliateId} in auth-service`);
+    } catch (error) {
+      this.logger.error(`Failed to create affiliate in auth-service: ${error.message}`);
+      throw new BadRequestException('Registration failed. Please try again.');
+    }
+
+    // Create affiliate record in partner-matrix
     const affiliate = await this.prisma.affiliate.create({
       data: {
+        id: affiliateId,
         code: affiliateCode,
         type: AffiliateType.AFFILIATE,
         ...(parentAffiliate && { parent: { connect: { id: parentAffiliate.id } } }),
@@ -337,4 +337,6 @@ export class AuthService {
     // Fallback with timestamp
     return `${prefix}${Date.now().toString(36).toUpperCase()}`;
   }
+
 }
+

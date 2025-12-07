@@ -24,6 +24,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
+import { InternalModule } from './modules/internal/internal.module';
 
 // Auth Components
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -92,6 +93,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     HealthModule,
     AdminModule,
     KafkaModule,
+    InternalModule,
   ],
   providers: [
     // Auth Infrastructure

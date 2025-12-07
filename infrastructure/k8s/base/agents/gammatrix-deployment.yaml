@@ -110,6 +110,16 @@ spec:
             configMapKeyRef:
               name: gammatrix-core-config
               key: kafka-group-id
+        - name: USE_CENTRALIZED_AUTH
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: use-centralized-auth
+        - name: AUTH_SERVICE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: gammatrix-core-config
+              key: auth-service-url
         resources:
           requests:
             cpu: 100m

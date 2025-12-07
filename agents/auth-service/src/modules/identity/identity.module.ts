@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { HttpModule } from '@nestjs/axios';
 import { IdentityService } from './identity.service';
 import { IdentityController } from './identity.controller';
 import { TokenModule } from '../token/token.module';
@@ -12,6 +13,10 @@ import { UserRepository } from './repositories/user.repository';
   imports: [
     ConfigModule,
     TypeOrmModule.forFeature([User]),
+    HttpModule.register({
+      timeout: 10000,
+      maxRedirects: 3,
+    }),
     TokenModule,
     SessionModule,
   ],
