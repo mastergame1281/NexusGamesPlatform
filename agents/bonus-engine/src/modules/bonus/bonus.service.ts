@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThan } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -22,16 +22,19 @@ export class BonusService {
     @Optional() private kafkaService?: KafkaService,
   ) {}
 
-  async createBonus(dto: CreateBonusDto): Promise<Bonus> {
-    const bonus = this.bonusRepo.create(dto);
+  async createBonus(tenantId: string, dto: CreateBonusDto): Promise<Bonus> {
+    const bonus = this.bonusRepo.create({ ...dto, tenantId });
     await this.bonusRepo.save(bonus);
 
-    this.eventEmitter.emit('bonus.created', { bonusId: bonus.id });
+    this.eventEmitter.emit('bonus.created', { bonusId: bonus.id, tenantId });
     return bonus;
   }
 
-  async findAll(filters?: { status?: BonusStatus; type?: BonusType }): Promise<Bonus[]> {
+  async findAll(tenantId: string, filters?: { status?: BonusStatus; type?: BonusType }): Promise<Bonus[]> {
     const query = this.bonusRepo.createQueryBuilder('bonus');
+
+    // Always filter by tenantId for tenant isolation
+    query.where('bonus.tenantId = :tenantId', { tenantId });
 
     if (filters?.status) {
       query.andWhere('bonus.status = :status', { status: filters.status });
@@ -47,20 +50,22 @@ export class BonusService {
     return query.orderBy('bonus.priority', 'DESC').getMany();
   }
 
-  async findOne(id: string): Promise<Bonus> {
-    const bonus = await this.bonusRepo.findOne({ where: { id } });
+  async findOne(tenantId: string, id: string): Promise<Bonus> {
+    const bonus = await this.bonusRepo.findOne({ where: { id, tenantId } });
     if (!bonus) throw new NotFoundException('Bonus not found');
     return bonus;
   }
 
-  async updateBonus(id: string, updates: Partial<Bonus>): Promise<Bonus> {
-    const bonus = await this.findOne(id);
+  async updateBonus(tenantId: string, id: string, updates: Partial<Bonus>): Promise<Bonus> {
+    const bonus = await this.findOne(tenantId, id);
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
     Object.assign(bonus, updates);
     return this.bonusRepo.save(bonus);
   }
 
-  async claimBonus(dto: ClaimBonusDto): Promise<PlayerBonus> {
-    const bonus = await this.findOne(dto.bonusId);
+  async claimBonus(tenantId: string, dto: ClaimBonusDto): Promise<PlayerBonus> {
+    const bonus = await this.findOne(tenantId, dto.bonusId);
 
     if (bonus.status !== BonusStatus.ACTIVE) {
       throw new BadRequestException('Bonus is not active');
@@ -70,7 +75,7 @@ export class BonusService {
       throw new BadRequestException('Invalid bonus code');
     }
 
-    const eligibility = await this.checkEligibility(dto.playerId, bonus, dto.depositAmount);
+    const eligibility = await this.checkEligibility(tenantId, dto.playerId, bonus, dto.depositAmount);
     if (!eligibility.eligible) {
       throw new BadRequestException(eligibility.reason);
     }
@@ -80,6 +85,7 @@ export class BonusService {
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
     const playerBonus = this.playerBonusRepo.create({
+      tenantId,
       playerId: dto.playerId,
       bonusId: bonus.id,
       bonusAmount,
@@ -98,6 +104,7 @@ export class BonusService {
       playerId: dto.playerId,
       bonusId: bonus.id,
       amount: bonusAmount,
+      tenantId,
     });
 
     // Publish to Kafka
@@ -106,16 +113,18 @@ export class BonusService {
       bonusId: bonus.id,
       playerBonusId: playerBonus.id,
       amount: bonusAmount,
+      tenantId,
     });
 
     return playerBonus;
   }
 
-  async getPlayerBonuses(playerId: string, status?: PlayerBonusStatus): Promise<PlayerBonus[]> {
+  async getPlayerBonuses(tenantId: string, playerId: string, status?: PlayerBonusStatus): Promise<PlayerBonus[]> {
     const query = this.playerBonusRepo
       .createQueryBuilder('pb')
       .leftJoinAndSelect('pb.bonus', 'bonus')
-      .where('pb.playerId = :playerId', { playerId });
+      .where('pb.tenantId = :tenantId', { tenantId })
+      .andWhere('pb.playerId = :playerId', { playerId });
 
     if (status) {
       query.andWhere('pb.status = :status', { status });
@@ -124,15 +133,15 @@ export class BonusService {
     return query.orderBy('pb.createdAt', 'DESC').getMany();
   }
 
-  async deleteBonus(id: string): Promise<void> {
-    const bonus = await this.findOne(id);
+  async deleteBonus(tenantId: string, id: string): Promise<void> {
+    const bonus = await this.findOne(tenantId, id);
     await this.bonusRepo.remove(bonus);
-    this.eventEmitter.emit('bonus.deleted', { bonusId: id });
+    this.eventEmitter.emit('bonus.deleted', { bonusId: id, tenantId });
   }
 
-  async forfeitBonus(playerBonusId: string, playerId: string): Promise<PlayerBonus> {
+  async forfeitBonus(tenantId: string, playerBonusId: string, playerId: string): Promise<PlayerBonus> {
     const playerBonus = await this.playerBonusRepo.findOne({
-      where: { id: playerBonusId, playerId },
+      where: { id: playerBonusId, playerId, tenantId },
     });
 
     if (!playerBonus) throw new NotFoundException('Player bonus not found');
@@ -145,20 +154,21 @@ export class BonusService {
     playerBonus.bonusBalance = 0;
     await this.playerBonusRepo.save(playerBonus);
 
-    this.eventEmitter.emit('bonus.forfeited', { playerBonusId, playerId });
+    this.eventEmitter.emit('bonus.forfeited', { playerBonusId, playerId, tenantId });
 
     // Publish to Kafka
-    this.kafkaService?.publishBonusForfeited({ playerId, playerBonusId });
+    this.kafkaService?.publishBonusForfeited({ playerId, playerBonusId, tenantId });
 
     return playerBonus;
   }
 
   /**
-   * Find bonuses that should be auto-claimed
+   * Find bonuses that should be auto-claimed for a specific tenant
    */
-  async findAutoclaimBonuses(type: string): Promise<Bonus[]> {
+  async findAutoclaimBonuses(tenantId: string, type: string): Promise<Bonus[]> {
     return this.bonusRepo.find({
       where: {
+        tenantId,
         type: type as BonusType,
         status: BonusStatus.ACTIVE,
         isAutoClaim: true,
@@ -167,12 +177,14 @@ export class BonusService {
   }
 
   private async checkEligibility(
+    tenantId: string,
     playerId: string,
     bonus: Bonus,
     depositAmount?: number,
   ): Promise<{ eligible: boolean; reason?: string }> {
     const activeBonuses = await this.playerBonusRepo.count({
       where: {
+        tenantId,
         playerId,
         status: PlayerBonusStatus.ACTIVE,
       },
@@ -190,7 +202,7 @@ export class BonusService {
     }
 
     const previousClaims = await this.playerBonusRepo.count({
-      where: { playerId, bonusId: bonus.id },
+      where: { tenantId, playerId, bonusId: bonus.id },
     });
 
     if (previousClaims > 0 && bonus.type === BonusType.WELCOME) {

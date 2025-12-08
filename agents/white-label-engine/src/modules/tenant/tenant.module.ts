@@ -6,6 +6,7 @@ import { TenantDomain } from './entities/tenant-domain.entity';
 import { TenantTheme } from './entities/tenant-theme.entity';
 import { TenantConfig } from './entities/tenant-config.entity';
 import { TenantAsset } from './entities/tenant-asset.entity';
+import { TenantWebhook } from './entities/tenant-webhook.entity';
 import { TenantService } from './tenant.service';
 import { ThemeService } from './theme.service';
 import { DomainService } from './domain.service';
@@ -13,6 +14,7 @@ import { AssetService } from './asset.service';
 import { FeatureGateService } from './feature-gate.service';
 import { TenantConfigService } from './tenant-config.service';
 import { CurrencyService } from './currency.service';
+import { WebhookService } from './webhook.service';
 import { TenantController } from './tenant.controller';
 import { AuthServiceClient } from '../../clients/auth-service.client';
 import { CircuitBreakerService } from '../../common/resilience/circuit-breaker.service';
@@ -28,6 +30,7 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
       TenantTheme,
       TenantConfig,
       TenantAsset,
+      TenantWebhook,
     ]),
     HttpModule,
     KafkaModule,
@@ -41,6 +44,7 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
     FeatureGateService,
     TenantConfigService,
     CurrencyService,
+    WebhookService,
     AuthServiceClient,
     CircuitBreakerService,
     RolesGuard,
@@ -54,6 +58,7 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
     FeatureGateService,
     TenantConfigService,
     CurrencyService,
+    WebhookService,
   ],
 })
 export class TenantModule {}

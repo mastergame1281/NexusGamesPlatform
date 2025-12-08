@@ -1,11 +1,15 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 
 @Entity('leaderboard_entries')
-@Index(['leaderboardId', 'playerId'], { unique: true })
-@Index(['leaderboardId', 'score'])
+@Index('idx_leaderboard_entry_tenant', ['tenantId'])
+@Index(['tenantId', 'leaderboardId', 'playerId'], { unique: true })
+@Index(['tenantId', 'leaderboardId', 'score'])
 export class LeaderboardEntry {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   leaderboardId: string;

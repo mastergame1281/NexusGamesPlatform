@@ -61,10 +61,14 @@ export class JwtAuthGuard implements CanActivate {
       // Check if Kong has already validated (X-Consumer-Custom-ID header)
       const kongValidated = request.headers['x-consumer-custom-id'];
 
-      if (kongValidated) {
-        // Kong has validated, extract user info from headers
+      if (kongValidated && this.isValidKongRequest(request)) {
+        // Kong has validated and request is from trusted source
         request.user = this.extractUserFromKongHeaders(request);
         return true;
+      } else if (kongValidated) {
+        // Kong header present but request not from trusted source - potential forgery
+        this.logger.warn(`Untrusted Kong header from IP: ${request.ip}`);
+        // Fall through to normal JWT validation
       }
 
       // Validate token with auth-service
@@ -112,5 +116,58 @@ export class JwtAuthGuard implements CanActivate {
       tenantId: request.headers['x-tenant-id'] as string || '',
       roles: (request.headers['x-user-roles'] as string)?.split(',') || [],
     };
+  }
+
+  /**
+   * Validate that Kong headers came from a trusted source
+   * Prevents header forgery attacks where external clients add Kong headers
+   */
+  private isValidKongRequest(request: Request): boolean {
+    // Get client IP - handle proxy scenarios
+    const clientIp = request.ip ||
+      (request.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+      request.socket?.remoteAddress;
+
+    // Get trusted Kong IPs from config
+    const kongInternalIps = this.configService.get<string>('KONG_INTERNAL_IPS', '');
+
+    if (!kongInternalIps) {
+      // No trusted IPs configured - require Kong signature header as fallback
+      const kongSignature = request.headers['x-kong-request-signature'];
+      const kongSecret = this.configService.get<string>('KONG_SHARED_SECRET', '');
+
+      if (kongSignature && kongSecret) {
+        // Verify HMAC signature (implementation would depend on Kong setup)
+        return this.verifyKongSignature(request, kongSignature as string, kongSecret);
+      }
+
+      // No validation configured - log warning and reject for safety
+      this.logger.warn('Kong header validation not configured - rejecting untrusted headers');
+      return false;
+    }
+
+    // Check if request came from trusted internal IP
+    const trustedIps = kongInternalIps.split(',').map(ip => ip.trim());
+    const isTrusted = trustedIps.some(trustedIp => {
+      if (trustedIp.includes('/')) {
+        // CIDR notation - simple prefix check
+        const [network, bits] = trustedIp.split('/');
+        const prefixLength = Math.ceil(parseInt(bits) / 8);
+        return clientIp?.startsWith(network.split('.').slice(0, prefixLength).join('.'));
+      }
+      return clientIp === trustedIp;
+    });
+
+    return isTrusted;
+  }
+
+  /**
+   * Verify Kong request signature (if HMAC signing is configured)
+   */
+  private verifyKongSignature(request: Request, signature: string, secret: string): boolean {
+    // This would implement HMAC verification based on Kong plugin configuration
+    // For now, return false - proper implementation depends on Kong setup
+    // Example: verify HMAC-SHA256 of request path + timestamp
+    return false;
   }
 }

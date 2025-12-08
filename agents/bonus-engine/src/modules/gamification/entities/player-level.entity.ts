@@ -1,10 +1,14 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 
 @Entity('player_levels')
-@Index(['playerId'], { unique: true })
+@Index('idx_player_level_tenant', ['tenantId'])
+@Index(['tenantId', 'playerId'], { unique: true })
 export class PlayerLevel {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerId: string;

@@ -2,10 +2,14 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateCol
 import { LoyaltyTier } from './loyalty-tier.entity';
 
 @Entity('player_loyalty')
-@Index(['playerId'], { unique: true })
+@Index('idx_player_loyalty_tenant', ['tenantId'])
+@Index(['tenantId', 'playerId'], { unique: true })
 export class PlayerLoyalty {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerId: string;

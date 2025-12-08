@@ -21,6 +21,7 @@ export interface PlayerFilters {
   status?: string;
   search?: string;
   vipTier?: string;
+  tenantId?: string; // For multi-tenant filtering
 }
 
 @Injectable()
@@ -47,6 +48,11 @@ export class PlayerService {
 
     const queryBuilder = this.playerRepo.createQueryBuilder('player')
       .where('player.deletedAt IS NULL');
+
+    // Tenant filtering - critical for multi-tenant data isolation
+    if (filters.tenantId) {
+      queryBuilder.andWhere('player.tenantId = :tenantId', { tenantId: filters.tenantId });
+    }
 
     if (filters.status) {
       queryBuilder.andWhere('player.status = :status', { status: filters.status });

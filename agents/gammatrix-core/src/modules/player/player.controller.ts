@@ -5,6 +5,8 @@ import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto, CheckDepositLimitDto } from './dto/responsible-gaming.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { TenantGuard } from '../../common/guards/tenant.guard';
+import { TenantScope } from '../../common/decorators/tenant-scope.decorator';
 
 @ApiTags('players')
 @Controller('players')
@@ -13,13 +15,16 @@ export class PlayerController {
   constructor(private playerService: PlayerService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get players list with pagination' })
+  @UseGuards(JwtAuthGuard, TenantGuard)
+  @ApiOperation({ summary: 'Get players list with pagination (tenant-scoped)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'status', required: false, type: String })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'vipTier', required: false, type: String })
+  @ApiQuery({ name: 'tenantId', required: false, type: String, description: 'Filter by tenant (super admin only)' })
   findAll(
+    @TenantScope() tenantId: string | null,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
@@ -32,6 +37,7 @@ export class PlayerController {
       status,
       search,
       vipTier,
+      tenantId: tenantId || undefined, // Apply tenant filter (null = all for super admin)
     };
     return this.playerService.findAllPaginated(filters);
   }

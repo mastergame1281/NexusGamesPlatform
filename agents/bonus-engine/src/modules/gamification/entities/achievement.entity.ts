@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 
 export enum AchievementType {
   FIRST_DEPOSIT = 'FIRST_DEPOSIT',
@@ -18,9 +18,13 @@ export enum AchievementRarity {
 }
 
 @Entity('achievements')
+@Index('idx_achievement_tenant', ['tenantId'])
 export class Achievement {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   name: string;

@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Req, UseGuards, Logger } from '@nestjs/common';
+import { Controller, Post, Get, Body, Req, UseGuards, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -7,13 +7,17 @@ import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
+import { AuthServiceClient } from '../../clients/auth-service.client';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    @Optional() private authServiceClient?: AuthServiceClient,
+  ) {}
 
   @Post('register')
   @Public()
@@ -66,8 +70,31 @@ export class AuthController {
 
   @Post('admin/login')
   @Public()
-  @ApiOperation({ summary: 'Admin login' })
+  @ApiOperation({ summary: 'Admin login - Routes to auth-service (single source of truth)' })
   async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
+    this.logger.log(`[AdminLogin] Request for: ${dto.email}, tenantId: ${dto.tenantId || 'default'}`);
+
+    // Use centralized auth-service for admin authentication
+    // This ensures all admin credentials are validated against the single source of truth
+    if (this.authServiceClient) {
+      try {
+        const result = await this.authServiceClient.adminLogin(
+          dto.email,
+          dto.password,
+          dto.tenantId,
+        );
+        this.logger.log(`[AdminLogin] Success via auth-service for: ${dto.email}`);
+        return result;
+      } catch (error) {
+        this.logger.error(`[AdminLogin] Auth-service failed for ${dto.email}: ${error.message}`);
+        // Extract error message from axios response if available
+        const message = error.response?.data?.message || error.message || 'Invalid credentials';
+        throw new UnauthorizedException(message);
+      }
+    }
+
+    // Fallback to legacy local auth if auth-service client not available
+    this.logger.warn(`[AdminLogin] Falling back to legacy auth for: ${dto.email}`);
     const ip = req.ip || req.connection.remoteAddress || '0.0.0.0';
     const userAgent = req.headers['user-agent'] || '';
     return this.authService.adminLogin(dto, ip, userAgent);
@@ -94,6 +121,40 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current admin profile' })
   async getAdminProfile(@Req() req: any) {
-    return this.authService.getAdminProfile(req.user.sub);
+    // For admin tokens, user info comes from JWT payload (set by jwt.strategy.ts)
+    // This avoids DB lookup since admins are managed by auth-service
+    if (req.user.isAdmin) {
+      // Map roles array to single role for frontend compatibility
+      const roleMapping: Record<string, string> = {
+        super_admin: 'SUPER_ADMIN',
+        tenant_admin: 'TENANT_ADMIN',
+        admin: 'ADMIN',
+        support: 'SUPPORT',
+        finance: 'FINANCE',
+        compliance: 'COMPLIANCE',
+      };
+
+      const roles = req.user.roles || [];
+      let role = 'ADMIN';
+      for (const r of roles) {
+        if (roleMapping[r]) {
+          role = roleMapping[r];
+          break;
+        }
+      }
+
+      return {
+        id: req.user.id,
+        email: req.user.email,
+        name: req.user.email.split('@')[0], // Default name from email
+        role,
+        roles: req.user.roles || [],
+        permissions: req.user.permissions || [],
+        tenantId: req.user.tenantId,
+      };
+    }
+
+    // For legacy admins in DB, use the old method
+    return this.authService.getAdminProfile(req.user.sub || req.user.id);
   }
 }

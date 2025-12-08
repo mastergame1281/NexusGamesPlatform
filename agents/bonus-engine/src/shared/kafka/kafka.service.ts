@@ -215,11 +215,11 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Convenience methods for publishing bonus events
-  async publishBonusClaimed(data: { playerId: string; bonusId: string; playerBonusId: string; amount: number }) {
+  async publishBonusClaimed(data: { playerId: string; bonusId: string; playerBonusId: string; amount: number; tenantId?: string }) {
     return this.publish(KafkaTopics.BONUS_CLAIMED, data, data.playerId);
   }
 
-  async publishBonusForfeited(data: { playerId: string; playerBonusId: string }) {
+  async publishBonusForfeited(data: { playerId: string; playerBonusId: string; tenantId?: string }) {
     return this.publish(KafkaTopics.BONUS_FORFEITED, data, data.playerId);
   }
 

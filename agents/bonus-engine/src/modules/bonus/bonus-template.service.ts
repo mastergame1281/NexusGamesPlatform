@@ -16,16 +16,18 @@ export class BonusTemplateService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.seedDefaultTemplates();
+    // Default templates are now seeded per-tenant when tenant is created
+    // No global seeding needed
+    this.logger.debug('BonusTemplateService initialized');
   }
 
   /**
-   * Seed default bonus templates if none exist
+   * Seed default bonus templates for a specific tenant
    */
-  private async seedDefaultTemplates(): Promise<void> {
-    const count = await this.templateRepo.count();
+  async seedDefaultTemplatesForTenant(tenantId: string): Promise<void> {
+    const count = await this.templateRepo.count({ where: { tenantId } });
     if (count > 0) {
-      this.logger.debug('Templates already seeded');
+      this.logger.debug(`Templates already seeded for tenant ${tenantId}`);
       return;
     }
 
@@ -143,37 +145,41 @@ export class BonusTemplateService implements OnModuleInit {
     ];
 
     for (const template of defaultTemplates) {
-      await this.templateRepo.save(this.templateRepo.create(template));
+      await this.templateRepo.save(this.templateRepo.create({ ...template, tenantId }));
     }
 
-    this.logger.log(`Seeded ${defaultTemplates.length} default bonus templates`);
+    this.logger.log(`Seeded ${defaultTemplates.length} default bonus templates for tenant ${tenantId}`);
   }
 
-  async findAll(category?: TemplateCategory): Promise<BonusTemplate[]> {
-    const where: any = { isActive: true };
+  async findAll(tenantId: string, category?: TemplateCategory): Promise<BonusTemplate[]> {
+    const where: any = { tenantId, isActive: true };
     if (category) where.category = category;
     return this.templateRepo.find({ where, order: { category: 'ASC', name: 'ASC' } });
   }
 
-  async findOne(id: string): Promise<BonusTemplate> {
-    const template = await this.templateRepo.findOne({ where: { id } });
+  async findOne(tenantId: string, id: string): Promise<BonusTemplate> {
+    const template = await this.templateRepo.findOne({ where: { id, tenantId } });
     if (!template) throw new NotFoundException('Template not found');
     return template;
   }
 
-  async createTemplate(data: Partial<BonusTemplate>): Promise<BonusTemplate> {
-    const template = this.templateRepo.create(data);
+  async createTemplate(tenantId: string, data: Partial<BonusTemplate>): Promise<BonusTemplate> {
+    const template = this.templateRepo.create({ ...data, tenantId });
     return this.templateRepo.save(template);
   }
 
-  async updateTemplate(id: string, updates: Partial<BonusTemplate>): Promise<BonusTemplate> {
-    const template = await this.findOne(id);
+  async updateTemplate(tenantId: string, id: string, updates: Partial<BonusTemplate>): Promise<BonusTemplate> {
+    const template = await this.findOne(tenantId, id);
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
     Object.assign(template, updates);
     return this.templateRepo.save(template);
   }
 
-  async deleteTemplate(id: string): Promise<boolean> {
-    const result = await this.templateRepo.delete(id);
+  async deleteTemplate(tenantId: string, id: string): Promise<boolean> {
+    // First verify the template belongs to this tenant
+    await this.findOne(tenantId, id);
+    const result = await this.templateRepo.delete({ id, tenantId });
     return (result.affected ?? 0) > 0;
   }
 
@@ -181,6 +187,7 @@ export class BonusTemplateService implements OnModuleInit {
    * Create a bonus from a template
    */
   async createBonusFromTemplate(
+    tenantId: string,
     templateId: string,
     overrides: {
       name?: string;
@@ -193,10 +200,11 @@ export class BonusTemplateService implements OnModuleInit {
       status?: BonusStatus;
     } = {},
   ): Promise<Bonus> {
-    const template = await this.findOne(templateId);
+    const template = await this.findOne(tenantId, templateId);
     const config = template.defaultConfig;
 
     const bonus = this.bonusRepo.create({
+      tenantId,
       name: overrides.name || template.name,
       description: overrides.description || template.description,
       type: template.bonusType,
@@ -222,7 +230,7 @@ export class BonusTemplateService implements OnModuleInit {
     template.usageCount++;
     await this.templateRepo.save(template);
 
-    this.logger.log(`Created bonus ${savedBonus.id} from template ${template.name}`);
+    this.logger.log(`Created bonus ${savedBonus.id} from template ${template.name} for tenant ${tenantId}`);
 
     return savedBonus;
   }

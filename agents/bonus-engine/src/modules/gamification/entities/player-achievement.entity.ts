@@ -2,10 +2,14 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, Jo
 import { Achievement } from './achievement.entity';
 
 @Entity('player_achievements')
-@Index(['playerId', 'achievementId'], { unique: true })
+@Index('idx_player_achievement_tenant', ['tenantId'])
+@Index(['tenantId', 'playerId', 'achievementId'], { unique: true })
 export class PlayerAchievement {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerId: string;

@@ -1,14 +1,19 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 
 @Entity('loyalty_tiers')
+@Index('idx_loyalty_tier_tenant', ['tenantId'])
+@Index(['tenantId', 'level'], { unique: true })
 export class LoyaltyTier {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Column({ type: 'uuid' })
+  tenantId: string;
+
   @Column()
   name: string;
 
-  @Column({ type: 'int', unique: true })
+  @Column({ type: 'int' })
   level: number;
 
   @Column({ type: 'bigint' })

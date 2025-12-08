@@ -60,6 +60,10 @@ export class User {
   @Column({ type: 'jsonb', nullable: true })
   roles: string[];
 
+  @Column({ type: 'uuid', nullable: true })
+  @Index()
+  roleId: string;
+
   @Column({ type: 'text', array: true, default: '{}' })
   permissions: string[];
 

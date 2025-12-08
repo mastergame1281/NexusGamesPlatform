@@ -3,6 +3,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { HttpModule } from '@nestjs/axios';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -14,11 +15,14 @@ import { Admin } from './entities/admin.entity';
 import { PlayerModule } from '../player/player.module';
 import { SessionModule } from '../session/session.module';
 import { WalletModule } from '../wallet/wallet.module';
+import { AuthServiceClient } from '../../clients/auth-service.client';
+import { CircuitBreakerService } from '../../common/resilience/circuit-breaker.service';
 
 @Module({
   imports: [
     ConfigModule,
     PassportModule,
+    HttpModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -34,8 +38,15 @@ import { WalletModule } from '../wallet/wallet.module';
     SessionModule,
     WalletModule,
   ],
-  providers: [AuthService, JwtStrategy, LocalStrategy, ServiceAuthGuard],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    LocalStrategy,
+    ServiceAuthGuard,
+    AuthServiceClient,
+    CircuitBreakerService,
+  ],
   controllers: [AuthController],
-  exports: [AuthService, JwtModule, ServiceAuthGuard],
+  exports: [AuthService, JwtModule, ServiceAuthGuard, AuthServiceClient],
 })
 export class AuthModule {}

@@ -293,7 +293,7 @@ export class AuthServiceClient {
   }
 
   /**
-   * Login via auth-service (centralized auth)
+   * Login via auth-service (centralized auth) - Player login
    */
   async login(email: string, password: string): Promise<{
     accessToken: string;
@@ -327,6 +327,165 @@ export class AuthServiceClient {
       return response;
     } catch (error) {
       this.logger.error(`Auth-service login failed: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Admin login via auth-service (centralized admin auth)
+   * This is the single source of truth for admin authentication
+   */
+  async adminLogin(email: string, password: string, tenantId?: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresIn?: number;
+    admin: {
+      id: string;
+      email: string;
+      name?: string;
+      username?: string;
+      role: string;
+      roles: string[];
+      permissions: string[];
+      tenantId: string;
+      type: string;
+    };
+  }> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-admin-login',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/auth/admin/login`,
+              { email, password, tenantId: tenantId || 'default' },
+              {
+                headers: { 'Content-Type': 'application/json' },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.log(`Admin login successful via auth-service for: ${email} (tenant: ${tenantId || 'default'})`);
+
+      // Normalize response: auth-service returns 'user', normalize to 'admin' for frontend
+      const userData = response.admin || response.user;
+
+      // Map roles array to single role for backward compatibility
+      const roleMapping: Record<string, string> = {
+        super_admin: 'SUPER_ADMIN',
+        tenant_admin: 'TENANT_ADMIN',
+        admin: 'ADMIN',
+        support: 'SUPPORT',
+        finance: 'FINANCE',
+        compliance: 'COMPLIANCE',
+      };
+
+      const roles = userData.roles || [];
+      let primaryRole = 'ADMIN';
+      for (const r of roles) {
+        if (roleMapping[r]) {
+          primaryRole = roleMapping[r];
+          break;
+        }
+      }
+
+      return {
+        accessToken: response.accessToken,
+        refreshToken: response.refreshToken,
+        expiresIn: response.expiresIn,
+        admin: {
+          id: userData.id,
+          email: userData.email,
+          name: userData.name || userData.username || userData.email.split('@')[0],
+          username: userData.username,
+          role: primaryRole,
+          roles: userData.roles || [],
+          permissions: userData.permissions || [],
+          tenantId: userData.tenantId || tenantId || 'default',
+          type: userData.type || 'admin',
+        },
+      };
+    } catch (error) {
+      this.logger.error(`Auth-service admin login failed for ${email}: ${error.message}`);
+      // Re-throw to let controller handle the error
+      throw error;
+    }
+  }
+
+  /**
+   * Get admin profile from auth-service
+   */
+  async getAdminProfile(userId: string): Promise<{
+    id: string;
+    email: string;
+    name?: string;
+    username?: string;
+    role: string;
+    roles: string[];
+    permissions: string[];
+    tenantId: string;
+    type: string;
+  } | null> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'auth-service-admin-profile',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.get(
+              `${this.config.baseUrl}/api/v1/internal/users/${userId}`,
+              {
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      // Check if user is admin type
+      if (response.type !== 'admin') {
+        return null;
+      }
+
+      // Map roles array to single role for backward compatibility
+      const roleMapping: Record<string, string> = {
+        super_admin: 'SUPER_ADMIN',
+        tenant_admin: 'TENANT_ADMIN',
+        admin: 'ADMIN',
+        support: 'SUPPORT',
+        finance: 'FINANCE',
+        compliance: 'COMPLIANCE',
+      };
+
+      const roles = response.roles || [];
+      let primaryRole = 'ADMIN';
+      for (const r of roles) {
+        if (roleMapping[r]) {
+          primaryRole = roleMapping[r];
+          break;
+        }
+      }
+
+      return {
+        id: response.id,
+        email: response.email,
+        name: response.username || response.email.split('@')[0],
+        username: response.username,
+        role: primaryRole,
+        roles: response.roles || [],
+        permissions: response.permissions || [],
+        tenantId: response.tenantId || 'default',
+        type: response.type,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to get admin profile: ${error.message}`);
       return null;
     }
   }

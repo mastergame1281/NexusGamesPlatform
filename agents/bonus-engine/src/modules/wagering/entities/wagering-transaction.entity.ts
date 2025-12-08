@@ -1,10 +1,14 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 'typeorm';
 
 @Entity('wagering_transactions')
-@Index(['playerBonusId', 'createdAt'])
+@Index('idx_wagering_tx_tenant', ['tenantId'])
+@Index(['tenantId', 'playerBonusId', 'createdAt'])
 export class WageringTransaction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerBonusId: string;

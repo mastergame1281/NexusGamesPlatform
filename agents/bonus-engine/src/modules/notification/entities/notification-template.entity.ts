@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 
 export enum NotificationChannel {
   EMAIL = 'EMAIL',
@@ -20,9 +20,13 @@ export enum NotificationType {
 }
 
 @Entity('notification_templates')
+@Index('idx_notification_template_tenant', ['tenantId'])
 export class NotificationTemplate {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   name: string;

@@ -1,4 +1,4 @@
-import { Injectable, NestMiddleware, NotFoundException } from '@nestjs/common';
+import { Injectable, NestMiddleware, NotFoundException, Logger } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { DomainService } from '../modules/tenant/domain.service';
 import { TenantService } from '../modules/tenant/tenant.service';
@@ -6,6 +6,12 @@ import { Tenant } from '../modules/tenant/entities/tenant.entity';
 
 declare global {
   namespace Express {
+    interface User {
+      sub: string;
+      tenantId?: string;
+      roles?: string[];
+      [key: string]: any;
+    }
     interface Request {
       tenant?: Tenant;
       tenantId?: string;
@@ -15,6 +21,8 @@ declare global {
 
 @Injectable()
 export class TenantResolverMiddleware implements NestMiddleware {
+  private readonly logger = new Logger(TenantResolverMiddleware.name);
+
   constructor(
     private domainService: DomainService,
     private tenantService: TenantService,
@@ -82,10 +90,12 @@ export class TenantResolverMiddleware implements NestMiddleware {
     }
 
     if (tenant) {
+      // SECURITY: Normalize error responses to prevent tenant enumeration
+      // Use same error for inactive and not-found cases
       if (!tenant.isActive) {
-        return res.status(403).json({
-          error: 'Tenant is not active',
-          code: 'TENANT_INACTIVE',
+        return res.status(400).json({
+          error: 'Tenant context required',
+          code: 'TENANT_REQUIRED',
         });
       }
 
@@ -95,5 +105,40 @@ export class TenantResolverMiddleware implements NestMiddleware {
 
     // Note: Not requiring tenant for all routes - some admin routes don't need it
     next();
+  }
+
+  /**
+   * Validate that authenticated user has access to the resolved tenant
+   * This should be called after JWT authentication in a guard
+   */
+  validateTenantAccess(req: Request): boolean {
+    const resolvedTenantId = req.tenantId;
+    const userTenantId = req.user?.tenantId;
+    const userRoles = req.user?.roles || [];
+
+    // No tenant resolved - allow (tenant not required for this route)
+    if (!resolvedTenantId) {
+      return true;
+    }
+
+    // No authenticated user - let auth guards handle this
+    if (!req.user) {
+      return true;
+    }
+
+    // Super admins can access any tenant
+    if (userRoles.includes('SUPER_ADMIN') || userRoles.includes('super_admin')) {
+      return true;
+    }
+
+    // Regular users must match tenant
+    if (resolvedTenantId !== userTenantId) {
+      this.logger.warn(
+        `Tenant access denied: user ${req.user.sub} attempted to access tenant ${resolvedTenantId} but belongs to ${userTenantId}`,
+      );
+      return false;
+    }
+
+    return true;
   }
 }

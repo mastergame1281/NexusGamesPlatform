@@ -5,7 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Player } from '../../player/entities/player.entity';
-import { Admin } from '../entities/admin.entity';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -13,8 +12,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private config: ConfigService,
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
-    @InjectRepository(Admin)
-    private adminRepo: Repository<Admin>,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -24,20 +21,33 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
-    // Check if this is an admin token
+    // Check if this is an admin token (from auth-service)
     if (payload.type === 'admin') {
-      const admin = await this.adminRepo.findOne({
-        where: { id: payload.sub },
-      });
-
-      if (!admin) {
-        throw new UnauthorizedException();
-      }
-
-      return { ...admin, isAdmin: true };
+      // Trust the JWT payload for admin tokens since signature is verified
+      // Admin records are managed by auth-service, not gammatrix-core
+      return {
+        id: payload.sub,
+        email: payload.email,
+        tenantId: payload.tenantId,
+        roles: payload.roles || [],
+        permissions: payload.permissions || [],
+        isAdmin: true,
+      };
     }
 
-    // Otherwise, it's a player token
+    // Check if this is a service token
+    if (payload.type === 'service') {
+      return {
+        id: payload.sub,
+        email: payload.email,
+        tenantId: payload.tenantId,
+        roles: payload.roles || ['service'],
+        permissions: payload.permissions || ['*:*:*'],
+        isService: true,
+      };
+    }
+
+    // Otherwise, it's a player token - verify player exists
     const player = await this.playerRepo.findOne({
       where: { id: payload.sub },
     });

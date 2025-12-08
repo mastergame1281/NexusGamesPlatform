@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm';
 import { CampaignVariant } from './campaign-variant.entity';
 
 export enum CampaignStatus {
@@ -18,9 +18,14 @@ export enum CampaignType {
 }
 
 @Entity('campaigns')
+@Index('idx_campaign_tenant', ['tenantId'])
+@Index('idx_campaign_tenant_status', ['tenantId', 'status'])
 export class Campaign {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   name: string;

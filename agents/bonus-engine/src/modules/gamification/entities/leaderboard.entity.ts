@@ -15,10 +15,14 @@ export enum LeaderboardMetric {
 }
 
 @Entity('leaderboards')
-@Index(['type', 'metric', 'period'], { unique: true })
+@Index('idx_leaderboard_tenant', ['tenantId'])
+@Index(['tenantId', 'type', 'metric', 'period'], { unique: true })
 export class Leaderboard {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   name: string;

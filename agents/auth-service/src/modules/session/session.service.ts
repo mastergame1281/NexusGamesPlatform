@@ -88,7 +88,12 @@ export class SessionService {
     if (!sessionJson) {
       return null;
     }
-    return JSON.parse(sessionJson);
+    const session = JSON.parse(sessionJson);
+    // Convert date strings back to Date objects
+    session.createdAt = new Date(session.createdAt);
+    session.lastActivityAt = new Date(session.lastActivityAt);
+    session.expiresAt = new Date(session.expiresAt);
+    return session;
   }
 
   /**

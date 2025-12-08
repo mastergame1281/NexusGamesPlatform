@@ -11,10 +11,14 @@ export enum NotificationStatus {
 }
 
 @Entity('notification_logs')
-@Index(['playerId', 'createdAt'])
+@Index('idx_notification_log_tenant', ['tenantId'])
+@Index(['tenantId', 'playerId', 'createdAt'])
 export class NotificationLog {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerId: string;

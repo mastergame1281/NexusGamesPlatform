@@ -16,8 +16,8 @@ export class CampaignService {
     private eventEmitter: EventEmitter2,
   ) {}
 
-  async createCampaign(data: Partial<Campaign>): Promise<Campaign> {
-    const campaign = this.campaignRepo.create(data);
+  async createCampaign(tenantId: string, data: Partial<Campaign>): Promise<Campaign> {
+    const campaign = this.campaignRepo.create({ ...data, tenantId });
     await this.campaignRepo.save(campaign);
 
     if (data.enableABTesting && data.variants) {
@@ -27,43 +27,48 @@ export class CampaignService {
       }
     }
 
-    this.eventEmitter.emit('campaign.created', { campaignId: campaign.id });
+    this.eventEmitter.emit('campaign.created', { campaignId: campaign.id, tenantId });
     return campaign;
   }
 
-  async findAll(filters?: { status?: CampaignStatus }): Promise<Campaign[]> {
+  async findAll(tenantId: string, filters?: { status?: CampaignStatus }): Promise<Campaign[]> {
     const query = this.campaignRepo.createQueryBuilder('campaign').leftJoinAndSelect('campaign.variants', 'variants');
 
+    // Always filter by tenantId for tenant isolation
+    query.where('campaign.tenantId = :tenantId', { tenantId });
+
     if (filters?.status) {
-      query.where('campaign.status = :status', { status: filters.status });
+      query.andWhere('campaign.status = :status', { status: filters.status });
     }
 
     return query.orderBy('campaign.createdAt', 'DESC').getMany();
   }
 
-  async findOne(id: string): Promise<Campaign> {
+  async findOne(tenantId: string, id: string): Promise<Campaign> {
     const campaign = await this.campaignRepo.findOne({
-      where: { id },
+      where: { id, tenantId },
       relations: ['variants'],
     });
     if (!campaign) throw new NotFoundException('Campaign not found');
     return campaign;
   }
 
-  async updateCampaign(id: string, updates: Partial<Campaign>): Promise<Campaign> {
-    const campaign = await this.findOne(id);
+  async updateCampaign(tenantId: string, id: string, updates: Partial<Campaign>): Promise<Campaign> {
+    const campaign = await this.findOne(tenantId, id);
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
     Object.assign(campaign, updates);
     return this.campaignRepo.save(campaign);
   }
 
-  async deleteCampaign(id: string): Promise<void> {
-    const campaign = await this.findOne(id);
+  async deleteCampaign(tenantId: string, id: string): Promise<void> {
+    const campaign = await this.findOne(tenantId, id);
     await this.campaignRepo.remove(campaign);
-    this.eventEmitter.emit('campaign.deleted', { campaignId: id });
+    this.eventEmitter.emit('campaign.deleted', { campaignId: id, tenantId });
   }
 
-  async selectVariant(campaignId: string, playerId: string): Promise<CampaignVariant> {
-    const campaign = await this.findOne(campaignId);
+  async selectVariant(tenantId: string, campaignId: string, playerId: string): Promise<CampaignVariant> {
+    const campaign = await this.findOne(tenantId, campaignId);
 
     if (!campaign.enableABTesting || !campaign.variants?.length) {
       return campaign.variants?.[0];
@@ -97,8 +102,8 @@ export class CampaignService {
     await this.updateVariantMetrics(variantId);
   }
 
-  async getCampaignAnalytics(campaignId: string) {
-    const campaign = await this.findOne(campaignId);
+  async getCampaignAnalytics(tenantId: string, campaignId: string) {
+    const campaign = await this.findOne(tenantId, campaignId);
 
     const variantStats = campaign.variants?.map((v) => ({
       variantId: v.id,
@@ -126,8 +131,8 @@ export class CampaignService {
     };
   }
 
-  async optimizeCampaign(campaignId: string): Promise<Campaign> {
-    const campaign = await this.findOne(campaignId);
+  async optimizeCampaign(tenantId: string, campaignId: string): Promise<Campaign> {
+    const campaign = await this.findOne(tenantId, campaignId);
 
     if (!campaign.enableABTesting || !campaign.variants?.length) {
       return campaign;
@@ -152,13 +157,14 @@ export class CampaignService {
 
         this.eventEmitter.emit('campaign.optimized', {
           campaignId,
+          tenantId,
           bestVariantId: bestVariant.id,
           worstVariantId: worstVariant.id,
         });
       }
     }
 
-    return this.findOne(campaignId);
+    return this.findOne(tenantId, campaignId);
   }
 
   private async updateVariantMetrics(variantId: string): Promise<void> {
@@ -175,7 +181,12 @@ export class CampaignService {
   }
 
   private async updateCampaignMetrics(campaignId: string): Promise<void> {
-    const campaign = await this.findOne(campaignId);
+    // Fetch campaign directly since we don't have tenantId in this context
+    const campaign = await this.campaignRepo.findOne({
+      where: { id: campaignId },
+      relations: ['variants'],
+    });
+    if (!campaign) return;
 
     const totals = campaign.variants?.reduce(
       (acc, v) => ({

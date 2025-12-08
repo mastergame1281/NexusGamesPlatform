@@ -101,10 +101,10 @@ export class KafkaListener implements OnModuleInit {
       await this.gamificationService.getOrCreatePlayerLevel(event.playerId);
 
       // Check for auto-claim welcome bonuses
-      const welcomeBonuses = await this.bonusService.findAutoclaimBonuses('WELCOME');
+      const welcomeBonuses = await this.bonusService.findAutoclaimBonuses(event.tenantId, 'WELCOME');
       for (const bonus of welcomeBonuses) {
         try {
-          await this.bonusService.claimBonus({
+          await this.bonusService.claimBonus(event.tenantId, {
             playerId: event.playerId,
             bonusId: bonus.id,
           });
@@ -193,8 +193,9 @@ export class KafkaListener implements OnModuleInit {
         'deposit',
       );
 
-      // Check for auto-claim deposit bonuses
-      const depositBonuses = await this.bonusService.findAutoclaimBonuses('DEPOSIT');
+      // Check for auto-claim deposit bonuses (tenantId may not be available in all events)
+      const tenantId = (event as any).tenantId || 'default';
+      const depositBonuses = await this.bonusService.findAutoclaimBonuses(tenantId, 'DEPOSIT');
       for (const bonus of depositBonuses) {
         // Check if deposit meets minimum requirement
         if (bonus.minDeposit && event.amount < bonus.minDeposit) {
@@ -202,7 +203,7 @@ export class KafkaListener implements OnModuleInit {
         }
 
         try {
-          await this.bonusService.claimBonus({
+          await this.bonusService.claimBonus(tenantId, {
             playerId: event.playerId,
             bonusId: bonus.id,
             depositAmount: event.amount,

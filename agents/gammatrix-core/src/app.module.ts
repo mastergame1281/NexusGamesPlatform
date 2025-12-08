@@ -22,6 +22,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { BettingModule } from './modules/betting/betting.module';
 import { InternalModule } from './modules/internal/internal.module';
+import { ReferralModule } from './modules/referral/referral.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -39,6 +40,7 @@ import { KycDocument } from './modules/kyc/entities/kyc-document.entity';
 import { Admin } from './modules/auth/entities/admin.entity';
 import { GameRound } from './modules/betting/entities/game-round.entity';
 import { Bet } from './modules/betting/entities/bet.entity';
+import { Referral } from './modules/referral/entities/referral.entity';
 import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 
 // Centralized Auth Components
@@ -97,6 +99,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
           Admin,
           GameRound,
           Bet,
+          Referral,
         ],
         dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
         synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
@@ -129,6 +132,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     AdminModule,
     BettingModule,
     InternalModule,
+    ReferralModule,
   ],
   providers: [
     // Centralized Auth Infrastructure

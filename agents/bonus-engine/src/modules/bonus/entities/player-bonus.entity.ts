@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { Bonus } from './bonus.entity';
 
 export enum PlayerBonusStatus {
@@ -12,9 +12,14 @@ export enum PlayerBonusStatus {
 }
 
 @Entity('player_bonuses')
+@Index('idx_player_bonus_tenant', ['tenantId'])
+@Index('idx_player_bonus_tenant_player', ['tenantId', 'playerId'])
 export class PlayerBonus {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   playerId: string;

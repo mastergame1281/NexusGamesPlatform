@@ -43,6 +43,16 @@ export class IdentityController {
     return this.identityService.login(dto, ip, userAgent);
   }
 
+  @Post('admin/login')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Login admin user' })
+  async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
+    const ip = req.ip || req.socket.remoteAddress || '';
+    const userAgent = req.headers['user-agent'] || '';
+    return this.identityService.adminLogin(dto, ip, userAgent);
+  }
+
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -80,5 +90,32 @@ export class IdentityController {
     @Body() dto: ChangePasswordDto,
   ) {
     return this.identityService.changePassword(userId, dto);
+  }
+
+  @Get('admin/profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get admin profile with role/permissions for admin portal' })
+  async getAdminProfile(@CurrentUser('sub') userId: string) {
+    return this.identityService.getAdminProfile(userId);
+  }
+
+  @Post('admin/refresh')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Refresh admin access token' })
+  async adminRefresh(@Body('refreshToken') refreshToken: string) {
+    return this.tokenService.refreshAccessToken(refreshToken);
+  }
+
+  @Post('admin/logout')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Logout admin user' })
+  async adminLogout(@CurrentUser('sub') userId: string, @Req() req: Request) {
+    const token = req.headers.authorization?.split(' ')[1] || '';
+    await this.identityService.logout(userId, token);
+    return { message: 'Logged out successfully' };
   }
 }

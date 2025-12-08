@@ -13,6 +13,7 @@ import { TokenService } from '../token/token.service';
 import { SessionService } from '../session/session.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserType } from './entities/user.entity';
+import { RoleService } from '../rbac/role.service';
 
 export interface RegisterDto {
   email: string;
@@ -56,6 +57,7 @@ export class IdentityService {
     private readonly sessionService: SessionService,
     private readonly configService: ConfigService,
     private readonly httpService: HttpService,
+    private readonly roleService: RoleService,
   ) {
     this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core:3000');
     this.partnerMatrixUrl = this.configService.get('PARTNER_MATRIX_URL', 'http://partner-matrix:3000');
@@ -263,6 +265,79 @@ export class IdentityService {
   }
 
   /**
+   * Admin Login - validates user is an admin type
+   */
+  async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
+    const tenantId = dto.tenantId || 'default';
+
+    // Find user by email
+    const user = await this.userRepository.findByEmailOrUsername(
+      dto.email,
+      tenantId,
+    );
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Verify user is an admin
+    if (user.type !== 'admin') {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Verify password
+    const isPasswordValid = await bcrypt.compare(
+      dto.password,
+      user.passwordHash,
+    );
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Check user status
+    if (user.status !== 'active') {
+      throw new UnauthorizedException(
+        `Account is ${user.status}. Please contact support.`,
+      );
+    }
+
+    // Update last login
+    await this.userRepository.updateLastLogin(user.id, ip);
+
+    // Issue tokens
+    const tokens = await this.tokenService.issueTokens({
+      sub: user.id,
+      email: user.email,
+      type: user.type,
+      tenantId: user.tenantId,
+      roles: user.roles || ['admin'],
+    });
+
+    // Create session
+    await this.sessionService.createSession(
+      user.id,
+      user.tenantId,
+      userAgent,
+      ip,
+    );
+
+    this.logger.log(`Admin logged in: ${dto.email}`);
+
+    return {
+      ...tokens,
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        type: user.type,
+        roles: user.roles,
+        tenantId: user.tenantId,
+      },
+    };
+  }
+
+  /**
    * Logout user
    */
   async logout(userId: string, token: string): Promise<void> {
@@ -291,6 +366,136 @@ export class IdentityService {
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
     };
+  }
+
+  /**
+   * Get admin profile (with fields expected by admin portal)
+   */
+  async getAdminProfile(userId: string) {
+    const user = await this.userRepository.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    // Map role from roles array to singular role expected by frontend
+    const roleMapping: Record<string, string> = {
+      super_admin: 'SUPER_ADMIN',
+      tenant_admin: 'TENANT_ADMIN',
+      admin: 'ADMIN',
+      support: 'SUPPORT',
+      finance: 'FINANCE',
+      compliance: 'COMPLIANCE',
+      marketing: 'MARKETING',
+      game_manager: 'GAME_MANAGER',
+      readonly: 'READONLY',
+    };
+
+    // Get primary role (first match from priority order)
+    let role = 'ADMIN';
+    const rolePriority = ['super_admin', 'tenant_admin', 'admin', 'support', 'finance', 'compliance', 'marketing', 'game_manager', 'readonly'];
+    for (const r of rolePriority) {
+      if (user.roles?.includes(r)) {
+        role = roleMapping[r] || r.toUpperCase();
+        break;
+      }
+    }
+
+    // Compute effective permissions from role + custom permissions
+    let effectivePermissions: string[] = [];
+    let roleName: string | null = null;
+
+    // If user has roleId, get permissions from that role
+    if (user.roleId) {
+      try {
+        const adminRole = await this.roleService.getRole(user.roleId);
+        if (adminRole) {
+          effectivePermissions = this.roleService.computeEffectivePermissions(
+            adminRole.permissions,
+            user.permissions,
+          );
+          roleName = adminRole.name;
+        }
+      } catch (e) {
+        // Role not found, fall back to user's direct permissions
+        this.logger.warn(`Role ${user.roleId} not found for user ${userId}`);
+      }
+    }
+
+    // If no role-based permissions, use direct permissions or default based on role string
+    if (effectivePermissions.length === 0) {
+      if (user.permissions && user.permissions.length > 0) {
+        effectivePermissions = user.permissions;
+      } else {
+        // Assign default permissions based on legacy role
+        effectivePermissions = this.getDefaultPermissionsForRole(role);
+      }
+    }
+
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.username, // Frontend expects 'name'
+      role, // Frontend expects singular 'role'
+      roleId: user.roleId, // Include roleId for frontend
+      roleName: roleName || role.replace('_', ' '), // Human-readable role name
+      roles: user.roles || [], // Also include roles array
+      permissions: effectivePermissions, // Computed effective permissions
+      tenantId: user.tenantId,
+      status: user.status,
+      emailVerified: user.emailVerified,
+      mfaEnabled: user.mfaEnabled,
+      lastLoginAt: user.lastLoginAt,
+      createdAt: user.createdAt,
+    };
+  }
+
+  /**
+   * Get default permissions based on legacy role string
+   */
+  private getDefaultPermissionsForRole(role: string): string[] {
+    const defaults: Record<string, string[]> = {
+      SUPER_ADMIN: ['*:*'],
+      TENANT_ADMIN: [
+        'dashboard:view', 'players:*', 'games:*', 'bonuses:*', 'campaigns:*',
+        'financial:view,export', 'transactions:view,export', 'partners:*',
+        'compliance:*', 'reports:*', 'aggregators:*', 'settings:*',
+        'admin-users:*', 'roles:view,create,edit,delete', 'audit-logs:view,export',
+      ],
+      ADMIN: [
+        'dashboard:view', 'players:view,edit', 'games:view,edit',
+        'bonuses:view,create,edit', 'campaigns:view,create,edit',
+        'financial:view', 'transactions:view', 'partners:view',
+        'compliance:view', 'reports:view', 'aggregators:view',
+        'settings:view', 'audit-logs:view',
+      ],
+      SUPPORT: [
+        'dashboard:view', 'players:view,edit', 'transactions:view',
+        'compliance:view', 'audit-logs:view',
+      ],
+      FINANCE: [
+        'dashboard:view', 'financial:*', 'transactions:*',
+        'reports:view,create,export', 'partners:view', 'audit-logs:view',
+      ],
+      COMPLIANCE: [
+        'dashboard:view', 'players:view', 'compliance:*',
+        'fraud-alerts:*', 'reports:view,export', 'audit-logs:view,export',
+      ],
+      MARKETING: [
+        'dashboard:view', 'bonuses:*', 'campaigns:*', 'free-rounds:*',
+        'players:view', 'reports:view',
+      ],
+      GAME_MANAGER: [
+        'dashboard:view', 'games:*', 'aggregators:*',
+        'free-rounds:view,create', 'reports:view',
+      ],
+      READONLY: [
+        'dashboard:view', 'players:view', 'games:view', 'bonuses:view',
+        'campaigns:view', 'financial:view', 'transactions:view',
+        'partners:view', 'compliance:view', 'reports:view', 'audit-logs:view,export',
+      ],
+    };
+    return defaults[role] || ['dashboard:view'];
   }
 
   /**

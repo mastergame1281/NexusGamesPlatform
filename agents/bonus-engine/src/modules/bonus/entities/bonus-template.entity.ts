@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 import { BonusType } from './bonus.entity';
 
 export enum TemplateCategory {
@@ -10,9 +10,13 @@ export enum TemplateCategory {
 }
 
 @Entity('bonus_templates')
+@Index('idx_bonus_template_tenant', ['tenantId'])
 export class BonusTemplate {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ type: 'uuid' })
+  tenantId: string;
 
   @Column()
   name: string;
