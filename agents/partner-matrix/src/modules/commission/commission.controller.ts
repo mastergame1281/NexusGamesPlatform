@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Query, Patch } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Patch, Delete } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { CommissionService } from './commission.service';
 import { DealService } from './deal.service';
@@ -65,22 +65,65 @@ export class CommissionController {
   }
 
   // Deal endpoints
+
+  @Get('deals')
+  @ApiOperation({ summary: 'Get all commission deals with filters' })
+  async getAllDeals(
+    @Query('affiliateId') affiliateId?: string,
+    @Query('dealType') dealType?: string,
+    @Query('isActive') isActive?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dealService.getAllDeals({
+      affiliateId,
+      dealType,
+      isActive: isActive !== undefined ? isActive === 'true' : undefined,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 50,
+    });
+  }
+
   @Post('deals')
   @ApiOperation({ summary: 'Create commission deal' })
   async createDeal(@Body() data: any) {
     return this.dealService.createDeal(data);
   }
 
-  @Get('deals/:affiliateId')
+  @Get('deals/affiliate/:affiliateId')
   @ApiOperation({ summary: 'Get affiliate deals' })
-  async getDeals(@Param('affiliateId') affiliateId: string) {
+  async getAffiliateDeals(@Param('affiliateId') affiliateId: string) {
     return this.dealService.getDeals(affiliateId);
   }
 
-  @Get('deals/:affiliateId/active')
-  @ApiOperation({ summary: 'Get active deal' })
+  @Get('deals/affiliate/:affiliateId/active')
+  @ApiOperation({ summary: 'Get active deal for affiliate' })
   async getActiveDeal(@Param('affiliateId') affiliateId: string) {
     return this.dealService.getActiveDeal(affiliateId);
+  }
+
+  @Get('deals/:id')
+  @ApiOperation({ summary: 'Get deal by ID' })
+  async getDealById(@Param('id') id: string) {
+    return this.dealService.getDealById(id);
+  }
+
+  @Patch('deals/:id')
+  @ApiOperation({ summary: 'Update deal' })
+  async updateDeal(@Param('id') id: string, @Body() data: any) {
+    return this.dealService.updateDeal(id, data);
+  }
+
+  @Delete('deals/:id')
+  @ApiOperation({ summary: 'Delete deal' })
+  async deleteDeal(@Param('id') id: string) {
+    return this.dealService.deactivateDeal(id);
+  }
+
+  @Patch('deals/:id/activate')
+  @ApiOperation({ summary: 'Activate deal' })
+  async activateDeal(@Param('id') id: string) {
+    return this.dealService.updateDeal(id, { isActive: true });
   }
 
   @Patch('deals/:id/deactivate')

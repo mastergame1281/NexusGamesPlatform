@@ -116,51 +116,69 @@ model Affiliate {
   @@map("affiliates")
 }
 
+enum CalculationPeriod {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
 model CommissionDeal {
-  id                    String    @id @default(uuid())
-  affiliateId           String    @map("affiliate_id")
-  affiliate             Affiliate @relation(fields: [affiliateId], references: [id])
+  id                    String            @id @default(uuid())
+  affiliateId           String            @map("affiliate_id")
+  affiliate             Affiliate         @relation(fields: [affiliateId], references: [id])
 
   name                  String
-  dealType              DealType  @map("deal_type")
+  description           String?
+  dealType              DealType          @map("deal_type")
 
   // Revenue Share
-  revSharePercentage    Decimal?  @map("rev_share_percentage") @db.Decimal(5, 2)
-  tieredRates           Json?     @map("tiered_rates")
+  revSharePercentage    Decimal?          @map("rev_share_percentage") @db.Decimal(5, 2)
+  useTieredRates        Boolean           @default(false) @map("use_tiered_rates")
+  tieredRates           Json?             @map("tiered_rates")
 
   // CPA
-  cpaAmount             Decimal?  @map("cpa_amount") @db.Decimal(10, 2)
+  cpaAmount             Decimal?          @map("cpa_amount") @db.Decimal(10, 2)
+  cpaQualifyingDeposit  Decimal?          @map("cpa_qualifying_deposit") @db.Decimal(10, 2)
 
   // Hybrid
-  hybridConfig          Json?     @map("hybrid_config")
+  hybridConfig          Json?             @map("hybrid_config")
 
   // Turnover
-  turnoverPercentage    Decimal?  @map("turnover_percentage") @db.Decimal(5, 2)
+  turnoverPercentage    Decimal?          @map("turnover_percentage") @db.Decimal(5, 2)
 
   currency              String
 
+  // Calculation settings
+  calculationPeriod     CalculationPeriod @default(MONTHLY) @map("calculation_period")
+  calculationSettings   Json?             @map("calculation_settings")
+
   // Settings
-  negativeCarryover     Boolean   @default(false) @map("negative_carryover")
-  highRollerExclusion   Boolean   @default(false) @map("high_roller_exclusion")
-  highRollerThreshold   Decimal?  @map("high_roller_threshold") @db.Decimal(10, 2)
+  negativeCarryover     Boolean           @default(true) @map("negative_carryover")
+  carryoverConfig       Json?             @map("carryover_config")
+  highRollerExclusion   Boolean           @default(false) @map("high_roller_exclusion")
+  highRollerThreshold   Decimal?          @map("high_roller_threshold") @db.Decimal(10, 2)
+  highRollerConfig      Json?             @map("high_roller_config")
 
   // Product specific rates
-  productRates          Json?     @map("product_rates")
+  useProductRates       Boolean           @default(false) @map("use_product_rates")
+  productRates          Json?             @map("product_rates")
 
   // Deductions
   deductions            Json?
 
   // General terms and conditions
   terms                 Json?
+  notes                 String?
 
   // Validity
-  validFrom             DateTime  @map("valid_from")
-  validTo               DateTime? @map("valid_to")
+  validFrom             DateTime          @map("valid_from")
+  validTo               DateTime?         @map("valid_to")
 
-  isActive              Boolean   @default(true) @map("is_active")
+  isActive              Boolean           @default(true) @map("is_active")
 
-  createdAt             DateTime  @default(now()) @map("created_at")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
 
   @@map("commission_deals")
 }
