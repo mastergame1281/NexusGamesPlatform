@@ -118,6 +118,15 @@ export const GSC_TO_INTERNAL_CURRENCY: Record<string, string> = {
   'MMK2': 'MMK'
 };
 
+// Supported currencies (both GSC and internal formats)
+export const SUPPORTED_CURRENCIES: string[] = [
+  'IDR', 'IDR2',
+  'VND', 'VND2',
+  'KRW', 'KRW2',
+  'MMK', 'MMK2',
+  'USD', 'EUR', 'GBP', 'THB', 'MYR', 'SGD', 'PHP', 'BDT', 'INR', 'JPY', 'CNY'
+];
+
 // Product code to provider mapping
 export interface ProviderInfo {
   code: string;

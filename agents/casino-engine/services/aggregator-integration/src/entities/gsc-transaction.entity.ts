@@ -56,13 +56,13 @@ export class GscTransaction {
   @Column()
   productCode: number;
 
-  @Column({ length: 255 })
+  @Column({ length: 255, nullable: true, default: 'UNKNOWN' })
   gameCode: string;
 
-  @Column({ length: 50 })
+  @Column({ length: 50, nullable: true, default: 'SLOT' })
   gameType: string;
 
-  @Column({ length: 50 })
+  @Column({ length: 50, nullable: true, default: 'NORMAL' })
   wagerType: string;
 
   @Column({ length: 50, nullable: true })

@@ -109,10 +109,12 @@ export class WithdrawTransactionDto {
   round_id?: string;
 
   @IsString()
-  game_code: string;
+  @IsOptional()
+  game_code?: string;
 
   @IsString()
-  wager_type: string;
+  @IsOptional()
+  wager_type?: string;
 
   @IsString()
   @IsOptional()
@@ -207,7 +209,8 @@ export class DepositTransactionDto {
   round_id?: string;
 
   @IsString()
-  game_code: string;
+  @IsOptional()
+  game_code?: string;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
@@ -230,7 +233,8 @@ export class DepositTransactionDto {
   tip_amount?: number;
 
   @IsString()
-  wager_type: string;
+  @IsOptional()
+  wager_type?: string;
 
   @IsString()
   @IsOptional()

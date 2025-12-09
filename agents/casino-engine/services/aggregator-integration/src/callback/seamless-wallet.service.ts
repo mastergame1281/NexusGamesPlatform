@@ -8,7 +8,7 @@ import { PlayerMappingService } from './player-mapping.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
 import { SessionStoreService } from '../session/session-store.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
-import { GscErrorCode } from '../aggregator/gsc/gsc.types';
+import { GscErrorCode, VALID_GSC_ACTIONS } from '../aggregator/gsc/gsc.types';
 import { KafkaService } from '../kafka/kafka.service';
 import { BettingClient, BetAction, GameType } from '../clients/betting.client';
 import {
@@ -255,8 +255,22 @@ export class SeamlessWalletService {
 
     for (const item of batchItems) {
       try {
-        const playerId = await this.playerMappingService.getPlayerId(item.member_account);
         const currency = item.currency || rootCurrency;
+
+        // Validate currency first - GSC test expects currency error for invalid currencies
+        if (!this.currencyService.isSupportedCurrency(currency)) {
+          this.logger.warn(`Unsupported currency: ${currency} for ${item.member_account}`);
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            balance: 0,
+            code: GscErrorCode.CURRENCY_NOT_SUPPORTED,
+            message: `Currency not supported: ${currency}`
+          });
+          continue;
+        }
+
+        const playerId = await this.playerMappingService.getPlayerId(item.member_account);
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get balance from wallet service (try HTTP first, then injected client)
@@ -270,10 +284,11 @@ export class SeamlessWalletService {
           this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
         }
 
-        // Convert to GSC amount
-        const gscBalance = this.currencyService.toGscAmount(balance, internalCurrency);
+        // Convert to GSC amount using the requested GSC currency (not internal)
+        // If GSC sends IDR2, divide by 1000. If GSC sends IDR, return as-is.
+        const gscBalance = this.currencyService.toGscAmount(balance, currency);
 
-        this.logger.log(`Balance response for ${item.member_account}: ${gscBalance} (internal: ${balance} ${internalCurrency})`);
+        this.logger.log(`Balance response for ${item.member_account}: ${gscBalance} (internal: ${balance} ${internalCurrency}, gscCurrency: ${currency})`);
 
         results.push({
           member_account: item.member_account,
@@ -283,15 +298,14 @@ export class SeamlessWalletService {
           message: ''
         });
       } catch (error) {
-        // GSC expects SUCCESS response even for unknown players
-        // Return 0 balance with SUCCESS to allow game to proceed
-        this.logger.warn(`Balance error for ${item.member_account}: ${error.message} - returning 0 balance with SUCCESS`);
+        // GSC test expects PLAYER_NOT_FOUND error for invalid members
+        this.logger.warn(`Balance error for ${item.member_account}: ${error.message}`);
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
           balance: 0,
-          code: GscErrorCode.SUCCESS,
-          message: ''
+          code: GscErrorCode.PLAYER_NOT_FOUND,
+          message: `Player not found: ${item.member_account}`
         });
       }
     }
@@ -320,17 +334,37 @@ export class SeamlessWalletService {
         let beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         let lastBalance = beforeBalance;
 
-        for (const tx of item.transactions) {
-          // Check for duplicate transaction (idempotency)
-          const existing = await this.gscTransactionRepository.findOne({
-            where: { gscTransactionId: tx.id }
+        // Validate all transaction actions first
+        const invalidAction = item.transactions.find(tx => !VALID_GSC_ACTIONS.includes(tx.action));
+        if (invalidAction) {
+          this.logger.warn(`Invalid action: ${invalidAction.action} for member ${item.member_account}`);
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            code: GscErrorCode.INVALID_ACTION,
+            message: `Invalid action: ${invalidAction.action}`
           });
+          continue; // Skip to next batch item
+        }
 
-          if (existing) {
-            this.logger.warn(`Duplicate withdraw transaction: ${tx.id}`);
-            continue;
-          }
+        // Check for duplicate transactions first - GSC test expects error code 1003
+        const duplicateTx = await this.findDuplicateTransaction(item.transactions);
+        if (duplicateTx) {
+          this.logger.warn(`Duplicate withdraw transaction: ${duplicateTx.id}`);
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            code: GscErrorCode.DUPLICATE_TRANSACTION,
+            message: `Duplicate transaction: ${duplicateTx.id}`
+          });
+          continue; // Skip to next batch item
+        }
 
+        for (const tx of item.transactions) {
           // Convert amount from GSC to internal
           const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
 
@@ -349,11 +383,11 @@ export class SeamlessWalletService {
                 action: this.bettingClient.mapGscActionToBetAction(tx.action),
                 amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
                 currency: internalCurrency,
-                gameCode: tx.game_code,
+                gameCode: tx.game_code || 'UNKNOWN',
                 gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
                 productCode: item.product_code,
                 wagerStatus: tx.wager_status,
-                wagerType: tx.wager_type,
+                wagerType: tx.wager_type || 'NORMAL',
                 channelCode: tx.channel_code,
                 isFreeRound: tx.wager_type === 'FREEROUND',
                 providerData: {
@@ -395,9 +429,9 @@ export class SeamlessWalletService {
             tipAmount: 0,
             currency: currency,
             productCode: item.product_code,
-            gameCode: tx.game_code,
+            gameCode: tx.game_code || 'UNKNOWN',
             gameType: item.game_type || 'SLOT',
-            wagerType: tx.wager_type,
+            wagerType: tx.wager_type || 'NORMAL',
             channelCode: tx.channel_code,
             payload: tx,
             internalTransactionId: betResponse?.bet?.walletTransactionId
@@ -453,8 +487,63 @@ export class SeamlessWalletService {
         let beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
         let lastBalance = beforeBalance;
 
+        // Check for duplicate deposit actions (CANCEL/ROLLBACK/VOID/REFUND/SETTLED)
         for (const tx of item.transactions) {
-          // Check for duplicate transaction (idempotency)
+          const actionUpper = tx.action.toUpperCase();
+
+          // For cancel/rollback/void/refund, the original wager must exist
+          if (actionUpper === 'CANCEL' || actionUpper === 'ROLLBACK' || actionUpper === 'VOID' || actionUpper === 'REFUND') {
+            const originalWager = await this.gscTransactionRepository.findOne({
+              where: { wagerCode: tx.wager_code }
+            });
+
+            if (!originalWager) {
+              this.logger.warn(`Wager not found for ${actionUpper}: ${tx.wager_code}`);
+              results.push({
+                member_account: item.member_account,
+                product_code: item.product_code,
+                before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                code: GscErrorCode.WAGER_NOT_FOUND,
+                message: `Wager not found: ${tx.wager_code}`
+              });
+              continue; // Skip to next batch item - don't process this member's transactions
+            }
+          }
+
+          // Check if this action has already been processed for the same wager (duplicate)
+          // This applies to CANCEL, ROLLBACK, VOID, REFUND, and SETTLED actions
+          if (actionUpper === 'CANCEL' || actionUpper === 'ROLLBACK' || actionUpper === 'VOID' ||
+              actionUpper === 'REFUND' || actionUpper === 'SETTLED') {
+            const existingAction = await this.gscTransactionRepository.findOne({
+              where: {
+                wagerCode: tx.wager_code,
+                action: actionUpper
+              }
+            });
+
+            if (existingAction) {
+              this.logger.warn(`Duplicate ${actionUpper} for wager: ${tx.wager_code}`);
+              results.push({
+                member_account: item.member_account,
+                product_code: item.product_code,
+                before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                code: GscErrorCode.DUPLICATE_TRANSACTION,
+                message: `Duplicate ${actionUpper}: ${tx.wager_code}`
+              });
+              continue; // Skip to next batch item
+            }
+          }
+        }
+
+        // If we already added an error result for this member, skip processing
+        if (results.some(r => r.member_account === item.member_account && r.code !== GscErrorCode.SUCCESS)) {
+          continue;
+        }
+
+        for (const tx of item.transactions) {
+          // Check for duplicate transaction by transaction ID (idempotency)
           const existing = await this.gscTransactionRepository.findOne({
             where: { gscTransactionId: tx.id }
           });
@@ -482,11 +571,11 @@ export class SeamlessWalletService {
                 action: this.bettingClient.mapGscActionToBetAction(tx.action),
                 amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
                 currency: internalCurrency,
-                gameCode: tx.game_code,
+                gameCode: tx.game_code || 'UNKNOWN',
                 gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
                 productCode: item.product_code,
                 wagerStatus: tx.wager_status,
-                wagerType: tx.wager_type,
+                wagerType: tx.wager_type || 'NORMAL',
                 channelCode: tx.channel_code,
                 isFreeRound: tx.wager_type === 'FREEROUND',
                 providerData: {
@@ -533,9 +622,9 @@ export class SeamlessWalletService {
             tipAmount: tx.tip_amount || 0,
             currency: currency,
             productCode: item.product_code,
-            gameCode: tx.game_code,
+            gameCode: tx.game_code || 'UNKNOWN',
             gameType: item.game_type || 'SLOT',
-            wagerType: tx.wager_type,
+            wagerType: tx.wager_type || 'NORMAL',
             channelCode: tx.channel_code,
             payload: tx,
             settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
@@ -575,17 +664,17 @@ export class SeamlessWalletService {
    * Process push bet data (no balance change, just record)
    * GSC+ API v2.0.5 Section 2.4
    */
-  async processPushBetData(wagers: PushBetDataWagerDto[]): Promise<void> {
+  async processPushBetData(wagers: PushBetDataWagerDto[]): Promise<{ code: number; message: string }> {
     for (const wager of wagers) {
       try {
-        // Try to get player ID, but don't fail if not found - just use member_account
+        // Validate member exists - GSC expects error 1000 for invalid members
         let playerId: string;
         try {
           playerId = await this.playerMappingService.getPlayerId(wager.member_account);
         } catch (error) {
-          // Player mapping not found - use member_account as fallback identifier
-          this.logger.warn(`Player mapping not found for ${wager.member_account}, using as identifier`);
-          playerId = wager.member_account;
+          // Player mapping not found - return error 1000 (Member Not Exists)
+          this.logger.warn(`Player mapping not found for ${wager.member_account}`);
+          return { code: GscErrorCode.PLAYER_NOT_FOUND, message: `Member not found: ${wager.member_account}` };
         }
 
         // Check if we already have this wager
@@ -633,8 +722,10 @@ export class SeamlessWalletService {
         await this.publishBettingEvents(wager, playerId);
       } catch (error) {
         this.logger.error(`Push bet data error for wager ${wager.wager_code}`, error);
+        return { code: GscErrorCode.INTERNAL_ERROR, message: error.message };
       }
     }
+    return { code: GscErrorCode.SUCCESS, message: '' };
   }
 
   /**
@@ -707,4 +798,20 @@ export class SeamlessWalletService {
 
     return mapping[action] || 'OTHER';
   }
+
+  /**
+   * Check if any transaction in the list already exists (duplicate)
+   */
+  private async findDuplicateTransaction(transactions: { id: string }[]): Promise<{ id: string } | null> {
+    for (const tx of transactions) {
+      const existing = await this.gscTransactionRepository.findOne({
+        where: { gscTransactionId: tx.id }
+      });
+      if (existing) {
+        return tx;
+      }
+    }
+    return null;
+  }
 }
+

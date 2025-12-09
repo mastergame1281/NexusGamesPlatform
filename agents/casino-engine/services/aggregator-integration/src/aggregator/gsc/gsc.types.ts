@@ -371,13 +371,28 @@ export enum GscErrorCode {
   INTERNAL_ERROR = 999,
   PLAYER_NOT_FOUND = 1000,  // API member does not exist
   INSUFFICIENT_BALANCE = 1001,  // API member balance is insufficient
-  INVALID_OPERATOR = 1002,  // API proxy key error
+  CURRENCY_NOT_SUPPORTED = 1002,  // Currency not supported (GSC test expects this for invalid currencies)
   DUPLICATE_TRANSACTION = 1003,  // Duplicate API transactions
   INVALID_SIGNATURE = 1004,  // API signature is invalid
   GAME_LIST_ERROR = 1005,  // API not getting game list
   WAGER_NOT_FOUND = 1006,  // API bet does not exist
+  INVALID_ACTION = 1007,  // Invalid transaction action
   PRODUCT_MAINTENANCE = 2000  // API product is under maintenance
 }
+
+// Valid GSC transaction actions
+export const VALID_GSC_ACTIONS = [
+  'bet', 'BET',
+  'settled', 'SETTLED',
+  'rollback', 'ROLLBACK',
+  'tip', 'TIP',
+  'bonus', 'BONUS',
+  'jackpot', 'JACKPOT',
+  'wbet', 'WBET',
+  'cancel', 'CANCEL',
+  'void', 'VOID',
+  'refund', 'REFUND'
+];
 
 // Carrier/Operator API codes (for: launch-game, super-lobby, wagers, games, etc.)
 export enum GscCarrierCode {

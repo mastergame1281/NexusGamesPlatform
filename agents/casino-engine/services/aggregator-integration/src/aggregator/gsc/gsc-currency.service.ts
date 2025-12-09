@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import {
   GSC_CURRENCY_RATIOS,
   INTERNAL_TO_GSC_CURRENCY,
-  GSC_TO_INTERNAL_CURRENCY
+  GSC_TO_INTERNAL_CURRENCY,
+  SUPPORTED_CURRENCIES
 } from './gsc.config';
 
 /**
@@ -14,13 +15,16 @@ import {
 @Injectable()
 export class GscCurrencyService {
   /**
-   * Convert from internal amount to GSC amount
-   * Example: IDR 1000 internal -> IDR2 1 in GSC
+   * Convert from internal amount to GSC amount based on requested GSC currency
+   * Example: IDR 10000 internal with gscCurrency=IDR2 -> 10 in GSC response
+   * Example: IDR 10000 internal with gscCurrency=IDR -> 10000 in GSC response
+   * GSC expects 4 decimal precision for ratio currencies
    */
-  toGscAmount(amount: number, internalCurrency: string): number {
-    const gscCurrency = this.toGscCurrency(internalCurrency);
+  toGscAmount(amount: number, gscCurrency: string): number {
     const ratio = GSC_CURRENCY_RATIOS[gscCurrency] || 1;
-    return amount / ratio;
+    const result = amount / ratio;
+    // Round to 4 decimal places for GSC compatibility
+    return Math.round(result * 10000) / 10000;
   }
 
   /**
@@ -60,5 +64,12 @@ export class GscCurrencyService {
   getRatio(currency: string): number {
     const gscCurrency = this.toGscCurrency(currency);
     return GSC_CURRENCY_RATIOS[gscCurrency] || 1;
+  }
+
+  /**
+   * Check if currency is supported
+   */
+  isSupportedCurrency(currency: string): boolean {
+    return SUPPORTED_CURRENCIES.includes(currency);
   }
 }

@@ -2,12 +2,18 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
-  UnauthorizedException,
   Logger
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GscSignatureUtil } from '../aggregator/gsc/gsc-signature.util';
 import { GSC_ACTIONS } from '../aggregator/gsc/gsc.config';
+import { GscErrorCode } from '../aggregator/gsc/gsc.types';
+
+// Auth error info to be set on request for controller to handle
+export interface GscAuthError {
+  code: GscErrorCode;
+  message: string;
+}
 
 @Injectable()
 export class GscCallbackAuthGuard implements CanActivate {
@@ -23,19 +29,23 @@ export class GscCallbackAuthGuard implements CanActivate {
     this.logger.debug(`[RAW CALLBACK REQUEST] Path: ${request.path}, Body: ${JSON.stringify(request.body)}`);
     this.logger.debug(`[RAW CALLBACK HEADERS] ${JSON.stringify(request.headers)}`);
 
+    // GSC expects HTTP 200 with error code in response body, not HTTP 401
+    // So we set error info on request and let controller handle it
 
     // 1. Verify operator_code matches config
     const expectedOperatorCode = this.configService.get<string>('GSC_OPERATOR_CODE');
     if (operator_code !== expectedOperatorCode) {
       this.logger.warn(`Invalid operator code: ${operator_code}`);
-      throw new UnauthorizedException('Invalid operator code');
+      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Invalid operator code' };
+      return true; // Allow request through, controller will return error response
     }
 
     // 2. Verify request_time is within acceptable window (5 minutes)
     // TEMPORARILY DISABLED FOR DEBUGGING - GSC sending old timestamps
     // if (!GscSignatureUtil.isRequestTimeValid(request_time, 5)) {
     //   this.logger.warn(`Request time expired: ${request_time}`);
-    //   throw new UnauthorizedException('Request time expired');
+    //   request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Request time expired' };
+    //   return true;
     // }
     this.logger.debug(`Timestamp validation DISABLED - request_time: ${request_time}`);
 
@@ -43,7 +53,8 @@ export class GscCallbackAuthGuard implements CanActivate {
     const clientIp = this.getClientIp(request);
     if (!this.isIpWhitelisted(clientIp)) {
       this.logger.warn(`IP not whitelisted: ${clientIp}`);
-      throw new UnauthorizedException('IP not whitelisted');
+      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'IP not whitelisted' };
+      return true;
     }
 
     // 4. Verify signature
@@ -60,9 +71,12 @@ export class GscCallbackAuthGuard implements CanActivate {
 
     if (!isValid) {
       this.logger.warn(`Invalid signature for action: ${action}`);
-      throw new UnauthorizedException('Invalid signature');
+      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Invalid signature' };
+      return true;
     }
 
+    // Auth passed - no error
+    request.gscAuthError = null;
     return true;
   }
 
@@ -72,7 +86,8 @@ export class GscCallbackAuthGuard implements CanActivate {
     if (path.includes('/deposit')) return GSC_ACTIONS.DEPOSIT;
     if (path.includes('/pushbetdata')) return GSC_ACTIONS.PUSH_BET_DATA;
 
-    throw new UnauthorizedException('Unknown action');
+    // Return empty string for unknown action - will fail signature check
+    return '';
   }
 
   private getClientIp(request: any): string {
