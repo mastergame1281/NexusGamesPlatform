@@ -1,5 +1,6 @@
 export interface PlayerRegisteredEvent {
   eventType: 'player.registered';
+  tenantId: string;  // Required for multi-tenant isolation
   playerId: string;
   username: string;
   email: string;

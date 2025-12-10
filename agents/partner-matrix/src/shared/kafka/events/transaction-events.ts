@@ -1,5 +1,6 @@
 export interface WalletCreditedEvent {
   eventType: 'wallet.credited';
+  tenantId: string;  // Required for multi-tenant isolation
   playerId: string;
   transactionId: string;
   amount: number;
@@ -15,6 +16,7 @@ export interface WalletCreditedEvent {
 
 export interface WalletDebitedEvent {
   eventType: 'wallet.debited';
+  tenantId: string;  // Required for multi-tenant isolation
   playerId: string;
   transactionId: string;
   amount: number;
@@ -26,6 +28,7 @@ export interface WalletDebitedEvent {
 
 export interface BetPlacedEvent {
   eventType: 'game.bet.placed';
+  tenantId: string;  // Required for multi-tenant isolation
   playerId: string;
   betId: string;
   gameId: string;
@@ -38,6 +41,7 @@ export interface BetPlacedEvent {
 
 export interface GameRoundCompletedEvent {
   eventType: 'game.round.completed';
+  tenantId: string;  // Required for multi-tenant isolation
   playerId: string;
   roundId: string;
   gameId: string;

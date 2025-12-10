@@ -131,25 +131,31 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
+    const tenantId = event.tenantId;
+    if (!tenantId) {
+      this.logger.warn(`Player registration event missing tenantId for player ${event.playerId}`);
+      return;
+    }
+
     // Try to determine affiliateId from affiliateCode if not directly provided
     let affiliateId = event.metadata?.affiliateId;
     const affiliateCode = event.metadata?.affiliateCode;
     const clickId = event.metadata?.clickId;
 
-    // If we have affiliateCode but no affiliateId, look up the affiliate
+    // If we have affiliateCode but no affiliateId, look up the affiliate within tenant
     if (!affiliateId && affiliateCode) {
-      const affiliate = await this.prisma.affiliate.findUnique({
-        where: { code: affiliateCode },
+      const affiliate = await this.prisma.affiliate.findFirst({
+        where: { code: affiliateCode, tenantId },
         select: { id: true, status: true },
       });
       if (affiliate && affiliate.status === 'ACTIVE') {
         affiliateId = affiliate.id;
-        this.logger.log(`Resolved affiliate code ${affiliateCode} to ID ${affiliateId}`);
+        this.logger.log(`Resolved affiliate code ${affiliateCode} to ID ${affiliateId} in tenant ${tenantId}`);
       } else if (affiliate) {
         this.logger.warn(`Affiliate ${affiliateCode} exists but is not active (status: ${affiliate.status})`);
         return;
       } else {
-        this.logger.warn(`Affiliate code ${affiliateCode} not found`);
+        this.logger.warn(`Affiliate code ${affiliateCode} not found in tenant ${tenantId}`);
         return;
       }
     }
@@ -172,10 +178,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    // Create player attribution record directly
+    // Create player attribution record directly with tenant isolation
     try {
       await this.prisma.playerAttribution.create({
         data: {
+          tenantId,
           playerId: event.playerId,
           affiliateId,
           clickId: clickId || null,
@@ -187,7 +194,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           attributionChain: await this.buildAttributionChain(affiliateId),
         },
       });
-      this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId}`);
+      this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId} in tenant ${tenantId}`);
     } catch (error) {
       // Attribution might already exist
       this.logger.warn(`Failed to create attribution for player ${event.playerId}: ${error.message}`);
@@ -295,15 +302,16 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handleBetPlaced(event: BetPlacedEvent) {
-    // Get player attribution
+    // Get player attribution (includes tenantId for isolation)
     const attribution = await this.prisma.playerAttribution.findUnique({
       where: { playerId: event.playerId },
     });
 
     if (!attribution) return;
 
-    // Accumulate player activity for period
+    // Accumulate player activity for period (with tenant context)
     await this.commissionService.accumulateActivity(
+      attribution.tenantId,
       attribution.affiliateId,
       event.playerId,
       {
@@ -331,8 +339,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Calculate GGR (Gross Gaming Revenue)
     const ggr = event.betAmount - event.winAmount;
 
-    // Update activity with actual GGR
+    // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
+      attribution.tenantId,
       attribution.affiliateId,
       event.playerId,
       {

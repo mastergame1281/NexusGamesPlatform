@@ -38,9 +38,14 @@ export class KycService {
     private eventEmitter: EventEmitter2,
   ) {}
 
-  async submitKyc(affiliateId: string, kycData: KycData) {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  /**
+   * Submit KYC documents for an affiliate within a tenant
+   * Uses double-key lookup for tenant isolation
+   */
+  async submitKyc(tenantId: string, affiliateId: string, kycData: KycData) {
+    // Double-key lookup for tenant isolation
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
     });
 
     if (!affiliate) {
@@ -60,8 +65,9 @@ export class KycService {
       },
     });
 
-    // Emit event for review
+    // Emit event for review with tenantId
     await this.eventEmitter.emitAsync('kyc.submitted', {
+      tenantId,
       affiliateId,
       kycData,
     });
@@ -69,12 +75,25 @@ export class KycService {
     return updated;
   }
 
-  async approveKyc(affiliateId: string, reviewerId: string, notes?: string) {
+  /**
+   * Approve KYC for an affiliate within a tenant
+   */
+  async approveKyc(tenantId: string, affiliateId: string, reviewerId: string, notes?: string) {
+    // Double-key lookup for tenant isolation
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new BadRequestException('Affiliate not found');
+    }
+
     const updated = await this.prisma.affiliate.update({
       where: { id: affiliateId },
       data: {
         kycStatus: 'APPROVED',
         metadata: {
+          ...(affiliate.metadata as any || {}),
           kycApproval: {
             approvedBy: reviewerId,
             approvedAt: new Date(),
@@ -85,6 +104,7 @@ export class KycService {
     });
 
     await this.eventEmitter.emitAsync('kyc.approved', {
+      tenantId,
       affiliateId,
       reviewerId,
     });
@@ -92,12 +112,25 @@ export class KycService {
     return updated;
   }
 
-  async rejectKyc(affiliateId: string, reviewerId: string, reason: string) {
+  /**
+   * Reject KYC for an affiliate within a tenant
+   */
+  async rejectKyc(tenantId: string, affiliateId: string, reviewerId: string, reason: string) {
+    // Double-key lookup for tenant isolation
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new BadRequestException('Affiliate not found');
+    }
+
     const updated = await this.prisma.affiliate.update({
       where: { id: affiliateId },
       data: {
         kycStatus: 'REJECTED',
         metadata: {
+          ...(affiliate.metadata as any || {}),
           kycRejection: {
             rejectedBy: reviewerId,
             rejectedAt: new Date(),
@@ -108,6 +141,7 @@ export class KycService {
     });
 
     await this.eventEmitter.emitAsync('kyc.rejected', {
+      tenantId,
       affiliateId,
       reviewerId,
       reason,
@@ -116,16 +150,30 @@ export class KycService {
     return updated;
   }
 
+  /**
+   * Request additional documents from an affiliate within a tenant
+   */
   async requestAdditionalDocuments(
+    tenantId: string,
     affiliateId: string,
     documents: string[],
     message: string,
   ) {
+    // Double-key lookup for tenant isolation
+    const existing = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!existing) {
+      throw new BadRequestException('Affiliate not found');
+    }
+
     const affiliate = await this.prisma.affiliate.update({
       where: { id: affiliateId },
       data: {
         kycStatus: 'ADDITIONAL_INFO_REQUIRED',
         metadata: {
+          ...(existing.metadata as any || {}),
           additionalDocumentsRequest: {
             documents,
             message,
@@ -136,6 +184,7 @@ export class KycService {
     });
 
     await this.eventEmitter.emitAsync('kyc.additional_documents_requested', {
+      tenantId,
       affiliateId,
       documents,
       message,
@@ -144,9 +193,13 @@ export class KycService {
     return affiliate;
   }
 
-  async getKycStatus(affiliateId: string) {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  /**
+   * Get KYC status for an affiliate within a tenant
+   */
+  async getKycStatus(tenantId: string, affiliateId: string) {
+    // Double-key lookup for tenant isolation
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
       select: {
         id: true,
         kycStatus: true,
