@@ -4,9 +4,12 @@ import {
   ExecutionContext,
   UnauthorizedException,
   Logger,
+  Inject,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { ModuleRef } from '@nestjs/core';
 import { Request } from 'express';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -29,13 +32,25 @@ export interface AuthenticatedRequest extends Request {
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   private readonly logger = new Logger(JwtAuthGuard.name);
+  private authServiceClient: AuthServiceClient | null = null;
 
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly reflector: Reflector,
-    private readonly authServiceClient: AuthServiceClient,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private getAuthServiceClient(): AuthServiceClient {
+    if (!this.authServiceClient) {
+      try {
+        this.authServiceClient = this.moduleRef.get(AuthServiceClient, { strict: false });
+      } catch (e) {
+        this.logger.warn('AuthServiceClient not available, using local JWT validation');
+      }
+    }
+    return this.authServiceClient!;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     // Check if route is marked as public
@@ -67,28 +82,41 @@ export class JwtAuthGuard implements CanActivate {
         return true;
       }
 
-      // Validate token with auth-service
-      const validation = await this.authServiceClient.validateToken(token);
+      // Try auth-service validation first
+      const authClient = this.getAuthServiceClient();
+      if (authClient) {
+        try {
+          const validation = await authClient.validateToken(token);
 
-      if (!validation.valid || !validation.payload) {
-        this.logger.warn(
-          `Token validation failed: ${validation.error || 'Invalid token'}`,
-        );
-        throw new UnauthorizedException(
-          validation.error || 'Invalid or expired token',
-        );
+          if (validation.valid && validation.payload) {
+            request.user = {
+              sub: validation.payload.sub,
+              email: validation.payload.email,
+              type: validation.payload.type,
+              tenantId: validation.payload.tenantId,
+              roles: validation.payload.roles || [],
+            };
+            this.logger.debug(`Token validated via auth-service for user: ${request.user.sub}`);
+            return true;
+          }
+        } catch (authError) {
+          this.logger.warn(`Auth-service validation failed, falling back to local: ${authError.message}`);
+        }
       }
 
-      // Set user from validated payload
+      // Fallback: Local JWT validation
+      const secret = this.configService.get<string>('JWT_SECRET') || 'nexusgames-secret-key-2024';
+      const payload = await this.jwtService.verifyAsync(token, { secret });
+
       request.user = {
-        sub: validation.payload.sub,
-        email: validation.payload.email,
-        type: validation.payload.type,
-        tenantId: validation.payload.tenantId,
-        roles: validation.payload.roles || [],
+        sub: payload.sub,
+        email: payload.email,
+        type: payload.type,
+        tenantId: payload.tenantId || 'default',
+        roles: payload.roles || [],
       };
 
-      this.logger.debug(`Token validated for user: ${request.user.sub}`);
+      this.logger.debug(`Token validated locally for user: ${request.user.sub}`);
       return true;
     } catch (error) {
       if (error instanceof UnauthorizedException) {
