@@ -56,6 +56,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
 
     // HTTP Module (required for AuthServiceClient)
     HttpModule.register({
+      global: true,
       timeout: 5000,
       maxRedirects: 5,
     }),
