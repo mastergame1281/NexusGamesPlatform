@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, Optional, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional, ForbiddenException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThan } from 'typeorm';
+import { Repository, LessThan, MoreThan, In, Not } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
@@ -8,6 +8,18 @@ import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import dayjs from 'dayjs';
+
+export interface BonusFilters {
+  status?: BonusStatus;
+  type?: BonusType;
+  search?: string;
+  activeOnly?: boolean;
+}
+
+export interface PlayerBonusFilters {
+  status?: PlayerBonusStatus;
+  activeOnly?: boolean;
+}
 
 @Injectable()
 export class BonusService {
@@ -22,19 +34,52 @@ export class BonusService {
     @Optional() private kafkaService?: KafkaService,
   ) {}
 
+  /**
+   * Create bonus campaign - MUST have tenantId
+   */
   async createBonus(tenantId: string, dto: CreateBonusDto): Promise<Bonus> {
-    const bonus = this.bonusRepo.create({ ...dto, tenantId });
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Validate bonus code uniqueness within tenant
+    if (dto.bonusCode) {
+      const existingCode = await this.bonusRepo.findOne({
+        where: { tenantId, bonusCode: dto.bonusCode },
+      });
+      if (existingCode) {
+        throw new ConflictException('Bonus code already exists for this tenant');
+      }
+    }
+
+    const bonus = this.bonusRepo.create({
+      ...dto,
+      tenantId,
+      status: dto.status || BonusStatus.DRAFT,
+    });
+
     await this.bonusRepo.save(bonus);
 
-    this.eventEmitter.emit('bonus.created', { bonusId: bonus.id, tenantId });
+    this.eventEmitter.emit('bonus.created', {
+      bonusId: bonus.id,
+      tenantId,
+      type: bonus.type,
+      name: bonus.name,
+    });
+
     return bonus;
   }
 
-  async findAll(tenantId: string, filters?: { status?: BonusStatus; type?: BonusType }): Promise<Bonus[]> {
-    const query = this.bonusRepo.createQueryBuilder('bonus');
+  /**
+   * Find all bonuses - ALWAYS filter by tenant
+   */
+  async findAll(tenantId: string, filters?: BonusFilters): Promise<Bonus[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
 
-    // Always filter by tenantId for tenant isolation
-    query.where('bonus.tenantId = :tenantId', { tenantId });
+    const query = this.bonusRepo.createQueryBuilder('bonus')
+      .where('bonus.tenantId = :tenantId', { tenantId });  // MANDATORY tenant filter
 
     if (filters?.status) {
       query.andWhere('bonus.status = :status', { status: filters.status });
@@ -44,37 +89,123 @@ export class BonusService {
       query.andWhere('bonus.type = :type', { type: filters.type });
     }
 
-    query.andWhere('(bonus.startDate IS NULL OR bonus.startDate <= :now)', { now: new Date() });
-    query.andWhere('(bonus.endDate IS NULL OR bonus.endDate >= :now)', { now: new Date() });
+    if (filters?.search) {
+      query.andWhere(
+        '(bonus.name ILIKE :search OR bonus.bonusCode ILIKE :search)',
+        { search: `%${filters.search}%` }
+      );
+    }
 
-    return query.orderBy('bonus.priority', 'DESC').getMany();
+    if (filters?.activeOnly) {
+      query.andWhere('bonus.status = :activeStatus', { activeStatus: BonusStatus.ACTIVE });
+      query.andWhere('(bonus.startDate IS NULL OR bonus.startDate <= :now)', { now: new Date() });
+      query.andWhere('(bonus.endDate IS NULL OR bonus.endDate >= :now)', { now: new Date() });
+    }
+
+    return query
+      .orderBy('bonus.priority', 'DESC')
+      .addOrderBy('bonus.createdAt', 'DESC')
+      .getMany();
   }
 
+  /**
+   * Find one bonus - with tenant validation
+   */
   async findOne(tenantId: string, id: string): Promise<Bonus> {
-    const bonus = await this.bonusRepo.findOne({ where: { id, tenantId } });
-    if (!bonus) throw new NotFoundException('Bonus not found');
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const bonus = await this.bonusRepo.findOne({
+      where: { id, tenantId },  // Double-key lookup
+    });
+
+    if (!bonus) {
+      throw new NotFoundException('Bonus not found');
+    }
+
     return bonus;
   }
 
+  /**
+   * Update bonus - with tenant validation
+   */
   async updateBonus(tenantId: string, id: string, updates: Partial<Bonus>): Promise<Bonus> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const bonus = await this.findOne(tenantId, id);
+
     // Prevent tenantId from being updated
-    delete updates.tenantId;
+    delete (updates as any).tenantId;
+
+    // Validate new bonus code uniqueness if changing
+    if (updates.bonusCode && updates.bonusCode !== bonus.bonusCode) {
+      const existingCode = await this.bonusRepo.findOne({
+        where: { tenantId, bonusCode: updates.bonusCode },
+      });
+      if (existingCode && existingCode.id !== id) {
+        throw new ConflictException('Bonus code already exists for this tenant');
+      }
+    }
+
     Object.assign(bonus, updates);
-    return this.bonusRepo.save(bonus);
+    const saved = await this.bonusRepo.save(bonus);
+
+    this.eventEmitter.emit('bonus.updated', {
+      bonusId: saved.id,
+      tenantId: saved.tenantId,
+      changes: Object.keys(updates),
+    });
+
+    return saved;
   }
 
+  /**
+   * Claim bonus for player - with full tenant validation
+   */
   async claimBonus(tenantId: string, dto: ClaimBonusDto): Promise<PlayerBonus> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Validate bonus belongs to tenant
     const bonus = await this.findOne(tenantId, dto.bonusId);
 
+    // Validate bonus is active
     if (bonus.status !== BonusStatus.ACTIVE) {
       throw new BadRequestException('Bonus is not active');
     }
 
+    // Validate bonus is within validity period
+    if (bonus.startDate && new Date() < new Date(bonus.startDate)) {
+      throw new BadRequestException('Bonus is not yet available');
+    }
+    if (bonus.endDate && new Date() > new Date(bonus.endDate)) {
+      throw new BadRequestException('Bonus has expired');
+    }
+
+    // Validate bonus code if required
     if (bonus.requiresCode && bonus.bonusCode !== dto.bonusCode) {
       throw new BadRequestException('Invalid bonus code');
     }
 
+    // Check if player already has this bonus (not cancelled/expired/forfeited)
+    const existingClaim = await this.playerBonusRepo.findOne({
+      where: {
+        tenantId,
+        playerId: dto.playerId,
+        bonusId: dto.bonusId,
+        status: Not(In([PlayerBonusStatus.CANCELLED, PlayerBonusStatus.EXPIRED, PlayerBonusStatus.FORFEITED])),
+      },
+    });
+
+    if (existingClaim) {
+      throw new ConflictException('Player already has this bonus');
+    }
+
+    // Check eligibility criteria
     const eligibility = await this.checkEligibility(tenantId, dto.playerId, bonus, dto.depositAmount);
     if (!eligibility.eligible) {
       throw new BadRequestException(eligibility.reason);
@@ -85,7 +216,7 @@ export class BonusService {
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
     const playerBonus = this.playerBonusRepo.create({
-      tenantId,
+      tenantId,  // Explicit tenant assignment
       playerId: dto.playerId,
       bonusId: bonus.id,
       bonusAmount,
@@ -107,7 +238,7 @@ export class BonusService {
       tenantId,
     });
 
-    // Publish to Kafka
+    // Publish to Kafka with tenantId
     this.kafkaService?.publishBonusClaimed({
       playerId: dto.playerId,
       bonusId: bonus.id,
@@ -119,23 +250,62 @@ export class BonusService {
     return playerBonus;
   }
 
-  async getPlayerBonuses(tenantId: string, playerId: string, status?: PlayerBonusStatus): Promise<PlayerBonus[]> {
+  /**
+   * Get player bonuses - tenant-scoped
+   */
+  async getPlayerBonuses(tenantId: string, playerId: string, filters?: PlayerBonusFilters): Promise<PlayerBonus[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const query = this.playerBonusRepo
       .createQueryBuilder('pb')
       .leftJoinAndSelect('pb.bonus', 'bonus')
       .where('pb.tenantId = :tenantId', { tenantId })
       .andWhere('pb.playerId = :playerId', { playerId });
 
-    if (status) {
-      query.andWhere('pb.status = :status', { status });
+    if (filters?.status) {
+      query.andWhere('pb.status = :status', { status: filters.status });
+    }
+
+    if (filters?.activeOnly) {
+      query.andWhere('pb.status IN (:...activeStatuses)', {
+        activeStatuses: [PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING],
+      });
     }
 
     return query.orderBy('pb.createdAt', 'DESC').getMany();
   }
 
+  /**
+   * Delete bonus - soft delete with tenant validation
+   */
   async deleteBonus(tenantId: string, id: string): Promise<void> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const bonus = await this.findOne(tenantId, id);
-    await this.bonusRepo.remove(bonus);
+
+    // Check for active player bonuses
+    const activePlayerBonuses = await this.playerBonusRepo.count({
+      where: {
+        bonusId: id,
+        tenantId,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+      },
+    });
+
+    if (activePlayerBonuses > 0) {
+      throw new BadRequestException(
+        `Cannot delete bonus with ${activePlayerBonuses} active player bonuses`
+      );
+    }
+
+    // Soft delete by setting status to INACTIVE (or remove if preferred)
+    bonus.status = BonusStatus.INACTIVE;
+    await this.bonusRepo.save(bonus);
+
     this.eventEmitter.emit('bonus.deleted', { bonusId: id, tenantId });
   }
 

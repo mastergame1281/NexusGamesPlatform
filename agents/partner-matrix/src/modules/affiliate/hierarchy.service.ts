@@ -1,16 +1,38 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class HierarchyService {
   constructor(private prisma: PrismaService) {}
 
-  async getHierarchy(affiliateId: string) {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  /**
+   * Validate affiliate exists in tenant
+   */
+  private async validateAffiliateInTenant(tenantId: string, affiliateId: string): Promise<void> {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+  }
+
+  /**
+   * Get affiliate hierarchy within tenant
+   */
+  async getHierarchy(tenantId: string, affiliateId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    await this.validateAffiliateInTenant(tenantId, affiliateId);
+
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
       include: {
         parent: true,
         children: {
+          where: { tenantId },  // Only same-tenant children
           include: {
             _count: {
               select: {
@@ -26,14 +48,27 @@ export class HierarchyService {
     return affiliate;
   }
 
-  async getUpline(affiliateId: string): Promise<any[]> {
+  /**
+   * Get upline affiliates within tenant
+   */
+  async getUpline(tenantId: string, affiliateId: string): Promise<any[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    await this.validateAffiliateInTenant(tenantId, affiliateId);
+
     const upline = [];
-    let current = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+    let current = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
       include: { parent: true },
     });
 
     while (current?.parent) {
+      // Verify parent is in same tenant
+      if (current.parent.tenantId !== tenantId) {
+        break;
+      }
       upline.push({
         id: current.parent.id,
         code: current.parent.code,
@@ -41,8 +76,8 @@ export class HierarchyService {
         type: current.parent.type,
         tierLevel: current.parent.tierLevel,
       });
-      current = await this.prisma.affiliate.findUnique({
-        where: { id: current.parent.id },
+      current = await this.prisma.affiliate.findFirst({
+        where: { id: current.parent.id, tenantId },
         include: { parent: true },
       });
     }
@@ -50,12 +85,22 @@ export class HierarchyService {
     return upline;
   }
 
-  async getDownline(affiliateId: string, depth: number = 3): Promise<any[]> {
-    const downline = await this.getDownlineRecursive(affiliateId, depth, 0);
+  /**
+   * Get downline tree within tenant
+   */
+  async getDownline(tenantId: string, affiliateId: string, depth: number = 3): Promise<any[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    await this.validateAffiliateInTenant(tenantId, affiliateId);
+
+    const downline = await this.getDownlineRecursive(tenantId, affiliateId, depth, 0);
     return downline;
   }
 
   private async getDownlineRecursive(
+    tenantId: string,
     affiliateId: string,
     maxDepth: number,
     currentDepth: number,
@@ -65,7 +110,7 @@ export class HierarchyService {
     }
 
     const children = await this.prisma.affiliate.findMany({
-      where: { parentId: affiliateId },
+      where: { parentId: affiliateId, tenantId },  // Same tenant only
       include: {
         _count: {
           select: {
@@ -80,6 +125,7 @@ export class HierarchyService {
     const result = [];
     for (const child of children) {
       const subChildren = await this.getDownlineRecursive(
+        tenantId,
         child.id,
         maxDepth,
         currentDepth + 1,
@@ -95,9 +141,16 @@ export class HierarchyService {
     return result;
   }
 
-  async getAttributionChain(playerId: string) {
-    const attribution = await this.prisma.playerAttribution.findUnique({
-      where: { playerId },
+  /**
+   * Get attribution chain for player within tenant
+   */
+  async getAttributionChain(tenantId: string, playerId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const attribution = await this.prisma.playerAttribution.findFirst({
+      where: { playerId, tenantId },
       include: {
         affiliate: true,
       },
@@ -107,8 +160,8 @@ export class HierarchyService {
       return null;
     }
 
-    // Get upline for commission distribution
-    const upline = await this.getUpline(attribution.affiliateId);
+    // Get upline for commission distribution (same tenant)
+    const upline = await this.getUpline(tenantId, attribution.affiliateId);
 
     return {
       player: playerId,
@@ -118,8 +171,11 @@ export class HierarchyService {
     };
   }
 
-  async countTotalDownline(affiliateId: string): Promise<number> {
-    const downline = await this.getDownline(affiliateId, 10); // Max 10 levels
+  /**
+   * Count total downline within tenant
+   */
+  async countTotalDownline(tenantId: string, affiliateId: string): Promise<number> {
+    const downline = await this.getDownline(tenantId, affiliateId, 10); // Max 10 levels
     return this.countNodes(downline);
   }
 
@@ -133,15 +189,24 @@ export class HierarchyService {
     return count;
   }
 
-  async getNetworkStats(affiliateId: string) {
+  /**
+   * Get network statistics within tenant
+   */
+  async getNetworkStats(tenantId: string, affiliateId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    await this.validateAffiliateInTenant(tenantId, affiliateId);
+
     const [totalDownline, directChildren, activeDownline, totalPlayers, revenueData] =
       await Promise.all([
-        this.countTotalDownline(affiliateId),
-        this.prisma.affiliate.count({ where: { parentId: affiliateId } }),
-        this.prisma.affiliate.count({ where: { parentId: affiliateId, status: 'ACTIVE' } }),
-        this.prisma.playerAttribution.count({ where: { affiliateId } }),
+        this.countTotalDownline(tenantId, affiliateId),
+        this.prisma.affiliate.count({ where: { parentId: affiliateId, tenantId } }),
+        this.prisma.affiliate.count({ where: { parentId: affiliateId, tenantId, status: 'ACTIVE' } }),
+        this.prisma.playerAttribution.count({ where: { affiliateId, tenantId } }),
         this.prisma.commission.aggregate({
-          where: { affiliateId, status: 'PAID' },
+          where: { affiliateId, tenantId, status: 'PAID' },
           _sum: { commissionAmount: true },
         }),
       ]);

@@ -7,6 +7,8 @@ import {
   Param,
   Query,
   UseGuards,
+  Req,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AffiliateService } from './affiliate.service';
@@ -14,9 +16,24 @@ import { KycService } from './kyc.service';
 import { HierarchyService } from './hierarchy.service';
 import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+
+interface AuthenticatedRequest extends Request {
+  user?: {
+    sub: string;
+    email: string;
+    type?: string;
+    tenantId?: string;
+    roles?: string[];
+  };
+}
 
 @ApiTags('affiliates')
 @Controller('affiliates')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
 export class AffiliateController {
   constructor(
     private readonly affiliateService: AffiliateService,
@@ -24,113 +41,187 @@ export class AffiliateController {
     private readonly hierarchyService: HierarchyService,
   ) {}
 
+  /**
+   * Extract tenantId from authenticated request
+   */
+  private getTenantId(req: AuthenticatedRequest): string {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) {
+      throw new BadRequestException('Tenant context required');
+    }
+    return tenantId;
+  }
+
+  /**
+   * Check if user is super admin (can access any tenant)
+   */
+  private isSuperAdmin(req: AuthenticatedRequest): boolean {
+    const roles = req.user?.roles || [];
+    return roles.includes('SUPER_ADMIN') || roles.includes('super_admin');
+  }
+
   @Post()
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Register new affiliate' })
-  create(@Body() createAffiliateDto: CreateAffiliateDto) {
-    return this.affiliateService.create(createAffiliateDto);
+  create(@Req() req: AuthenticatedRequest, @Body() createAffiliateDto: CreateAffiliateDto) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.create(tenantId, createAffiliateDto);
   }
 
   @Get()
+  @Roles('admin', 'operator', 'support')
   @ApiOperation({ summary: 'Get all affiliates' })
   findAll(
+    @Req() req: AuthenticatedRequest,
     @Query('status') status?: string,
     @Query('type') type?: string,
     @Query('parentId') parentId?: string,
+    @Query('search') search?: string,
+    @Query('tenantId') queryTenantId?: string,
   ) {
-    return this.affiliateService.findAll({ status, type, parentId });
+    // Super admin can optionally filter by tenant or see all
+    if (this.isSuperAdmin(req) && queryTenantId) {
+      return this.affiliateService.findAll(queryTenantId, { status, type, parentId, search });
+    }
+
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.findAll(tenantId, { status, type, parentId, search });
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get affiliate by ID' })
-  findOne(@Param('id') id: string) {
-    return this.affiliateService.findOne(id);
+  findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.findOne(tenantId, id);
   }
 
   @Patch(':id')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Update affiliate' })
-  update(@Param('id') id: string, @Body() updateAffiliateDto: UpdateAffiliateDto) {
-    return this.affiliateService.update(id, updateAffiliateDto);
+  update(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() updateAffiliateDto: UpdateAffiliateDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.update(tenantId, id, updateAffiliateDto);
   }
 
   @Post(':id/activate')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Activate affiliate' })
-  activate(@Param('id') id: string) {
-    return this.affiliateService.activate(id);
+  activate(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.activate(tenantId, id);
   }
 
   @Post(':id/suspend')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Suspend affiliate' })
-  suspend(@Param('id') id: string, @Body('reason') reason?: string) {
-    return this.affiliateService.suspend(id, reason);
+  suspend(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.suspend(tenantId, id, reason);
   }
 
   @Post(':id/terminate')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Terminate affiliate' })
-  terminate(@Param('id') id: string, @Body('reason') reason?: string) {
-    return this.affiliateService.terminate(id, reason);
+  terminate(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.terminate(tenantId, id, reason);
   }
 
   @Post(':id/regenerate-api-key')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Regenerate API key' })
-  regenerateApiKey(@Param('id') id: string) {
-    return this.affiliateService.regenerateApiKey(id);
+  regenerateApiKey(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.regenerateApiKey(tenantId, id);
   }
 
   // KYC endpoints
   @Post(':id/kyc/submit')
   @ApiOperation({ summary: 'Submit KYC documents' })
-  submitKyc(@Param('id') id: string, @Body() kycData: any) {
-    return this.kycService.submitKyc(id, kycData);
+  submitKyc(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() kycData: any,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.kycService.submitKyc(tenantId, id, kycData);
   }
 
   @Post(':id/kyc/approve')
+  @Roles('admin', 'compliance')
   @ApiOperation({ summary: 'Approve KYC' })
   approveKyc(
+    @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body('reviewerId') reviewerId: string,
     @Body('notes') notes?: string,
   ) {
-    return this.kycService.approveKyc(id, reviewerId, notes);
+    const tenantId = this.getTenantId(req);
+    return this.kycService.approveKyc(tenantId, id, reviewerId, notes);
   }
 
   @Post(':id/kyc/reject')
+  @Roles('admin', 'compliance')
   @ApiOperation({ summary: 'Reject KYC' })
   rejectKyc(
+    @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body('reviewerId') reviewerId: string,
     @Body('reason') reason: string,
   ) {
-    return this.kycService.rejectKyc(id, reviewerId, reason);
+    const tenantId = this.getTenantId(req);
+    return this.kycService.rejectKyc(tenantId, id, reviewerId, reason);
   }
 
   @Get(':id/kyc/status')
   @ApiOperation({ summary: 'Get KYC status' })
-  getKycStatus(@Param('id') id: string) {
-    return this.kycService.getKycStatus(id);
+  getKycStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.kycService.getKycStatus(tenantId, id);
   }
 
   // Hierarchy endpoints
   @Get(':id/hierarchy')
   @ApiOperation({ summary: 'Get affiliate hierarchy' })
-  getHierarchy(@Param('id') id: string) {
-    return this.hierarchyService.getHierarchy(id);
+  getHierarchy(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.hierarchyService.getHierarchy(tenantId, id);
   }
 
   @Get(':id/upline')
   @ApiOperation({ summary: 'Get upline affiliates' })
-  getUpline(@Param('id') id: string) {
-    return this.hierarchyService.getUpline(id);
+  getUpline(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.hierarchyService.getUpline(tenantId, id);
   }
 
   @Get(':id/downline')
   @ApiOperation({ summary: 'Get downline affiliates' })
-  getDownline(@Param('id') id: string, @Query('depth') depth?: string) {
-    return this.hierarchyService.getDownline(id, depth ? parseInt(depth) : 3);
+  getDownline(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('depth') depth?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.hierarchyService.getDownline(tenantId, id, depth ? parseInt(depth) : 3);
   }
 
   @Get(':id/network-stats')
   @ApiOperation({ summary: 'Get network statistics' })
-  getNetworkStats(@Param('id') id: string) {
-    return this.hierarchyService.getNetworkStats(id);
+  getNetworkStats(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.hierarchyService.getNetworkStats(tenantId, id);
   }
 }

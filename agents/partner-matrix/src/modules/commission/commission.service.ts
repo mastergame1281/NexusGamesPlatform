@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CommissionEngineService, PlayerActivity } from './commission-engine.service';
@@ -14,14 +14,22 @@ export class CommissionService {
     @InjectQueue('commission-calculation') private commissionQueue: Queue,
   ) {}
 
+  /**
+   * Calculate commission for player within tenant
+   */
   async calculateForPlayer(
+    tenantId: string,
     playerId: string,
     activity: PlayerActivity,
     period: string,
   ) {
-    // Get player attribution
-    const attribution = await this.prisma.playerAttribution.findUnique({
-      where: { playerId },
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Get player attribution within tenant
+    const attribution = await this.prisma.playerAttribution.findFirst({
+      where: { playerId, tenantId },
       include: { affiliate: { include: { deals: true } } },
     });
 
@@ -47,42 +55,44 @@ export class CommissionService {
     });
 
     if (commission.amount > 0) {
-      const stored = await this.storeCommission(commission);
+      const stored = await this.storeCommission(tenantId, commission);
       calculations.push(stored);
     }
 
-    // Calculate for sub-affiliates in chain
+    // Calculate for sub-affiliates in chain (same tenant only)
     const chain = attribution.attributionChain as any[];
     if (chain && chain.length > 0) {
       for (const tier of chain) {
         const tierCommission = await this.calculateTierCommission(
+          tenantId,
           tier,
           playerId,
           activity,
           period,
         );
         if (tierCommission && tierCommission.amount > 0) {
-          const stored = await this.storeCommission(tierCommission);
+          const stored = await this.storeCommission(tenantId, tierCommission);
           calculations.push(stored);
         }
       }
     }
 
-    // Emit event
-    await this.eventEmitter.emitAsync('commissions.calculated', calculations);
+    // Emit event with tenantId
+    await this.eventEmitter.emitAsync('commissions.calculated', { tenantId, calculations });
 
     return { success: true, commissions: calculations };
   }
 
   private async calculateTierCommission(
+    tenantId: string,
     tier: any,
     playerId: string,
     activity: PlayerActivity,
     period: string,
   ) {
-    // Get tier affiliate's active deal
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: tier.affiliateId },
+    // Get tier affiliate's active deal (same tenant only)
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: tier.affiliateId, tenantId },
       include: { deals: { where: { isActive: true } } },
     });
 
@@ -107,9 +117,13 @@ export class CommissionService {
     });
   }
 
-  private async storeCommission(commission: any) {
+  /**
+   * Store commission with tenant context
+   */
+  private async storeCommission(tenantId: string, commission: any) {
     return this.prisma.commission.create({
       data: {
+        tenantId,
         affiliateId: commission.affiliateId,
         playerId: commission.playerId,
         calculationDate: new Date(),
@@ -127,7 +141,10 @@ export class CommissionService {
     });
   }
 
-  async getCommissions(filters: {
+  /**
+   * Get commissions for tenant
+   */
+  async getCommissions(tenantId: string, filters: {
     affiliateId?: string;
     playerId?: string;
     status?: string;
@@ -136,19 +153,26 @@ export class CommissionService {
     page?: number;
     limit?: number;
   }) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const page = filters.page || 1;
     const limit = Math.min(filters.limit || 20, 100);
     const skip = (page - 1) * limit;
 
-    const where = {
-      affiliateId: filters.affiliateId,
-      playerId: filters.playerId,
-      status: filters.status as any,
-      calculationDate: {
-        gte: filters.startDate,
-        lte: filters.endDate,
-      },
+    const where: any = {
+      tenantId,  // ALWAYS filter by tenant
     };
+
+    if (filters.affiliateId) where.affiliateId = filters.affiliateId;
+    if (filters.playerId) where.playerId = filters.playerId;
+    if (filters.status) where.status = filters.status;
+    if (filters.startDate || filters.endDate) {
+      where.calculationDate = {};
+      if (filters.startDate) where.calculationDate.gte = filters.startDate;
+      if (filters.endDate) where.calculationDate.lte = filters.endDate;
+    }
 
     const [data, total] = await Promise.all([
       this.prisma.commission.findMany({
@@ -182,23 +206,53 @@ export class CommissionService {
     };
   }
 
-  async approveCommission(commissionId: string) {
+  /**
+   * Approve commission with tenant validation
+   */
+  async approveCommission(tenantId: string, commissionId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const commission = await this.prisma.commission.findFirst({
+      where: { id: commissionId, tenantId },
+    });
+
+    if (!commission) {
+      throw new NotFoundException('Commission not found');
+    }
+
     return this.prisma.commission.update({
       where: { id: commissionId },
       data: { status: 'APPROVED' },
     });
   }
 
-  async approveCommissionsBatch(commissionIds: string[]) {
+  /**
+   * Batch approve commissions with tenant validation
+   */
+  async approveCommissionsBatch(tenantId: string, commissionIds: string[]) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     return this.prisma.commission.updateMany({
-      where: { id: { in: commissionIds } },
+      where: { id: { in: commissionIds }, tenantId },
       data: { status: 'APPROVED' },
     });
   }
 
-  async getCommissionSummary(affiliateId: string, period: string) {
+  /**
+   * Get commission summary for affiliate within tenant
+   */
+  async getCommissionSummary(tenantId: string, affiliateId: string, period: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const commissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId,
         period,
       },
@@ -229,15 +283,23 @@ export class CommissionService {
     };
   }
 
-  async queueBatchCalculation(period: string) {
-    // Queue calculation for all active affiliates
+  /**
+   * Queue batch calculation for tenant's affiliates
+   */
+  async queueBatchCalculation(tenantId: string, period: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Queue calculation for active affiliates in this tenant only
     const affiliates = await this.prisma.affiliate.findMany({
-      where: { status: 'ACTIVE' },
+      where: { tenantId, status: 'ACTIVE' },
       select: { id: true },
     });
 
     for (const affiliate of affiliates) {
       await this.commissionQueue.add('calculate-affiliate', {
+        tenantId,
         affiliateId: affiliate.id,
         period,
       });
@@ -250,13 +312,18 @@ export class CommissionService {
    * Check and award CPA commission based on trigger event
    */
   async checkCpaCommission(
+    tenantId: string,
     affiliateId: string,
     playerId: string,
     trigger: 'REGISTRATION' | 'FTD' = 'FTD',
   ): Promise<void> {
-    // Get affiliate's active deal
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Get affiliate's active deal (same tenant)
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
       include: {
         deals: {
           where: { isActive: true },
@@ -284,9 +351,10 @@ export class CommissionService {
       return;
     }
 
-    // Check if CPA already awarded for this player
+    // Check if CPA already awarded for this player (same tenant)
     const existingCpa = await this.prisma.commission.findFirst({
       where: {
+        tenantId,
         affiliateId,
         playerId,
         commissionType: 'CPA',
@@ -297,9 +365,10 @@ export class CommissionService {
       return;
     }
 
-    // Award CPA commission
+    // Award CPA commission with tenant context
     await this.prisma.commission.create({
       data: {
+        tenantId,
         affiliateId,
         playerId,
         calculationDate: new Date(),
@@ -317,6 +386,7 @@ export class CommissionService {
     });
 
     await this.eventEmitter.emitAsync('commission.cpa.awarded', {
+      tenantId,
       affiliateId,
       playerId,
       amount: cpaAmount,
@@ -328,13 +398,18 @@ export class CommissionService {
    * Accumulate player activity for commission calculation
    */
   async accumulateActivity(
+    tenantId: string,
     affiliateId: string,
     playerId: string,
     activity: { bets: number; wins: number; netRevenue: number },
   ): Promise<void> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
 
-    // Upsert activity accumulation
+    // Upsert activity accumulation with tenant context
     await this.prisma.playerActivity.upsert({
       where: {
         playerId_affiliateId_period: {
@@ -344,6 +419,7 @@ export class CommissionService {
         },
       },
       create: {
+        tenantId,
         playerId,
         affiliateId,
         period,

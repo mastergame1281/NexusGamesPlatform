@@ -13,6 +13,7 @@ export interface RegisterInput {
   contactPhone?: string;
   website?: string;
   referralCode?: string;
+  tenantId: string;  // Required for tenant-scoped registration
 }
 
 export interface RegisterResponse {
@@ -195,41 +196,52 @@ export class AuthService {
   }
 
   async register(input: RegisterInput): Promise<RegisterResponse> {
-    const { email, password, companyName, contactPhone, website, referralCode } = input;
+    const { email, password, companyName, contactPhone, website, referralCode, tenantId } = input;
 
-    // Check email uniqueness (case-insensitive)
+    // Tenant is required for registration
+    if (!tenantId) {
+      throw new BadRequestException('Tenant context required for registration');
+    }
+
+    // Check email uniqueness within tenant (case-insensitive)
     const existingAffiliate = await this.prisma.affiliate.findFirst({
-      where: { contactEmail: { equals: email, mode: 'insensitive' } },
+      where: {
+        tenantId,
+        contactEmail: { equals: email, mode: 'insensitive' },
+      },
     });
 
     if (existingAffiliate) {
       throw new ConflictException({
         success: false,
         error: 'EMAIL_EXISTS',
-        message: 'An account with this email already exists.',
+        message: 'An account with this email already exists in this tenant.',
         details: [{ field: 'email', issue: `Email ${email} is already registered` }],
       });
     }
 
-    // Validate referral code if provided
+    // Validate referral code if provided (must be from same tenant)
     let parentAffiliate: Affiliate | null = null;
     if (referralCode) {
       parentAffiliate = await this.prisma.affiliate.findFirst({
-        where: { code: { equals: referralCode, mode: 'insensitive' } },
+        where: {
+          tenantId,  // Referral must be from same tenant
+          code: { equals: referralCode, mode: 'insensitive' },
+        },
       });
 
       if (!parentAffiliate) {
         throw new NotFoundException({
           success: false,
           error: 'INVALID_REFERRAL_CODE',
-          message: 'The referral code provided does not exist.',
+          message: 'The referral code provided does not exist in this tenant.',
           details: [{ field: 'referralCode', issue: `Code ${referralCode} not found` }],
         });
       }
     }
 
-    // Generate unique affiliate code
-    const affiliateCode = await this.generateAffiliateCode();
+    // Generate unique affiliate code within tenant
+    const affiliateCode = await this.generateAffiliateCode(tenantId);
 
     // Hash password
     const saltRounds = 12;
@@ -250,22 +262,23 @@ export class AuthService {
         passwordHash,
         type: 'affiliate',
         status: 'active',
-        tenantId: 'default',
+        tenantId,  // Use provided tenantId
         metadata: {
           affiliateCode,
           companyName,
         },
       });
-      this.logger.log(`Created affiliate ${affiliateId} in auth-service`);
+      this.logger.log(`Created affiliate ${affiliateId} in auth-service for tenant ${tenantId}`);
     } catch (error) {
       this.logger.error(`Failed to create affiliate in auth-service: ${error.message}`);
       throw new BadRequestException('Registration failed. Please try again.');
     }
 
-    // Create affiliate record in partner-matrix
+    // Create affiliate record in partner-matrix with tenantId
     const affiliate = await this.prisma.affiliate.create({
       data: {
         id: affiliateId,
+        tenantId,  // Bind to tenant
         code: affiliateCode,
         type: AffiliateType.AFFILIATE,
         ...(parentAffiliate && { parent: { connect: { id: parentAffiliate.id } } }),
@@ -286,17 +299,18 @@ export class AuthService {
       },
     });
 
-    // Log registration
+    // Log registration with tenant context
     await this.prisma.auditLog.create({
       data: {
+        tenantId,
         entityType: 'AFFILIATE',
         entityId: affiliate.id,
         action: 'REGISTER',
-        after: { email, companyName, referralCode: referralCode || null },
+        after: { email, companyName, referralCode: referralCode || null, tenantId },
       },
     });
 
-    this.logger.log(`New affiliate registered: ${affiliate.code} (${email})`);
+    this.logger.log(`New affiliate registered: ${affiliate.code} (${email}) in tenant ${tenantId}`);
 
     return {
       success: true,
@@ -312,7 +326,10 @@ export class AuthService {
     };
   }
 
-  private async generateAffiliateCode(): Promise<string> {
+  /**
+   * Generate unique affiliate code within tenant
+   */
+  private async generateAffiliateCode(tenantId: string): Promise<string> {
     const prefix = 'AFF';
     let attempts = 0;
     const maxAttempts = 10;
@@ -322,8 +339,9 @@ export class AuthService {
       const randomPart = nanoid(6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
       const code = `${prefix}${randomPart}`;
 
-      const exists = await this.prisma.affiliate.findUnique({
-        where: { code },
+      // Check uniqueness within tenant
+      const exists = await this.prisma.affiliate.findFirst({
+        where: { tenantId, code },
         select: { id: true },
       });
 
