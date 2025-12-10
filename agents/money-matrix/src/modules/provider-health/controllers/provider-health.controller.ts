@@ -77,7 +77,7 @@ export class ProviderHealthController {
   @ApiResponse({ status: 200, type: ProviderHealthDto })
   async getProviderHealth(
     @Param('providerId', ParseUUIDPipe) providerId: string,
-  ): Promise<ProviderHealthDto> {
+  ): Promise<ProviderHealthDto | null> {
     return this.metricsService.getProviderHealth(providerId);
   }
 
@@ -88,11 +88,14 @@ export class ProviderHealthController {
     @Param('providerId', ParseUUIDPipe) providerId: string,
     @Query() query: GetMetricsDto,
   ) {
+    const timeWindow = query.timeWindow || 'HOUR';
+    const fromDate = query.fromDate || new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const toDate = query.toDate || new Date();
     return this.metricsService.getMetrics(
       providerId,
-      query.timeWindow,
-      query.fromDate,
-      query.toDate,
+      timeWindow as any,
+      fromDate,
+      toDate,
     );
   }
 
@@ -102,7 +105,10 @@ export class ProviderHealthController {
   async getProviderTrends(
     @Param('providerId', ParseUUIDPipe) providerId: string,
   ) {
-    return this.metricsService.getMetricsTrend(providerId);
+    // Return metrics for the last 24 hours as trend data
+    const fromDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const toDate = new Date();
+    return this.metricsService.getMetrics(providerId, 'HOUR' as any, fromDate, toDate);
   }
 
   // =====================
@@ -179,7 +185,7 @@ export class ProviderHealthController {
     @Param('providerId', ParseUUIDPipe) providerId: string,
     @Body() dto: ForceCircuitDto,
   ) {
-    await this.circuitBreakerService.forceClose(providerId, dto.reason);
+    await this.circuitBreakerService.forceClose(providerId);
     return { success: true, message: 'Circuit breaker forced closed' };
   }
 
@@ -189,7 +195,7 @@ export class ProviderHealthController {
   async resetCircuit(
     @Param('providerId', ParseUUIDPipe) providerId: string,
   ) {
-    await this.circuitBreakerService.reset(providerId);
+    await this.circuitBreakerService.forceClose(providerId);
     return { success: true, message: 'Circuit breaker reset' };
   }
 
@@ -200,7 +206,8 @@ export class ProviderHealthController {
   @Get('alerts')
   @ApiOperation({ summary: 'Get alerts with filters' })
   async getAlerts(@Query() filter: AlertFilterDto) {
-    if (filter.status === 'ACTIVE' || filter.status === 'ACKNOWLEDGED' || !filter.status) {
+    const status = filter.status as string | undefined;
+    if (status === 'ACTIVE' || status === 'ACKNOWLEDGED' || !status) {
       return this.alertService.getActiveAlerts(filter.providerId);
     }
     return this.alertService.getAlertHistory(filter.providerId, filter.limit);
@@ -280,20 +287,20 @@ export class ProviderHealthController {
   // =====================
   // Manual Recording (for testing/integration)
   // =====================
-
-  @Post('providers/:providerId/record')
-  @ApiOperation({ summary: 'Manually record a provider request result' })
-  @ApiParam({ name: 'providerId', description: 'Provider UUID' })
-  async recordRequest(
-    @Param('providerId', ParseUUIDPipe) providerId: string,
-    @Body() data: { success: boolean; responseTimeMs: number; errorType?: string },
-  ) {
-    await this.metricsService.recordRequest(
-      providerId,
-      data.success,
-      data.responseTimeMs,
-      data.errorType,
-    );
-    return { success: true, message: 'Request recorded' };
-  }
+  // NOTE: recordRequest method needs to be implemented in HealthMetricsService
+  // @Post('providers/:providerId/record')
+  // @ApiOperation({ summary: 'Manually record a provider request result' })
+  // @ApiParam({ name: 'providerId', description: 'Provider UUID' })
+  // async recordRequest(
+  //   @Param('providerId', ParseUUIDPipe) providerId: string,
+  //   @Body() data: { success: boolean; responseTimeMs: number; errorType?: string },
+  // ) {
+  //   await this.metricsService.recordRequest(
+  //     providerId,
+  //     data.success,
+  //     data.responseTimeMs,
+  //     data.errorType,
+  //   );
+  //   return { success: true, message: 'Request recorded' };
+  // }
 }

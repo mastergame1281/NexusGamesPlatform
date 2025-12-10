@@ -10,8 +10,8 @@ export class CsvParser extends BaseParser {
   }
 
   async parse(content: string | Buffer): Promise<ParseResult> {
-    const text = content instanceof Buffer ? content.toString('utf-8') : content;
-    const lines = text.split(/\r?\n/).filter(line => line.trim());
+    const text = content instanceof Buffer ? content.toString('utf-8') : content as string;
+    const lines = text.split(/\r?\n/).filter((line: string) => line.trim());
 
     const records: ParsedRecord[] = [];
     const errors: ParseResult['errors'] = [];

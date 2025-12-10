@@ -19,7 +19,7 @@ export class JsonParser extends BaseParser {
   }
 
   async parse(content: string | Buffer): Promise<ParseResult> {
-    const text = content instanceof Buffer ? content.toString('utf-8') : content;
+    const text = content instanceof Buffer ? content.toString('utf-8') : content as string;
 
     const records: ParsedRecord[] = [];
     const errors: ParseResult['errors'] = [];

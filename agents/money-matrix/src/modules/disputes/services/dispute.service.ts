@@ -437,7 +437,9 @@ export class DisputeService {
     dispute.resolvedAt = new Date();
     dispute.resolvedBy = resolvedBy;
     dispute.resolutionNotes = resolutionNotes;
-    dispute.refundAmount = refundAmount;
+    if (refundAmount !== undefined) {
+      dispute.refundAmount = refundAmount;
+    }
     dispute.statusHistory.push({
       status: newStatus,
       changedAt: new Date(),
@@ -652,7 +654,7 @@ export class DisputeService {
    */
   private async sendNotification(dispute: Dispute, notificationType: string): Promise<void> {
     try {
-      await this.kafkaProducer.emit('notifications.dispute', {
+      await this.kafkaProducer.emit('notifications.dispute', dispute.id, {
         type: notificationType,
         disputeId: dispute.id,
         disputeReference: dispute.disputeReference,

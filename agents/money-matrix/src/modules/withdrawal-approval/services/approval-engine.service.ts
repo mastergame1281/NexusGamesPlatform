@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { Repository, Between, LessThanOrEqual, MoreThanOrEqual, IsNull } from 'typeorm';
 import { Transaction, TransactionType } from '@modules/transactions/entities/transaction.entity';
 import { KYCVerification, KYCLevel } from '@modules/compliance/entities/kyc-verification.entity';
 import { FraudCheck } from '@modules/fraud/entities/fraud-check.entity';
@@ -114,7 +114,7 @@ export class ApprovalEngineService {
   ): Promise<WithdrawalApproval> {
     const context = playerContext || await this.buildPlayerContext(transaction);
 
-    const approval = this.approvalRepo.create({
+    const approvalData = {
       transactionId: transaction.id,
       userId: transaction.userId,
       tenantId: transaction.tenantId,
@@ -156,9 +156,10 @@ export class ApprovalEngineService {
         newStatus: decision.status,
         details: { decision },
       }],
-    });
+    };
 
-    return this.approvalRepo.save(approval);
+    const approval = this.approvalRepo.create(approvalData as any);
+    return this.approvalRepo.save(approval as any);
   }
 
   /**
@@ -248,7 +249,7 @@ export class ApprovalEngineService {
     const rules = await this.ruleRepo.find({
       where: [
         { tenantId, isActive: true },
-        { tenantId: null, isActive: true }, // Global rules
+        { tenantId: IsNull(), isActive: true }, // Global rules
       ],
       order: { priority: 'ASC' },
     });

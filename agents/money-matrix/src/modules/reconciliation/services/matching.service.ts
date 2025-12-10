@@ -570,13 +570,13 @@ export class MatchingService {
         action: 'CREATED',
         performedBy: 'SYSTEM',
         performedAt: new Date(),
-        previousStatus: null,
+        previousStatus: '',
         newStatus: DiscrepancyStatus.OPEN,
         details: { type, matchingBatch: batchId },
       }],
-    });
+    } as any);
 
-    return this.discrepancyRepo.save(discrepancy);
+    return this.discrepancyRepo.save(discrepancy as any);
   }
 
   /**

@@ -487,8 +487,8 @@ export class HealthMetricsService {
       avgResponseTime: totalRequests > 0
         ? (totalResponseTime / totalRequests).toFixed(2)
         : '0',
-      minResponseTime: minResponse === Infinity ? null : minResponse,
-      maxResponseTime: maxResponse === 0 ? null : maxResponse,
+      minResponseTime: minResponse === Infinity ? undefined : minResponse,
+      maxResponseTime: maxResponse === 0 ? undefined : maxResponse,
       successRate: totalRequests > 0
         ? ((successfulRequests / totalRequests) * 100).toFixed(2)
         : '100',

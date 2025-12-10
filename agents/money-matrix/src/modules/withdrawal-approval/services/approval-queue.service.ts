@@ -345,7 +345,7 @@ export class ApprovalQueueService {
     });
 
     // Publish to Kafka
-    await this.kafkaProducer.emit('money-matrix.withdrawal.approved', {
+    await this.kafkaProducer.emit('money-matrix.withdrawal.approved', approval.id, {
       approvalId: approval.id,
       transactionId: approval.transactionId,
       userId: approval.userId,
@@ -377,7 +377,9 @@ export class ApprovalQueueService {
     approval.rejectedBy = dto.rejectedBy;
     approval.rejectedAt = new Date();
     approval.rejectionReason = dto.reason;
-    approval.rejectionDetails = dto.details;
+    if (dto.details) {
+      approval.rejectionDetails = dto.details;
+    }
     approval.reviewedBy = dto.rejectedBy;
     approval.reviewedAt = new Date();
 
@@ -419,7 +421,7 @@ export class ApprovalQueueService {
     });
 
     // Publish to Kafka
-    await this.kafkaProducer.emit('money-matrix.withdrawal.rejected', {
+    await this.kafkaProducer.emit('money-matrix.withdrawal.rejected', approval.id, {
       approvalId: approval.id,
       transactionId: approval.transactionId,
       userId: approval.userId,
@@ -449,7 +451,9 @@ export class ApprovalQueueService {
 
     approval.status = ApprovalStatus.ESCALATED;
     approval.escalatedAt = new Date();
-    approval.escalatedTo = dto.escalateTo;
+    if (dto.escalateTo) {
+      approval.escalatedTo = dto.escalateTo;
+    }
     approval.escalationReason = dto.reason;
 
     // Move to higher tier
@@ -468,8 +472,8 @@ export class ApprovalQueueService {
       approval.assignedTo = dto.escalateTo;
       approval.assignedAt = new Date();
     } else {
-      approval.assignedTo = null;
-      approval.assignedAt = null;
+      approval.assignedTo = undefined as any;
+      approval.assignedAt = undefined as any;
     }
 
     approval.auditTrail = approval.auditTrail || [];

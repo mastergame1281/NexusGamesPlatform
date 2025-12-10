@@ -8,6 +8,7 @@ import { ProviderHealthMetrics } from './entities/provider-health-metrics.entity
 import { CircuitBreakerState } from './entities/circuit-breaker-state.entity';
 import { HealthAlert } from './entities/health-alert.entity';
 import { PaymentProvider } from '@modules/providers/entities/provider.entity';
+import { Transaction } from '@modules/transactions/entities/transaction.entity';
 
 // Services
 import { HealthMetricsService } from './services/health-metrics.service';
@@ -17,8 +18,8 @@ import { HealthAlertService } from './services/health-alert.service';
 // Controllers
 import { ProviderHealthController } from './controllers/provider-health.controller';
 
-// Gateway
-import { HealthGateway } from './gateways/health.gateway';
+// Gateway - disabled until websocket deps installed
+// import { HealthGateway } from './gateways/health.gateway';
 
 // Common modules
 import { KafkaModule } from '@common/kafka/kafka.module';
@@ -30,6 +31,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
       CircuitBreakerState,
       HealthAlert,
       PaymentProvider,
+      Transaction,
     ]),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
@@ -40,7 +42,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     HealthMetricsService,
     CircuitBreakerService,
     HealthAlertService,
-    HealthGateway,
+    // HealthGateway, // Disabled until websocket deps installed
   ],
   exports: [
     HealthMetricsService,

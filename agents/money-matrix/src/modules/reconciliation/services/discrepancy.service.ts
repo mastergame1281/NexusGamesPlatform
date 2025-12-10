@@ -389,7 +389,9 @@ export class DiscrepancyService {
       : DiscrepancyStatus.RESOLVED;
     discrepancy.resolutionType = dto.resolutionType;
     discrepancy.resolutionNotes = dto.resolutionNotes;
-    discrepancy.resolutionAmount = dto.resolutionAmount;
+    if (dto.resolutionAmount) {
+      discrepancy.resolutionAmount = dto.resolutionAmount;
+    }
     discrepancy.resolvedBy = dto.resolvedBy;
     discrepancy.resolvedAt = new Date();
 
@@ -444,7 +446,9 @@ export class DiscrepancyService {
 
     discrepancy.status = DiscrepancyStatus.ESCALATED;
     discrepancy.escalatedAt = new Date();
-    discrepancy.escalatedTo = dto.escalateTo;
+    if (dto.escalateTo) {
+      discrepancy.escalatedTo = dto.escalateTo;
+    }
 
     // Upgrade severity
     if (discrepancy.severity === DiscrepancySeverity.LOW) {
@@ -489,7 +493,7 @@ export class DiscrepancyService {
     const saved = await this.discrepancyRepo.save(discrepancy);
 
     // Notify
-    await this.kafkaProducer.emit('notifications.internal', {
+    await this.kafkaProducer.emit('notifications.internal', discrepancy.id, {
       type: 'DISCREPANCY_ESCALATED',
       targetUser: dto.escalateTo,
       title: 'Discrepancy Escalated',

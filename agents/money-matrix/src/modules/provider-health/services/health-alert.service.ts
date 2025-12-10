@@ -405,7 +405,7 @@ export class HealthAlertService {
    */
   private async sendAlertNotification(alert: HealthAlert): Promise<void> {
     try {
-      await this.kafkaProducer.emit('notifications.internal', {
+      await this.kafkaProducer.emit('notifications.internal', alert.id, {
         type: 'HEALTH_ALERT',
         title: alert.title,
         message: alert.message,

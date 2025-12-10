@@ -54,7 +54,8 @@ export class CircuitBreakerService {
     let state = this.stateCache.get(providerId);
 
     if (!state) {
-      state = await this.stateRepo.findOne({ where: { providerId } });
+      const found = await this.stateRepo.findOne({ where: { providerId } });
+      state = found || undefined;
 
       if (!state) {
         state = this.stateRepo.create({
@@ -138,8 +139,12 @@ export class CircuitBreakerService {
 
     state.lastFailureAt = now;
     state.failureCount++;
-    state.lastErrorCode = errorCode;
-    state.lastErrorMessage = errorMessage;
+    if (errorCode) {
+      state.lastErrorCode = errorCode;
+    }
+    if (errorMessage) {
+      state.lastErrorMessage = errorMessage;
+    }
 
     if (state.state === CircuitState.HALF_OPEN) {
       // Any failure in half-open goes back to open
@@ -189,7 +194,7 @@ export class CircuitBreakerService {
     });
 
     // Send notification
-    await this.kafkaProducer.emit('notifications.internal', {
+    await this.kafkaProducer.emit('notifications.internal', state.providerId, {
       type: 'CIRCUIT_BREAKER_OPENED',
       title: 'Payment Provider Circuit Opened',
       message: `Circuit breaker opened for provider ${state.providerId}: ${reason}`,
@@ -259,7 +264,7 @@ export class CircuitBreakerService {
     });
 
     // Send recovery notification
-    await this.kafkaProducer.emit('notifications.internal', {
+    await this.kafkaProducer.emit('notifications.internal', state.providerId, {
       type: 'CIRCUIT_BREAKER_RECOVERED',
       title: 'Payment Provider Recovered',
       message: `Circuit breaker closed for provider ${state.providerId} - provider has recovered`,

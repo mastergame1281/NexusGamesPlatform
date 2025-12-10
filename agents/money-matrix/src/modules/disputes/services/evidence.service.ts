@@ -164,7 +164,9 @@ export class EvidenceService {
     evidence.isVerified = dto.isVerified;
     evidence.verifiedBy = dto.verifiedBy;
     evidence.verifiedAt = new Date();
-    evidence.verificationNotes = dto.verificationNotes;
+    if (dto.verificationNotes !== undefined) {
+      evidence.verificationNotes = dto.verificationNotes;
+    }
 
     const saved = await this.evidenceRepo.save(evidence);
 

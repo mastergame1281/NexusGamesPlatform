@@ -83,7 +83,7 @@ export class ReconciliationController {
   @ApiResponse({ status: 200, description: 'Batch processed' })
   async processBatch(
     @Param('id') id: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: { buffer: Buffer; originalname: string },
   ) {
     return this.batchService.processBatch(id, file.buffer, file.originalname);
   }

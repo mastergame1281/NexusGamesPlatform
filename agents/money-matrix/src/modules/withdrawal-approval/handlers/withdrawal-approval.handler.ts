@@ -105,17 +105,11 @@ export class WithdrawalApprovalHandler {
           { id: transaction.id },
           {
             status: TransactionStatus.PROCESSING,
-            metadata: {
-              ...transaction.metadata,
-              approvalId: approval.id,
-              approvalStatus: approval.status,
-              approvalTier: approval.tier,
-            },
           }
         );
 
         // Emit notification for review queue
-        await this.kafkaProducer.emit('money-matrix.withdrawal.pending-approval', {
+        await this.kafkaProducer.emit('money-matrix.withdrawal.pending-approval', approval.id, {
           approvalId: approval.id,
           transactionId: transaction.id,
           userId: transaction.userId,
@@ -189,11 +183,6 @@ export class WithdrawalApprovalHandler {
           status: TransactionStatus.FAILED,
           errorCode: 'APPROVAL_REJECTED',
           errorMessage: `Withdrawal rejected: ${event.reason}`,
-          metadata: {
-            ...transaction.metadata,
-            rejectedBy: event.rejectedBy,
-            rejectionReason: event.reason,
-          },
         }
       );
 
@@ -202,7 +191,7 @@ export class WithdrawalApprovalHandler {
         try {
           await this.walletsService.releaseFunds(
             transaction.metadata.walletId,
-            transaction.amount,
+            parseFloat(transaction.amount),
           );
           this.logger.log(`Released reserved funds for transaction ${transaction.id}`);
         } catch (error) {
@@ -211,7 +200,7 @@ export class WithdrawalApprovalHandler {
       }
 
       // Notify player
-      await this.kafkaProducer.emit('notifications.send', {
+      await this.kafkaProducer.emit('notifications.send', transaction.userId, {
         userId: transaction.userId,
         type: 'WITHDRAWAL_REJECTED',
         title: 'Withdrawal Request Rejected',
@@ -238,7 +227,7 @@ export class WithdrawalApprovalHandler {
 
     try {
       // Notify escalation target
-      await this.kafkaProducer.emit('notifications.internal', {
+      await this.kafkaProducer.emit('notifications.internal', event.approvalId, {
         type: 'WITHDRAWAL_ESCALATED',
         targetUser: event.escalatedTo,
         targetTeam: event.newTier,
@@ -281,12 +270,8 @@ export class WithdrawalApprovalHandler {
         { id: transaction.id },
         {
           status: TransactionStatus.CANCELLED,
-          metadata: {
-            ...transaction.metadata,
-            cancelledBy: event.cancelledBy,
-            cancellationReason: event.reason,
-          },
-        }
+          metadata: () => `jsonb_set(COALESCE(metadata, '{}'), '{cancelledBy}', '"${event.cancelledBy}"')`,
+        } as any
       );
 
       // Release reserved funds
@@ -294,7 +279,7 @@ export class WithdrawalApprovalHandler {
         try {
           await this.walletsService.releaseFunds(
             transaction.metadata.walletId,
-            transaction.amount,
+            parseFloat(transaction.amount),
           );
           this.logger.log(`Released reserved funds for cancelled transaction ${transaction.id}`);
         } catch (error) {
@@ -321,17 +306,11 @@ export class WithdrawalApprovalHandler {
         { id: transaction.id },
         {
           status: TransactionStatus.PROCESSING,
-          metadata: {
-            ...transaction.metadata,
-            approvalId: approval.id,
-            approvalStatus: approval.status,
-            approvedAt: new Date().toISOString(),
-          },
         }
       );
 
       // Emit event for payment processing
-      await this.kafkaProducer.emit('money-matrix.withdrawal.process', {
+      await this.kafkaProducer.emit('money-matrix.withdrawal.process', transaction.id, {
         transactionId: transaction.id,
         approvalId: approval.id,
         userId: transaction.userId,

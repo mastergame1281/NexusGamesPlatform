@@ -176,7 +176,7 @@ export class SlaMonitorService {
    */
   private async sendSlaNotification(dispute: Dispute, type: string): Promise<void> {
     try {
-      await this.kafkaProducer.emit('notifications.internal', {
+      await this.kafkaProducer.emit('notifications.internal', dispute.id, {
         type,
         title: `Dispute ${dispute.disputeReference} - ${type.replace(/_/g, ' ')}`,
         message: this.getSlaNotificationMessage(dispute, type),

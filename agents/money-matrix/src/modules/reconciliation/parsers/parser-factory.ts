@@ -65,7 +65,7 @@ export class ParserFactory {
    * Detect format from file content or extension
    */
   detectFormat(content: string | Buffer, filename?: string): FileFormat {
-    const text = content instanceof Buffer ? content.toString('utf-8', 0, 1000) : content.substring(0, 1000);
+    const text: string = content instanceof Buffer ? content.toString('utf-8', 0, 1000) : (content as string).substring(0, 1000);
 
     // Check file extension first
     if (filename) {
@@ -89,7 +89,8 @@ export class ParserFactory {
     // JSON detection
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
-        JSON.parse(content instanceof Buffer ? content.toString('utf-8') : content);
+        const jsonContent = content instanceof Buffer ? content.toString('utf-8') : content as string;
+        JSON.parse(jsonContent);
         return FileFormat.JSON;
       } catch {
         // Not valid JSON

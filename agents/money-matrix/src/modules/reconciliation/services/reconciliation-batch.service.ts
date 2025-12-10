@@ -84,7 +84,7 @@ export class ReconciliationBatchService {
       parserConfig: dto.parserConfig,
       initiatedBy: dto.initiatedBy,
       tenantId: dto.tenantId,
-      currency: provider.defaultCurrency || 'USD',
+      currency: provider.supportedCurrencies?.[0] || 'USD',
     });
 
     return this.batchRepo.save(batch);
@@ -217,7 +217,7 @@ export class ReconciliationBatchService {
 
       // Notify if there are discrepancies
       if (matchResult.discrepancies.length > 0) {
-        await this.kafkaProducer.emit('notifications.internal', {
+        await this.kafkaProducer.emit('notifications.internal', batch.id, {
           type: 'RECONCILIATION_DISCREPANCIES',
           title: 'Reconciliation Completed with Discrepancies',
           message: `Batch ${batch.batchReference} completed with ${matchResult.discrepancies.length} discrepancies requiring attention.`,
@@ -458,10 +458,10 @@ export class ReconciliationBatchService {
 
     // Reset batch
     batch.status = BatchStatus.PENDING;
-    batch.errorMessage = null;
-    batch.startedAt = null;
-    batch.completedAt = null;
-    batch.processingDurationMs = null;
+    batch.errorMessage = undefined as any;
+    batch.startedAt = undefined as any;
+    batch.completedAt = undefined as any;
+    batch.processingDurationMs = undefined as any;
     batch.totalInternalRecords = 0;
     batch.totalExternalRecords = 0;
     batch.matchedRecords = 0;
