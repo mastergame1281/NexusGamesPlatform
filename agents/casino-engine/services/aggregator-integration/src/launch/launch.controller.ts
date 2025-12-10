@@ -121,10 +121,15 @@ class LaunchProductDto {
 
 class BetValueDto {
   @IsNumber()
-  coinValue: number;
+  @IsOptional()
+  betPerLine?: number;
 
   @IsNumber()
-  betLevel: number;
+  @IsOptional()
+  totalBetAmount?: number;
+
+  @IsString()
+  currency: string;
 }
 
 class CreateFreeRoundDto {

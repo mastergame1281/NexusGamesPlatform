@@ -142,99 +142,125 @@ export interface GscProduct {
   status: string;
 }
 
-// Launch Super Lobby (3.7)
+// Launch Super Lobby (3.7) - GSC+ API v2.0.5
 export interface GscSuperLobbyRequest extends GscBaseRequest {
   member_account: string;
-  password: string;
   nickname: string;
   currency: string;
-  language_code: string;
-  ip: string;
-  platform: string;
-  operator_lobby_url?: string;
+  language_code?: number;  // Optional, default is 0 (English)
+  platform: string;  // WEB, DESKTOP, MOBILE
+  type?: number;  // 0: SUPER LOBBY (default), 1: AURORA LIVE
+  operator_lobby_url: string;  // Client site URL - Required
 }
 
 export interface GscSuperLobbyResponse extends GscBaseResponse {
-  data?: {
-    launch_url: string;
-  };
+  url?: string;  // The URL used to launch Super Lobby/Aurora LIVE
 }
 
-// Create Free Round (3.8)
+// Create Free Round (3.8) - GSC+ API v2.0.5
 export interface GscCreateFreeRoundRequest extends GscBaseRequest {
   member_account: string;
   currency: string;
   product_code: number;
   game_type: string;
-  start_at: number;
-  end_at: number;
+  start_at: number;  // Unix timestamp
+  end_at: number;  // Unix timestamp
   rounds: number;
   game_list: GscFreeRoundGame[];
-  channel_code?: string;
+  channel_code: string;  // e.g., 'gscp'
 }
 
 export interface GscFreeRoundGame {
-  game_id: string;
-  bet_values: GscBetValue[];
+  gameId: string;  // Unique game identifier
+  betValues: GscBetValue[];
 }
 
 export interface GscBetValue {
-  coin_value: number;
-  bet_level: number;
+  betPerLine?: number;  // Bet per line amount (mutually exclusive with totalBetAmount)
+  totalBetAmount?: number;  // Total bet amount (mutually exclusive with betPerLine)
+  currency: string;  // Currency used in the game
 }
 
 export interface GscCreateFreeRoundResponse extends GscBaseResponse {
-  data?: {
-    bonus_code: string;
-  };
+  bonus_code?: string;  // Unique FreeRound ID
 }
 
-// Cancel Free Round (3.9)
+// Cancel Free Round (3.9) - GSC+ API v2.0.5
 export interface GscCancelFreeRoundRequest extends GscBaseRequest {
-  bonus_code: string;
+  currency: string;
+  product_code: number;
+  bonus_code: string;  // Unique FreeRound ID from section 3.8
+  channel_code: string;  // e.g., 'gscp'
+  game_type?: string;  // Optional
 }
 
-export interface GscCancelFreeRoundResponse extends GscBaseResponse {}
+export interface GscCancelFreeRoundResponse extends GscBaseResponse {
+  bonus_code?: string;  // FreeRound unique order number
+}
 
-// Get Player Free Rounds (3.10)
+// Get Player Free Rounds (3.10) - GSC+ API v2.0.5
 export interface GscPlayerFreeRoundsRequest extends GscBaseRequest {
   member_account: string;
+  currency: string;
+  product_code: number;
+  game_type: string;
+  channel_code: string;  // e.g., 'gscp'
 }
 
 export interface GscPlayerFreeRoundsResponse extends GscBaseResponse {
-  data?: {
-    bonus_list: GscFreeRoundBonus[];
-  };
+  bonuses?: GscFreeRoundBonus[];
 }
 
 export interface GscFreeRoundBonus {
-  bonus_code: string;
-  member_account: string;
-  status: string;
-  total_rounds: number;
-  used_rounds: number;
-  remaining_rounds: number;
-  total_winnings: number;
-  expire_at: number;
+  currency: string;
+  gameIDList: string[];  // List of unique game identifiers
+  rounds: number;  // Total number of Free Rounds granted
+  roundsPlayed: number;  // Number of Free Rounds that have been used
+  bonus_code: string;  // Unique FreeRound order ID
+  expirationDate: string;  // Format: YYYY-MM-DD HH:mm
 }
 
-// Get Games Bet Scales (3.11)
+// Get Games Bet Scales (3.11) - GSC+ API v2.0.5
 export interface GscBetScalesRequest extends GscBaseRequest {
-  game_ids: string[];
+  currency: string;
+  product_code: number;
+  game_type: string;
+  bet_game_list: string;  // Comma-separated game IDs (max 50)
+  channel_code: string;  // e.g., 'gscp'
 }
 
 export interface GscBetScalesResponse extends GscBaseResponse {
-  data?: {
-    bet_scales: GscBetScale[];
-  };
+  betScales?: GscBetScale[];
 }
 
 export interface GscBetScale {
-  game_id: string;
-  bet_scales: {
-    coin_value: number;
-    bet_levels: number[];
-  }[];
+  gameID: string;  // Unique identifier of the game
+  betScaleList: GscBetScaleItem[];
+}
+
+export interface GscBetScaleItem {
+  currency: string;
+  betPerLineScales?: number[];  // Array of bet amounts per line (for bet per line mode)
+  totalBetScales?: number[];  // Array of total bet amount options (for total bet amount mode)
+}
+
+// Wallet Balance Inquiry (3.12) - GSC+ API v2.0.5
+export interface GscWalletBalanceRequest extends GscBaseRequest {
+  // No additional parameters needed
+}
+
+export interface GscWalletBalanceResponse extends GscBaseResponse {
+  data?: {
+    operator_code: string;
+    is_credit: boolean;  // true = credit mode, false = buy-in mode
+    currencies: GscWalletCurrency[];
+  };
+}
+
+export interface GscWalletCurrency {
+  currency: string;
+  current_balance: number;  // Up to 4 decimal places
+  updated_at: string;  // Unix timestamp in milliseconds
 }
 
 // Callback Request Types (Single Wallet APIs)

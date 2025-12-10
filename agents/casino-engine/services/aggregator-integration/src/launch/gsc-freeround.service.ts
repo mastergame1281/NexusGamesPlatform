@@ -117,7 +117,13 @@ export class GscFreeRoundService {
     // Store GSC bonus_code in player_bonus metadata
     if (this.playerBonusService && bonusId) {
       await this.playerBonusService.update(playerId, bonusId, {
-        metadata: { gscBonusCode: bonusCode }
+        metadata: {
+          gscBonusCode: bonusCode,
+          currency,
+          productCode: firstGameMapping.productCode,
+          channelCode: 'gscp',
+          gameType: firstGameMapping.gameType?.toUpperCase() || 'SLOT'
+        }
       });
     }
 
@@ -127,7 +133,7 @@ export class GscFreeRoundService {
   }
 
   /**
-   * Cancel free round in GSC
+   * Cancel free round in GSC - GSC+ API v2.0.5 requires currency, product_code, channel_code
    */
   async cancelFreeRound(playerId: string, bonusId: string): Promise<void> {
     if (!this.playerBonusService) {
@@ -136,10 +142,14 @@ export class GscFreeRoundService {
 
     const playerBonus = await this.playerBonusService.find(playerId, bonusId);
     const bonusCode = playerBonus.metadata?.gscBonusCode;
+    const currency = playerBonus.metadata?.currency || 'USD';
+    const productCode = playerBonus.metadata?.productCode || 1;
+    const channelCode = playerBonus.metadata?.channelCode || 'gscp';
+    const gameType = playerBonus.metadata?.gameType;
 
     if (bonusCode) {
       const gscAdapter = this.aggregatorService.getGscAdapter();
-      await gscAdapter.cancelFreeRound(bonusCode);
+      await gscAdapter.cancelFreeRound(bonusCode, currency, productCode, channelCode, gameType);
       this.logger.log(`Cancelled free round ${bonusCode} for player ${playerId}`);
     }
 

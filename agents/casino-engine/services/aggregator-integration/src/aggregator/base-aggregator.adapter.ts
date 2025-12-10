@@ -104,26 +104,27 @@ export interface FreeRoundGame {
 }
 
 export interface BetValue {
-  coinValue: number;
-  betLevel: number;
+  betPerLine?: number;  // Bet per line amount (GSC+ API v2.0.5)
+  totalBetAmount?: number;  // Total bet amount (mutually exclusive with betPerLine)
+  currency: string;  // Currency used in the game
 }
 
 export interface FreeRoundBonus {
   bonusCode: string;
-  memberAccount: string;
-  status: string;
+  currency: string;
+  gameIdList: string[];  // List of unique game identifiers (GSC+ API v2.0.5)
   totalRounds: number;
   usedRounds: number;
   remainingRounds: number;
-  totalWinnings: number;
-  expireAt: number;
+  expirationDate: string;  // Format: YYYY-MM-DD HH:mm
 }
 
 export interface BetScale {
   gameId: string;
-  betScales: {
-    coinValue: number;
-    betLevels: number[];
+  betScaleList: {
+    currency: string;
+    betPerLineScales?: number[];  // GSC+ API v2.0.5
+    totalBetScales?: number[];
   }[];
 }
 
@@ -162,7 +163,13 @@ export abstract class BaseAggregatorAdapter {
 
   // FreeRound APIs
   abstract createFreeRound(params: FreeRoundParams): Promise<string>;
-  abstract cancelFreeRound(bonusCode: string): Promise<void>;
+  abstract cancelFreeRound(
+    bonusCode: string,
+    currency: string,
+    productCode: number,
+    channelCode?: string,
+    gameType?: string
+  ): Promise<void>;
   abstract getPlayerFreeRounds(
     memberAccount: string,
     currency: string,

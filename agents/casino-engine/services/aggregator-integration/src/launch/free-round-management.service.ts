@@ -525,7 +525,7 @@ export class FreeRoundManagementService {
       bonusId: freeRound.id, // Use our ID as reference
       gameIds: [freeRound.gameId],
       rounds: freeRound.rounds,
-      betValues: [{ coinValue: 1, betLevel: freeRound.betLevel }],
+      betValues: [{ totalBetAmount: freeRound.betLevel, currency: freeRound.currency }],
       currency: freeRound.currency,
       expiresAt: freeRound.validUntil,
     });

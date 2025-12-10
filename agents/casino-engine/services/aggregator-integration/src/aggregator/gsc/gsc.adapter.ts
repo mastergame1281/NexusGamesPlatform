@@ -31,6 +31,7 @@ import {
   GscCancelFreeRoundResponse,
   GscPlayerFreeRoundsResponse,
   GscBetScalesResponse,
+  GscWalletBalanceResponse,
   GscWager,
   GscErrorCode,
   GscCarrierCode
@@ -241,7 +242,7 @@ export class GscAdapter extends BaseAggregatorAdapter {
       language_code: params.languageCode,
       ip: params.ip,
       platform: params.platform,
-      operator_lobby_url: params.operatorLobbyUrl
+      operator_lobby_url: params.operatorLobbyUrl || ''
     };
 
     this.logger.debug(`Launch game request: ${JSON.stringify(request)}`);
@@ -268,18 +269,17 @@ export class GscAdapter extends BaseAggregatorAdapter {
    * Launch super lobby (3.7)
    */
   async launchSuperLobby(
-    params: Omit<AggregatorLaunchParams, 'gameCode' | 'productCode' | 'gameType'>
+    params: Omit<AggregatorLaunchParams, 'gameCode' | 'productCode' | 'gameType'> & { type?: number }
   ): Promise<string> {
     const request: GscSuperLobbyRequest = {
       ...this.buildRequest(GSC_ACTIONS.SUPER_LOBBY),
       member_account: params.memberAccount,
-      password: params.password,
       nickname: params.nickname,
       currency: params.currency,
-      language_code: params.languageCode,
-      ip: params.ip,
+      language_code: params.languageCode ? parseInt(params.languageCode, 10) : 0,  // Default 0 = English
       platform: params.platform,
-      operator_lobby_url: params.operatorLobbyUrl
+      type: params.type ?? 0,  // 0: SUPER LOBBY (default), 1: AURORA LIVE
+      operator_lobby_url: params.operatorLobbyUrl || ''
     };
 
     const response = await this.request<GscSuperLobbyResponse>(
@@ -289,11 +289,11 @@ export class GscAdapter extends BaseAggregatorAdapter {
     );
 
     // GSC Operator APIs return code: 200 for success
-    if (response.code !== GscCarrierCode.SUCCESS || !response.data) {
+    if (response.code !== GscCarrierCode.SUCCESS || !response.url) {
       throw new Error(`Failed to launch super lobby: ${response.message}`);
     }
 
-    return response.data.launch_url;
+    return response.url;
   }
 
   /**
@@ -405,13 +405,14 @@ export class GscAdapter extends BaseAggregatorAdapter {
       end_at: params.endAt,
       rounds: params.rounds,
       game_list: params.gameList.map(g => ({
-        game_id: g.gameId,
-        bet_values: g.betValues.map(b => ({
-          coin_value: b.coinValue,
-          bet_level: b.betLevel
+        gameId: g.gameId,
+        betValues: g.betValues.map(b => ({
+          betPerLine: b.betPerLine,
+          totalBetAmount: b.totalBetAmount,
+          currency: b.currency
         }))
       })),
-      channel_code: params.channelCode
+      channel_code: params.channelCode || 'gscp'
     };
 
     const response = await this.request<GscCreateFreeRoundResponse>(
@@ -420,20 +421,30 @@ export class GscAdapter extends BaseAggregatorAdapter {
       request
     );
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+    if (response.code !== GscErrorCode.SUCCESS || !response.bonus_code) {
       throw new Error(`Failed to create free round: ${response.message}`);
     }
 
-    return response.data.bonus_code;
+    return response.bonus_code;
   }
 
   /**
    * Cancel free round (3.9)
    */
-  async cancelFreeRound(bonusCode: string): Promise<void> {
+  async cancelFreeRound(
+    bonusCode: string,
+    currency: string,
+    productCode: number,
+    channelCode: string = 'gscp',
+    gameType?: string
+  ): Promise<void> {
     const request: GscCancelFreeRoundRequest = {
       ...this.buildRequest(GSC_ACTIONS.CANCEL_FREE_ROUND),
-      bonus_code: bonusCode
+      currency,
+      product_code: productCode,
+      bonus_code: bonusCode,
+      channel_code: channelCode,
+      ...(gameType && { game_type: gameType })
     };
 
     const response = await this.request<GscCancelFreeRoundResponse>(
@@ -473,19 +484,18 @@ export class GscAdapter extends BaseAggregatorAdapter {
       queryParams
     );
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+    if (response.code !== GscErrorCode.SUCCESS || !response.bonuses) {
       throw new Error(`Failed to get player free rounds: ${response.message}`);
     }
 
-    return response.data.bonus_list.map(b => ({
+    return response.bonuses.map(b => ({
       bonusCode: b.bonus_code,
-      memberAccount: b.member_account,
-      status: b.status,
-      totalRounds: b.total_rounds,
-      usedRounds: b.used_rounds,
-      remainingRounds: b.remaining_rounds,
-      totalWinnings: b.total_winnings,
-      expireAt: b.expire_at
+      currency: b.currency,
+      gameIdList: b.gameIDList,
+      totalRounds: b.rounds,
+      usedRounds: b.roundsPlayed,
+      remainingRounds: b.rounds - b.roundsPlayed,
+      expirationDate: b.expirationDate
     }));
   }
 
@@ -515,15 +525,16 @@ export class GscAdapter extends BaseAggregatorAdapter {
       queryParams
     );
 
-    if (response.code !== GscErrorCode.SUCCESS || !response.data) {
+    if (response.code !== GscErrorCode.SUCCESS || !response.betScales) {
       throw new Error(`Failed to get bet scales: ${response.message}`);
     }
 
-    return response.data.bet_scales.map(b => ({
-      gameId: b.game_id,
-      betScales: b.bet_scales.map(s => ({
-        coinValue: s.coin_value,
-        betLevels: s.bet_levels
+    return response.betScales.map(b => ({
+      gameId: b.gameID,
+      betScaleList: b.betScaleList.map(s => ({
+        currency: s.currency,
+        betPerLineScales: s.betPerLineScales,
+        totalBetScales: s.totalBetScales
       }))
     }));
   }
@@ -531,14 +542,10 @@ export class GscAdapter extends BaseAggregatorAdapter {
   /**
    * Get wallet balance inquiry (3.12) - GET request with query params
    */
-  async getWalletBalance(): Promise<{ currencies: { currency: string; balance: number }[] }> {
+  async getWalletBalance(): Promise<{ operator_code: string; is_credit: boolean; currencies: { currency: string; current_balance: number; updated_at: string }[] }> {
     const queryParams = this.buildQueryParams(GSC_ACTIONS.WALLET_BALANCE);
 
-    const response = await this.request<{
-      code: number;
-      message: string;
-      data?: { currencies: { currency: string; balance: number }[] };
-    }>(
+    const response = await this.request<GscWalletBalanceResponse>(
       'GET',
       GSC_API_PATHS.WALLET_BALANCE,
       undefined,
@@ -549,7 +556,15 @@ export class GscAdapter extends BaseAggregatorAdapter {
       throw new Error(`Failed to get wallet balance: ${response.message}`);
     }
 
-    return response.data;
+    return {
+      operator_code: response.data.operator_code,
+      is_credit: response.data.is_credit,
+      currencies: response.data.currencies.map(c => ({
+        currency: c.currency,
+        current_balance: c.current_balance,
+        updated_at: c.updated_at
+      }))
+    };
   }
 
   /**
