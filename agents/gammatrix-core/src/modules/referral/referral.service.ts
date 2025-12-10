@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository, Between, IsNull } from 'typeorm';
 import { Referral, ReferralStatus } from './entities/referral.entity';
 import { Player } from '../player/entities/player.entity';
 import { WalletService } from '../wallet/wallet.service';
@@ -46,7 +46,7 @@ export class ReferralService {
 
     // Check if player already has a referral code
     const existing = await this.referralRepository.findOne({
-      where: { referrerId: playerId, referredId: null },
+      where: { referrerId: playerId, referredId: IsNull() },
     });
 
     if (existing) {
@@ -212,12 +212,15 @@ export class ReferralService {
       const mainWallet = wallets.find(w => w.currency === player.currency) || wallets[0];
 
       if (mainWallet) {
-        await this.walletService.credit(mainWallet.id, {
-          amount: totalAmount,
-          type: 'REFERRAL_BONUS',
-          transactionId: `REF-CLAIM-${Date.now()}`,
-          description: `Referral rewards claim - ${unclaimedReferrals.length} referrals`,
-        });
+        await this.walletService.credit(
+          mainWallet.id,
+          totalAmount,
+          'REFERRAL_BONUS' as any,
+          {
+            transactionId: `REF-CLAIM-${Date.now()}`,
+            description: `Referral rewards claim - ${unclaimedReferrals.length} referrals`,
+          },
+        );
       }
 
       // Mark all as claimed
@@ -240,7 +243,7 @@ export class ReferralService {
     this.logger.log(`Processing referral code: ${referralCode} for player: ${referredPlayerId}`);
 
     const referralTemplate = await this.referralRepository.findOne({
-      where: { referralCode, referredId: null },
+      where: { referralCode, referredId: IsNull() },
     });
 
     if (!referralTemplate) {
