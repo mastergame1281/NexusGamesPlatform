@@ -187,9 +187,9 @@ export class BonusSchedulerService {
           wageringRemaining: playerBonus.wageringRequired - playerBonus.wageringCompleted,
         });
 
-        // Mark reminder as sent (would need to add this column)
-        // playerBonus.reminderSent = true;
-        // await this.playerBonusRepo.save(playerBonus);
+        // Mark reminder as sent to prevent duplicate notifications
+        playerBonus.reminderSent = true;
+        await this.playerBonusRepo.save(playerBonus);
 
         this.logger.log(`Sent expiry reminder for bonus ${playerBonus.id}`);
       }

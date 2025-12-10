@@ -61,6 +61,9 @@ export class PlayerBonus {
   @Column({ type: 'timestamp', nullable: true })
   completedAt: Date;
 
+  @Column({ type: 'boolean', default: false })
+  reminderSent: boolean;
+
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any>;
 

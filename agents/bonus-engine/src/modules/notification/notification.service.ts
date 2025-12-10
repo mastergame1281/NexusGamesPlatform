@@ -149,6 +149,72 @@ export class NotificationService {
     );
   }
 
+  @OnEvent('bonus.expiringReminder')
+  async handleBonusExpiringReminder(payload: any) {
+    // Send push notification for expiring bonus
+    await this.sendNotification(
+      payload.playerId,
+      NotificationType.BONUS_EXPIRING,
+      NotificationChannel.PUSH,
+      {
+        bonusName: payload.bonusName,
+        expiresAt: payload.expiresAt,
+        bonusBalance: payload.bonusBalance,
+        wageringRemaining: payload.wageringRemaining,
+      },
+    );
+
+    // Send in-app notification
+    await this.sendNotification(
+      payload.playerId,
+      NotificationType.BONUS_EXPIRING,
+      NotificationChannel.IN_APP,
+      {
+        bonusName: payload.bonusName,
+        expiresAt: payload.expiresAt,
+        bonusBalance: payload.bonusBalance,
+        wageringRemaining: payload.wageringRemaining,
+      },
+    );
+
+    // Send email for important expiry reminders
+    await this.sendNotification(
+      payload.playerId,
+      NotificationType.BONUS_EXPIRING,
+      NotificationChannel.EMAIL,
+      {
+        bonusName: payload.bonusName,
+        expiresAt: payload.expiresAt,
+        bonusBalance: payload.bonusBalance,
+        wageringRemaining: payload.wageringRemaining,
+      },
+    );
+  }
+
+  @OnEvent('bonus.expired')
+  async handleBonusExpired(payload: any) {
+    // Send in-app notification for expired bonus
+    await this.sendNotification(
+      payload.playerId,
+      NotificationType.BONUS_EXPIRED,
+      NotificationChannel.IN_APP,
+      {
+        bonusName: payload.bonusName,
+        bonusId: payload.bonusId,
+      },
+    );
+
+    // Send push notification
+    await this.sendNotification(
+      payload.playerId,
+      NotificationType.BONUS_EXPIRED,
+      NotificationChannel.PUSH,
+      {
+        bonusName: payload.bonusName,
+      },
+    );
+  }
+
   async updateNotificationStatus(
     notificationId: string,
     status: NotificationStatus,
