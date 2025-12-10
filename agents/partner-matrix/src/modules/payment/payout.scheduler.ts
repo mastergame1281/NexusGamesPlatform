@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../prisma/prisma.service';
 import { PayoutService } from './payout.service';
 
 @Injectable()
@@ -10,7 +11,20 @@ export class PayoutScheduler {
   constructor(
     private payoutService: PayoutService,
     private config: ConfigService,
+    private prisma: PrismaService,
   ) {}
+
+  /**
+   * Get distinct tenant IDs from affiliates with pending payments
+   */
+  private async getActiveTenantIds(): Promise<string[]> {
+    const result = await this.prisma.affiliate.findMany({
+      where: { status: 'ACTIVE' },
+      select: { tenantId: true },
+      distinct: ['tenantId'],
+    });
+    return result.map(r => r.tenantId);
+  }
 
   /**
    * Run daily payout processing at configurable time
@@ -24,13 +38,24 @@ export class PayoutScheduler {
       return;
     }
 
-    this.logger.log('Starting daily payout processing...');
+    this.logger.log('Starting daily payout processing for all tenants...');
 
     try {
-      const result = await this.payoutService.processPendingPayouts();
-      this.logger.log(
-        `Daily payout processing completed: ${result.processed} payouts processed, ${result.failed} failed`,
-      );
+      // Get all distinct tenant IDs from active affiliates
+      const tenantIds = await this.getActiveTenantIds();
+
+      this.logger.log(`Processing payouts for ${tenantIds.length} tenants`);
+
+      for (const tenantId of tenantIds) {
+        try {
+          const result = await this.payoutService.processPendingPayouts(tenantId);
+          this.logger.log(
+            `Tenant ${tenantId}: ${result.processed} payouts processed, ${result.failed} failed`,
+          );
+        } catch (error) {
+          this.logger.error(`Error processing payouts for tenant ${tenantId}:`, error);
+        }
+      }
     } catch (error) {
       this.logger.error('Error during daily payout processing:', error);
     }
@@ -46,11 +71,20 @@ export class PayoutScheduler {
       return;
     }
 
-    this.logger.log('Generating weekly payout summary...');
+    this.logger.log('Generating weekly payout summary for all tenants...');
 
     try {
-      await this.payoutService.generateWeeklySummary();
-      this.logger.log('Weekly payout summary generated');
+      // Get all distinct tenant IDs from active affiliates
+      const tenantIds = await this.getActiveTenantIds();
+
+      for (const tenantId of tenantIds) {
+        try {
+          await this.payoutService.generateWeeklySummary(tenantId);
+          this.logger.log(`Weekly payout summary generated for tenant ${tenantId}`);
+        } catch (error) {
+          this.logger.error(`Error generating weekly summary for tenant ${tenantId}:`, error);
+        }
+      }
     } catch (error) {
       this.logger.error('Error generating weekly summary:', error);
     }
@@ -66,11 +100,20 @@ export class PayoutScheduler {
       return;
     }
 
-    this.logger.log('Retrying failed payouts...');
+    this.logger.log('Retrying failed payouts for all tenants...');
 
     try {
-      const result = await this.payoutService.retryFailedPayouts();
-      this.logger.log(`Retry completed: ${result.retried} payouts retried, ${result.succeeded} succeeded`);
+      // Get all distinct tenant IDs from active affiliates
+      const tenantIds = await this.getActiveTenantIds();
+
+      for (const tenantId of tenantIds) {
+        try {
+          const result = await this.payoutService.retryFailedPayouts(tenantId);
+          this.logger.log(`Tenant ${tenantId}: ${result.retried} payouts retried, ${result.succeeded} succeeded`);
+        } catch (error) {
+          this.logger.error(`Error retrying failed payouts for tenant ${tenantId}:`, error);
+        }
+      }
     } catch (error) {
       this.logger.error('Error retrying failed payouts:', error);
     }

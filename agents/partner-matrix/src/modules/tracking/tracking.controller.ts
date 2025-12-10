@@ -1,8 +1,15 @@
-import { Controller, Get, Post, Body, Param, Query, Ip, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Ip, Headers, Req, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Request } from 'express';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 import { TrackingService } from './tracking.service';
 import { AttributionService } from './attribution.service';
 import { ClickTrackingService } from './click-tracking.service';
+
+interface AuthenticatedRequest extends Request {
+  user?: { sub: string; tenantId?: string; };
+}
 
 @ApiTags('tracking')
 @Controller('tracking')
@@ -13,14 +20,25 @@ export class TrackingController {
     private readonly clickTrackingService: ClickTrackingService,
   ) {}
 
+  private getTenantId(req: AuthenticatedRequest): string {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) throw new BadRequestException('Tenant context required');
+    return tenantId;
+  }
+
   @Post('click')
+  @Public()
   @ApiOperation({ summary: 'Track affiliate click' })
   async trackClick(
     @Body() data: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-tenant-id') tenantId: string,
   ) {
-    return this.trackingService.track({
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.trackingService.track(tenantId, {
       type: 'CLICK',
       affiliateId: data.affiliateId,
       campaignId: data.campaignId,
@@ -33,13 +51,18 @@ export class TrackingController {
   }
 
   @Post('impression')
+  @Public()
   @ApiOperation({ summary: 'Track impression' })
   async trackImpression(
     @Body() data: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-tenant-id') tenantId: string,
   ) {
-    return this.trackingService.track({
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.trackingService.track(tenantId, {
       type: 'IMPRESSION',
       affiliateId: data.affiliateId,
       campaignId: data.campaignId,
@@ -50,9 +73,13 @@ export class TrackingController {
   }
 
   @Post('registration')
+  @Public()
   @ApiOperation({ summary: 'Track player registration' })
-  async trackRegistration(@Body() data: any) {
-    return this.trackingService.track({
+  async trackRegistration(@Body() data: any, @Headers('x-tenant-id') tenantId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.trackingService.track(tenantId, {
       type: 'REGISTRATION',
       affiliateId: data.affiliateId,
       playerId: data.playerId,
@@ -63,9 +90,13 @@ export class TrackingController {
   }
 
   @Post('deposit')
+  @Public()
   @ApiOperation({ summary: 'Track player deposit' })
-  async trackDeposit(@Body() data: any) {
-    return this.trackingService.track({
+  async trackDeposit(@Body() data: any, @Headers('x-tenant-id') tenantId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.trackingService.track(tenantId, {
       type: 'DEPOSIT',
       affiliateId: data.affiliateId,
       playerId: data.playerId,
@@ -76,23 +107,30 @@ export class TrackingController {
   }
 
   @Get('attribution/:playerId')
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get player attribution' })
-  async getAttribution(@Param('playerId') playerId: string) {
-    return this.attributionService.getPlayerAttribution(playerId);
+  async getAttribution(@Req() req: AuthenticatedRequest, @Param('playerId') playerId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.attributionService.getPlayerAttribution(tenantId, playerId);
   }
 
   @Get('click/:clickId')
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get click details' })
-  async getClick(@Param('clickId') clickId: string) {
-    return this.clickTrackingService.getClickDetails(clickId);
+  async getClick(@Req() req: AuthenticatedRequest, @Param('clickId') clickId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.clickTrackingService.getClickDetails(tenantId, clickId);
   }
 
   @Get('stats/:affiliateId')
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get tracking statistics' })
   async getStats(
+    @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Query('period') period: string = 'month',
   ) {
-    return this.clickTrackingService.getClickAnalytics(affiliateId, period);
+    const tenantId = this.getTenantId(req);
+    return this.clickTrackingService.getClickAnalytics(tenantId, affiliateId, period);
   }
 }

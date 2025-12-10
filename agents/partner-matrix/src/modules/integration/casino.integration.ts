@@ -10,12 +10,14 @@ export class CasinoIntegration {
   ) {}
 
   async handlePlayerActivity(data: {
+    tenantId: string;
     playerId: string;
     activity: any;
     period: string;
   }) {
     // Calculate commissions for player activity
     return this.commissionService.calculateForPlayer(
+      data.tenantId,
       data.playerId,
       data.activity,
       data.period,

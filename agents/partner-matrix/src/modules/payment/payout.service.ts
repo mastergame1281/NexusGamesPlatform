@@ -52,13 +52,14 @@ export class PayoutService {
   /**
    * Process all pending payouts for affiliates with approved commissions
    */
-  async processPendingPayouts(): Promise<PayoutResult> {
+  async processPendingPayouts(tenantId: string): Promise<PayoutResult> {
     const minThreshold = this.config.get('payout.minimumThreshold', 100);
 
     // Find affiliates with approved commissions above threshold
     const affiliatesWithCommissions = await this.prisma.commission.groupBy({
       by: ['affiliateId'],
       where: {
+        tenantId,
         status: 'APPROVED',
         paymentId: null,
       },
@@ -87,8 +88,8 @@ export class PayoutService {
         const totalAmount = parseFloat(item._sum.commissionAmount?.toString() || '0');
 
         // Get affiliate details
-        const affiliate = await this.prisma.affiliate.findUnique({
-          where: { id: affiliateId },
+        const affiliate = await this.prisma.affiliate.findFirst({
+          where: { id: affiliateId, tenantId },
         });
 
         if (!affiliate) {
@@ -102,7 +103,7 @@ export class PayoutService {
         const accountDetails = metadata?.paymentDetails || {};
 
         // Create payout
-        await this.createAndQueuePayout({
+        await this.createAndQueuePayout(tenantId, {
           affiliateId,
           amount: totalAmount,
           paymentMethod,
@@ -139,7 +140,7 @@ export class PayoutService {
   /**
    * Create payment record and queue processing job
    */
-  async createAndQueuePayout(data: {
+  async createAndQueuePayout(tenantId: string, data: {
     affiliateId: string;
     amount: number;
     paymentMethod: PaymentMethod;
@@ -148,6 +149,7 @@ export class PayoutService {
     // Get all approved commissions for this affiliate
     const commissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId: data.affiliateId,
         status: 'APPROVED',
         paymentId: null,
@@ -170,6 +172,7 @@ export class PayoutService {
       // Create payment
       const pmt = await tx.payment.create({
         data: {
+          tenantId,
           affiliateId: data.affiliateId,
           amount: data.amount,
           currency: 'USD',
@@ -333,9 +336,10 @@ export class PayoutService {
   /**
    * Retry failed payouts
    */
-  async retryFailedPayouts(): Promise<RetryResult> {
+  async retryFailedPayouts(tenantId: string): Promise<RetryResult> {
     const failedPayments = await this.prisma.payment.findMany({
       where: {
+        tenantId,
         status: 'FAILED',
         createdAt: {
           gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // Last 7 days
@@ -380,29 +384,33 @@ export class PayoutService {
   /**
    * Generate weekly payout summary
    */
-  async generateWeeklySummary() {
+  async generateWeeklySummary(tenantId: string) {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [completed, failed, pending, totalAmount] = await Promise.all([
       this.prisma.payment.count({
         where: {
+          tenantId,
           status: 'COMPLETED',
           completedAt: { gte: weekAgo },
         },
       }),
       this.prisma.payment.count({
         where: {
+          tenantId,
           status: 'FAILED',
           createdAt: { gte: weekAgo },
         },
       }),
       this.prisma.payment.count({
         where: {
+          tenantId,
           status: { in: ['PENDING', 'PROCESSING'] },
         },
       }),
       this.prisma.payment.aggregate({
         where: {
+          tenantId,
           status: 'COMPLETED',
           completedAt: { gte: weekAgo },
         },
@@ -429,10 +437,11 @@ export class PayoutService {
   /**
    * Get payout status for an affiliate
    */
-  async getAffiliatePayoutStatus(affiliateId: string) {
+  async getAffiliatePayoutStatus(tenantId: string, affiliateId: string) {
     const [approvedCommissions, lastPayment, totalPaid] = await Promise.all([
       this.prisma.commission.aggregate({
         where: {
+          tenantId,
           affiliateId,
           status: 'APPROVED',
           paymentId: null,
@@ -440,11 +449,12 @@ export class PayoutService {
         _sum: { commissionAmount: true },
       }),
       this.prisma.payment.findFirst({
-        where: { affiliateId },
+        where: { tenantId, affiliateId },
         orderBy: { completedAt: 'desc' },
       }),
       this.prisma.payment.aggregate({
         where: {
+          tenantId,
           affiliateId,
           status: 'COMPLETED',
         },

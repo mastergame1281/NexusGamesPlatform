@@ -14,6 +14,7 @@ interface PostbackData {
 }
 
 interface PostbackJob {
+  tenantId: string;
   affiliateId: string;
   url: string;
   event: string;
@@ -35,9 +36,9 @@ export class PostbackService {
   /**
    * Queue a postback to be sent to affiliate's tracking server
    */
-  async sendPostback(affiliateId: string, event: string, data: PostbackData): Promise<void> {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  async sendPostback(tenantId: string, affiliateId: string, event: string, data: PostbackData): Promise<void> {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
     });
 
     if (!affiliate) {
@@ -58,6 +59,7 @@ export class PostbackService {
 
     // Queue for async sending
     await this.postbackQueue.add('send', {
+      tenantId,
       affiliateId,
       url,
       event,
@@ -95,7 +97,7 @@ export class PostbackService {
    */
   @Process('send')
   async processPostback(job: Job<PostbackJob>): Promise<void> {
-    const { url, affiliateId, event, attempts, data } = job.data;
+    const { tenantId, url, affiliateId, event, attempts, data } = job.data;
 
     try {
       const response = await this.httpService.axiosRef.get(url, {
@@ -106,6 +108,7 @@ export class PostbackService {
       const isSuccess = response.status >= 200 && response.status < 300;
 
       await this.logPostback(
+        tenantId,
         affiliateId,
         event,
         url,
@@ -123,6 +126,7 @@ export class PostbackService {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
       await this.logPostback(
+        tenantId,
         affiliateId,
         event,
         url,
@@ -136,6 +140,7 @@ export class PostbackService {
       // Retry up to 3 times with exponential backoff
       if (attempts < 3) {
         await this.postbackQueue.add('send', {
+          tenantId,
           affiliateId,
           url,
           event,
@@ -156,6 +161,7 @@ export class PostbackService {
    * Log postback attempt to database
    */
   private async logPostback(
+    tenantId: string,
     affiliateId: string,
     event: string,
     url: string,
@@ -168,6 +174,7 @@ export class PostbackService {
     try {
       await this.prisma.postbackLog.create({
         data: {
+          tenantId,
           affiliateId,
           event,
           url,
@@ -186,13 +193,14 @@ export class PostbackService {
   /**
    * Get postback logs for an affiliate
    */
-  async getPostbackLogs(affiliateId: string, options?: {
+  async getPostbackLogs(tenantId: string, affiliateId: string, options?: {
     event?: string;
     status?: string;
     limit?: number;
   }) {
     return this.prisma.postbackLog.findMany({
       where: {
+        tenantId,
         affiliateId,
         event: options?.event,
         status: options?.status,
@@ -205,11 +213,11 @@ export class PostbackService {
   /**
    * Get postback statistics for an affiliate
    */
-  async getPostbackStats(affiliateId: string) {
+  async getPostbackStats(tenantId: string, affiliateId: string) {
     const [total, success, failed] = await Promise.all([
-      this.prisma.postbackLog.count({ where: { affiliateId } }),
-      this.prisma.postbackLog.count({ where: { affiliateId, status: 'SUCCESS' } }),
-      this.prisma.postbackLog.count({ where: { affiliateId, status: 'FAILED' } }),
+      this.prisma.postbackLog.count({ where: { tenantId, affiliateId } }),
+      this.prisma.postbackLog.count({ where: { tenantId, affiliateId, status: 'SUCCESS' } }),
+      this.prisma.postbackLog.count({ where: { tenantId, affiliateId, status: 'FAILED' } }),
     ]);
 
     return {

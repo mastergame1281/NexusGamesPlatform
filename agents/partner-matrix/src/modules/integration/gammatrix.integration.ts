@@ -18,17 +18,21 @@ export class GammatrixIntegration {
   }
 
   async handlePlayerRegistration(data: {
+    tenantId: string;
     playerId: string;
     affiliateId?: string;
     affiliateCode?: string;
     clickId?: string;
   }) {
-    // Find affiliate by ID or code
+    // Find affiliate by ID or code within tenant
     let affiliateId = data.affiliateId;
 
     if (!affiliateId && data.affiliateCode) {
-      const affiliate = await this.prisma.affiliate.findUnique({
-        where: { code: data.affiliateCode },
+      const affiliate = await this.prisma.affiliate.findFirst({
+        where: {
+          code: data.affiliateCode,
+          tenantId: data.tenantId,
+        },
       });
       if (affiliate) {
         affiliateId = affiliate.id;
@@ -42,6 +46,7 @@ export class GammatrixIntegration {
     // Create attribution with connect syntax
     await this.prisma.playerAttribution.create({
       data: {
+        tenantId: data.tenantId,
         playerId: data.playerId,
         clickId: data.clickId || null,
         attributionType: 'LAST_CLICK',

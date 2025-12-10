@@ -34,21 +34,21 @@ interface CommissionTrend {
 export class DashboardService {
   constructor(private prisma: PrismaService) {}
 
-  async getAffiliateDashboard(affiliateId: string) {
+  async getAffiliateDashboard(tenantId: string, affiliateId: string) {
     const today = new Date();
     const last30Days = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
 
     const [clicks, players, pendingCommissions, paidCommissions] = await Promise.all([
       this.prisma.trackingClick.count({
-        where: { affiliateId, timestamp: { gte: last30Days } },
+        where: { tenantId, affiliateId, timestamp: { gte: last30Days } },
       }),
-      this.prisma.playerAttribution.count({ where: { affiliateId } }),
+      this.prisma.playerAttribution.count({ where: { tenantId, affiliateId } }),
       this.prisma.commission.aggregate({
-        where: { affiliateId, status: 'PENDING' },
+        where: { tenantId, affiliateId, status: 'PENDING' },
         _sum: { commissionAmount: true },
       }),
       this.prisma.commission.aggregate({
-        where: { affiliateId, status: 'PAID' },
+        where: { tenantId, affiliateId, status: 'PAID' },
         _sum: { commissionAmount: true },
       }),
     ]);
@@ -64,7 +64,7 @@ export class DashboardService {
   /**
    * Get real-time statistics for today
    */
-  async getRealtimeStats(affiliateId: string): Promise<RealtimeStats> {
+  async getRealtimeStats(tenantId: string, affiliateId: string): Promise<RealtimeStats> {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const now = new Date();
@@ -72,6 +72,7 @@ export class DashboardService {
     // Get today's commissions
     const todayCommissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId,
         calculationDate: {
           gte: today,
@@ -115,12 +116,14 @@ export class DashboardService {
     const [todayClicks, todayConversions] = await Promise.all([
       this.prisma.trackingClick.count({
         where: {
+          tenantId,
           affiliateId,
           timestamp: { gte: today },
         },
       }),
       this.prisma.trackingClick.count({
         where: {
+          tenantId,
           affiliateId,
           timestamp: { gte: today },
           converted: true,
@@ -143,7 +146,7 @@ export class DashboardService {
   /**
    * Get commission trend over specified number of days
    */
-  async getCommissionTrend(affiliateId: string, days: number = 7): Promise<CommissionTrend> {
+  async getCommissionTrend(tenantId: string, affiliateId: string, days: number = 7): Promise<CommissionTrend> {
     const endDate = new Date();
     endDate.setHours(23, 59, 59, 999);
     const startDate = new Date(endDate.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
@@ -152,6 +155,7 @@ export class DashboardService {
     // Get all commissions in the date range
     const commissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId,
         calculationDate: {
           gte: startDate,
@@ -216,20 +220,20 @@ export class DashboardService {
   /**
    * Get commission breakdown by status (for dashboard widget)
    */
-  async getCommissionBreakdown(affiliateId: string) {
+  async getCommissionBreakdown(tenantId: string, affiliateId: string) {
     const [pending, approved, paid] = await Promise.all([
       this.prisma.commission.aggregate({
-        where: { affiliateId, status: 'PENDING' },
+        where: { tenantId, affiliateId, status: 'PENDING' },
         _sum: { commissionAmount: true },
         _count: true,
       }),
       this.prisma.commission.aggregate({
-        where: { affiliateId, status: 'APPROVED' },
+        where: { tenantId, affiliateId, status: 'APPROVED' },
         _sum: { commissionAmount: true },
         _count: true,
       }),
       this.prisma.commission.aggregate({
-        where: { affiliateId, status: 'PAID' },
+        where: { tenantId, affiliateId, status: 'PAID' },
         _sum: { commissionAmount: true },
         _count: true,
       }),
@@ -254,9 +258,9 @@ export class DashboardService {
   /**
    * Get recent conversions for live feed
    */
-  async getRecentConversions(affiliateId: string, limit: number = 10) {
+  async getRecentConversions(tenantId: string, affiliateId: string, limit: number = 10) {
     const recentCommissions = await this.prisma.commission.findMany({
-      where: { affiliateId },
+      where: { tenantId, affiliateId },
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: {

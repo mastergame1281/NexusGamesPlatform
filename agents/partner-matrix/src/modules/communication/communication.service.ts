@@ -9,22 +9,22 @@ export class CommunicationService {
     private notificationService: NotificationService,
   ) {}
 
-  async sendMessage(data: {
+  async sendMessage(tenantId: string, data: {
     senderId?: string;
     recipientId: string;
     subject: string;
     body: string;
   }) {
-    return this.messageService.send(data);
+    return this.messageService.send(tenantId, data);
   }
 
-  async sendNotification(data: {
+  async sendNotification(tenantId: string, data: {
     affiliateId: string;
     type: string;
     title: string;
     message: string;
     data?: any;
   }) {
-    return this.notificationService.send(data);
+    return this.notificationService.send(tenantId, data);
   }
 }

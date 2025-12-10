@@ -5,9 +5,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class MarketingService {
   constructor(private prisma: PrismaService) {}
 
-  async getMaterials(affiliateId: string, type?: string) {
+  async getMaterials(tenantId: string, affiliateId: string, type?: string) {
     return this.prisma.marketingMaterial.findMany({
       where: {
+        tenantId,
         affiliateId,
         type: type as any,
         isActive: true,
@@ -16,9 +17,9 @@ export class MarketingService {
     });
   }
 
-  async getMaterialPerformance(materialId: string) {
-    const material = await this.prisma.marketingMaterial.findUnique({
-      where: { id: materialId },
+  async getMaterialPerformance(tenantId: string, materialId: string) {
+    const material = await this.prisma.marketingMaterial.findFirst({
+      where: { id: materialId, tenantId },
     });
 
     if (!material) {

@@ -205,6 +205,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     if (clickId) {
       await this.trackingService.trackEvent({
         type: 'REGISTRATION',
+        tenantId,
         affiliateId,
         playerId: event.playerId,
         clickId,
@@ -267,6 +268,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Track deposit
     await this.trackingService.trackEvent({
       type: 'DEPOSIT',
+      tenantId: attribution.tenantId,
       affiliateId: attribution.affiliateId,
       playerId: event.playerId,
       clickId: '',

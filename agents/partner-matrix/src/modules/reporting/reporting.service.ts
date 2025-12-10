@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
-interface EnhancedPlayerReport {
+export interface EnhancedPlayerReport {
   playerId: string;
   username: string;
   registrationDate: Date;
@@ -25,6 +25,7 @@ export class ReportingService {
   constructor(private prisma: PrismaService) {}
 
   async getPlayerReport(
+    tenantId: string,
     affiliateId: string,
     startDate: Date,
     endDate: Date,
@@ -43,6 +44,7 @@ export class ReportingService {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const where: any = {
+      tenantId,
       affiliateId,
       registrationDate: { gte: startDate, lte: endDate },
     };
@@ -152,9 +154,9 @@ export class ReportingService {
     };
   }
 
-  async getCommissionReport(affiliateId: string, period: string) {
+  async getCommissionReport(tenantId: string, affiliateId: string, period: string) {
     const commissions = await this.prisma.commission.findMany({
-      where: { affiliateId, period },
+      where: { tenantId, affiliateId, period },
     });
 
     const total = commissions.reduce((sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()), 0);
@@ -166,11 +168,11 @@ export class ReportingService {
     return { total, count: commissions.length, byType };
   }
 
-  async getPerformanceMetrics(affiliateId: string, period: string) {
+  async getPerformanceMetrics(tenantId: string, affiliateId: string, period: string) {
     const [players, clicks, commissions] = await Promise.all([
-      this.prisma.playerAttribution.count({ where: { affiliateId } }),
-      this.prisma.trackingClick.count({ where: { affiliateId } }),
-      this.prisma.commission.findMany({ where: { affiliateId, period } }),
+      this.prisma.playerAttribution.count({ where: { tenantId, affiliateId } }),
+      this.prisma.trackingClick.count({ where: { tenantId, affiliateId } }),
+      this.prisma.commission.findMany({ where: { tenantId, affiliateId, period } }),
     ]);
 
     const totalCommission = commissions.reduce((sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()), 0);

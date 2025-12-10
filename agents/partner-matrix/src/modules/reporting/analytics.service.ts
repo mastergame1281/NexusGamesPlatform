@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
-interface AffiliateKPIs {
+export interface AffiliateKPIs {
   clicks: number;
   registrations: number;
   ftds: number;
@@ -17,7 +17,7 @@ interface AffiliateKPIs {
   activePlayersCount: number;
 }
 
-interface CohortData {
+export interface CohortData {
   cohortMonth: string;
   playerCount: number;
   monthlyRevenue: Record<number, number>; // monthNumber -> revenue
@@ -26,7 +26,7 @@ interface CohortData {
   avgRevenuePerPlayer: number;
 }
 
-interface TopPerformer {
+export interface TopPerformer {
   affiliateId: string;
   affiliateCode: string;
   companyName: string;

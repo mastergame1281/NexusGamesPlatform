@@ -1,13 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class DealService {
   constructor(private prisma: PrismaService) {}
 
-  async createDeal(data: any) {
+  async createDeal(tenantId: string, data: any) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Validate affiliate belongs to tenant
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: data.affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found in this tenant');
+    }
+
     return this.prisma.commissionDeal.create({
       data: {
+        tenantId,
         affiliateId: data.affiliateId,
         name: data.name,
         description: data.description,
@@ -41,11 +55,27 @@ export class DealService {
     });
   }
 
-  async updateDeal(dealId: string, data: any) {
+  async updateDeal(tenantId: string, dealId: string, data: any) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Verify deal belongs to tenant
+    const deal = await this.prisma.commissionDeal.findFirst({
+      where: { id: dealId, tenantId },
+    });
+
+    if (!deal) {
+      throw new NotFoundException('Deal not found');
+    }
+
     // Convert date strings if provided
     const updateData = { ...data };
     if (updateData.validFrom) updateData.validFrom = new Date(updateData.validFrom);
     if (updateData.validTo) updateData.validTo = new Date(updateData.validTo);
+
+    // Prevent tenantId modification
+    delete updateData.tenantId;
 
     return this.prisma.commissionDeal.update({
       where: { id: dealId },
@@ -56,9 +86,13 @@ export class DealService {
     });
   }
 
-  async getDealById(dealId: string) {
-    const deal = await this.prisma.commissionDeal.findUnique({
-      where: { id: dealId },
+  async getDealById(tenantId: string, dealId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const deal = await this.prisma.commissionDeal.findFirst({
+      where: { id: dealId, tenantId },
       include: {
         affiliate: true,
       },
@@ -71,14 +105,20 @@ export class DealService {
     return deal;
   }
 
-  async getAllDeals(filters?: {
+  async getAllDeals(tenantId: string, filters?: {
     affiliateId?: string;
     dealType?: string;
     isActive?: boolean;
     page?: number;
     limit?: number;
   }) {
-    const where: any = {};
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const where: any = {
+      tenantId,
+    };
 
     if (filters?.affiliateId) where.affiliateId = filters.affiliateId;
     if (filters?.dealType) where.dealType = filters.dealType;
@@ -112,9 +152,13 @@ export class DealService {
     };
   }
 
-  async getDeals(affiliateId: string) {
+  async getDeals(tenantId: string, affiliateId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     return this.prisma.commissionDeal.findMany({
-      where: { affiliateId },
+      where: { tenantId, affiliateId },
       include: {
         affiliate: true,
       },
@@ -122,9 +166,14 @@ export class DealService {
     });
   }
 
-  async getActiveDeal(affiliateId: string) {
+  async getActiveDeal(tenantId: string, affiliateId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
     const deal = await this.prisma.commissionDeal.findFirst({
       where: {
+        tenantId,
         affiliateId,
         isActive: true,
       },
@@ -137,7 +186,20 @@ export class DealService {
     return deal;
   }
 
-  async deactivateDeal(dealId: string) {
+  async deactivateDeal(tenantId: string, dealId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Verify deal belongs to tenant
+    const deal = await this.prisma.commissionDeal.findFirst({
+      where: { id: dealId, tenantId },
+    });
+
+    if (!deal) {
+      throw new NotFoundException('Deal not found');
+    }
+
     return this.prisma.commissionDeal.update({
       where: { id: dealId },
       data: { isActive: false },
@@ -145,11 +207,12 @@ export class DealService {
   }
 
   async createRevShareDeal(
+    tenantId: string,
     affiliateId: string,
     percentage: number,
     options?: any,
   ) {
-    return this.createDeal({
+    return this.createDeal(tenantId, {
       affiliateId,
       name: `RevShare ${percentage}%`,
       dealType: 'REVENUE_SHARE',
@@ -159,8 +222,8 @@ export class DealService {
     });
   }
 
-  async createCPADeal(affiliateId: string, amount: number, options?: any) {
-    return this.createDeal({
+  async createCPADeal(tenantId: string, affiliateId: string, amount: number, options?: any) {
+    return this.createDeal(tenantId, {
       affiliateId,
       name: `CPA $${amount}`,
       dealType: 'CPA',
@@ -171,11 +234,12 @@ export class DealService {
   }
 
   async createHybridDeal(
+    tenantId: string,
     affiliateId: string,
     config: { cpa: number; revShare: number },
     options?: any,
   ) {
-    return this.createDeal({
+    return this.createDeal(tenantId, {
       affiliateId,
       name: `Hybrid CPA $${config.cpa} + ${config.revShare}%`,
       dealType: 'HYBRID',

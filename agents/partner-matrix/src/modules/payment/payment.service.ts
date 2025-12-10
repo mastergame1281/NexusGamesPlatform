@@ -9,7 +9,7 @@ export class PaymentService {
     private eventEmitter: EventEmitter2,
   ) {}
 
-  async createPayment(data: {
+  async createPayment(tenantId: string, data: {
     affiliateId: string;
     amount: number;
     currency: string;
@@ -20,6 +20,7 @@ export class PaymentService {
   }) {
     const payment = await this.prisma.payment.create({
       data: {
+        tenantId,
         affiliateId: data.affiliateId,
         amount: data.amount,
         currency: data.currency,
@@ -37,7 +38,15 @@ export class PaymentService {
     return payment;
   }
 
-  async processPayment(paymentId: string) {
+  async processPayment(tenantId: string, paymentId: string) {
+    // Verify payment belongs to tenant
+    const existingPayment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, tenantId },
+    });
+    if (!existingPayment) {
+      throw new Error('Payment not found');
+    }
+
     const payment = await this.prisma.payment.update({
       where: { id: paymentId },
       data: {
@@ -51,7 +60,15 @@ export class PaymentService {
     return payment;
   }
 
-  async completePayment(paymentId: string, transactionId: string) {
+  async completePayment(tenantId: string, paymentId: string, transactionId: string) {
+    // Verify payment belongs to tenant
+    const existingPayment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, tenantId },
+    });
+    if (!existingPayment) {
+      throw new Error('Payment not found');
+    }
+
     const payment = await this.prisma.payment.update({
       where: { id: paymentId },
       data: {
@@ -65,9 +82,10 @@ export class PaymentService {
     return payment;
   }
 
-  async getPayments(affiliateId: string, status?: string) {
+  async getPayments(tenantId: string, affiliateId: string, status?: string) {
     return this.prisma.payment.findMany({
       where: {
+        tenantId,
         affiliateId,
         status: status as any,
       },
@@ -75,9 +93,9 @@ export class PaymentService {
     });
   }
 
-  async getPaymentHistory(affiliateId: string) {
+  async getPaymentHistory(tenantId: string, affiliateId: string) {
     const payments = await this.prisma.payment.findMany({
-      where: { affiliateId, status: 'COMPLETED' },
+      where: { tenantId, affiliateId, status: 'COMPLETED' },
       orderBy: { completedAt: 'desc' },
     });
 

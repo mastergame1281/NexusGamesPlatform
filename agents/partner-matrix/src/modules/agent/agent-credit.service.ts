@@ -23,12 +23,13 @@ export class AgentCreditService {
   ) {}
 
   async allocateCredit(
+    tenantId: string,
     agentId: string,
     amount: number,
     currency: string,
   ): Promise<CreditAllocation> {
-    const agent = await this.prisma.affiliate.findUnique({
-      where: { id: agentId },
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
       include: { agentCredit: true },
     });
 
@@ -37,7 +38,7 @@ export class AgentCreditService {
     }
 
     // Check credit limits
-    const currentExposure = await this.calculateExposure(agentId);
+    const currentExposure = await this.calculateExposure(tenantId, agentId);
     const creditLimit = parseFloat(agent.agentCredit?.creditLimit?.toString() || '0');
 
     if (currentExposure + amount > creditLimit) {
@@ -68,7 +69,15 @@ export class AgentCreditService {
     return allocation;
   }
 
-  async releaseCredit(agentId: string, amount: number) {
+  async releaseCredit(tenantId: string, agentId: string, amount: number) {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      throw new BadRequestException('Agent not found');
+    }
+
     return this.prisma.agentCredit.update({
       where: { agentId },
       data: {
@@ -78,7 +87,15 @@ export class AgentCreditService {
     });
   }
 
-  async updateCreditLimit(agentId: string, newLimit: number) {
+  async updateCreditLimit(tenantId: string, agentId: string, newLimit: number) {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      throw new BadRequestException('Agent not found');
+    }
+
     const current = await this.prisma.agentCredit.findUnique({
       where: { agentId },
     });
@@ -100,10 +117,19 @@ export class AgentCreditService {
   }
 
   async cascadeCredits(
+    tenantId: string,
     masterAgentId: string,
     distributions: CreditDistribution[],
   ): Promise<void> {
-    const masterCredit = await this.getAvailableCredit(masterAgentId);
+    // Verify master agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: masterAgentId, tenantId },
+    });
+    if (!agent) {
+      throw new BadRequestException('Master agent not found');
+    }
+
+    const masterCredit = await this.getAvailableCredit(tenantId, masterAgentId);
 
     const totalRequested = distributions.reduce((sum, d) => sum + d.amount, 0);
 
@@ -144,11 +170,21 @@ export class AgentCreditService {
   }
 
   async transferCredit(
+    tenantId: string,
     fromAgentId: string,
     toAgentId: string,
     amount: number,
   ) {
-    const available = await this.getAvailableCredit(fromAgentId);
+    // Verify both agents belong to tenant
+    const [fromAgent, toAgent] = await Promise.all([
+      this.prisma.affiliate.findFirst({ where: { id: fromAgentId, tenantId } }),
+      this.prisma.affiliate.findFirst({ where: { id: toAgentId, tenantId } }),
+    ]);
+    if (!fromAgent || !toAgent) {
+      throw new BadRequestException('One or both agents not found');
+    }
+
+    const available = await this.getAvailableCredit(tenantId, fromAgentId);
 
     if (amount > available) {
       throw new BadRequestException('Insufficient credit for transfer');
@@ -181,7 +217,15 @@ export class AgentCreditService {
     });
   }
 
-  async getAvailableCredit(agentId: string): Promise<number> {
+  async getAvailableCredit(tenantId: string, agentId: string): Promise<number> {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      return 0;
+    }
+
     const credit = await this.prisma.agentCredit.findUnique({
       where: { agentId },
     });
@@ -189,7 +233,15 @@ export class AgentCreditService {
     return parseFloat(credit?.availableCredit?.toString() || '0');
   }
 
-  async calculateExposure(agentId: string): Promise<number> {
+  async calculateExposure(tenantId: string, agentId: string): Promise<number> {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      return 0;
+    }
+
     const credit = await this.prisma.agentCredit.findUnique({
       where: { agentId },
     });
@@ -197,7 +249,15 @@ export class AgentCreditService {
     return parseFloat(credit?.usedCredit?.toString() || '0');
   }
 
-  async getCreditSummary(agentId: string) {
+  async getCreditSummary(tenantId: string, agentId: string) {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      throw new BadRequestException('Agent not found');
+    }
+
     const credit = await this.prisma.agentCredit.findUnique({
       where: { agentId },
     });
@@ -221,7 +281,15 @@ export class AgentCreditService {
     };
   }
 
-  async settlementReset(agentId: string) {
+  async settlementReset(tenantId: string, agentId: string) {
+    // Verify agent belongs to tenant
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id: agentId, tenantId },
+    });
+    if (!agent) {
+      throw new BadRequestException('Agent not found');
+    }
+
     // Reset used credit after settlement
     const credit = await this.prisma.agentCredit.findUnique({
       where: { agentId },

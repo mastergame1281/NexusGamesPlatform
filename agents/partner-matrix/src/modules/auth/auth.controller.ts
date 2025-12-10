@@ -7,8 +7,10 @@ import {
   Req,
   HttpCode,
   HttpStatus,
+  Headers,
+  BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth.guard';
@@ -17,7 +19,7 @@ import { LoginDto, RefreshTokenDto, ChangePasswordDto, SetPasswordDto, RegisterD
 import { Public } from '../../common/decorators/public.decorator';
 
 interface AuthenticatedRequest extends Request {
-  user: { sub: string; email: string; type: string; code: string };
+  user: { sub: string; email: string; type: string; code: string; tenantId?: string };
 }
 
 @Controller('auth')
@@ -29,11 +31,15 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register new affiliate' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
   @ApiResponse({ status: 201, description: 'Registration successful' })
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 409, description: 'Email already exists' })
   @ApiResponse({ status: 404, description: 'Invalid referral code' })
-  async register(@Body() dto: RegisterDto) {
+  async register(@Headers('x-tenant-id') tenantId: string, @Body() dto: RegisterDto) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
     return this.authService.register({
       email: dto.email,
       password: dto.password,
@@ -41,6 +47,7 @@ export class AuthController {
       contactPhone: dto.contactPhone,
       website: dto.website,
       referralCode: dto.referralCode,
+      tenantId,
     });
   }
 

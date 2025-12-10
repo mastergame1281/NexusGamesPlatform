@@ -13,10 +13,11 @@ export class InternalService {
    * Create affiliate from auth-service registration
    * Called by auth-service after creating user identity
    */
-  async createAffiliateFromAuth(dto: CreateAffiliateFromAuthDto) {
+  async createAffiliateFromAuth(tenantId: string, dto: CreateAffiliateFromAuthDto) {
     // Check if affiliate already exists
     const existing = await this.prisma.affiliate.findFirst({
       where: {
+        tenantId,
         OR: [{ id: dto.userId }, { contactEmail: dto.email }],
       },
     });
@@ -26,7 +27,7 @@ export class InternalService {
     }
 
     // Generate unique affiliate code
-    const code = await this.generateUniqueCode();
+    const code = await this.generateUniqueCode(tenantId);
 
     // Generate API key
     const apiKey = `pm_${nanoid(32)}`;
@@ -36,8 +37,8 @@ export class InternalService {
     let tierLevel = 1;
 
     if (dto.referralCode) {
-      const parent = await this.prisma.affiliate.findUnique({
-        where: { code: dto.referralCode },
+      const parent = await this.prisma.affiliate.findFirst({
+        where: { code: dto.referralCode, tenantId },
       });
       if (parent) {
         parentId = parent.id;
@@ -49,6 +50,7 @@ export class InternalService {
     const affiliate = await this.prisma.affiliate.create({
       data: {
         id: dto.userId, // Use same UUID as auth-service
+        tenantId,
         code,
         companyName: dto.companyName,
         contactEmail: dto.email,
@@ -81,9 +83,9 @@ export class InternalService {
   /**
    * Get affiliate by ID for auth-service
    */
-  async getAffiliate(affiliateId: string) {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  async getAffiliate(tenantId: string, affiliateId: string) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
       include: {
         parent: {
           select: { id: true, code: true, companyName: true },
@@ -101,14 +103,15 @@ export class InternalService {
   /**
    * Get affiliate claims for token enrichment
    */
-  async getAffiliateClaims(affiliateId: string): Promise<Record<string, any> | null> {
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: affiliateId },
+  async getAffiliateClaims(tenantId: string, affiliateId: string): Promise<Record<string, any> | null> {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
     });
 
     if (!affiliate) return null;
 
     return {
+      tenantId: affiliate.tenantId,
       code: affiliate.code,
       tierLevel: affiliate.tierLevel,
       type: affiliate.type,
@@ -119,14 +122,14 @@ export class InternalService {
   /**
    * Generate unique affiliate code
    */
-  private async generateUniqueCode(): Promise<string> {
+  private async generateUniqueCode(tenantId: string): Promise<string> {
     let code: string;
     let exists = true;
 
     while (exists) {
       code = `AFF${nanoid(6).toUpperCase()}`;
-      const existing = await this.prisma.affiliate.findUnique({
-        where: { code },
+      const existing = await this.prisma.affiliate.findFirst({
+        where: { code, tenantId },
       });
       exists = !!existing;
     }

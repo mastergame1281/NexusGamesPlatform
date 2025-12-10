@@ -7,6 +7,7 @@ import { nanoid } from 'nanoid';
 
 export interface TrackingEvent {
   type: 'CLICK' | 'IMPRESSION' | 'REGISTRATION' | 'DEPOSIT' | 'CONVERSION';
+  tenantId: string;
   affiliateId: string;
   campaignId?: string;
   playerId?: string;
@@ -26,7 +27,9 @@ export class TrackingService {
     @InjectQueue('tracking') private trackingQueue: Queue,
   ) {}
 
-  async track(event: TrackingEvent): Promise<any> {
+  async track(tenantId: string, eventData: Omit<TrackingEvent, 'tenantId'>): Promise<any> {
+    const event: TrackingEvent = { ...eventData, tenantId };
+
     // Validate tracking
     const validation = await this.validateTracking(event);
     if (!validation.valid) {
@@ -57,6 +60,7 @@ export class TrackingService {
 
     const click = await this.prisma.trackingClick.create({
       data: {
+        tenantId: event.tenantId,
         clickId,
         affiliateId: event.affiliateId,
         campaignId: event.campaignId,
@@ -91,6 +95,7 @@ export class TrackingService {
   private async trackImpression(event: TrackingEvent) {
     await this.prisma.trackingImpression.create({
       data: {
+        tenantId: event.tenantId,
         affiliateId: event.affiliateId,
         campaignId: event.campaignId,
         materialId: event.data?.materialId,
@@ -125,8 +130,8 @@ export class TrackingService {
     }
 
     // Find the click
-    const click = await this.prisma.trackingClick.findUnique({
-      where: { clickId: event.clickId },
+    const click = await this.prisma.trackingClick.findFirst({
+      where: { clickId: event.clickId, tenantId: event.tenantId },
     });
 
     if (!click) {
@@ -136,6 +141,7 @@ export class TrackingService {
     // Create attribution
     const attribution = await this.prisma.playerAttribution.create({
       data: {
+        tenantId: event.tenantId,
         playerId: event.playerId,
         affiliateId: click.affiliateId,
         clickId: event.clickId,
@@ -144,7 +150,7 @@ export class TrackingService {
         source: click.source,
         medium: click.medium,
         campaign: click.campaignId,
-        attributionChain: await this.buildAttributionChain(click.affiliateId),
+        attributionChain: await this.buildAttributionChain(event.tenantId, click.affiliateId),
       },
     });
 
@@ -168,8 +174,8 @@ export class TrackingService {
     }
 
     // Find attribution
-    const attribution = await this.prisma.playerAttribution.findUnique({
-      where: { playerId: event.playerId },
+    const attribution = await this.prisma.playerAttribution.findFirst({
+      where: { playerId: event.playerId, tenantId: event.tenantId },
     });
 
     if (!attribution) {
@@ -210,8 +216,8 @@ export class TrackingService {
     reason?: string;
   }> {
     // Check if affiliate exists and is active
-    const affiliate = await this.prisma.affiliate.findUnique({
-      where: { id: event.affiliateId },
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: event.affiliateId, tenantId: event.tenantId },
     });
 
     if (!affiliate) {
@@ -235,13 +241,13 @@ export class TrackingService {
     });
   }
 
-  private async buildAttributionChain(affiliateId: string): Promise<any> {
+  private async buildAttributionChain(tenantId: string, affiliateId: string): Promise<any> {
     const chain = [];
     let currentId: string | null = affiliateId;
 
     while (currentId) {
-      const affiliate: any = await this.prisma.affiliate.findUnique({
-        where: { id: currentId },
+      const affiliate: any = await this.prisma.affiliate.findFirst({
+        where: { id: currentId, tenantId },
         select: {
           id: true,
           code: true,
@@ -269,12 +275,13 @@ export class TrackingService {
 
   // Alias method for Kafka consumer compatibility
   async trackEvent(event: TrackingEvent): Promise<any> {
-    return this.track(event);
+    return this.track(event.tenantId, event);
   }
 
-  async getClickStats(affiliateId: string, startDate: Date, endDate: Date) {
+  async getClickStats(tenantId: string, affiliateId: string, startDate: Date, endDate: Date) {
     const clicks = await this.prisma.trackingClick.count({
       where: {
+        tenantId,
         affiliateId,
         timestamp: {
           gte: startDate,
@@ -285,6 +292,7 @@ export class TrackingService {
 
     const conversions = await this.prisma.trackingClick.count({
       where: {
+        tenantId,
         affiliateId,
         converted: true,
         timestamp: {

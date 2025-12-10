@@ -13,6 +13,7 @@ export class LinkGeneratorService {
   constructor(private config: ConfigService) {}
 
   async generateTrackingUrl(params: {
+    tenantId?: string; // Optional for backward compatibility
     affiliateId: string;
     campaignId?: string;
     campaign?: string;

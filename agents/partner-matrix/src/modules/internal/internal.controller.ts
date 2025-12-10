@@ -4,6 +4,7 @@ import {
   Get,
   Body,
   Param,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -37,9 +38,9 @@ export class InternalController {
   @ApiResponse({ status: 201, description: 'Affiliate created successfully' })
   @ApiResponse({ status: 409, description: 'Affiliate already exists' })
   async createAffiliate(@Body() dto: CreateAffiliateFromAuthDto) {
-    this.logger.log(`Creating affiliate from auth-service: ${dto.userId} (${dto.email})`);
+    this.logger.log(`Creating affiliate from auth-service: ${dto.userId} (${dto.email}) for tenant ${dto.tenantId}`);
 
-    const affiliate = await this.internalService.createAffiliateFromAuth(dto);
+    const affiliate = await this.internalService.createAffiliateFromAuth(dto.tenantId, dto);
 
     return {
       success: true,
@@ -52,7 +53,7 @@ export class InternalController {
 
   /**
    * Get affiliate by ID
-   * GET /api/v1/internal/affiliates/:affiliateId
+   * GET /api/v1/internal/affiliates/:affiliateId?tenantId=xxx
    */
   @Get('affiliates/:affiliateId')
   @HttpCode(HttpStatus.OK)
@@ -62,10 +63,13 @@ export class InternalController {
   })
   @ApiResponse({ status: 200, description: 'Affiliate found' })
   @ApiResponse({ status: 404, description: 'Affiliate not found' })
-  async getAffiliate(@Param('affiliateId') affiliateId: string) {
-    this.logger.debug(`Fetching affiliate: ${affiliateId}`);
+  async getAffiliate(
+    @Param('affiliateId') affiliateId: string,
+    @Query('tenantId') tenantId: string,
+  ) {
+    this.logger.debug(`Fetching affiliate: ${affiliateId} for tenant ${tenantId}`);
 
-    const affiliate = await this.internalService.getAffiliate(affiliateId);
+    const affiliate = await this.internalService.getAffiliate(tenantId, affiliateId);
 
     return {
       id: affiliate.id,
@@ -81,7 +85,7 @@ export class InternalController {
 
   /**
    * Get affiliate claims for token enrichment
-   * GET /api/v1/internal/affiliates/:affiliateId/claims
+   * GET /api/v1/internal/affiliates/:affiliateId/claims?tenantId=xxx
    */
   @Get('affiliates/:affiliateId/claims')
   @HttpCode(HttpStatus.OK)
@@ -89,8 +93,11 @@ export class InternalController {
     summary: 'Get affiliate claims',
     description: 'Get affiliate-specific claims for JWT token enrichment',
   })
-  async getAffiliateClaims(@Param('affiliateId') affiliateId: string) {
-    const claims = await this.internalService.getAffiliateClaims(affiliateId);
+  async getAffiliateClaims(
+    @Param('affiliateId') affiliateId: string,
+    @Query('tenantId') tenantId: string,
+  ) {
+    const claims = await this.internalService.getAffiliateClaims(tenantId, affiliateId);
 
     if (!claims) {
       throw new NotFoundException(`Affiliate ${affiliateId} not found`);

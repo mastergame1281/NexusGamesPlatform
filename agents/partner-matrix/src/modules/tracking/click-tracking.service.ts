@@ -7,7 +7,7 @@ import * as geoip from 'geoip-lite';
 export class ClickTrackingService {
   constructor(private prisma: PrismaService) {}
 
-  async processClick(data: {
+  async processClick(tenantId: string, data: {
     clickId: string;
     affiliateId: string;
     campaignId?: string;
@@ -34,6 +34,7 @@ export class ClickTrackingService {
     // Store click
     const click = await this.prisma.trackingClick.create({
       data: {
+        tenantId,
         clickId: data.clickId,
         affiliateId: data.affiliateId,
         campaignId: data.campaignId,
@@ -72,9 +73,9 @@ export class ClickTrackingService {
     return Buffer.from(components.join('|')).toString('base64');
   }
 
-  async getClickDetails(clickId: string) {
-    return this.prisma.trackingClick.findUnique({
-      where: { clickId },
+  async getClickDetails(tenantId: string, clickId: string) {
+    return this.prisma.trackingClick.findFirst({
+      where: { clickId, tenantId },
       include: {
         affiliate: {
           select: {
@@ -89,12 +90,14 @@ export class ClickTrackingService {
   }
 
   async getClicksByAffiliate(
+    tenantId: string,
     affiliateId: string,
     startDate: Date,
     endDate: Date,
   ) {
     return this.prisma.trackingClick.findMany({
       where: {
+        tenantId,
         affiliateId,
         timestamp: {
           gte: startDate,
@@ -105,33 +108,33 @@ export class ClickTrackingService {
     });
   }
 
-  async getClickAnalytics(affiliateId: string, period: string) {
+  async getClickAnalytics(tenantId: string, affiliateId: string, period: string) {
     const { startDate, endDate } = this.getPeriodDates(period);
 
     const [totalClicks, uniqueIps, conversions, registrations, deposits] = await Promise.all([
       this.prisma.trackingClick.count({
-        where: { affiliateId, timestamp: { gte: startDate, lte: endDate } },
+        where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
       }),
       this.prisma.trackingClick.findMany({
-        where: { affiliateId, timestamp: { gte: startDate, lte: endDate } },
+        where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
         select: { ipAddress: true },
         distinct: ['ipAddress'],
       }),
       this.prisma.trackingClick.count({
-        where: { affiliateId, converted: true, timestamp: { gte: startDate, lte: endDate } },
+        where: { tenantId, affiliateId, converted: true, timestamp: { gte: startDate, lte: endDate } },
       }),
       this.prisma.playerAttribution.count({
-        where: { affiliateId, registrationDate: { gte: startDate, lte: endDate } },
+        where: { tenantId, affiliateId, registrationDate: { gte: startDate, lte: endDate } },
       }),
       this.prisma.playerAttribution.count({
-        where: { affiliateId, firstDepositDate: { gte: startDate, lte: endDate } },
+        where: { tenantId, affiliateId, firstDepositDate: { gte: startDate, lte: endDate } },
       }),
     ]);
 
     // By source distribution
     const sourceData = await this.prisma.trackingClick.groupBy({
       by: ['source'],
-      where: { affiliateId, timestamp: { gte: startDate, lte: endDate } },
+      where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
       _count: { source: true },
     });
 
@@ -143,7 +146,7 @@ export class ClickTrackingService {
     // By day data
     const clicksByDay = await this.prisma.trackingClick.groupBy({
       by: ['timestamp'],
-      where: { affiliateId, timestamp: { gte: startDate, lte: endDate } },
+      where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
       _count: true,
     });
 

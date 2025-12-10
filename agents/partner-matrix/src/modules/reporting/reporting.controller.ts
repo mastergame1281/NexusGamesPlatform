@@ -1,25 +1,40 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Request } from 'express';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
 
+interface AuthenticatedRequest extends Request {
+  user?: { sub: string; tenantId?: string; };
+}
+
 @ApiTags('reports')
 @Controller('reports')
+@UseGuards(JwtAuthGuard)
 export class ReportingController {
   constructor(
     private readonly reportingService: ReportingService,
     private readonly dashboardService: DashboardService,
   ) {}
 
+  private getTenantId(req: AuthenticatedRequest): string {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) throw new BadRequestException('Tenant context required');
+    return tenantId;
+  }
+
   @Get('dashboard/:affiliateId')
   @ApiOperation({ summary: 'Get affiliate dashboard' })
-  getDashboard(@Param('affiliateId') affiliateId: string) {
-    return this.dashboardService.getAffiliateDashboard(affiliateId);
+  getDashboard(@Req() req: AuthenticatedRequest, @Param('affiliateId') affiliateId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.dashboardService.getAffiliateDashboard(tenantId, affiliateId);
   }
 
   @Get('players/:affiliateId')
   @ApiOperation({ summary: 'Get player report' })
   getPlayerReport(
+    @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
@@ -27,7 +42,9 @@ export class ReportingController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.reportingService.getPlayerReport(
+      tenantId,
       affiliateId,
       new Date(startDate),
       new Date(endDate),
@@ -42,18 +59,22 @@ export class ReportingController {
   @Get('commissions/:affiliateId/:period')
   @ApiOperation({ summary: 'Get commission report' })
   getCommissionReport(
+    @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Param('period') period: string,
   ) {
-    return this.reportingService.getCommissionReport(affiliateId, period);
+    const tenantId = this.getTenantId(req);
+    return this.reportingService.getCommissionReport(tenantId, affiliateId, period);
   }
 
   @Get('performance/:affiliateId/:period')
   @ApiOperation({ summary: 'Get performance metrics' })
   getPerformanceMetrics(
+    @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Param('period') period: string,
   ) {
-    return this.reportingService.getPerformanceMetrics(affiliateId, period);
+    const tenantId = this.getTenantId(req);
+    return this.reportingService.getPerformanceMetrics(tenantId, affiliateId, period);
   }
 }
