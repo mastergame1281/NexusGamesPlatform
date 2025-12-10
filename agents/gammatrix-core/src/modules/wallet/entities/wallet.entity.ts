@@ -28,7 +28,7 @@ export class Wallet {
   @Column({ type: 'enum', enum: WalletType, name: 'wallet_type' })
   walletType: WalletType;
 
-  @Column({ length: 3 })
+  @Column({ length: 10 })
   currency: string;
 
   @Column({ type: 'decimal', precision: 18, scale: 2, default: 0 })
