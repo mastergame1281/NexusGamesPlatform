@@ -17,6 +17,9 @@ import { HealthModule } from './modules/health/health.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { WalletsModule } from './modules/wallets/wallets.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { WithdrawalApprovalModule } from './modules/withdrawal-approval/withdrawal-approval.module';
+import { ProviderHealthModule } from './modules/provider-health/provider-health.module';
+import { DisputesModule } from './modules/disputes/disputes.module';
 import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
@@ -80,6 +83,9 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
     WebhooksModule,
     WalletsModule,
     PaymentsModule,
+    WithdrawalApprovalModule,
+    ProviderHealthModule,
+    DisputesModule,
   ],
   providers: [
     {
