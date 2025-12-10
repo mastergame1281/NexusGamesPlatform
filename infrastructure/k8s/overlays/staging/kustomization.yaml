@@ -20,15 +20,15 @@ configMapGenerator:
 
 images:
   - name: nexusgamesstaging.azurecr.io/gammatrix-core
-    newTag: staging-latest
+    newTag: 28cd0e6
   - name: nexusgamesstaging.azurecr.io/odds-matrix
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/bonus-engine
-    newTag: staging-latest
+    newTag: 28cd0e6
   - name: nexusgamesstaging.azurecr.io/money-matrix
-    newTag: staging-latest
+    newTag: 28cd0e6-fix
   - name: nexusgamesstaging.azurecr.io/partner-matrix
-    newTag: staging-latest
+    newTag: 28cd0e6
   - name: nexusgamesstaging.azurecr.io/data-hub
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/compliance-engine
@@ -36,7 +36,7 @@ images:
   - name: nexusgamesstaging.azurecr.io/analytics-platform
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/white-label-engine
-    newTag: staging-latest
+    newTag: 28cd0e6
   - name: nexusgamesstaging.azurecr.io/aggregator-integration
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/game-catalog
@@ -51,6 +51,8 @@ images:
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/content-service
     newTag: staging-latest
+  - name: nexusgamesstaging.azurecr.io/auth-service
+    newTag: 28cd0e6
   - name: kong
     newTag: "3.4"
 
