@@ -3,6 +3,7 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -64,20 +65,57 @@ export class JwtAuthGuard implements CanActivate {
         // Kong has validated, extract user info from Kong headers
         request.user = this.extractUserFromKongHeaders(request);
         this.logger.debug(`Kong-validated request for user: ${request.user.sub}`);
-        return true;
+      } else {
+        // Fallback: validate JWT ourselves (development/internal)
+        const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+          secret: this.configService.get<string>('JWT_SECRET'),
+        });
+
+        request.user = payload;
+        this.logger.debug(`Self-validated JWT for user: ${payload.sub}`);
       }
 
-      // Fallback: validate JWT ourselves (development/internal)
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret: this.configService.get<string>('JWT_SECRET'),
-      });
+      // Validate tenant isolation: X-Tenant-ID header must match JWT tenantId
+      this.validateTenantAccess(request);
 
-      request.user = payload;
-      this.logger.debug(`Self-validated JWT for user: ${payload.sub}`);
       return true;
     } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
       this.logger.warn(`JWT validation failed: ${error.message}`);
       throw new UnauthorizedException('Invalid or expired token');
+    }
+  }
+
+  /**
+   * Validates that the X-Tenant-ID header matches the JWT tenantId
+   * Super admins (tenantId = 'default') can access any tenant
+   */
+  private validateTenantAccess(request: AuthenticatedRequest): void {
+    const headerTenantId = request.headers['x-tenant-id'] as string;
+    const jwtTenantId = request.user.tenantId;
+
+    // If no header tenant, allow request (backwards compatibility)
+    if (!headerTenantId) {
+      return;
+    }
+
+    // Super admins (tenantId = 'default') can access any tenant
+    if (jwtTenantId === 'default') {
+      this.logger.debug(`Super-admin ${request.user.sub} accessing tenant: ${headerTenantId}`);
+      return;
+    }
+
+    // Validate tenant match
+    if (jwtTenantId !== headerTenantId) {
+      this.logger.warn(
+        `Tenant mismatch: JWT tenant=${jwtTenantId}, header tenant=${headerTenantId}, user=${request.user.sub}`,
+      );
+      throw new ForbiddenException({
+        message: 'Access denied: tenant mismatch',
+        code: 'TENANT_MISMATCH',
+      });
     }
   }
 

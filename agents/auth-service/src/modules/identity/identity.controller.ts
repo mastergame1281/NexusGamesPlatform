@@ -30,6 +30,11 @@ export class IdentityController {
   @ApiOperation({ summary: 'Register new user' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
+    // Extract tenant from X-Tenant-ID header (takes precedence over body)
+    const headerTenantId = req.headers['x-tenant-id'] as string;
+    if (headerTenantId) {
+      dto.tenantId = headerTenantId;
+    }
     return this.identityService.register(dto, ip);
   }
 
@@ -40,6 +45,11 @@ export class IdentityController {
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
+    // Extract tenant from X-Tenant-ID header (takes precedence over body)
+    const headerTenantId = req.headers['x-tenant-id'] as string;
+    if (headerTenantId) {
+      dto.tenantId = headerTenantId;
+    }
     return this.identityService.login(dto, ip, userAgent);
   }
 
@@ -50,6 +60,11 @@ export class IdentityController {
   async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
+    // Extract tenant from X-Tenant-ID header (takes precedence over body)
+    const headerTenantId = req.headers['x-tenant-id'] as string;
+    if (headerTenantId) {
+      dto.tenantId = headerTenantId;
+    }
     return this.identityService.adminLogin(dto, ip, userAgent);
   }
 

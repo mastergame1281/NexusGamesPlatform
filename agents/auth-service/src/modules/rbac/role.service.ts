@@ -106,15 +106,13 @@ export class RoleService implements OnModuleInit {
       throw new ForbiddenException('Cannot update roles from other tenants');
     }
 
-    // System roles cannot be modified (except by super admin for description only)
+    // System roles cannot be modified by non-super admins
     if (role.isSystem && !isSuperAdmin) {
       throw new ForbiddenException('System roles cannot be modified');
     }
 
-    // Even super admin cannot change system role permissions
-    if (role.isSystem && dto.permissions) {
-      throw new ForbiddenException('System role permissions cannot be modified');
-    }
+    // Super admin CAN modify system role permissions (for platform customization)
+    // This allows restricting tenant_admin from accessing games, aggregators, etc.
 
     // Check name conflict if changing name
     if (dto.name && dto.name !== role.name) {
@@ -192,6 +190,41 @@ export class RoleService implements OnModuleInit {
       role = await this.roleRepository.findByName(name, 'global');
     }
     return role;
+  }
+
+  /**
+   * Get combined permissions for a list of role names
+   * Used during login to include permissions in response
+   */
+  async getPermissionsForRoles(roleNames: string[], tenantId: string): Promise<string[]> {
+    const permissions: Set<string> = new Set();
+
+    // Role name mapping: user roles (snake_case) to DB role names
+    const roleNameMap: Record<string, string> = {
+      'super_admin': 'Super Admin',
+      'tenant_admin': 'Tenant Admin',
+      'admin': 'Admin',
+      'support': 'Support',
+      'finance': 'Finance',
+      'compliance': 'Compliance',
+    };
+
+    for (const roleName of roleNames) {
+      // Try mapped name first, then original
+      const mappedName = roleNameMap[roleName.toLowerCase()] || roleName;
+      let role = await this.getRoleByName(mappedName, tenantId);
+
+      // Fallback: try original name
+      if (!role && mappedName !== roleName) {
+        role = await this.getRoleByName(roleName, tenantId);
+      }
+
+      if (role && role.permissions) {
+        role.permissions.forEach((p) => permissions.add(p));
+      }
+    }
+
+    return Array.from(permissions);
   }
 
   hasPermission(

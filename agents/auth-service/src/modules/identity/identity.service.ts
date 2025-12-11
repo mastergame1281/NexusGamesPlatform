@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -206,14 +207,35 @@ export class IdentityService {
   async login(dto: LoginDto, ip: string, userAgent: string) {
     const tenantId = dto.tenantId || 'default';
 
-    // Find user by email
-    const user = await this.userRepository.findByEmailOrUsername(
+    // Find user by email (search in requested tenant first, then globally)
+    let user = await this.userRepository.findByEmailOrUsername(
       dto.email,
       tenantId,
     );
 
+    // If not found in specific tenant, try to find globally to provide better error
+    if (!user && tenantId !== 'default') {
+      user = await this.userRepository.findByEmailGlobally(dto.email);
+      if (user && user.tenantId !== tenantId) {
+        this.logger.warn(`Cross-tenant login attempt: ${dto.email} from tenant ${tenantId}, user belongs to ${user.tenantId}`);
+        throw new ForbiddenException({
+          message: 'Your account is registered on a different platform',
+          code: 'TENANT_MISMATCH',
+        });
+      }
+    }
+
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Validate tenant isolation (reject if user's tenant doesn't match requested tenant)
+    if (user.tenantId !== 'default' && tenantId !== 'default' && user.tenantId !== tenantId) {
+      this.logger.warn(`Tenant mismatch: user ${user.id} (tenant: ${user.tenantId}) attempted login from tenant ${tenantId}`);
+      throw new ForbiddenException({
+        message: 'Your account is registered on a different platform',
+        code: 'TENANT_MISMATCH',
+      });
     }
 
     // Verify password
@@ -271,11 +293,23 @@ export class IdentityService {
   async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
     const tenantId = dto.tenantId || 'default';
 
-    // Find user by email
-    const user = await this.userRepository.findByEmailOrUsername(
+    // Find user by email (search in requested tenant first, then globally)
+    let user = await this.userRepository.findByEmailOrUsername(
       dto.email,
       tenantId,
     );
+
+    // If not found in specific tenant, try to find globally to provide better error
+    if (!user && tenantId !== 'default') {
+      user = await this.userRepository.findByEmailGlobally(dto.email);
+      if (user && user.tenantId !== tenantId) {
+        this.logger.warn(`Cross-tenant admin login attempt: ${dto.email} from tenant ${tenantId}, user belongs to ${user.tenantId}`);
+        throw new ForbiddenException({
+          message: 'Your account is registered on a different platform',
+          code: 'TENANT_MISMATCH',
+        });
+      }
+    }
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
@@ -284,6 +318,16 @@ export class IdentityService {
     // Verify user is an admin
     if (user.type !== 'admin') {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Validate tenant isolation (reject if user's tenant doesn't match requested tenant)
+    // Super admins (tenantId = 'default') can access any tenant
+    if (user.tenantId !== 'default' && tenantId !== 'default' && user.tenantId !== tenantId) {
+      this.logger.warn(`Admin tenant mismatch: user ${user.id} (tenant: ${user.tenantId}) attempted login from tenant ${tenantId}`);
+      throw new ForbiddenException({
+        message: 'Your account is registered on a different platform',
+        code: 'TENANT_MISMATCH',
+      });
     }
 
     // Verify password
@@ -325,6 +369,17 @@ export class IdentityService {
 
     this.logger.log(`Admin logged in: ${dto.email}`);
 
+    // Fetch permissions from user's roles
+    let permissions: string[] = user.permissions || [];
+    if (user.roles && user.roles.length > 0) {
+      // Get permissions from role definitions
+      const rolePermissions = await this.roleService.getPermissionsForRoles(
+        user.roles,
+        user.tenantId,
+      );
+      permissions = [...new Set([...permissions, ...rolePermissions])];
+    }
+
     return {
       ...tokens,
       user: {
@@ -333,6 +388,7 @@ export class IdentityService {
         username: user.username,
         type: user.type,
         roles: user.roles,
+        permissions,
         tenantId: user.tenantId,
       },
     };

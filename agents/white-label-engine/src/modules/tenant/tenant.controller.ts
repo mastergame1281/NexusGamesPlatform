@@ -48,6 +48,22 @@ export class TenantController {
     }));
   }
 
+  @Get('by-domain/:domain')
+  @Public()
+  @ApiOperation({ summary: 'Get tenant by custom domain (for frontend domain lookup)' })
+  @ApiResponse({ status: 200, description: 'Returns tenant info for the domain' })
+  @ApiResponse({ status: 404, description: 'Domain not found' })
+  async findByDomain(@Param('domain') domain: string) {
+    const tenantDomain = await this.domainService.findByDomain(domain);
+    const tenant = await this.tenantService.findOne(tenantDomain.tenantId);
+    return {
+      tenantId: tenant.id,
+      slug: tenant.slug,
+      name: tenant.name,
+      customDomain: domain,
+    };
+  }
+
   @Get()
   @Permissions(['tenant:read:global', 'tenant:read:tenant'], false)
   @ApiOperation({ summary: 'Get all tenants' })
@@ -67,6 +83,46 @@ export class TenantController {
   @ApiResponse({ status: 404, description: 'Tenant not found' })
   async findOne(@Param('id') id: string) {
     return this.tenantService.findOne(id);
+  }
+
+  @Get(':id/public')
+  @Public()
+  @ApiOperation({ summary: 'Get public tenant configuration (no auth required, for theming)' })
+  @ApiResponse({ status: 200, description: 'Returns public tenant config with theme' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  async findOnePublic(@Param('id') id: string) {
+    const tenant = await this.tenantService.findOne(id);
+    let branding = null;
+    try {
+      branding = await this.tenantService.getBranding(id);
+    } catch {
+      // Branding might not exist yet, use defaults
+    }
+
+    // Get primary custom domain
+    const domains = await this.domainService.findByTenantId(id);
+    const primaryDomain = domains.find(d => d.isPrimary && !d.isSubdomain);
+
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      slug: tenant.slug,
+      status: tenant.status,
+      subdomain: tenant.subdomain,
+      customDomain: primaryDomain?.domain || null,
+      theme: branding ? {
+        colors: branding.colors || {},
+        typography: branding.typography || {},
+        assets: {
+          logoUrl: branding.logoUrl || null,
+          logoDarkUrl: branding.logoDarkUrl || null,
+          faviconUrl: branding.faviconUrl || null,
+          bannerUrl: branding.bannerUrl || null,
+        },
+        borderRadius: branding.layout?.borderRadius || '8px',
+      } : null,
+      features: tenant.resourceLimits?.features || [],
+    };
   }
 
   @Get('slug/:slug')

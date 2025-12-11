@@ -42,6 +42,16 @@ export class UserRepository {
       .getOne();
   }
 
+  /**
+   * Find user by email globally (without tenant filter)
+   * Used for cross-tenant login validation
+   */
+  async findByEmailGlobally(email: string): Promise<User | null> {
+    return this.repository.findOne({
+      where: { email },
+    });
+  }
+
   async create(userData: Partial<User>): Promise<User> {
     const user = this.repository.create(userData);
     return this.repository.save(user);

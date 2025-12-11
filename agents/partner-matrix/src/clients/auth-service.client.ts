@@ -161,25 +161,27 @@ export class AuthServiceClient {
         },
       );
 
-      // Transform IntrospectionResult to TokenValidationResponse
-      if (!introspectionResult.active) {
+      // Transform introspection response to TokenValidationResponse
+      // Auth-service returns { valid: boolean, payload?: {...}, error?: string }
+      if (!introspectionResult.valid) {
         return {
           valid: false,
-          error: 'Token is not active',
+          error: introspectionResult.error || 'Token is not valid',
         };
       }
 
-      this.logger.debug(`Token validated for user: ${introspectionResult.sub}`);
+      const payload = introspectionResult.payload;
+      this.logger.debug(`Token validated for user: ${payload?.sub}, tenantId: ${payload?.tenantId}`);
 
       return {
         valid: true,
         payload: {
-          sub: introspectionResult.sub,
-          email: introspectionResult.email,
-          type: introspectionResult.type as 'player' | 'admin' | 'affiliate' | 'service',
-          tenantId: introspectionResult.tenantId,
-          roles: introspectionResult.roles,
-          permissions: introspectionResult.permissions,
+          sub: payload.sub,
+          email: payload.email,
+          type: payload.type as 'player' | 'admin' | 'affiliate' | 'service',
+          tenantId: payload.tenantId,
+          roles: payload.roles,
+          permissions: payload.permissions,
         },
       };
     } catch (error) {
