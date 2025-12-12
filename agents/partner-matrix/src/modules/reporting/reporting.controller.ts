@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -6,7 +6,7 @@ import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
 
 interface AuthenticatedRequest extends Request {
-  user?: { sub: string; tenantId?: string; };
+  user?: { sub: string; tenantId?: string; type?: string; };
 }
 
 @ApiTags('reports')
@@ -24,10 +24,20 @@ export class ReportingController {
     return tenantId;
   }
 
+  private verifyAffiliateAccess(req: AuthenticatedRequest, affiliateId: string): void {
+    // Admins can access any affiliate in their tenant
+    if (req.user?.type === 'admin') return;
+    // Affiliates can only access their own data
+    if (req.user?.sub !== affiliateId) {
+      throw new ForbiddenException('Access denied: You can only access your own data');
+    }
+  }
+
   @Get('dashboard/:affiliateId')
   @ApiOperation({ summary: 'Get affiliate dashboard' })
   getDashboard(@Req() req: AuthenticatedRequest, @Param('affiliateId') affiliateId: string) {
     const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
     return this.dashboardService.getAffiliateDashboard(tenantId, affiliateId);
   }
 
@@ -36,18 +46,33 @@ export class ReportingController {
   getPlayerReport(
     @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('status') status?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+
+    // Default to last 30 days if dates not provided
+    const now = new Date();
+    const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const defaultEnd = now;
+
+    const parsedStartDate = startDate ? new Date(startDate) : defaultStart;
+    const parsedEndDate = endDate ? new Date(endDate) : defaultEnd;
+
+    // Validate dates
+    if (isNaN(parsedStartDate.getTime()) || isNaN(parsedEndDate.getTime())) {
+      throw new BadRequestException('Invalid date format. Use ISO 8601 format (YYYY-MM-DD)');
+    }
+
     return this.reportingService.getPlayerReport(
       tenantId,
       affiliateId,
-      new Date(startDate),
-      new Date(endDate),
+      parsedStartDate,
+      parsedEndDate,
       {
         status,
         page: page ? parseInt(page, 10) : 1,
@@ -64,6 +89,7 @@ export class ReportingController {
     @Param('period') period: string,
   ) {
     const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
     return this.reportingService.getCommissionReport(tenantId, affiliateId, period);
   }
 
@@ -75,6 +101,7 @@ export class ReportingController {
     @Param('period') period: string,
   ) {
     const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
     return this.reportingService.getPerformanceMetrics(tenantId, affiliateId, period);
   }
 }

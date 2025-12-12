@@ -1,6 +1,7 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-local';
+import { Request } from 'express';
 import { AuthService } from '../auth.service';
 
 @Injectable()
@@ -9,11 +10,17 @@ export class LocalStrategy extends PassportStrategy(Strategy) {
     super({
       usernameField: 'email',
       passwordField: 'password',
+      passReqToCallback: true,
     });
   }
 
-  async validate(email: string, password: string) {
-    const affiliate = await this.authService.validateAffiliate(email, password);
+  async validate(req: Request, email: string, password: string) {
+    const tenantId = req.headers['x-tenant-id'] as string;
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID required in X-Tenant-ID header');
+    }
+
+    const affiliate = await this.authService.validateAffiliate(email, password, tenantId);
 
     if (!affiliate) {
       throw new UnauthorizedException('Invalid email or password');

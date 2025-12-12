@@ -55,17 +55,23 @@ export class AuthService {
     private authServiceClient: AuthServiceClient,
   ) {}
 
-  async validateAffiliate(email: string, password: string): Promise<Affiliate | null> {
+  async validateAffiliate(email: string, password: string, tenantId: string): Promise<Affiliate | null> {
+    // Find affiliate by email AND tenant (case-insensitive email)
     const affiliate = await this.prisma.affiliate.findFirst({
-      where: { contactEmail: email },
+      where: {
+        tenantId,
+        contactEmail: { equals: email, mode: 'insensitive' },
+      },
     });
 
     if (!affiliate || !affiliate.passwordHash) {
+      this.logger.warn(`Login failed: affiliate not found for ${email} in tenant ${tenantId}`);
       return null;
     }
 
     const isValid = await bcrypt.compare(password, affiliate.passwordHash);
     if (!isValid) {
+      this.logger.warn(`Login failed: invalid password for ${email} in tenant ${tenantId}`);
       return null;
     }
 
@@ -73,13 +79,15 @@ export class AuthService {
       throw new UnauthorizedException('Account is not active. Please contact support.');
     }
 
+    this.logger.log(`Affiliate ${affiliate.id} validated successfully for tenant ${tenantId}`);
     return affiliate;
   }
 
   async login(affiliate: Affiliate, password: string): Promise<LoginResponse> {
+    const tenantId = affiliate.tenantId || 'default';
     try {
       // Login via auth-service to get valid tokens
-      const authResponse = await this.authServiceClient.login(affiliate.contactEmail, password);
+      const authResponse = await this.authServiceClient.login(affiliate.contactEmail, password, tenantId);
 
       return {
         accessToken: authResponse.accessToken,
@@ -94,6 +102,40 @@ export class AuthService {
         },
       };
     } catch (error) {
+      // If auth-service login fails, try to sync affiliate and retry
+      if (error.response?.status === 401 && affiliate.passwordHash) {
+        this.logger.warn(`Auth-service login failed, attempting to sync affiliate ${affiliate.id}`);
+        try {
+          await this.authServiceClient.syncUser({
+            id: affiliate.id,
+            email: affiliate.contactEmail,
+            username: affiliate.contactEmail,
+            passwordHash: affiliate.passwordHash,
+            type: 'affiliate',
+            status: affiliate.status.toLowerCase(),
+            tenantId: affiliate.tenantId || 'default',
+            metadata: { affiliateCode: affiliate.code, companyName: affiliate.companyName },
+          });
+          this.logger.log(`Synced affiliate ${affiliate.id} to auth-service, retrying login`);
+
+          // Retry login after sync
+          const authResponse = await this.authServiceClient.login(affiliate.contactEmail, password, tenantId);
+          return {
+            accessToken: authResponse.accessToken,
+            refreshToken: authResponse.refreshToken,
+            expiresIn: authResponse.expiresIn,
+            affiliate: {
+              id: affiliate.id,
+              code: affiliate.code,
+              companyName: affiliate.companyName,
+              type: affiliate.type,
+              status: affiliate.status,
+            },
+          };
+        } catch (syncError) {
+          this.logger.error(`Failed to sync affiliate: ${syncError.message}`);
+        }
+      }
       this.logger.error(`Auth-service login failed: ${error.message}`);
       throw new UnauthorizedException('Authentication failed');
     }

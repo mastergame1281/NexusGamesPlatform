@@ -85,13 +85,17 @@ export class AuthServiceClient {
   /**
    * Login via auth-service
    */
-  async login(email: string, password: string): Promise<AuthLoginResponse> {
+  async login(email: string, password: string, tenantId?: string): Promise<AuthLoginResponse> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (tenantId) {
+      headers['x-tenant-id'] = tenantId;
+    }
     const result = await firstValueFrom(
       this.httpService.post(
         `${this.config.baseUrl}/api/v1/auth/login`,
         { email, password },
         {
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           timeout: this.config.timeout,
         },
       ),
