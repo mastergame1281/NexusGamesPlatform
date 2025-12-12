@@ -16,7 +16,19 @@ async function bootstrap() {
   );
 
   // Enable CORS
-  app.enableCors();
+  app.enableCors({
+    origin: true,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
+  });
 
   // Set global prefix
   app.setGlobalPrefix('v1/api');

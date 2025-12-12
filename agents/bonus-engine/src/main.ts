@@ -34,7 +34,23 @@ async function bootstrap() {
     console.log('⚠️ KAFKA_BROKER not configured - running without Kafka');
   }
 
-  app.enableCors();
+  app.enableCors({
+    origin: true,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'X-Consumer-Custom-Id',
+      'X-Consumer-Username',
+      'X-User-Roles',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
+    exposedHeaders: ['X-Tenant-Id'],
+  });
 
   if (kafkaBroker) {
     await app.startAllMicroservices();

@@ -11,7 +11,19 @@ async function bootstrap() {
   );
 
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
-  app.enableCors();
+  app.enableCors({
+    origin: true,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
+  });
 
   const config = new DocumentBuilder()
     .setTitle('Game Catalog Service')

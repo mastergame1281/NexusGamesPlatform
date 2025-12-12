@@ -12,6 +12,15 @@ async function bootstrap() {
   app.enableCors({
     origin: true,
     credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
   });
 
   // Global prefix (without versioning to simplify routing)
