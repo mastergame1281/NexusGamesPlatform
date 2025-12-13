@@ -16,6 +16,7 @@ import { TenantModule } from './modules/tenant/tenant.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 
 // Config
 import { databaseConfig } from './config/database.config';
@@ -67,6 +68,7 @@ import { HealthController } from './health.controller';
     AuditModule,
     InternalModule,
     AdminModule,
+    ReconciliationModule,
   ],
   controllers: [HealthController],
 })

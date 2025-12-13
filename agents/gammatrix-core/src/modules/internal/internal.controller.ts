@@ -106,6 +106,23 @@ export class InternalController {
   }
 
   /**
+   * Get all player IDs for reconciliation
+   * GET /api/v1/internal/players/ids
+   */
+  @Get('players/ids')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get all player IDs',
+    description: 'Returns all player IDs for auth-service reconciliation',
+  })
+  @ApiResponse({ status: 200, description: 'Player IDs returned' })
+  async getAllPlayerIds() {
+    this.logger.debug('Fetching all player IDs for reconciliation');
+    const ids = await this.internalService.getAllPlayerIds();
+    return { ids, count: ids.length };
+  }
+
+  /**
    * Health check
    * GET /api/v1/internal/health
    */

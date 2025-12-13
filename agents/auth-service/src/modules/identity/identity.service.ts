@@ -67,7 +67,12 @@ export class IdentityService {
   }
 
   /**
-   * Register new user with domain service integration
+   * Register new user with domain service integration (Saga Pattern)
+   *
+   * Steps:
+   * 1. Create user in auth-service
+   * 2. Create domain record in gammatrix-core/partner-matrix (with retry)
+   * 3. On failure: compensate by deleting auth user
    */
   async register(dto: RegisterDto, ip: string) {
     const tenantId = dto.tenantId || 'default';
@@ -91,7 +96,7 @@ export class IdentityService {
     // Hash password
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    // Create user in auth-service (source of truth)
+    // SAGA STEP 1: Create user in auth-service (source of truth)
     const user = await this.userRepository.create({
       email: dto.email,
       username: dto.username || dto.email.split('@')[0],
@@ -102,15 +107,16 @@ export class IdentityService {
       metadata: dto.metadata || {},
     });
 
-    this.logger.log(`User registered in auth-service: ${dto.email} (${user.id}) type=${dto.type}`);
+    this.logger.log(`[SAGA] Step 1 complete: User created in auth-service: ${dto.email} (${user.id}) type=${dto.type}`);
 
-    // Call domain service to create domain-specific record
+    // SAGA STEP 2: Create domain-specific record with retry
     try {
-      await this.createDomainRecord(user.id, dto, tenantId, ip);
+      await this.createDomainRecordWithRetry(user.id, dto, tenantId, ip);
+      this.logger.log(`[SAGA] Step 2 complete: Domain record created for ${user.id}`);
     } catch (error) {
-      // Rollback: delete user from auth-service if domain creation fails
-      this.logger.error(`Domain service creation failed, rolling back: ${error.message}`);
-      await this.userRepository.delete(user.id);
+      // SAGA COMPENSATION: Rollback auth user creation
+      this.logger.error(`[SAGA] Step 2 failed: ${error.message}. Starting compensation...`);
+      await this.compensateUserCreation(user.id, dto.email);
       throw new BadRequestException(`Failed to create ${dto.type} profile: ${error.message}`);
     }
 
@@ -123,6 +129,8 @@ export class IdentityService {
       roles: user.roles || roles,
     });
 
+    this.logger.log(`[SAGA] Registration complete for ${dto.email}`);
+
     return {
       ...tokens,
       user: {
@@ -133,6 +141,57 @@ export class IdentityService {
         tenantId: user.tenantId,
       },
     };
+  }
+
+  /**
+   * Compensate failed registration by deleting auth user
+   */
+  private async compensateUserCreation(userId: string, email: string): Promise<void> {
+    try {
+      await this.userRepository.delete(userId);
+      this.logger.log(`[SAGA] Compensation successful: deleted auth user ${userId}`);
+    } catch (compensationError) {
+      // Critical: compensation failed, we have an orphaned user
+      this.logger.error(
+        `[SAGA] CRITICAL: Compensation failed for user ${userId} (${email}). ` +
+        `Orphaned auth user exists. Error: ${compensationError.message}. ` +
+        `Manual cleanup required or wait for reconciliation job.`
+      );
+      // Don't throw - let the original error propagate
+    }
+  }
+
+  /**
+   * Create domain record with retry logic
+   */
+  private async createDomainRecordWithRetry(
+    userId: string,
+    dto: RegisterDto,
+    tenantId: string,
+    ip: string,
+    maxRetries = 3,
+  ): Promise<void> {
+    let lastError: Error;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.createDomainRecord(userId, dto, tenantId, ip);
+        return; // Success
+      } catch (error) {
+        lastError = error;
+        this.logger.warn(
+          `[SAGA] Domain record creation attempt ${attempt}/${maxRetries} failed: ${error.message}`
+        );
+
+        if (attempt < maxRetries) {
+          // Exponential backoff: 500ms, 1000ms, 2000ms
+          const delay = Math.pow(2, attempt - 1) * 500;
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+
+    throw lastError;
   }
 
   /**
@@ -202,10 +261,12 @@ export class IdentityService {
   }
 
   /**
-   * Login user
+   * Login user with account lockout protection
    */
   async login(dto: LoginDto, ip: string, userAgent: string) {
     const tenantId = dto.tenantId || 'default';
+    const MAX_FAILED_ATTEMPTS = 5;
+    const LOCKOUT_DURATION_MINUTES = 30;
 
     // Find user by email (search in requested tenant first, then globally)
     let user = await this.userRepository.findByEmailOrUsername(
@@ -229,6 +290,15 @@ export class IdentityService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    // Check if account is locked
+    const lockoutStatus = await this.userRepository.checkAccountLockout(user.id);
+    if (lockoutStatus.isLocked) {
+      this.logger.warn(`Locked account login attempt: ${dto.email} (locked for ${lockoutStatus.remainingMinutes} more minutes)`);
+      throw new UnauthorizedException(
+        `Account is locked due to multiple failed login attempts. Please try again in ${lockoutStatus.remainingMinutes} minutes or reset your password.`,
+      );
+    }
+
     // Validate tenant isolation (reject if user's tenant doesn't match requested tenant)
     if (user.tenantId !== 'default' && tenantId !== 'default' && user.tenantId !== tenantId) {
       this.logger.warn(`Tenant mismatch: user ${user.id} (tenant: ${user.tenantId}) attempted login from tenant ${tenantId}`);
@@ -245,6 +315,22 @@ export class IdentityService {
     );
 
     if (!isPasswordValid) {
+      // Increment failed attempts and check for lockout
+      const lockResult = await this.userRepository.incrementFailedLoginAttempts(
+        user.id,
+        MAX_FAILED_ATTEMPTS,
+        LOCKOUT_DURATION_MINUTES,
+      );
+
+      this.logger.warn(`Failed login attempt for ${dto.email}: attempt ${lockResult.failedAttempts}/${MAX_FAILED_ATTEMPTS}`);
+
+      if (lockResult.isLocked) {
+        this.logger.warn(`Account locked: ${dto.email} after ${lockResult.failedAttempts} failed attempts`);
+        throw new UnauthorizedException(
+          `Account locked due to multiple failed login attempts. Please try again in ${LOCKOUT_DURATION_MINUTES} minutes or reset your password.`,
+        );
+      }
+
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -254,6 +340,9 @@ export class IdentityService {
         `Account is ${user.status}. Please contact support.`,
       );
     }
+
+    // Reset failed attempts on successful login
+    await this.userRepository.resetFailedLoginAttempts(user.id);
 
     // Update last login
     await this.userRepository.updateLastLogin(user.id, ip);
@@ -288,10 +377,12 @@ export class IdentityService {
   }
 
   /**
-   * Admin Login - validates user is an admin type
+   * Admin Login - validates user is an admin type with account lockout protection
    */
   async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
     const tenantId = dto.tenantId || 'default';
+    const MAX_FAILED_ATTEMPTS = 5;
+    const LOCKOUT_DURATION_MINUTES = 30;
 
     // Find user by email (search in requested tenant first, then globally)
     let user = await this.userRepository.findByEmailOrUsername(
@@ -313,6 +404,15 @@ export class IdentityService {
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Check if account is locked
+    const lockoutStatus = await this.userRepository.checkAccountLockout(user.id);
+    if (lockoutStatus.isLocked) {
+      this.logger.warn(`Locked admin account login attempt: ${dto.email} (locked for ${lockoutStatus.remainingMinutes} more minutes)`);
+      throw new UnauthorizedException(
+        `Account is locked due to multiple failed login attempts. Please try again in ${lockoutStatus.remainingMinutes} minutes or contact your administrator.`,
+      );
     }
 
     // Verify user is an admin
@@ -337,6 +437,22 @@ export class IdentityService {
     );
 
     if (!isPasswordValid) {
+      // Increment failed attempts and check for lockout
+      const lockResult = await this.userRepository.incrementFailedLoginAttempts(
+        user.id,
+        MAX_FAILED_ATTEMPTS,
+        LOCKOUT_DURATION_MINUTES,
+      );
+
+      this.logger.warn(`Failed admin login attempt for ${dto.email}: attempt ${lockResult.failedAttempts}/${MAX_FAILED_ATTEMPTS}`);
+
+      if (lockResult.isLocked) {
+        this.logger.warn(`Admin account locked: ${dto.email} after ${lockResult.failedAttempts} failed attempts`);
+        throw new UnauthorizedException(
+          `Account locked due to multiple failed login attempts. Please try again in ${LOCKOUT_DURATION_MINUTES} minutes or contact your administrator.`,
+        );
+      }
+
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -346,6 +462,9 @@ export class IdentityService {
         `Account is ${user.status}. Please contact support.`,
       );
     }
+
+    // Reset failed attempts on successful login
+    await this.userRepository.resetFailedLoginAttempts(user.id);
 
     // Update last login
     await this.userRepository.updateLastLogin(user.id, ip);

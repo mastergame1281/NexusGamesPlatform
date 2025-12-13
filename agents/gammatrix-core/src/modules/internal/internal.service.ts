@@ -105,4 +105,15 @@ export class InternalService {
       status: player.status,
     };
   }
+
+  /**
+   * Get all player IDs for reconciliation with auth-service
+   */
+  async getAllPlayerIds(): Promise<string[]> {
+    const players = await this.playerRepo.find({
+      select: ['id'],
+      where: { deletedAt: null },
+    });
+    return players.map(p => p.id);
+  }
 }
