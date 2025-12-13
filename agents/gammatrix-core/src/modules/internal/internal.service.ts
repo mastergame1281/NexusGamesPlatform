@@ -1,6 +1,6 @@
 import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { Player, PlayerStatus } from '../player/entities/player.entity';
 import { WalletService } from '../wallet/wallet.service';
 import { WalletType } from '../wallet/entities/wallet.entity';
@@ -112,7 +112,7 @@ export class InternalService {
   async getAllPlayerIds(): Promise<string[]> {
     const players = await this.playerRepo.find({
       select: ['id'],
-      where: { deletedAt: null },
+      where: { deletedAt: IsNull() },
     });
     return players.map(p => p.id);
   }

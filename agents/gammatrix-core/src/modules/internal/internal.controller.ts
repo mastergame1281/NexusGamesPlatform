@@ -51,6 +51,24 @@ export class InternalController {
   }
 
   /**
+   * Get all player IDs for reconciliation
+   * GET /api/v1/internal/players/ids
+   * NOTE: Static routes MUST come before parameterized routes
+   */
+  @Get('players/ids')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get all player IDs',
+    description: 'Returns all player IDs for auth-service reconciliation',
+  })
+  @ApiResponse({ status: 200, description: 'Player IDs returned' })
+  async getAllPlayerIds() {
+    this.logger.debug('Fetching all player IDs for reconciliation');
+    const ids = await this.internalService.getAllPlayerIds();
+    return { ids, count: ids.length };
+  }
+
+  /**
    * Get player by ID
    * GET /api/v1/internal/players/:playerId
    */
@@ -103,23 +121,6 @@ export class InternalController {
     }
 
     return claims;
-  }
-
-  /**
-   * Get all player IDs for reconciliation
-   * GET /api/v1/internal/players/ids
-   */
-  @Get('players/ids')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Get all player IDs',
-    description: 'Returns all player IDs for auth-service reconciliation',
-  })
-  @ApiResponse({ status: 200, description: 'Player IDs returned' })
-  async getAllPlayerIds() {
-    this.logger.debug('Fetching all player IDs for reconciliation');
-    const ids = await this.internalService.getAllPlayerIds();
-    return { ids, count: ids.length };
   }
 
   /**
