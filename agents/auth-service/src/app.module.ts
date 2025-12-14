@@ -17,6 +17,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
+import { KycModule } from './modules/kyc/kyc.module';
 
 // Config
 import { databaseConfig } from './config/database.config';
@@ -69,6 +70,7 @@ import { HealthController } from './health.controller';
     InternalModule,
     AdminModule,
     ReconciliationModule,
+    KycModule,
   ],
   controllers: [HealthController],
 })

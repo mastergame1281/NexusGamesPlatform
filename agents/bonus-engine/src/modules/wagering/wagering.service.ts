@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -6,6 +6,7 @@ import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
 import { Bonus } from '../bonus/entities/bonus.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
+import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 
 interface BetEvent {
   playerId: string;
@@ -47,6 +48,8 @@ export class WageringService {
     private bonusRepo: Repository<Bonus>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
+    @Optional() @Inject(forwardRef(() => AbusePreventionService))
+    private abusePreventionService?: AbusePreventionService,
   ) {}
 
   async processBet(event: BetEvent): Promise<void> {
@@ -61,6 +64,25 @@ export class WageringService {
     if (!activeBonuses.length) return;
 
     for (const playerBonus of activeBonuses) {
+      // ABUSE PREVENTION: Validate bet against bonus rules
+      if (this.abusePreventionService) {
+        const validation = await this.abusePreventionService.validateWageringBet(
+          playerBonus.bonusId,
+          event.playerId,
+          playerBonus.tenantId,
+          event.betAmount,
+          event.gameId,
+        );
+
+        if (!validation.isValid) {
+          this.logger.warn(
+            `Bet validation failed for player ${event.playerId}: ${validation.reason}`,
+          );
+          // Skip processing this bet for wagering - it's invalid
+          continue;
+        }
+      }
+
       const contributionRate = this.getContributionRate(
         event.gameCategory,
         playerBonus.bonus.gameContributions,
@@ -69,6 +91,7 @@ export class WageringService {
       const wageringContribution = (event.betAmount * contributionRate) / 100;
 
       const transaction = this.transactionRepo.create({
+        tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
         playerId: event.playerId,
         gameId: event.gameId,
@@ -234,6 +257,7 @@ export class WageringService {
       if (wageringContribution === 0) continue;
 
       const transaction = this.transactionRepo.create({
+        tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
         playerId: input.playerId,
         gameId: input.gameId || 'unknown',

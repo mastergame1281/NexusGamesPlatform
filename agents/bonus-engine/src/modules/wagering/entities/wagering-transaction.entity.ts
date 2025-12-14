@@ -1,4 +1,5 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index, ManyToOne, JoinColumn } from 'typeorm';
+import { PlayerBonus } from '../../bonus/entities/player-bonus.entity';
 
 @Entity('wagering_transactions')
 @Index('idx_wagering_tx_tenant', ['tenantId'])
@@ -12,6 +13,10 @@ export class WageringTransaction {
 
   @Column()
   playerBonusId: string;
+
+  @ManyToOne(() => PlayerBonus)
+  @JoinColumn({ name: 'playerBonusId' })
+  playerBonus?: PlayerBonus;
 
   @Column()
   playerId: string;

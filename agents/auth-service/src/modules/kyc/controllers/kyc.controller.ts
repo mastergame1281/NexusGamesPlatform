@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { KycService } from '../services/kyc.service';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import {
   InitiateVerificationDto,
   SubmitDocumentDto,
@@ -51,11 +52,11 @@ export class KycController {
   })
   async initiateVerification(
     @Body() dto: InitiateVerificationDto,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<VerificationResponseDto> {
-    this.logger.log(`Player ${req['user'].id} initiating ${dto.verificationType} verification`);
+    this.logger.log(`Player ${playerId} initiating ${dto.verificationType} verification`);
 
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     const verification = await this.kycService.initiateVerification(
@@ -86,11 +87,11 @@ export class KycController {
   })
   async submitDocument(
     @Body() dto: SubmitDocumentDto,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<DocumentResponseDto> {
-    this.logger.log(`Player ${req['user'].id} submitting ${dto.documentType} document`);
+    this.logger.log(`Player ${playerId} submitting ${dto.documentType} document`);
 
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     const document = await this.kycService.submitDocument(
@@ -123,8 +124,10 @@ export class KycController {
     description: 'Verification statuses retrieved',
     type: [VerificationResponseDto],
   })
-  async getVerificationStatus(@Req() req: Request): Promise<VerificationResponseDto[]> {
-    const playerId = req['user'].id;
+  async getVerificationStatus(
+    @CurrentUser('sub') playerId: string,
+    @Req() req: Request,
+  ): Promise<VerificationResponseDto[]> {
     const tenantId = req['tenantId'] || 'default';
 
     const verifications = await this.kycService.getVerificationStatus(playerId, tenantId);
@@ -148,9 +151,9 @@ export class KycController {
   })
   async getVerificationById(
     @Param('verificationId') verificationId: string,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<VerificationResponseDto> {
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     const verification = await this.kycService.getVerificationStatus(
@@ -177,9 +180,9 @@ export class KycController {
   })
   async checkVerificationLevel(
     @Body() dto: CheckVerificationLevelDto,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<VerificationStatusResponseDto> {
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     const isVerified = await this.kycService.isVerified(playerId, tenantId, dto.level);
@@ -205,8 +208,10 @@ export class KycController {
   @Get('level')
   @ApiOperation({ summary: 'Get current KYC level for player' })
   @ApiResponse({ status: 200, description: 'Current KYC level' })
-  async getCurrentLevel(@Req() req: Request) {
-    const playerId = req['user'].id;
+  async getCurrentLevel(
+    @CurrentUser('sub') playerId: string,
+    @Req() req: Request,
+  ) {
     const tenantId = req['tenantId'] || 'default';
 
     const currentLevel = await this.kycService.getCurrentLevel(playerId, tenantId);
@@ -227,8 +232,10 @@ export class KycController {
     description: 'Documents retrieved',
     type: [DocumentResponseDto],
   })
-  async getPlayerDocuments(@Req() req: Request): Promise<DocumentResponseDto[]> {
-    const playerId = req['user'].id;
+  async getPlayerDocuments(
+    @CurrentUser('sub') playerId: string,
+    @Req() req: Request,
+  ): Promise<DocumentResponseDto[]> {
     const tenantId = req['tenantId'] || 'default';
 
     const documents = await this.kycService.getPlayerDocuments(playerId, tenantId);
@@ -249,9 +256,9 @@ export class KycController {
   })
   async pepScreening(
     @Body() dto: PepScreeningDto,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<PepScreeningResponseDto> {
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     return this.kycService.performPepScreening(playerId, tenantId, {
@@ -275,9 +282,9 @@ export class KycController {
   })
   async sanctionsScreening(
     @Body() dto: SanctionsScreeningDto,
+    @CurrentUser('sub') playerId: string,
     @Req() req: Request,
   ): Promise<SanctionsScreeningResponseDto> {
-    const playerId = req['user'].id;
     const tenantId = req['tenantId'] || 'default';
 
     return this.kycService.performSanctionsScreening(playerId, tenantId, {

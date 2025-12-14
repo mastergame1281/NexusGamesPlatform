@@ -21,6 +21,8 @@ import { WithdrawalApprovalModule } from './modules/withdrawal-approval/withdraw
 import { ProviderHealthModule } from './modules/provider-health/provider-health.module';
 import { DisputesModule } from './modules/disputes/disputes.module';
 import { PlayerLimitsModule } from './modules/player-limits/player-limits.module';
+import { AMLModule } from './modules/aml/aml.module';
+import { PaymentOrchestrationModule } from './modules/payment-orchestration/payment-orchestration.module';
 import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
@@ -89,6 +91,8 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
     WithdrawalApprovalModule,
     ProviderHealthModule,
     DisputesModule,
+    AMLModule,
+    PaymentOrchestrationModule,
   ],
   providers: [
     {

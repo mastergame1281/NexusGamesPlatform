@@ -13,6 +13,7 @@ import { AffiliateModule } from './modules/affiliate/affiliate.module';
 import { AgentModule } from './modules/agent/agent.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
+import { PostbackModule } from './modules/postback/postback.module';
 import { CommissionModule } from './modules/commission/commission.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
@@ -25,6 +26,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
 import { InternalModule } from './modules/internal/internal.module';
+import { AuditModule } from './modules/audit/audit.module';
 
 // Auth Components
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -84,6 +86,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     AffiliateModule,
     AgentModule,
     TrackingModule,
+    PostbackModule,
     CommissionModule,
     MarketingModule,
     ReportingModule,
@@ -95,6 +98,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     AdminModule,
     KafkaModule,
     InternalModule,
+    AuditModule,
   ],
   providers: [
     // Auth Infrastructure

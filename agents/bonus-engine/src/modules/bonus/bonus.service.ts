@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, Optional, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional, ForbiddenException, ConflictException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThan, In, Not } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -7,6 +7,7 @@ import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { KafkaService } from '../../shared/kafka/kafka.service';
+import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 import dayjs from 'dayjs';
 
 export interface BonusFilters {
@@ -32,6 +33,8 @@ export class BonusService {
     private playerBonusRepo: Repository<PlayerBonus>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
+    @Optional() @Inject(forwardRef(() => AbusePreventionService))
+    private abusePreventionService?: AbusePreventionService,
   ) {}
 
   /**
@@ -203,6 +206,14 @@ export class BonusService {
 
     if (existingClaim) {
       throw new ConflictException('Player already has this bonus');
+    }
+
+    // ABUSE PREVENTION: Check bonus stacking
+    if (this.abusePreventionService) {
+      const stackingCheck = await this.abusePreventionService.canClaimBonus(dto.playerId, tenantId);
+      if (!stackingCheck.isValid) {
+        throw new BadRequestException(stackingCheck.reason);
+      }
     }
 
     // Check eligibility criteria

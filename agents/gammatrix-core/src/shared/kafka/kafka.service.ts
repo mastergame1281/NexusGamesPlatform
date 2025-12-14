@@ -26,6 +26,14 @@ export enum KafkaTopics {
   BET_REFUNDED = 'gammatrix.bet.refunded',
   ROUND_STARTED = 'gammatrix.round.started',
   ROUND_SETTLED = 'gammatrix.round.settled',
+  // Player Limits events (GLI-19 §2.5)
+  PLAYER_LIMIT_SET = 'gammatrix.player.limit_set',
+  PLAYER_LIMIT_DECREASED = 'gammatrix.player.limit_decreased',
+  PLAYER_LIMIT_INCREASE_REQUESTED = 'gammatrix.player.limit_increase_requested',
+  PLAYER_LIMIT_INCREASED = 'gammatrix.player.limit_increased',
+  PLAYER_LIMIT_CHECKED = 'gammatrix.player.limit_checked',
+  PLAYER_LIMIT_REQUEST_CANCELLED = 'gammatrix.player.limit_request_cancelled',
+  PLAYER_LIMIT_SET_BY_ADMIN = 'gammatrix.player.limit_set_by_admin',
 }
 
 @Injectable()

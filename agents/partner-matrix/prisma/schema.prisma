@@ -113,6 +113,7 @@ model Affiliate {
   payments        Payment[]
   messages        Message[]
   notifications   Notification[]
+  postbackLogs    PostbackLog[]   @relation("PostbackLogs")
 
   @@unique([tenantId, code])  // Unique affiliate code per tenant
   @@index([tenantId])
@@ -603,26 +604,50 @@ model FraudLog {
   @@map("fraud_logs")
 }
 
+enum AuditLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
 model AuditLog {
-  id          String   @id @default(uuid())
-  tenantId    String?  @map("tenant_id")  // Tenant isolation
+  id            String      @id @default(uuid())
+  tenantId      String      @map("tenant_id")  // Tenant isolation (required for GLI-19)
 
-  entityType  String   @map("entity_type")
-  entityId    String   @map("entity_id")
+  action        String      // AffiliateAuditAction enum value
+  level         AuditLevel  @default(INFO)
 
-  action      String
-  userId      String?  @map("user_id")
+  entityType    String      @map("entity_type")
+  entityId      String      @map("entity_id")
 
-  before      Json?
-  after       Json?
+  userId        String?     @map("user_id")      // Actor performing action
+  targetUserId  String?     @map("target_user_id") // Subject of action
+  affiliateId   String?     @map("affiliate_id")
 
-  ipAddress   String?  @map("ip_address")
-  userAgent   String?  @map("user_agent")
+  requestId     String?     @map("request_id")   // For request tracing
+  sessionId     String?     @map("session_id")
 
-  createdAt   DateTime @default(now()) @map("created_at")
+  previousState Json?       @map("previous_state")
+  newState      Json?       @map("new_state")
+  metadata      Json?
+
+  ipAddress     String?     @map("ip_address")
+  userAgent     String?     @map("user_agent")
+  country       String?
+  city          String?
+
+  description   String?
+  success       Boolean     @default(true)
+
+  createdAt     DateTime    @default(now()) @map("created_at")
 
   @@index([tenantId])
+  @@index([tenantId, action])
+  @@index([tenantId, affiliateId])
+  @@index([userId, createdAt])
   @@index([entityType, entityId])
+  @@index([requestId])
   @@index([createdAt])
   @@map("audit_logs")
 }
@@ -657,6 +682,8 @@ model PostbackLog {
   tenantId    String   @map("tenant_id")  // Tenant isolation
 
   affiliateId String   @map("affiliate_id")
+  affiliate   Affiliate? @relation("PostbackLogs", fields: [affiliateId], references: [id])
+
   event       String
   url         String
   status      String   // SUCCESS, FAILED, PENDING

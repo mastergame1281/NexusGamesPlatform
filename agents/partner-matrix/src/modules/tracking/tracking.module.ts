@@ -6,7 +6,6 @@ import { AttributionService } from './attribution.service';
 import { TrackingController } from './tracking.controller';
 import { ClickTrackingService } from './click-tracking.service';
 import { ImpressionTrackingService } from './impression-tracking.service';
-import { PostbackService } from './postback.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 
 @Module({
@@ -16,9 +15,6 @@ import { PrismaModule } from '../../prisma/prisma.module';
     BullModule.registerQueue({
       name: 'tracking',
     }),
-    BullModule.registerQueue({
-      name: 'postback',
-    }),
   ],
   controllers: [TrackingController],
   providers: [
@@ -26,8 +22,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
     AttributionService,
     ClickTrackingService,
     ImpressionTrackingService,
-    PostbackService,
   ],
-  exports: [TrackingService, AttributionService, PostbackService],
+  exports: [TrackingService, AttributionService],
 })
 export class TrackingModule {}

@@ -152,6 +152,35 @@ export class PragmaticAdapter extends BaseProviderAdapter {
     };
   }
 
+  async getRoundHistory(startDate: Date, endDate: Date): Promise<any[]> {
+    try {
+      const response = await this.request<any>('POST', '/reports/round-history', {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString()
+      }, {
+        'X-Auth-Token': this.authToken
+      });
+
+      if (!response?.rounds) {
+        return [];
+      }
+
+      return response.rounds.map((round: any) => ({
+        roundId: round.roundID,
+        playerId: round.playerID,
+        gameId: round.gameID,
+        totalBet: parseFloat(round.betAmount || '0'),
+        totalWin: parseFloat(round.winAmount || '0'),
+        currency: round.currency,
+        status: round.status,
+        timestamp: new Date(round.timestamp)
+      }));
+    } catch (error) {
+      console.error('Failed to fetch round history from Pragmatic:', error.message);
+      return [];
+    }
+  }
+
   private mapGameType(typeDescription: string): string {
     const mapping: Record<string, string> = {
       'Video Slots': 'slot',

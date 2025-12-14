@@ -23,6 +23,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { BettingModule } from './modules/betting/betting.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { ReferralModule } from './modules/referral/referral.module';
+import { ResponsibleGamingModule } from './modules/responsible-gaming/responsible-gaming.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
@@ -41,6 +42,11 @@ import { Admin } from './modules/auth/entities/admin.entity';
 import { GameRound } from './modules/betting/entities/game-round.entity';
 import { Bet } from './modules/betting/entities/bet.entity';
 import { Referral } from './modules/referral/entities/referral.entity';
+import { GamstopCheck } from './modules/responsible-gaming/entities/gamstop-check.entity';
+import { PlayerSession } from './modules/responsible-gaming/entities/player-session.entity';
+import { RealityCheck } from './modules/responsible-gaming/entities/reality-check.entity';
+import { PlayerLimit } from './modules/responsible-gaming/entities/player-limit.entity';
+import { LimitChangeRequest } from './modules/responsible-gaming/entities/limit-change-request.entity';
 import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 
 // Centralized Auth Components
@@ -100,6 +106,11 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
           GameRound,
           Bet,
           Referral,
+          GamstopCheck,
+          PlayerSession,
+          RealityCheck,
+          PlayerLimit,
+          LimitChangeRequest,
         ],
         dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
         synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
@@ -133,6 +144,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     BettingModule,
     InternalModule,
     ReferralModule,
+    ResponsibleGamingModule,
   ],
   providers: [
     // Centralized Auth Infrastructure

@@ -348,7 +348,7 @@ export class AuthService {
         entityType: 'AFFILIATE',
         entityId: affiliate.id,
         action: 'REGISTER',
-        after: { email, companyName, referralCode: referralCode || null, tenantId },
+        newState: { email, companyName, referralCode: referralCode || null, tenantId },
       },
     });
 

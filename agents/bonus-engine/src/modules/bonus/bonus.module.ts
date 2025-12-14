@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BonusService } from './bonus.service';
 import { BonusSchedulerService } from './bonus-scheduler.service';
@@ -8,9 +8,13 @@ import { PlayerEventsHandler } from './handlers/player-events.handler';
 import { Bonus } from './entities/bonus.entity';
 import { PlayerBonus } from './entities/player-bonus.entity';
 import { BonusTemplate } from './entities/bonus-template.entity';
+import { AbusePreventionModule } from '../abuse-prevention/abuse-prevention.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate])],
+  imports: [
+    TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate]),
+    forwardRef(() => AbusePreventionModule),
+  ],
   controllers: [BonusController],
   providers: [
     BonusService,

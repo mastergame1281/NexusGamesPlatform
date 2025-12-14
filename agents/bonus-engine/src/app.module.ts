@@ -16,6 +16,8 @@ import { GamificationModule } from './modules/gamification/gamification.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { HealthModule } from './modules/health/health.module';
+import { AbusePreventionModule } from './modules/abuse-prevention/abuse-prevention.module';
+import { AuditModule } from './modules/audit/audit.module';
 
 // Auth
 import { AuthServiceClient } from './clients/auth-service.client';
@@ -39,6 +41,8 @@ import { PlayerLoyalty } from './modules/loyalty/entities/player-loyalty.entity'
 import { NotificationLog } from './modules/notification/entities/notification-log.entity';
 import { NotificationTemplate } from './modules/notification/entities/notification-template.entity';
 import { WageringTransaction } from './modules/wagering/entities/wagering-transaction.entity';
+import { AbuseFlag } from './modules/abuse-prevention/entities/abuse-flag.entity';
+import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
 
 @Module({
   imports: [
@@ -72,6 +76,8 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
           NotificationLog,
           NotificationTemplate,
           WageringTransaction,
+          AbuseFlag,
+          BonusAuditLog,
         ],
         synchronize: config.get('NODE_ENV') !== 'production',
         logging: config.get('NODE_ENV') === 'development',
@@ -97,12 +103,14 @@ import { WageringTransaction } from './modules/wagering/entities/wagering-transa
 
     KafkaModule,
     HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id
+    AbusePreventionModule,
     BonusModule,
     CampaignModule,
     WageringModule,
     GamificationModule,
     LoyaltyModule,
     NotificationModule,
+    AuditModule,
   ],
   providers: [
     KafkaListener,
