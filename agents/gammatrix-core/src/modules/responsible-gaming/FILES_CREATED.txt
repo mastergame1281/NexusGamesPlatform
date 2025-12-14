@@ -1,0 +1,67 @@
+GLI-19 §2.6 Self-Exclusion Service - Files Created
+===================================================
+
+Location: agents/gammatrix-core/src/modules/responsible-gaming/
+
+ENTITIES (2 files):
+1. entities/self-exclusion.entity.ts (3.0 KB)
+   - SelfExclusion entity
+   - SelfExclusionDuration enum
+   - SelfExclusionStatus enum
+   - SelfExclusionScope enum
+
+2. entities/exclusion-reversal-request.entity.ts (2.6 KB)
+   - ExclusionReversalRequest entity
+   - ReversalRequestStatus enum
+
+DTOs (1 file):
+3. dto/self-exclusion.dto.ts (6.0 KB)
+   - CreateSelfExclusionDto
+   - SelfExclusionResponseDto
+   - CheckExclusionStatusDto
+   - RequestExclusionReversalDto
+   - ExclusionReversalResponseDto
+   - ProcessReversalDto
+   - SelfExclusionHistoryDto
+
+SERVICES (1 file):
+4. services/self-exclusion.service.ts (18 KB)
+   - excludePlayer()
+   - isExcluded() [FAIL-CLOSED]
+   - requestReversal()
+   - processReversal()
+   - getExclusionHistory()
+   - getActiveExclusion()
+   - getReversalRequest()
+   - markKycReverified()
+
+CONTROLLERS (1 file):
+5. controllers/self-exclusion.controller.ts (13 KB)
+   - 4 Player endpoints
+   - 4 Admin endpoints
+
+TESTS (1 file):
+6. services/self-exclusion.service.spec.ts (17 KB)
+   - 22 comprehensive tests
+   - Full coverage of all methods
+   - Fail-closed safety test included
+
+DOCUMENTATION (2 files):
+7. SELF_EXCLUSION_IMPLEMENTATION.md
+   - Technical implementation guide
+   - API examples
+   - Database schema
+   - Configuration guide
+
+8. IMPLEMENTATION_REPORT.md
+   - Executive summary
+   - Detailed file breakdown
+   - GLI-19 compliance checklist
+   - Integration guide
+   - Manual steps required
+
+TOTAL: 8 files created
+CODE FILES: 6
+DOCUMENTATION: 2
+LINES OF CODE: ~2,500
+TEST CASES: 22
