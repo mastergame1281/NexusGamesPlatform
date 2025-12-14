@@ -10,7 +10,15 @@ import { KYCVerification } from '@modules/compliance/entities/kyc-verification.e
 import { FraudCheck } from '@modules/fraud/entities/fraud-check.entity';
 
 // Services
-import { ApprovalEngineService, ApprovalQueueService } from './services';
+import {
+  ApprovalEngineService,
+  ApprovalQueueService,
+  ApprovalStatsService,
+  ApprovalActionsService,
+} from './services';
+import { PlayerContextBuilder } from './services/player-context.builder';
+import { WithdrawalRuleEvaluator } from './services/withdrawal-rule.evaluator';
+import { RiskAssessmentService } from './services/risk-assessment.service';
 
 // Controllers
 import { ApprovalQueueController, ApprovalRulesController } from './controllers';
@@ -41,6 +49,11 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     ApprovalRulesController,
   ],
   providers: [
+    PlayerContextBuilder,
+    WithdrawalRuleEvaluator,
+    RiskAssessmentService,
+    ApprovalStatsService,
+    ApprovalActionsService,
     ApprovalEngineService,
     ApprovalQueueService,
     WithdrawalApprovalHandler,

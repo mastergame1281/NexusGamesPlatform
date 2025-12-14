@@ -4,10 +4,14 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Transaction } from './entities/transaction.entity';
 import { TransactionService } from './services/transaction.service';
+import { IdempotencyService } from './services/idempotency.service';
+import { TransactionPostProcessor } from './services/transaction-post-processor.service';
+import { TransactionRefundService } from './services/transaction-refund.service';
 import { TransactionsController, WithdrawalsController } from './transactions.controller';
 import { FraudModule } from '@modules/fraud/fraud.module';
 import { RoutingModule } from '@modules/routing/routing.module';
 import { ProvidersModule } from '@modules/providers/providers.module';
+import { KafkaModule } from '@common/kafka/kafka.module';
 
 @Module({
   imports: [
@@ -25,9 +29,15 @@ import { ProvidersModule } from '@modules/providers/providers.module';
     FraudModule,
     RoutingModule,
     ProvidersModule,
+    KafkaModule,
   ],
   controllers: [TransactionsController, WithdrawalsController],
-  providers: [TransactionService],
+  providers: [
+    TransactionService,
+    IdempotencyService,
+    TransactionPostProcessor,
+    TransactionRefundService,
+  ],
   exports: [TransactionService],
 })
 export class TransactionsModule {}

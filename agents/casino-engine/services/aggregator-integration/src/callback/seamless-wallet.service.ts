@@ -1,16 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { HttpService } from '@nestjs/axios';
-import { ConfigService } from '@nestjs/config';
-import { firstValueFrom } from 'rxjs';
 import { PlayerMappingService } from './player-mapping.service';
 import { GscCurrencyService } from '../aggregator/gsc/gsc-currency.service';
-import { SessionStoreService } from '../session/session-store.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
-import { GscErrorCode, VALID_GSC_ACTIONS } from '../aggregator/gsc/gsc.types';
+import { GscErrorCode } from '../aggregator/gsc/gsc.types';
 import { KafkaService } from '../kafka/kafka.service';
-import { BettingClient, BetAction, GameType } from '../clients/betting.client';
+import { BettingClient } from '../clients/betting.client';
+import { GscWalletClient } from '../clients/gsc-wallet.client';
+import { GscTransactionValidator } from './gsc-transaction.validator';
 import {
   BalanceBatchItemDto,
   BalanceBatchResponseDto,
@@ -18,7 +16,6 @@ import {
   WithdrawBatchResponseDto,
   DepositBatchItemDto,
   DepositBatchResponseDto,
-  TransactionResultDto,
   PushBetDataWagerDto
 } from './dto/callback.dto';
 
@@ -44,8 +41,6 @@ export interface CreateTransactionData {
 @Injectable()
 export class SeamlessWalletService {
   private readonly logger = new Logger(SeamlessWalletService.name);
-  private readonly gammatrixCoreUrl: string;
-  private readonly internalApiKey: string;
 
   // These will be injected via gRPC or direct service calls (optional - HTTP fallback available)
   private walletClient: WalletClient | null = null;
@@ -53,185 +48,14 @@ export class SeamlessWalletService {
 
   constructor(
     @InjectRepository(GscTransaction)
-    private gscTransactionRepository: Repository<GscTransaction>,
-    private playerMappingService: PlayerMappingService,
-    private currencyService: GscCurrencyService,
-    private httpService: HttpService,
-    private configService: ConfigService,
-    private sessionStoreService: SessionStoreService,
-    private kafkaService: KafkaService,
-    private bettingClient: BettingClient
-  ) {
-    this.gammatrixCoreUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
-    this.internalApiKey = this.configService.get('INTERNAL_API_KEY', 'nexusgames-internal-service-key-2024-secure');
-  }
-
-  /**
-   * Fetch balance from GamMatrix Core using JWT from session or internal API key
-   * Returns 0 if auth fails - GSC expects SUCCESS response
-   */
-  private async fetchWalletBalance(playerId: string, currency: string, memberAccount: string): Promise<number> {
-    // Always use internal API key - more reliable than session-based JWT
-    // Session JWT can expire, causing 401 errors for active players
-    const headers: Record<string, string> = { 'X-Internal-Api-Key': this.internalApiKey };
-    this.logger.debug(`Using internal API key for balance lookup: ${memberAccount}`);
-
-    try {
-      // Get player wallets from GamMatrix Core
-      const response = await firstValueFrom(
-        this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
-          headers
-        })
-      );
-
-      const wallets = response.data;
-      if (!wallets || !Array.isArray(wallets) || wallets.length === 0) {
-        this.logger.warn(`No wallets found for player ${playerId}`);
-        return 0;
-      }
-
-      // Find wallet matching currency (default to first wallet or MAIN type)
-      const wallet = wallets.find((w: any) => w.currency === currency)
-        || wallets.find((w: any) => w.walletType === 'MAIN')
-        || wallets[0];
-
-      this.logger.debug(`Found wallet for ${playerId}: balance=${wallet.availableBalance} ${wallet.currency}`);
-
-      return wallet.availableBalance || 0;
-    } catch (error) {
-      this.logger.error(`Failed to fetch wallet balance for ${playerId}: ${error.message}`);
-
-      // If wallet not found (404), return 0 balance - player just has no wallet yet
-      if (error.response?.status === 404) {
-        this.logger.warn(`No wallet found for player ${playerId}, returning 0 balance`);
-        return 0;
-      }
-
-      throw error;
-    }
-  }
-
-  /**
-   * Debit wallet via HTTP call to GamMatrix Core
-   * Uses internal API key for service-to-service auth
-   */
-  private async debitWalletHttp(
-    playerId: string,
-    walletId: string,
-    amount: number,
-    currency: string,
-    transactionId: string,
-    metadata: Record<string, any>
-  ): Promise<number> {
-    try {
-      // GSC sends negative amounts for withdrawals, but debit API expects positive amount
-      const debitAmount = Math.abs(amount);
-      this.logger.log(`Debiting wallet ${walletId} for player ${playerId}: ${debitAmount} ${currency}`);
-
-      const response = await firstValueFrom(
-        this.httpService.post(
-          `${this.gammatrixCoreUrl}/api/v1/wallets/${walletId}/debit`,
-          {
-            amount: debitAmount,
-            type: 'BET',
-            transactionId,
-            description: `GSC bet ${transactionId}`,
-            metadata
-          },
-          {
-            headers: {
-              'X-Internal-Api-Key': this.internalApiKey,
-              'Content-Type': 'application/json'
-            }
-          }
-        )
-      );
-
-      const wallet = response.data?.wallet;
-      this.logger.log(`Wallet debit successful: new balance ${wallet?.availableBalance} ${currency}`);
-      return wallet?.availableBalance || 0;
-    } catch (error) {
-      this.logger.error(`Failed to debit wallet ${walletId}: ${error.message}`, error.response?.data);
-      throw error;
-    }
-  }
-
-  /**
-   * Credit wallet via HTTP call to GamMatrix Core
-   * Uses internal API key for service-to-service auth
-   */
-  private async creditWalletHttp(
-    playerId: string,
-    walletId: string,
-    amount: number,
-    currency: string,
-    transactionId: string,
-    transactionType: string,
-    metadata: Record<string, any>
-  ): Promise<number> {
-    try {
-      this.logger.log(`Crediting wallet ${walletId} for player ${playerId}: ${amount} ${currency}`);
-
-      const response = await firstValueFrom(
-        this.httpService.post(
-          `${this.gammatrixCoreUrl}/api/v1/wallets/${walletId}/credit`,
-          {
-            amount,
-            type: transactionType,
-            transactionId,
-            description: `GSC ${transactionType.toLowerCase()} ${transactionId}`,
-            metadata
-          },
-          {
-            headers: {
-              'X-Internal-Api-Key': this.internalApiKey,
-              'Content-Type': 'application/json'
-            }
-          }
-        )
-      );
-
-      const wallet = response.data?.wallet;
-      this.logger.log(`Wallet credit successful: new balance ${wallet?.availableBalance} ${currency}`);
-      return wallet?.availableBalance || 0;
-    } catch (error) {
-      this.logger.error(`Failed to credit wallet ${walletId}: ${error.message}`, error.response?.data);
-      throw error;
-    }
-  }
-
-  /**
-   * Get wallet ID for player by currency
-   */
-  private async getWalletId(playerId: string, currency: string, memberAccount: string): Promise<string | null> {
-    try {
-      // Always use internal API key for callback operations (session tokens may expire)
-      // Session-based auth is only reliable during active game sessions
-      this.logger.debug(`Using internal API key for wallet lookup: ${memberAccount}`);
-      const headers = { 'X-Internal-Api-Key': this.internalApiKey };
-
-      const response = await firstValueFrom(
-        this.httpService.get(`${this.gammatrixCoreUrl}/api/v1/wallets/player/${playerId}`, {
-          headers
-        })
-      );
-
-      const wallets = response.data;
-      if (!wallets || !Array.isArray(wallets) || wallets.length === 0) {
-        return null;
-      }
-
-      // Find wallet matching currency
-      const wallet = wallets.find((w: any) => w.currency === currency)
-        || wallets.find((w: any) => w.walletType === 'REAL_MONEY')
-        || wallets[0];
-
-      return wallet?.id || null;
-    } catch (error) {
-      this.logger.error(`Failed to get wallet ID for ${playerId}: ${error.message}`);
-      return null;
-    }
-  }
+    private readonly gscTransactionRepository: Repository<GscTransaction>,
+    private readonly playerMappingService: PlayerMappingService,
+    private readonly currencyService: GscCurrencyService,
+    private readonly kafkaService: KafkaService,
+    private readonly bettingClient: BettingClient,
+    private readonly gscWalletClient: GscWalletClient,
+    private readonly transactionValidator: GscTransactionValidator,
+  ) {}
 
   /**
    * Set wallet client (called during module initialization)
@@ -273,14 +97,13 @@ export class SeamlessWalletService {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get balance from wallet service (try HTTP first, then injected client)
+        // Get balance from wallet service (prefer injected client, fallback to HTTP client)
         let balance = 0;
         if (this.walletClient) {
           balance = await this.walletClient.getBalance(playerId, internalCurrency);
           this.logger.debug(`Got wallet balance from client for ${playerId}: ${balance} ${internalCurrency}`);
         } else {
-          // Try HTTP fetch from GamMatrix Core with JWT from session
-          balance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
+          balance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
           this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
         }
 
@@ -328,40 +151,40 @@ export class SeamlessWalletService {
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get wallet ID for operations
-        const walletId = await this.getWalletId(playerId, internalCurrency, item.member_account);
+        const walletId = await this.gscWalletClient.getWalletId(playerId, internalCurrency);
 
         // Get before balance
-        let beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
+        let beforeBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
         let lastBalance = beforeBalance;
 
         // Validate all transaction actions first
-        const invalidAction = item.transactions.find(tx => !VALID_GSC_ACTIONS.includes(tx.action));
-        if (invalidAction) {
-          this.logger.warn(`Invalid action: ${invalidAction.action} for member ${item.member_account}`);
+        const actionValidation = this.transactionValidator.validateActions(item.transactions);
+        if (!actionValidation.valid) {
+          this.logger.warn(`Invalid action for member ${item.member_account}: ${actionValidation.errorMessage}`);
           results.push({
             member_account: item.member_account,
             product_code: item.product_code,
             before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
             balance: this.currencyService.toGscAmount(beforeBalance, currency),
-            code: GscErrorCode.INVALID_ACTION,
-            message: `Invalid action: ${invalidAction.action}`
+            code: actionValidation.errorCode!,
+            message: actionValidation.errorMessage!
           });
-          continue; // Skip to next batch item
+          continue;
         }
 
         // Check for duplicate transactions first - GSC test expects error code 1003
-        const duplicateTx = await this.findDuplicateTransaction(item.transactions);
-        if (duplicateTx) {
-          this.logger.warn(`Duplicate withdraw transaction: ${duplicateTx.id}`);
+        const duplicateValidation = await this.transactionValidator.findDuplicateById(item.transactions);
+        if (!duplicateValidation.valid) {
+          this.logger.warn(`Duplicate withdraw transaction: ${duplicateValidation.errorMessage}`);
           results.push({
             member_account: item.member_account,
             product_code: item.product_code,
             before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
             balance: this.currencyService.toGscAmount(beforeBalance, currency),
-            code: GscErrorCode.DUPLICATE_TRANSACTION,
-            message: `Duplicate transaction: ${duplicateTx.id}`
+            code: duplicateValidation.errorCode!,
+            message: duplicateValidation.errorMessage!
           });
-          continue; // Skip to next batch item
+          continue;
         }
 
         for (const tx of item.transactions) {
@@ -400,14 +223,13 @@ export class SeamlessWalletService {
             } catch (betError) {
               this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
               // Fallback to direct wallet debit if unified API fails
-              lastBalance = await this.debitWalletHttp(
-                playerId,
+              const debitResult = await this.gscWalletClient.debit(
                 walletId,
                 internalAmount,
-                internalCurrency,
                 tx.id,
                 { gsc: tx }
               );
+              lastBalance = debitResult.balance;
             }
           } else {
             this.logger.warn(`Cannot process bet: no walletId found for player ${playerId}`);
@@ -481,64 +303,37 @@ export class SeamlessWalletService {
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
         // Get wallet ID for operations
-        const walletId = await this.getWalletId(playerId, internalCurrency, item.member_account);
+        const walletId = await this.gscWalletClient.getWalletId(playerId, internalCurrency);
 
         // Get before balance
-        let beforeBalance = await this.fetchWalletBalance(playerId, internalCurrency, item.member_account);
+        let beforeBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
         let lastBalance = beforeBalance;
 
-        // Check for duplicate deposit actions (CANCEL/ROLLBACK/VOID/REFUND/SETTLED)
+        // Validate deposit actions (wager existence, duplicate detection)
+        let hasValidationError = false;
         for (const tx of item.transactions) {
-          const actionUpper = tx.action.toUpperCase();
+          const validation = await this.transactionValidator.validateDepositAction(
+            tx.wager_code,
+            tx.action,
+          );
 
-          // For cancel/rollback/void/refund, the original wager must exist
-          if (actionUpper === 'CANCEL' || actionUpper === 'ROLLBACK' || actionUpper === 'VOID' || actionUpper === 'REFUND') {
-            const originalWager = await this.gscTransactionRepository.findOne({
-              where: { wagerCode: tx.wager_code }
+          if (!validation.valid) {
+            this.logger.warn(`Deposit validation failed for ${item.member_account}: ${validation.errorMessage}`);
+            results.push({
+              member_account: item.member_account,
+              product_code: item.product_code,
+              before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+              balance: this.currencyService.toGscAmount(beforeBalance, currency),
+              code: validation.errorCode!,
+              message: validation.errorMessage!,
             });
-
-            if (!originalWager) {
-              this.logger.warn(`Wager not found for ${actionUpper}: ${tx.wager_code}`);
-              results.push({
-                member_account: item.member_account,
-                product_code: item.product_code,
-                before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
-                balance: this.currencyService.toGscAmount(beforeBalance, currency),
-                code: GscErrorCode.WAGER_NOT_FOUND,
-                message: `Wager not found: ${tx.wager_code}`
-              });
-              continue; // Skip to next batch item - don't process this member's transactions
-            }
-          }
-
-          // Check if this action has already been processed for the same wager (duplicate)
-          // This applies to CANCEL, ROLLBACK, VOID, REFUND, and SETTLED actions
-          if (actionUpper === 'CANCEL' || actionUpper === 'ROLLBACK' || actionUpper === 'VOID' ||
-              actionUpper === 'REFUND' || actionUpper === 'SETTLED') {
-            const existingAction = await this.gscTransactionRepository.findOne({
-              where: {
-                wagerCode: tx.wager_code,
-                action: actionUpper
-              }
-            });
-
-            if (existingAction) {
-              this.logger.warn(`Duplicate ${actionUpper} for wager: ${tx.wager_code}`);
-              results.push({
-                member_account: item.member_account,
-                product_code: item.product_code,
-                before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
-                balance: this.currencyService.toGscAmount(beforeBalance, currency),
-                code: GscErrorCode.DUPLICATE_TRANSACTION,
-                message: `Duplicate ${actionUpper}: ${tx.wager_code}`
-              });
-              continue; // Skip to next batch item
-            }
+            hasValidationError = true;
+            break;
           }
         }
 
-        // If we already added an error result for this member, skip processing
-        if (results.some(r => r.member_account === item.member_account && r.code !== GscErrorCode.SUCCESS)) {
+        // If validation failed, skip processing this member
+        if (hasValidationError) {
           continue;
         }
 
@@ -592,15 +387,15 @@ export class SeamlessWalletService {
             } catch (betError) {
               this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
               // Fallback to direct wallet credit if unified API fails
-              lastBalance = await this.creditWalletHttp(
-                playerId,
+              const transactionType = this.transactionValidator.mapActionToTransactionType(tx.action);
+              const creditResult = await this.gscWalletClient.credit(
                 walletId,
                 internalAmount,
-                internalCurrency,
                 tx.id,
-                this.mapActionToTransactionType(tx.action),
+                transactionType,
                 { gsc: tx }
               );
+              lastBalance = creditResult.balance;
             }
           } else {
             this.logger.warn(`Cannot process win/refund: no walletId found for player ${playerId}`);
@@ -782,36 +577,5 @@ export class SeamlessWalletService {
     }
   }
 
-  /**
-   * Map GSC action to internal transaction type
-   */
-  private mapActionToTransactionType(action: string): string {
-    const mapping: Record<string, string> = {
-      'bet': 'BET',
-      'settled': 'WIN',
-      'rollback': 'REFUND',
-      'tip': 'TIP',
-      'bonus': 'BONUS',
-      'jackpot': 'JACKPOT',
-      'wbet': 'MANUAL_PAYOUT'
-    };
-
-    return mapping[action] || 'OTHER';
-  }
-
-  /**
-   * Check if any transaction in the list already exists (duplicate)
-   */
-  private async findDuplicateTransaction(transactions: { id: string }[]): Promise<{ id: string } | null> {
-    for (const tx of transactions) {
-      const existing = await this.gscTransactionRepository.findOne({
-        where: { gscTransactionId: tx.id }
-      });
-      if (existing) {
-        return tx;
-      }
-    }
-    return null;
-  }
 }
 

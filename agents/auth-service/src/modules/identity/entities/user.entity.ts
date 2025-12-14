@@ -88,6 +88,16 @@ export class User {
   @Column({ type: 'varchar', length: 45, nullable: true })
   lastLoginIp: string;
 
+  // Account lockout fields
+  @Column({ name: 'failed_login_attempts', type: 'int', default: 0 })
+  failedLoginAttempts: number;
+
+  @Column({ name: 'lockout_until', type: 'timestamp', nullable: true })
+  lockoutUntil: Date;
+
+  @Column({ name: 'last_failed_login_at', type: 'timestamp', nullable: true })
+  lastFailedLoginAt: Date;
+
   @CreateDateColumn()
   createdAt: Date;
 

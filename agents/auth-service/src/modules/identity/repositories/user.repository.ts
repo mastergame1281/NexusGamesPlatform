@@ -105,4 +105,88 @@ export class UserRepository {
       order: { createdAt: 'DESC' },
     });
   }
+
+  /**
+   * Increment failed login attempts and lock account if threshold reached
+   * @param id User ID
+   * @param maxAttempts Maximum failed attempts before lockout (default: 5)
+   * @param lockoutDuration Lockout duration in minutes (default: 30)
+   * @returns Updated user with lockout info
+   */
+  async incrementFailedLoginAttempts(
+    id: string,
+    maxAttempts: number = 5,
+    lockoutDuration: number = 30,
+  ): Promise<{ isLocked: boolean; failedAttempts: number; lockoutUntil?: Date }> {
+    const user = await this.findById(id);
+    if (!user) {
+      return { isLocked: false, failedAttempts: 0 };
+    }
+
+    const newFailedAttempts = (user.failedLoginAttempts || 0) + 1;
+    const updateData: Partial<User> = {
+      failedLoginAttempts: newFailedAttempts,
+      lastFailedLoginAt: new Date(),
+    };
+
+    // Lock account if max attempts reached
+    let lockoutUntil: Date | undefined;
+    if (newFailedAttempts >= maxAttempts) {
+      lockoutUntil = new Date(Date.now() + lockoutDuration * 60 * 1000);
+      updateData.lockoutUntil = lockoutUntil;
+    }
+
+    await this.repository.update(id, updateData);
+
+    return {
+      isLocked: newFailedAttempts >= maxAttempts,
+      failedAttempts: newFailedAttempts,
+      lockoutUntil,
+    };
+  }
+
+  /**
+   * Reset failed login attempts on successful login
+   */
+  async resetFailedLoginAttempts(id: string): Promise<void> {
+    await this.repository.update(id, {
+      failedLoginAttempts: 0,
+      lockoutUntil: null,
+      lastFailedLoginAt: null,
+    });
+  }
+
+  /**
+   * Check if account is currently locked
+   * @returns Object with lock status and remaining lockout time
+   */
+  async checkAccountLockout(id: string): Promise<{
+    isLocked: boolean;
+    remainingMinutes?: number;
+    lockoutUntil?: Date;
+  }> {
+    const user = await this.findById(id);
+    if (!user || !user.lockoutUntil) {
+      return { isLocked: false };
+    }
+
+    const now = new Date();
+    if (user.lockoutUntil > now) {
+      const remainingMs = user.lockoutUntil.getTime() - now.getTime();
+      const remainingMinutes = Math.ceil(remainingMs / 60000);
+      return {
+        isLocked: true,
+        remainingMinutes,
+        lockoutUntil: user.lockoutUntil,
+      };
+    }
+
+    // Lockout expired, clear it
+    await this.repository.update(id, {
+      failedLoginAttempts: 0,
+      lockoutUntil: null,
+    });
+
+    return { isLocked: false };
+  }
 }

@@ -6,11 +6,13 @@ import { SeamlessWalletController } from './seamless-wallet.controller';
 import { SeamlessWalletService } from './seamless-wallet.service';
 import { PlayerMappingService } from './player-mapping.service';
 import { GscCallbackAuthGuard } from './callback-auth.guard';
+import { GscTransactionValidator } from './gsc-transaction.validator';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
 import { AggregatorModule } from '../aggregator/aggregator.module';
 import { SessionModule } from '../session/session.module';
 import { BettingClient } from '../clients/betting.client';
+import { GscWalletClient } from '../clients/gsc-wallet.client';
 
 @Module({
   imports: [
@@ -25,11 +27,15 @@ import { BettingClient } from '../clients/betting.client';
     SeamlessWalletService,
     PlayerMappingService,
     GscCallbackAuthGuard,
+    GscWalletClient,
+    GscTransactionValidator,
     BettingClient
   ],
   exports: [
     SeamlessWalletService,
     PlayerMappingService,
+    GscWalletClient,
+    GscTransactionValidator,
     BettingClient
   ]
 })

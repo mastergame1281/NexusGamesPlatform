@@ -8,6 +8,8 @@ import { TenantConfig } from './entities/tenant-config.entity';
 import { TenantAsset } from './entities/tenant-asset.entity';
 import { TenantWebhook } from './entities/tenant-webhook.entity';
 import { TenantService } from './tenant.service';
+import { TenantDefaultsService } from './services/tenant-defaults.service';
+import { TenantProvisioningService } from './services/tenant-provisioning.service';
 import { ThemeService } from './theme.service';
 import { DomainService } from './domain.service';
 import { AssetService } from './asset.service';
@@ -16,6 +18,11 @@ import { TenantConfigService } from './tenant-config.service';
 import { CurrencyService } from './currency.service';
 import { WebhookService } from './webhook.service';
 import { TenantController } from './tenant.controller';
+import {
+  TenantDomainController,
+  TenantWebhookController,
+  TenantBatchController,
+} from './controllers';
 import { AuthServiceClient } from '../../clients/auth-service.client';
 import { CircuitBreakerService } from '../../common/resilience/circuit-breaker.service';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -35,8 +42,15 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
     HttpModule,
     KafkaModule,
   ],
-  controllers: [TenantController],
+  controllers: [
+    TenantController,
+    TenantDomainController,
+    TenantWebhookController,
+    TenantBatchController,
+  ],
   providers: [
+    TenantDefaultsService,
+    TenantProvisioningService,
     TenantService,
     ThemeService,
     DomainService,
@@ -52,6 +66,8 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
   ],
   exports: [
     TenantService,
+    TenantDefaultsService,
+    TenantProvisioningService,
     ThemeService,
     DomainService,
     AssetService,

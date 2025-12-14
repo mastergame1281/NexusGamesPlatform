@@ -20,6 +20,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { WithdrawalApprovalModule } from './modules/withdrawal-approval/withdrawal-approval.module';
 import { ProviderHealthModule } from './modules/provider-health/provider-health.module';
 import { DisputesModule } from './modules/disputes/disputes.module';
+import { PlayerLimitsModule } from './modules/player-limits/player-limits.module';
 import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
@@ -61,6 +62,7 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     JwtModule.registerAsync({
+      global: true,
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
@@ -71,6 +73,7 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
       }),
     }),
     ClientsModule,
+    PlayerLimitsModule,
     KafkaModule,
     ResilienceModule,
     TransactionsModule,

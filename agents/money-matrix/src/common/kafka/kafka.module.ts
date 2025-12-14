@@ -1,8 +1,9 @@
-import { Module, Global } from '@nestjs/common';
+import { Module, Global, forwardRef } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { KafkaProducerService } from './kafka-producer.service';
 import { KafkaConsumerService } from './kafka-consumer.service';
+import { PlayerLimitsModule } from '@modules/player-limits/player-limits.module';
 
 @Global()
 @Module({
@@ -33,6 +34,7 @@ import { KafkaConsumerService } from './kafka-consumer.service';
       },
     ]),
     ConfigModule,
+    forwardRef(() => PlayerLimitsModule),
   ],
   providers: [KafkaProducerService, KafkaConsumerService],
   exports: [KafkaProducerService, KafkaConsumerService],

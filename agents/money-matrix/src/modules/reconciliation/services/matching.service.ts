@@ -2,24 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In } from 'typeorm';
 import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
-import {
-  ReconciliationBatch,
-  BatchStatus,
-} from '../entities/reconciliation-batch.entity';
-import {
-  ReconciliationRecord,
-  RecordMatchStatus,
-  RecordSource,
-} from '../entities/reconciliation-record.entity';
-import {
-  Discrepancy,
-  DiscrepancyType,
-  DiscrepancyStatus,
-  DiscrepancySeverity,
-} from '../entities/discrepancy.entity';
+import { ReconciliationRecord, RecordMatchStatus, RecordSource } from '../entities/reconciliation-record.entity';
+import { Discrepancy, DiscrepancyType } from '../entities/discrepancy.entity';
 import { ParsedRecord } from '../parsers/base-parser';
-import Decimal from 'decimal.js';
-import { v4 as uuidv4 } from 'uuid';
+import { MatchConfidenceCalculator, MatchConfig, DEFAULT_MATCH_CONFIG } from './match-confidence.service';
+import { DiscrepancyFactory } from './discrepancy-factory.service';
 
 export interface MatchResult {
   matched: Array<{
@@ -33,34 +20,20 @@ export interface MatchResult {
   discrepancies: Discrepancy[];
 }
 
-export interface MatchConfig {
-  amountTolerance: number; // Amount difference tolerance (e.g., 0.01 for 1 cent)
-  amountTolerancePercent: number; // Percentage tolerance (e.g., 0.001 for 0.1%)
-  dateTolerance: number; // Hours difference tolerance
-  enableFuzzyMatching: boolean;
-  fuzzyThreshold: number; // Minimum confidence for fuzzy match (0-1)
-}
+// Re-export for backward compatibility
+export { MatchConfig, DEFAULT_MATCH_CONFIG } from './match-confidence.service';
 
 @Injectable()
 export class MatchingService {
   private readonly logger = new Logger(MatchingService.name);
-  private readonly defaultConfig: MatchConfig = {
-    amountTolerance: 0.01,
-    amountTolerancePercent: 0.001,
-    dateTolerance: 24,
-    enableFuzzyMatching: true,
-    fuzzyThreshold: 0.8,
-  };
 
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
-    @InjectRepository(ReconciliationBatch)
-    private readonly batchRepo: Repository<ReconciliationBatch>,
     @InjectRepository(ReconciliationRecord)
     private readonly recordRepo: Repository<ReconciliationRecord>,
-    @InjectRepository(Discrepancy)
-    private readonly discrepancyRepo: Repository<Discrepancy>,
+    private readonly confidenceCalculator: MatchConfidenceCalculator,
+    private readonly discrepancyFactory: DiscrepancyFactory,
   ) {}
 
   /**
@@ -146,24 +119,10 @@ export class MatchingService {
     batchId: string,
     config: Partial<MatchConfig> = {},
   ): Promise<MatchResult> {
-    const matchConfig = { ...this.defaultConfig, ...config };
+    const matchConfig = { ...DEFAULT_MATCH_CONFIG, ...config };
 
-    // Load all unmatched records for this batch
-    const internalRecords = await this.recordRepo.find({
-      where: {
-        batchId,
-        source: RecordSource.INTERNAL,
-        matchStatus: RecordMatchStatus.PENDING,
-      },
-    });
-
-    const externalRecords = await this.recordRepo.find({
-      where: {
-        batchId,
-        source: RecordSource.EXTERNAL,
-        matchStatus: RecordMatchStatus.PENDING,
-      },
-    });
+    const internalRecords = await this.loadUnmatchedRecords(batchId, RecordSource.INTERNAL);
+    const externalRecords = await this.loadUnmatchedRecords(batchId, RecordSource.EXTERNAL);
 
     const result: MatchResult = {
       matched: [],
@@ -176,463 +135,32 @@ export class MatchingService {
     const matchedExternalIds = new Set<string>();
 
     // Phase 1: Exact reference matching
-    for (const internal of internalRecords) {
-      const externalId = internal.rawInternalData?.externalTransactionId;
-      if (!externalId) continue;
-
-      const external = externalRecords.find(
-        e => e.externalReference === externalId && !matchedExternalIds.has(e.id)
-      );
-
-      if (external) {
-        const matchResult = await this.processMatch(
-          internal,
-          external,
-          1.0,
-          'exact_reference',
-          batchId,
-          matchConfig,
-        );
-
-        if (matchResult.discrepancy) {
-          result.discrepancies.push(matchResult.discrepancy);
-        }
-
-        result.matched.push({
-          internalRecord: internal,
-          externalRecord: external,
-          confidence: 1.0,
-          method: 'exact_reference',
-        });
-
-        matchedInternalIds.add(internal.id);
-        matchedExternalIds.add(external.id);
-      }
-    }
+    await this.performExactMatching(
+      internalRecords, externalRecords, batchId, matchConfig,
+      result, matchedInternalIds, matchedExternalIds
+    );
 
     // Phase 2: Amount + Date matching
-    for (const internal of internalRecords) {
-      if (matchedInternalIds.has(internal.id)) continue;
+    await this.performAmountDateMatching(
+      internalRecords, externalRecords, batchId, matchConfig,
+      result, matchedInternalIds, matchedExternalIds
+    );
 
-      for (const external of externalRecords) {
-        if (matchedExternalIds.has(external.id)) continue;
-
-        const confidence = this.calculateMatchConfidence(internal, external, matchConfig);
-
-        if (confidence >= matchConfig.fuzzyThreshold) {
-          const matchResult = await this.processMatch(
-            internal,
-            external,
-            confidence,
-            'amount_date',
-            batchId,
-            matchConfig,
-          );
-
-          if (matchResult.discrepancy) {
-            result.discrepancies.push(matchResult.discrepancy);
-          }
-
-          result.matched.push({
-            internalRecord: internal,
-            externalRecord: external,
-            confidence,
-            method: 'amount_date',
-          });
-
-          matchedInternalIds.add(internal.id);
-          matchedExternalIds.add(external.id);
-          break;
-        }
-      }
-    }
-
-    // Phase 3: Fuzzy matching for remaining
+    // Phase 3: Fuzzy matching
     if (matchConfig.enableFuzzyMatching) {
-      for (const internal of internalRecords) {
-        if (matchedInternalIds.has(internal.id)) continue;
-
-        let bestMatch: { external: ReconciliationRecord; confidence: number } | null = null;
-
-        for (const external of externalRecords) {
-          if (matchedExternalIds.has(external.id)) continue;
-
-          const confidence = this.calculateFuzzyConfidence(internal, external, matchConfig);
-
-          if (confidence >= matchConfig.fuzzyThreshold && (!bestMatch || confidence > bestMatch.confidence)) {
-            bestMatch = { external, confidence };
-          }
-        }
-
-        if (bestMatch) {
-          const matchResult = await this.processMatch(
-            internal,
-            bestMatch.external,
-            bestMatch.confidence,
-            'fuzzy',
-            batchId,
-            matchConfig,
-          );
-
-          if (matchResult.discrepancy) {
-            result.discrepancies.push(matchResult.discrepancy);
-          }
-
-          result.matched.push({
-            internalRecord: internal,
-            externalRecord: bestMatch.external,
-            confidence: bestMatch.confidence,
-            method: 'fuzzy',
-          });
-
-          matchedInternalIds.add(internal.id);
-          matchedExternalIds.add(bestMatch.external.id);
-        }
-      }
+      await this.performFuzzyMatching(
+        internalRecords, externalRecords, batchId, matchConfig,
+        result, matchedInternalIds, matchedExternalIds
+      );
     }
 
     // Collect unmatched records
-    for (const internal of internalRecords) {
-      if (!matchedInternalIds.has(internal.id)) {
-        internal.matchStatus = RecordMatchStatus.UNMATCHED;
-        await this.recordRepo.save(internal);
-        result.unmatchedInternal.push(internal);
-
-        // Create discrepancy for missing external
-        const discrepancy = await this.createDiscrepancy(
-          batchId,
-          internal.id,
-          DiscrepancyType.MISSING_EXTERNAL,
-          internal,
-          null,
-        );
-        result.discrepancies.push(discrepancy);
-      }
-    }
-
-    for (const external of externalRecords) {
-      if (!matchedExternalIds.has(external.id)) {
-        external.matchStatus = RecordMatchStatus.UNMATCHED;
-        await this.recordRepo.save(external);
-        result.unmatchedExternal.push(external);
-
-        // Create discrepancy for missing internal
-        const discrepancy = await this.createDiscrepancy(
-          batchId,
-          external.id,
-          DiscrepancyType.MISSING_INTERNAL,
-          null,
-          external,
-        );
-        result.discrepancies.push(discrepancy);
-      }
-    }
+    await this.processUnmatchedRecords(
+      internalRecords, externalRecords, batchId,
+      result, matchedInternalIds, matchedExternalIds
+    );
 
     return result;
-  }
-
-  /**
-   * Calculate match confidence based on amount and date
-   */
-  private calculateMatchConfidence(
-    internal: ReconciliationRecord,
-    external: ReconciliationRecord,
-    config: MatchConfig,
-  ): number {
-    let confidence = 0;
-
-    // Amount comparison (50% weight)
-    const internalAmount = new Decimal(internal.internalAmount || 0);
-    const externalAmount = new Decimal(external.externalAmount || 0);
-    const amountDiff = internalAmount.minus(externalAmount).abs();
-
-    if (amountDiff.lte(config.amountTolerance)) {
-      confidence += 0.5;
-    } else {
-      const percentDiff = internalAmount.gt(0)
-        ? amountDiff.div(internalAmount).toNumber()
-        : 1;
-      if (percentDiff <= config.amountTolerancePercent) {
-        confidence += 0.4;
-      }
-    }
-
-    // Date comparison (30% weight)
-    if (internal.internalDate && external.externalDate) {
-      const hoursDiff = Math.abs(
-        internal.internalDate.getTime() - external.externalDate.getTime()
-      ) / (1000 * 60 * 60);
-
-      if (hoursDiff <= config.dateTolerance) {
-        confidence += 0.3 * (1 - hoursDiff / config.dateTolerance);
-      }
-    }
-
-    // Currency match (10% weight)
-    if (internal.internalCurrency === external.externalCurrency) {
-      confidence += 0.1;
-    }
-
-    // Type match (10% weight)
-    if (internal.internalType === external.externalType) {
-      confidence += 0.1;
-    }
-
-    return confidence;
-  }
-
-  /**
-   * Calculate fuzzy match confidence with additional heuristics
-   */
-  private calculateFuzzyConfidence(
-    internal: ReconciliationRecord,
-    external: ReconciliationRecord,
-    config: MatchConfig,
-  ): number {
-    let confidence = this.calculateMatchConfidence(internal, external, config);
-
-    // Additional fuzzy matching signals
-    // Check for similar reference patterns
-    if (internal.internalReference && external.externalReference) {
-      const similarity = this.stringSimilarity(
-        internal.internalReference,
-        external.externalReference,
-      );
-      confidence += similarity * 0.1;
-    }
-
-    return Math.min(confidence, 1.0);
-  }
-
-  /**
-   * Simple string similarity (Levenshtein-based)
-   */
-  private stringSimilarity(a: string, b: string): number {
-    if (a === b) return 1;
-    if (!a || !b) return 0;
-
-    const longer = a.length > b.length ? a : b;
-    const shorter = a.length > b.length ? b : a;
-
-    if (longer.length === 0) return 1;
-
-    const editDistance = this.levenshteinDistance(longer.toLowerCase(), shorter.toLowerCase());
-    return (longer.length - editDistance) / longer.length;
-  }
-
-  private levenshteinDistance(a: string, b: string): number {
-    const matrix: number[][] = [];
-
-    for (let i = 0; i <= b.length; i++) {
-      matrix[i] = [i];
-    }
-
-    for (let j = 0; j <= a.length; j++) {
-      matrix[0][j] = j;
-    }
-
-    for (let i = 1; i <= b.length; i++) {
-      for (let j = 1; j <= a.length; j++) {
-        if (b.charAt(i - 1) === a.charAt(j - 1)) {
-          matrix[i][j] = matrix[i - 1][j - 1];
-        } else {
-          matrix[i][j] = Math.min(
-            matrix[i - 1][j - 1] + 1,
-            matrix[i][j - 1] + 1,
-            matrix[i - 1][j] + 1,
-          );
-        }
-      }
-    }
-
-    return matrix[b.length][a.length];
-  }
-
-  /**
-   * Process a match and create records
-   */
-  private async processMatch(
-    internal: ReconciliationRecord,
-    external: ReconciliationRecord,
-    confidence: number,
-    method: string,
-    batchId: string,
-    config: MatchConfig,
-  ): Promise<{ discrepancy: Discrepancy | null }> {
-    const internalAmount = new Decimal(internal.internalAmount || 0);
-    const externalAmount = new Decimal(external.externalAmount || 0);
-    const amountDiff = internalAmount.minus(externalAmount);
-
-    const hoursDiff = internal.internalDate && external.externalDate
-      ? Math.abs(internal.internalDate.getTime() - external.externalDate.getTime()) / (1000 * 60 * 60)
-      : 0;
-
-    // Determine if there's a discrepancy
-    let discrepancy: Discrepancy | null = null;
-    let matchStatus = RecordMatchStatus.MATCHED;
-
-    if (amountDiff.abs().gt(config.amountTolerance)) {
-      discrepancy = await this.createDiscrepancy(
-        batchId,
-        internal.id,
-        DiscrepancyType.AMOUNT_MISMATCH,
-        internal,
-        external,
-      );
-      matchStatus = RecordMatchStatus.DISCREPANCY;
-    } else if (internal.internalStatus !== external.externalStatus) {
-      discrepancy = await this.createDiscrepancy(
-        batchId,
-        internal.id,
-        DiscrepancyType.STATUS_MISMATCH,
-        internal,
-        external,
-      );
-      matchStatus = RecordMatchStatus.DISCREPANCY;
-    } else if (hoursDiff > config.dateTolerance) {
-      discrepancy = await this.createDiscrepancy(
-        batchId,
-        internal.id,
-        DiscrepancyType.DATE_MISMATCH,
-        internal,
-        external,
-      );
-      matchStatus = RecordMatchStatus.PARTIAL_MATCH;
-    }
-
-    // Update records
-    internal.matchStatus = matchStatus;
-    internal.matchedRecordId = external.id;
-    internal.matchConfidence = confidence.toFixed(2);
-    internal.matchMethod = method;
-    internal.matchedAt = new Date();
-    internal.amountDifference = amountDiff.toString();
-    internal.dateDifferenceHours = Math.round(hoursDiff);
-    internal.statusMismatch = internal.internalStatus !== external.externalStatus;
-
-    external.matchStatus = matchStatus;
-    external.matchedRecordId = internal.id;
-    external.matchConfidence = confidence.toFixed(2);
-    external.matchMethod = method;
-    external.matchedAt = new Date();
-
-    await this.recordRepo.save([internal, external]);
-
-    // Mark transaction as reconciled
-    if (internal.transactionId && matchStatus === RecordMatchStatus.MATCHED) {
-      await this.transactionRepo.update(internal.transactionId, {
-        reconciled: true,
-        reconciledAt: new Date(),
-      });
-    }
-
-    return { discrepancy };
-  }
-
-  /**
-   * Create a discrepancy record
-   */
-  private async createDiscrepancy(
-    batchId: string,
-    recordId: string,
-    type: DiscrepancyType,
-    internal: ReconciliationRecord | null,
-    external: ReconciliationRecord | null,
-  ): Promise<Discrepancy> {
-    const batch = await this.batchRepo.findOne({ where: { id: batchId } });
-
-    const internalAmount = internal?.internalAmount
-      ? new Decimal(internal.internalAmount)
-      : new Decimal(0);
-    const externalAmount = external?.externalAmount
-      ? new Decimal(external.externalAmount)
-      : new Decimal(0);
-
-    const discrepancy = this.discrepancyRepo.create({
-      batchId,
-      recordId,
-      discrepancyReference: `DISC-${uuidv4().substring(0, 8).toUpperCase()}`,
-      type,
-      status: DiscrepancyStatus.OPEN,
-      severity: this.determineSeverity(type, internalAmount, externalAmount),
-      providerId: batch?.providerId || '',
-      tenantId: batch?.tenantId,
-      description: this.generateDescription(type, internal, external),
-      transactionId: internal?.transactionId,
-      externalReference: external?.externalReference,
-      internalAmount: internal?.internalAmount,
-      externalAmount: external?.externalAmount,
-      amountDifference: internalAmount.minus(externalAmount).toString(),
-      currency: internal?.internalCurrency || external?.externalCurrency || 'USD',
-      transactionDate: internal?.internalDate || external?.externalDate,
-      dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-      auditTrail: [{
-        action: 'CREATED',
-        performedBy: 'SYSTEM',
-        performedAt: new Date(),
-        previousStatus: '',
-        newStatus: DiscrepancyStatus.OPEN,
-        details: { type, matchingBatch: batchId },
-      }],
-    } as any);
-
-    return this.discrepancyRepo.save(discrepancy as any);
-  }
-
-  /**
-   * Determine discrepancy severity
-   */
-  private determineSeverity(
-    type: DiscrepancyType,
-    internalAmount: Decimal,
-    externalAmount: Decimal,
-  ): DiscrepancySeverity {
-    const diff = internalAmount.minus(externalAmount).abs();
-
-    if (type === DiscrepancyType.MISSING_INTERNAL || type === DiscrepancyType.MISSING_EXTERNAL) {
-      if (diff.gte(10000)) return DiscrepancySeverity.CRITICAL;
-      if (diff.gte(1000)) return DiscrepancySeverity.HIGH;
-      if (diff.gte(100)) return DiscrepancySeverity.MEDIUM;
-      return DiscrepancySeverity.LOW;
-    }
-
-    if (type === DiscrepancyType.AMOUNT_MISMATCH) {
-      if (diff.gte(1000)) return DiscrepancySeverity.CRITICAL;
-      if (diff.gte(100)) return DiscrepancySeverity.HIGH;
-      if (diff.gte(10)) return DiscrepancySeverity.MEDIUM;
-      return DiscrepancySeverity.LOW;
-    }
-
-    return DiscrepancySeverity.MEDIUM;
-  }
-
-  /**
-   * Generate discrepancy description
-   */
-  private generateDescription(
-    type: DiscrepancyType,
-    internal: ReconciliationRecord | null,
-    external: ReconciliationRecord | null,
-  ): string {
-    switch (type) {
-      case DiscrepancyType.MISSING_INTERNAL:
-        return `External transaction ${external?.externalReference} not found in internal records. Amount: ${external?.externalAmount} ${external?.externalCurrency}`;
-
-      case DiscrepancyType.MISSING_EXTERNAL:
-        return `Internal transaction ${internal?.internalReference} not found in provider records. Amount: ${internal?.internalAmount} ${internal?.internalCurrency}`;
-
-      case DiscrepancyType.AMOUNT_MISMATCH:
-        return `Amount mismatch: Internal ${internal?.internalAmount} vs External ${external?.externalAmount} ${internal?.internalCurrency}`;
-
-      case DiscrepancyType.STATUS_MISMATCH:
-        return `Status mismatch: Internal '${internal?.internalStatus}' vs External '${external?.externalStatus}'`;
-
-      case DiscrepancyType.DATE_MISMATCH:
-        return `Date mismatch: Internal ${internal?.internalDate?.toISOString()} vs External ${external?.externalDate?.toISOString()}`;
-
-      default:
-        return `Discrepancy detected between internal and external records`;
-    }
   }
 
   /**
@@ -666,12 +194,239 @@ export class MatchingService {
 
     await this.recordRepo.save([internal, external]);
 
-    // Mark transaction as reconciled
     if (internal.transactionId) {
       await this.transactionRepo.update(internal.transactionId, {
         reconciled: true,
         reconciledAt: new Date(),
       });
     }
+  }
+
+  /**
+   * Load unmatched records for a batch
+   */
+  private async loadUnmatchedRecords(
+    batchId: string,
+    source: RecordSource,
+  ): Promise<ReconciliationRecord[]> {
+    return this.recordRepo.find({
+      where: {
+        batchId,
+        source,
+        matchStatus: RecordMatchStatus.PENDING,
+      },
+    });
+  }
+
+  /**
+   * Phase 1: Exact reference matching
+   */
+  private async performExactMatching(
+    internalRecords: ReconciliationRecord[],
+    externalRecords: ReconciliationRecord[],
+    batchId: string,
+    config: MatchConfig,
+    result: MatchResult,
+    matchedInternalIds: Set<string>,
+    matchedExternalIds: Set<string>,
+  ): Promise<void> {
+    for (const internal of internalRecords) {
+      const externalId = internal.rawInternalData?.externalTransactionId;
+      if (!externalId) continue;
+
+      const external = externalRecords.find(
+        e => e.externalReference === externalId && !matchedExternalIds.has(e.id)
+      );
+
+      if (external) {
+        const discrepancy = await this.processMatch(internal, external, 1.0, 'exact_reference', batchId, config);
+        if (discrepancy) result.discrepancies.push(discrepancy);
+
+        result.matched.push({
+          internalRecord: internal,
+          externalRecord: external,
+          confidence: 1.0,
+          method: 'exact_reference',
+        });
+
+        matchedInternalIds.add(internal.id);
+        matchedExternalIds.add(external.id);
+      }
+    }
+  }
+
+  /**
+   * Phase 2: Amount + Date matching
+   */
+  private async performAmountDateMatching(
+    internalRecords: ReconciliationRecord[],
+    externalRecords: ReconciliationRecord[],
+    batchId: string,
+    config: MatchConfig,
+    result: MatchResult,
+    matchedInternalIds: Set<string>,
+    matchedExternalIds: Set<string>,
+  ): Promise<void> {
+    for (const internal of internalRecords) {
+      if (matchedInternalIds.has(internal.id)) continue;
+
+      for (const external of externalRecords) {
+        if (matchedExternalIds.has(external.id)) continue;
+
+        const confidence = this.confidenceCalculator.calculateMatchConfidence(internal, external, config);
+
+        if (confidence >= config.fuzzyThreshold) {
+          const discrepancy = await this.processMatch(internal, external, confidence, 'amount_date', batchId, config);
+          if (discrepancy) result.discrepancies.push(discrepancy);
+
+          result.matched.push({
+            internalRecord: internal,
+            externalRecord: external,
+            confidence,
+            method: 'amount_date',
+          });
+
+          matchedInternalIds.add(internal.id);
+          matchedExternalIds.add(external.id);
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Phase 3: Fuzzy matching
+   */
+  private async performFuzzyMatching(
+    internalRecords: ReconciliationRecord[],
+    externalRecords: ReconciliationRecord[],
+    batchId: string,
+    config: MatchConfig,
+    result: MatchResult,
+    matchedInternalIds: Set<string>,
+    matchedExternalIds: Set<string>,
+  ): Promise<void> {
+    for (const internal of internalRecords) {
+      if (matchedInternalIds.has(internal.id)) continue;
+
+      let bestMatch: { external: ReconciliationRecord; confidence: number } | null = null;
+
+      for (const external of externalRecords) {
+        if (matchedExternalIds.has(external.id)) continue;
+
+        const confidence = this.confidenceCalculator.calculateFuzzyConfidence(internal, external, config);
+
+        if (confidence >= config.fuzzyThreshold && (!bestMatch || confidence > bestMatch.confidence)) {
+          bestMatch = { external, confidence };
+        }
+      }
+
+      if (bestMatch) {
+        const discrepancy = await this.processMatch(internal, bestMatch.external, bestMatch.confidence, 'fuzzy', batchId, config);
+        if (discrepancy) result.discrepancies.push(discrepancy);
+
+        result.matched.push({
+          internalRecord: internal,
+          externalRecord: bestMatch.external,
+          confidence: bestMatch.confidence,
+          method: 'fuzzy',
+        });
+
+        matchedInternalIds.add(internal.id);
+        matchedExternalIds.add(bestMatch.external.id);
+      }
+    }
+  }
+
+  /**
+   * Process unmatched records and create discrepancies
+   */
+  private async processUnmatchedRecords(
+    internalRecords: ReconciliationRecord[],
+    externalRecords: ReconciliationRecord[],
+    batchId: string,
+    result: MatchResult,
+    matchedInternalIds: Set<string>,
+    matchedExternalIds: Set<string>,
+  ): Promise<void> {
+    for (const internal of internalRecords) {
+      if (!matchedInternalIds.has(internal.id)) {
+        internal.matchStatus = RecordMatchStatus.UNMATCHED;
+        await this.recordRepo.save(internal);
+        result.unmatchedInternal.push(internal);
+
+        const discrepancy = await this.discrepancyFactory.createMissingExternalDiscrepancy(batchId, internal);
+        result.discrepancies.push(discrepancy);
+      }
+    }
+
+    for (const external of externalRecords) {
+      if (!matchedExternalIds.has(external.id)) {
+        external.matchStatus = RecordMatchStatus.UNMATCHED;
+        await this.recordRepo.save(external);
+        result.unmatchedExternal.push(external);
+
+        const discrepancy = await this.discrepancyFactory.createMissingInternalDiscrepancy(batchId, external);
+        result.discrepancies.push(discrepancy);
+      }
+    }
+  }
+
+  /**
+   * Process a match and create discrepancy if needed
+   */
+  private async processMatch(
+    internal: ReconciliationRecord,
+    external: ReconciliationRecord,
+    confidence: number,
+    method: string,
+    batchId: string,
+    config: MatchConfig,
+  ): Promise<Discrepancy | null> {
+    const amountDiff = this.confidenceCalculator.calculateAmountDifference(internal, external);
+    const hoursDiff = this.confidenceCalculator.calculateHoursDifference(internal.internalDate, external.externalDate);
+
+    let discrepancy: Discrepancy | null = null;
+    let matchStatus = RecordMatchStatus.MATCHED;
+
+    // Check for discrepancies
+    if (!this.confidenceCalculator.isAmountWithinTolerance(internal, external, config)) {
+      discrepancy = await this.discrepancyFactory.createAmountMismatchDiscrepancy(batchId, internal, external);
+      matchStatus = RecordMatchStatus.DISCREPANCY;
+    } else if (internal.internalStatus !== external.externalStatus) {
+      discrepancy = await this.discrepancyFactory.createStatusMismatchDiscrepancy(batchId, internal, external);
+      matchStatus = RecordMatchStatus.DISCREPANCY;
+    } else if (hoursDiff > config.dateTolerance) {
+      discrepancy = await this.discrepancyFactory.createDateMismatchDiscrepancy(batchId, internal, external);
+      matchStatus = RecordMatchStatus.PARTIAL_MATCH;
+    }
+
+    // Update records
+    internal.matchStatus = matchStatus;
+    internal.matchedRecordId = external.id;
+    internal.matchConfidence = confidence.toFixed(2);
+    internal.matchMethod = method;
+    internal.matchedAt = new Date();
+    internal.amountDifference = amountDiff.toString();
+    internal.dateDifferenceHours = Math.round(hoursDiff);
+    internal.statusMismatch = internal.internalStatus !== external.externalStatus;
+
+    external.matchStatus = matchStatus;
+    external.matchedRecordId = internal.id;
+    external.matchConfidence = confidence.toFixed(2);
+    external.matchMethod = method;
+    external.matchedAt = new Date();
+
+    await this.recordRepo.save([internal, external]);
+
+    // Mark transaction as reconciled
+    if (internal.transactionId && matchStatus === RecordMatchStatus.MATCHED) {
+      await this.transactionRepo.update(internal.transactionId, {
+        reconciled: true,
+        reconciledAt: new Date(),
+      });
+    }
+
+    return discrepancy;
   }
 }

@@ -10,7 +10,11 @@ async function bootstrap() {
     new FastifyAdapter({ logger: true })
   );
 
-  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }));
   app.enableCors({
     origin: true,
     credentials: true,

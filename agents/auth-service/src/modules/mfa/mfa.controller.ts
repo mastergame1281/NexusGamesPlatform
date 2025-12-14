@@ -6,20 +6,28 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiProperty } from '@nestjs/swagger';
+import { IsString, IsNotEmpty, Length } from 'class-validator';
 import { MfaService } from './mfa.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 class EnrollMfaDto {
-  // User info would typically come from JWT
+  // User info comes from JWT - no body required
 }
 
 class VerifyMfaDto {
+  @ApiProperty({ description: 'TOTP code from authenticator app', example: '123456' })
+  @IsString()
+  @IsNotEmpty()
+  @Length(6, 6, { message: 'TOTP code must be exactly 6 digits' })
   code: string;
 }
 
 class DisableMfaDto {
+  @ApiProperty({ description: 'TOTP code or recovery code', example: '123456' })
+  @IsString()
+  @IsNotEmpty()
   code: string;
 }
 

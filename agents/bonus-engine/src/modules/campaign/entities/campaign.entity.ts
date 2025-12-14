@@ -24,7 +24,7 @@ export class Campaign {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: 'varchar', length: 50 })
   tenantId: string;
 
   @Column()

@@ -59,6 +59,18 @@ Covers all frontend portals:
 **Current State:** Admin portal has tenant context, others may not
 **Target State:** All portals enforce tenant boundaries
 
+### [23. Multi-Tenant Pre-Production Testing](./23-multi-tenant-pre-production-testing.md)
+Comprehensive testing prompt for production readiness:
+- **Category 1**: Centralized admin authentication tests
+- **Category 2**: Service-level tenant isolation (player, wallet, bonus, transaction)
+- **Category 3**: Frontend tenant context verification
+- **Category 4**: Security regression tests (fixes for previous critical issues)
+- **Category 5**: Data integrity tests (immutability, orphan prevention)
+- **Category 6**: End-to-end integration tests
+
+**Purpose:** Validate all multi-tenant isolation before production deployment
+**Pass Criteria:** 100% CRITICAL/HIGH tests must pass for GO decision
+
 ## Implementation Order
 
 ```
@@ -76,10 +88,13 @@ Phase 2: Backend Isolation
 Phase 3: Frontend Isolation
 └── 22. Frontend portals tenant enforcement
 
-Phase 4: Testing & Validation
-├── Cross-tenant security tests
-├── Super admin multi-tenant tests
-└── Tenant switching validation
+Phase 4: Pre-Production Testing & Validation
+└── 23. Multi-Tenant Pre-Production Testing
+    ├── Centralized auth verification
+    ├── Service-level tenant isolation
+    ├── Security regression tests
+    ├── Data integrity validation
+    └── End-to-end integration tests
 ```
 
 ## Key Patterns

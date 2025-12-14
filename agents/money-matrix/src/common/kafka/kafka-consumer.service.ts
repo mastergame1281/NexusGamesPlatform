@@ -7,6 +7,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Kafka, Consumer, EachMessagePayload } from 'kafkajs';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PlayerLimitsService } from '@modules/player-limits/services/player-limits.service';
+import { PlayerFraudProfileService } from '@modules/player-limits/services/player-fraud-profile.service';
+import { TransactionManagementService } from '@modules/player-limits/services/transaction-management.service';
 
 export interface PlayerCreatedEvent {
   playerId: string;
@@ -64,6 +67,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly playerLimitsService: PlayerLimitsService,
+    private readonly fraudProfileService: PlayerFraudProfileService,
+    private readonly transactionManagementService: TransactionManagementService,
   ) {
     const brokers = this.configService.get<string>('KAFKA_BROKERS', 'localhost:9092');
 
@@ -156,7 +162,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Handle player created event
-   * Could initialize player payment limits, fraud profile, etc.
+   * Initializes player payment limits and fraud profile
    */
   private async handlePlayerCreated(event: PlayerCreatedEvent): Promise<void> {
     this.logger.log(`Player created: ${event.playerId} (tenant: ${event.tenantId})`);
@@ -164,13 +170,33 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Emit local event for other services to handle
     this.eventEmitter.emit('player.created', event);
 
-    // TODO: Initialize player payment limits based on country/currency
-    // TODO: Create initial fraud profile
+    try {
+      // Initialize player payment limits based on country/currency
+      await this.playerLimitsService.initializePlayerLimits(
+        event.playerId,
+        event.tenantId,
+        event.country,
+        event.currency,
+      );
+      this.logger.log(`Initialized payment limits for player ${event.playerId}`);
+
+      // Create initial fraud profile
+      await this.fraudProfileService.createFraudProfile(
+        event.playerId,
+        event.tenantId,
+      );
+      this.logger.log(`Created fraud profile for player ${event.playerId}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to initialize player ${event.playerId}: ${error.message}`,
+        error.stack,
+      );
+    }
   }
 
   /**
    * Handle player verified event
-   * Update limits based on KYC level
+   * Updates payment limits based on KYC level
    */
   private async handlePlayerVerified(event: PlayerVerifiedEvent): Promise<void> {
     this.logger.log(
@@ -179,13 +205,35 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
     this.eventEmitter.emit('player.verified', event);
 
-    // TODO: Update payment limits based on KYC level
-    // KYC levels typically allow higher deposit/withdrawal limits
+    try {
+      // Update payment limits based on KYC level
+      // Higher KYC levels allow higher deposit/withdrawal limits
+      const updatedLimits = await this.playerLimitsService.updateLimitsForKycLevel(
+        event.playerId,
+        event.tenantId,
+        event.kycLevel,
+      );
+
+      if (updatedLimits) {
+        this.logger.log(
+          `Updated limits for player ${event.playerId} to KYC level ${event.kycLevel}`,
+        );
+      } else {
+        this.logger.warn(
+          `Could not update limits for player ${event.playerId} - player not found`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to update limits for player ${event.playerId}: ${error.message}`,
+        error.stack,
+      );
+    }
   }
 
   /**
    * Handle player suspended event
-   * Block all payment operations
+   * Cancels pending transactions and blocks payment operations
    */
   private async handlePlayerSuspended(event: PlayerSuspendedEvent): Promise<void> {
     this.logger.warn(
@@ -194,20 +242,106 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
     this.eventEmitter.emit('player.suspended', event);
 
-    // TODO: Cancel any pending transactions
-    // TODO: Block new payment operations
+    try {
+      // Cancel any pending transactions
+      const cancellationResult = await this.transactionManagementService.cancelPendingTransactions(
+        event.playerId,
+        event.tenantId,
+        `Player suspended: ${event.reason}`,
+      );
+
+      if (cancellationResult.cancelledCount > 0) {
+        this.logger.log(
+          `Cancelled ${cancellationResult.cancelledCount} pending transactions for player ${event.playerId}`,
+        );
+      }
+
+      if (cancellationResult.errors.length > 0) {
+        this.logger.warn(
+          `Failed to cancel ${cancellationResult.errors.length} transactions for player ${event.playerId}`,
+        );
+      }
+
+      // Block new payment operations by updating player status
+      await this.playerLimitsService.suspendPlayer(
+        event.playerId,
+        event.tenantId,
+        event.reason,
+      );
+
+      // Block in fraud profile as well
+      await this.fraudProfileService.blockPlayer(
+        event.playerId,
+        event.tenantId,
+        `Suspended: ${event.reason}`,
+      );
+
+      // Emit blocked event for any other services that need to know
+      await this.transactionManagementService.blockPaymentOperations(
+        event.playerId,
+        event.tenantId,
+        event.reason,
+      );
+
+      this.logger.warn(`Payment operations blocked for player ${event.playerId}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to process suspension for player ${event.playerId}: ${error.message}`,
+        error.stack,
+      );
+    }
   }
 
   /**
    * Handle player limits updated event
-   * Sync payment limits with player service
+   * Syncs payment limits with player service for fast local validation
    */
   private async handlePlayerLimitsUpdated(event: PlayerLimitsUpdatedEvent): Promise<void> {
     this.logger.log(`Player limits updated: ${event.playerId}`);
 
     this.eventEmitter.emit('player.limits.updated', event);
 
-    // TODO: Store limits locally for fast validation
-    // TODO: Update compliance checks
+    try {
+      // Store limits locally for fast validation
+      const updatedLimits = await this.playerLimitsService.updateLimitsFromEvent(
+        event.playerId,
+        event.tenantId,
+        event.limits,
+      );
+
+      if (updatedLimits) {
+        this.logger.log(`Stored updated limits for player ${event.playerId}`);
+      } else {
+        // If player doesn't exist locally, initialize them
+        this.logger.warn(
+          `Player ${event.playerId} not found locally, initializing...`,
+        );
+        await this.playerLimitsService.initializePlayerLimits(
+          event.playerId,
+          event.tenantId,
+        );
+        // Then update with the received limits
+        await this.playerLimitsService.updateLimitsFromEvent(
+          event.playerId,
+          event.tenantId,
+          event.limits,
+        );
+      }
+
+      // Emit event for compliance service to update checks
+      this.eventEmitter.emit('compliance.limits.updated', {
+        playerId: event.playerId,
+        tenantId: event.tenantId,
+        limits: event.limits,
+        updatedAt: event.updatedAt,
+      });
+
+      this.logger.log(`Compliance checks updated for player ${event.playerId}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to update limits for player ${event.playerId}: ${error.message}`,
+        error.stack,
+      );
+    }
   }
 }

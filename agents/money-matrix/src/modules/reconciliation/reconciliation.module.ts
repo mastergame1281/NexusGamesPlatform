@@ -15,7 +15,9 @@ import { PaymentProvider } from '@modules/providers/entities/provider.entity';
 import { ReconciliationService } from './services/reconciliation.service';
 import { ReconciliationBatchService } from './services/reconciliation-batch.service';
 import { MatchingService } from './services/matching.service';
+import { MatchConfidenceCalculator } from './services/match-confidence.service';
 import { DiscrepancyService } from './services/discrepancy.service';
+import { DiscrepancyFactory } from './services/discrepancy-factory.service';
 
 // Parsers
 import { ParserFactory } from './parsers/parser-factory';
@@ -42,6 +44,8 @@ import { KafkaModule } from '@common/kafka/kafka.module';
   ],
   controllers: [ReconciliationController],
   providers: [
+    MatchConfidenceCalculator,
+    DiscrepancyFactory,
     ReconciliationService,
     ReconciliationBatchService,
     MatchingService,

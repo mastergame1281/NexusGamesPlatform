@@ -1,21 +1,27 @@
-import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, HttpCode, HttpStatus, ForbiddenException, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { PlayerService, PlayerFilters } from './player.service';
 import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto, CheckDepositLimitDto } from './dto/responsible-gaming.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
+import { PlayerAccessGuard } from '../../common/guards/player-access.guard';
 import { TenantScope } from '../../common/decorators/tenant-scope.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+
+// Note: JwtAuthCentralizedGuard is applied globally in app.module.ts
+// No need to add JwtAuthGuard to individual routes
 
 @ApiTags('players')
 @Controller('players')
 @ApiBearerAuth()
 export class PlayerController {
+  private readonly logger = new Logger(PlayerController.name);
+
   constructor(private playerService: PlayerService) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard, TenantGuard)
+  @UseGuards(TenantGuard)
   @ApiOperation({ summary: 'Get players list with pagination (tenant-scoped)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
@@ -42,45 +48,151 @@ export class PlayerController {
     return this.playerService.findAllPaginated(filters);
   }
 
+  /**
+   * Get current player's profile (from JWT)
+   * GET /api/v1/players/me
+   * NOTE: Static routes must be defined BEFORE parameterized routes
+   */
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get current player profile' })
+  @ApiResponse({ status: 200, description: 'Player profile returned' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - not a player' })
+  async getMyProfile(@CurrentUser() user: any) {
+    // If user is admin/service, they don't have a player profile
+    if (user.type === 'admin' || user.type === 'ADMIN' || user.type === 'service') {
+      throw new ForbiddenException('Admin/service accounts do not have player profiles');
+    }
+    // Return the JWT payload for players (sub is the player ID)
+    return {
+      id: user.sub,
+      email: user.email,
+      tenantId: user.tenantId,
+      type: user.type,
+      roles: user.roles,
+    };
+  }
+
+  /**
+   * Get player by ID
+   * Authorization:
+   * - Players can only access their own profile
+   * - Admins can access players in their tenant
+   * - Super admins can access any player
+   * - Service accounts can access any player
+   */
   @Get(':id')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Get player by ID' })
+  @ApiResponse({ status: 200, description: 'Player found' })
+  @ApiResponse({ status: 403, description: 'Cannot access other player data' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
   findOne(@Param('id') id: string) {
     return this.playerService.findOne(id);
   }
 
+  /**
+   * Update player
+   * Authorization:
+   * - Players can only update their own profile (limited fields)
+   * - Admins can update players in their tenant
+   * - Super admins can update any player
+   */
   @Put(':id')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Update player' })
+  @ApiResponse({ status: 200, description: 'Player updated' })
+  @ApiResponse({ status: 403, description: 'Cannot update other player data' })
   update(@Param('id') id: string, @Body() dto: UpdatePlayerDto) {
     return this.playerService.update(id, dto);
   }
 
+  /**
+   * Update player status - Admin only
+   * Authorization:
+   * - Only admins can change player status
+   * - Tenant admins can only modify players in their tenant
+   */
   @Put(':id/status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Update player status (ACTIVE, SUSPENDED, BANNED)' })
   @ApiResponse({ status: 200, description: 'Player status updated' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
   updateStatus(
     @Param('id') id: string,
     @Body() dto: { status: 'ACTIVE' | 'SUSPENDED' | 'BANNED'; reason?: string },
+    @CurrentUser() user: any,
   ) {
+    // Only admins can change player status
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to change player status');
+    }
     return this.playerService.updateStatus(id, dto.status, dto.reason);
   }
 
+  /**
+   * Suspend player (legacy) - Admin only
+   * Authorization:
+   * - Only admins can suspend players
+   * - Tenant admins can only suspend players in their tenant
+   */
   @Put(':id/suspend')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Suspend player (legacy)' })
-  suspend(@Param('id') id: string) {
+  @ApiResponse({ status: 200, description: 'Player suspended' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  suspend(@Param('id') id: string, @CurrentUser() user: any) {
+    // Only admins can suspend players
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to suspend players');
+    }
     return this.playerService.suspend(id);
   }
 
+  /**
+   * Activate player (legacy) - Admin only
+   * Authorization:
+   * - Only admins can activate players
+   * - Tenant admins can only activate players in their tenant
+   */
   @Put(':id/activate')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Activate player (legacy)' })
-  activate(@Param('id') id: string) {
+  @ApiResponse({ status: 200, description: 'Player activated' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  activate(@Param('id') id: string, @CurrentUser() user: any) {
+    // Only admins can activate players
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to activate players');
+    }
     return this.playerService.activate(id);
   }
 
+  /**
+   * Delete player - Admin only
+   * Authorization:
+   * - Only admins can delete players
+   * - Tenant admins can only delete players in their tenant
+   */
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Delete player' })
-  delete(@Param('id') id: string) {
+  @ApiResponse({ status: 200, description: 'Player deleted' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  delete(@Param('id') id: string, @CurrentUser() user: any) {
+    // Only admins can delete players
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to delete players');
+    }
     return this.playerService.delete(id);
   }
 
@@ -102,11 +214,18 @@ export class PlayerController {
     return this.playerService.getLimits(id);
   }
 
+  /**
+   * Update player responsible gaming limits
+   * Authorization:
+   * - Players can update their own limits
+   * - Admins can update any player's limits in their tenant
+   */
   @Put(':id/limits')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Update player responsible gaming limits' })
   @ApiResponse({ status: 200, description: 'Limits updated' })
   @ApiResponse({ status: 400, description: 'Invalid limits (cannot increase immediately)' })
+  @ApiResponse({ status: 403, description: 'Cannot update other player limits' })
   updateLimits(@Param('id') id: string, @Body() dto: ResponsibleGamingLimitsDto) {
     return this.playerService.updateLimits(id, dto);
   }
@@ -121,11 +240,18 @@ export class PlayerController {
     return this.playerService.checkDepositLimit(id, dto.amount);
   }
 
+  /**
+   * Self-exclude player from platform
+   * Authorization:
+   * - Players can only self-exclude themselves
+   * - Admins can self-exclude players in their tenant
+   */
   @Post(':id/self-exclude')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Self-exclude player from platform' })
   @ApiResponse({ status: 200, description: 'Player self-excluded' })
+  @ApiResponse({ status: 403, description: 'Cannot self-exclude other players' })
   selfExclude(@Param('id') id: string, @Body() dto: SelfExclusionDto) {
     return this.playerService.selfExclude(id, dto);
   }

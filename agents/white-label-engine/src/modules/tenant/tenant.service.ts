@@ -1,12 +1,16 @@
-import { Injectable, ConflictException, NotFoundException, BadRequestException, Logger, Inject, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Tenant, TenantStatus, TenantTier } from './entities/tenant.entity';
 import { TenantConfig } from './entities/tenant-config.entity';
 import { TenantTheme } from './entities/tenant-theme.entity';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
-import { ClientKafka } from '@nestjs/microservices';
+import { TenantConfigService } from './tenant-config.service';
+import { ThemeService } from './theme.service';
+import { CurrencyService } from './currency.service';
+import { TenantDefaultsService } from './services/tenant-defaults.service';
+import { TenantProvisioningService } from './services/tenant-provisioning.service';
 
 export interface PaginatedResult<T> {
   data: T[];
@@ -27,63 +31,18 @@ export class TenantService {
     private configRepository: Repository<TenantConfig>,
     @InjectRepository(TenantTheme)
     private themeRepository: Repository<TenantTheme>,
-    private dataSource: DataSource,
-    @Optional() @Inject('KAFKA_SERVICE')
-    private kafkaClient?: ClientKafka,
+    private defaultsService: TenantDefaultsService,
+    private provisioningService: TenantProvisioningService,
+    @Optional() @Inject(forwardRef(() => TenantConfigService))
+    private tenantConfigService?: TenantConfigService,
+    @Optional() @Inject(forwardRef(() => ThemeService))
+    private themeService?: ThemeService,
+    @Optional() @Inject(forwardRef(() => CurrencyService))
+    private currencyService?: CurrencyService,
   ) {}
 
   async create(createTenantDto: CreateTenantDto): Promise<Tenant> {
-    // Use transaction to ensure atomicity of tenant creation
-    return this.dataSource.transaction(async (transactionalEntityManager: EntityManager) => {
-      // Check for existing tenant with same slug or subdomain
-      const existing = await transactionalEntityManager.findOne(Tenant, {
-        where: [
-          { slug: createTenantDto.slug },
-          { subdomain: createTenantDto.subdomain },
-          { ownerEmail: createTenantDto.ownerEmail },
-        ],
-      });
-
-      if (existing) {
-        if (existing.slug === createTenantDto.slug) {
-          throw new ConflictException('Slug already exists');
-        }
-        if (existing.subdomain === createTenantDto.subdomain) {
-          throw new ConflictException('Subdomain already exists');
-        }
-        if (existing.ownerEmail === createTenantDto.ownerEmail) {
-          throw new ConflictException('Owner email already has a tenant');
-        }
-      }
-
-      // Create tenant with default resource limits
-      const tenant = transactionalEntityManager.create(Tenant, {
-        ...createTenantDto,
-        resourceLimits: createTenantDto.resourceLimits || this.getDefaultResourceLimits(createTenantDto.tier || TenantTier.FREE),
-        status: TenantStatus.PENDING,
-        isActive: false,
-      });
-
-      const savedTenant = await transactionalEntityManager.save(tenant);
-
-      // Create default config within transaction
-      await this.createDefaultConfigTx(savedTenant.id, transactionalEntityManager);
-
-      // Create default theme within transaction
-      await this.createDefaultThemeTx(savedTenant.id, createTenantDto.name, transactionalEntityManager);
-
-      // Emit Kafka event for tenant created
-      await this.emitTenantEvent('tenant.created', {
-        tenantId: savedTenant.id,
-        name: savedTenant.name,
-        slug: savedTenant.slug,
-        tier: savedTenant.tier,
-        timestamp: new Date().toISOString(),
-      });
-
-      this.logger.log(`Tenant created: ${savedTenant.id} (${savedTenant.name})`);
-      return savedTenant;
-    });
+    return this.provisioningService.createTenant(createTenantDto);
   }
 
   async findAll(filters?: {
@@ -208,8 +167,7 @@ export class TenantService {
 
     const savedTenant = await this.tenantRepository.save(tenant);
 
-    // Emit Kafka event for tenant activation
-    await this.emitTenantEvent('tenant.activated', {
+    await this.provisioningService.emitTenantEvent('tenant.activated', {
       tenantId: savedTenant.id,
       activatedAt: savedTenant.activatedAt?.toISOString(),
       timestamp: new Date().toISOString(),
@@ -230,8 +188,7 @@ export class TenantService {
 
     const savedTenant = await this.tenantRepository.save(tenant);
 
-    // Emit Kafka event for tenant suspension
-    await this.emitTenantEvent('tenant.suspended', {
+    await this.provisioningService.emitTenantEvent('tenant.suspended', {
       tenantId: savedTenant.id,
       reason: reason || 'No reason provided',
       timestamp: new Date().toISOString(),
@@ -250,8 +207,7 @@ export class TenantService {
 
     await this.tenantRepository.save(tenant);
 
-    // Emit Kafka event for tenant deletion
-    await this.emitTenantEvent('tenant.deleted', {
+    await this.provisioningService.emitTenantEvent('tenant.deleted', {
       tenantId: tenant.id,
       deletedAt: tenant.deletedAt.toISOString(),
       timestamp: new Date().toISOString(),
@@ -260,175 +216,98 @@ export class TenantService {
     this.logger.log(`Tenant deleted: ${tenant.id}`);
   }
 
-  // ==================== CONFIG OPERATIONS ====================
+  // ==================== CONFIG OPERATIONS (delegates to TenantConfigService) ====================
 
   async getConfig(tenantId: string): Promise<TenantConfig> {
-    const config = await this.configRepository.findOne({
-      where: { tenantId },
-    });
-
+    if (this.tenantConfigService) {
+      return this.tenantConfigService.getConfig(tenantId);
+    }
+    // Fallback for backward compatibility
+    const config = await this.configRepository.findOne({ where: { tenantId } });
     if (!config) {
       throw new NotFoundException('Tenant config not found');
     }
-
     return config;
   }
 
   async updateConfig(tenantId: string, updateData: Partial<TenantConfig>): Promise<TenantConfig> {
-    // Verify tenant exists
+    if (this.tenantConfigService) {
+      return this.tenantConfigService.updateConfig(tenantId, updateData as any);
+    }
+    // Fallback: direct update
     await this.findOne(tenantId);
-
-    let config = await this.configRepository.findOne({
-      where: { tenantId },
-    });
-
+    let config = await this.configRepository.findOne({ where: { tenantId } });
     if (!config) {
-      // Create default config if doesn't exist
-      config = await this.createDefaultConfig(tenantId);
+      config = await this.provisioningService.createDefaultConfig(tenantId);
     }
-
-    // Merge updates (deep merge for nested objects)
-    if (updateData.featureFlags) {
-      config.featureFlags = { ...config.featureFlags, ...updateData.featureFlags };
-    }
-    if (updateData.pricing) {
-      config.pricing = { ...config.pricing, ...updateData.pricing };
-    }
-    if (updateData.limits) {
-      config.limits = { ...config.limits, ...updateData.limits };
-    }
-    if (updateData.jurisdictions) {
-      config.jurisdictions = { ...config.jurisdictions, ...updateData.jurisdictions };
-    }
-    if (updateData.languages) {
-      config.languages = { ...config.languages, ...updateData.languages };
-    }
-    if (updateData.currencies) {
-      config.currencies = { ...config.currencies, ...updateData.currencies };
-    }
-    if (updateData.paymentMethods) {
-      config.paymentMethods = { ...config.paymentMethods, ...updateData.paymentMethods };
-    }
-    if (updateData.communication) {
-      config.communication = { ...config.communication, ...updateData.communication };
-    }
-    if (updateData.compliance) {
-      config.compliance = { ...config.compliance, ...updateData.compliance };
-    }
-    if (updateData.integrations) {
-      config.integrations = { ...config.integrations, ...updateData.integrations };
-    }
-    if (updateData.products) {
-      config.products = updateData.products;
-    }
-    if (updateData.metadata) {
-      config.metadata = { ...config.metadata, ...updateData.metadata };
-    }
-
+    Object.assign(config, updateData);
     return this.configRepository.save(config);
   }
 
-  // ==================== BRANDING/THEME OPERATIONS ====================
+  // ==================== BRANDING/THEME OPERATIONS (delegates to ThemeService) ====================
 
   async getBranding(tenantId: string): Promise<TenantTheme> {
-    const theme = await this.themeRepository.findOne({
-      where: { tenantId },
-    });
-
+    if (this.themeService) {
+      return this.themeService.findByTenantId(tenantId);
+    }
+    // Fallback for backward compatibility
+    const theme = await this.themeRepository.findOne({ where: { tenantId } });
     if (!theme) {
       throw new NotFoundException('Tenant branding not found');
     }
-
     return theme;
   }
 
   async updateBranding(tenantId: string, updateData: Partial<TenantTheme>): Promise<TenantTheme> {
-    // Verify tenant exists
+    if (this.themeService) {
+      return this.themeService.update(tenantId, updateData as any);
+    }
+    // Fallback: direct update
     const tenant = await this.findOne(tenantId);
-
-    let theme = await this.themeRepository.findOne({
-      where: { tenantId },
-    });
-
+    let theme = await this.themeRepository.findOne({ where: { tenantId } });
     if (!theme) {
-      // Create default theme if doesn't exist
-      theme = await this.createDefaultTheme(tenantId, tenant.name);
+      theme = await this.provisioningService.createDefaultTheme(tenantId, tenant.name);
     }
-
-    // Merge updates
-    if (updateData.brandName !== undefined) theme.brandName = updateData.brandName;
-    if (updateData.tagline !== undefined) theme.tagline = updateData.tagline;
-    if (updateData.logoUrl !== undefined) theme.logoUrl = updateData.logoUrl;
-    if (updateData.logoDarkUrl !== undefined) theme.logoDarkUrl = updateData.logoDarkUrl;
-    if (updateData.faviconUrl !== undefined) theme.faviconUrl = updateData.faviconUrl;
-    if (updateData.bannerUrl !== undefined) theme.bannerUrl = updateData.bannerUrl;
-    if (updateData.customCss !== undefined) theme.customCss = updateData.customCss;
-
-    if (updateData.colors) {
-      theme.colors = { ...theme.colors, ...updateData.colors };
-    }
-    if (updateData.typography) {
-      theme.typography = { ...theme.typography, ...updateData.typography };
-    }
-    if (updateData.layout) {
-      theme.layout = { ...theme.layout, ...updateData.layout };
-    }
-    if (updateData.emailTemplate) {
-      theme.emailTemplate = { ...theme.emailTemplate, ...updateData.emailTemplate };
-    }
-    if (updateData.smsTemplate) {
-      theme.smsTemplate = { ...theme.smsTemplate, ...updateData.smsTemplate };
-    }
-    if (updateData.seo) {
-      theme.seo = { ...theme.seo, ...updateData.seo };
-    }
-    if (updateData.metadata) {
-      theme.metadata = { ...theme.metadata, ...updateData.metadata };
-    }
-
+    Object.assign(theme, updateData);
     return this.themeRepository.save(theme);
   }
 
   async updateBrandingLogo(tenantId: string, logoUrl: string): Promise<{ logoUrl: string }> {
-    const theme = await this.getBranding(tenantId);
-    theme.logoUrl = logoUrl;
-    await this.themeRepository.save(theme);
+    await this.updateBranding(tenantId, { logoUrl });
     return { logoUrl };
   }
 
-  // ==================== CURRENCIES OPERATIONS ====================
+  // ==================== CURRENCIES OPERATIONS (delegates to CurrencyService) ====================
 
   async getCurrencies(tenantId: string): Promise<any[]> {
-    const config = await this.getConfig(tenantId);
-
-    // Transform currencies config to expected format
-    const currencies = config.currencies.supported.map((code) => {
-      const format = config.currencies.displayFormats?.[code] || {
-        symbol: code,
-        symbolPosition: config.currencies.displayFormat.symbolPosition,
-        decimalSeparator: config.currencies.displayFormat.decimalSeparator,
-        thousandsSeparator: config.currencies.displayFormat.thousandsSeparator,
-        decimalPlaces: 2,
-      };
-
-      return {
+    if (this.currencyService) {
+      const config = await this.currencyService.getCurrencyConfig(tenantId);
+      return config.supported.map((code) => ({
         code,
-        symbol: format.symbol,
-        name: this.getCurrencyName(code),
-        exchangeRate: config.currencies.rates?.[code] || 1.0,
-        decimalPlaces: format.decimalPlaces,
-        isDefault: code === config.currencies.default,
+        symbol: config.displayFormats[code]?.symbol || code,
+        name: this.defaultsService.getCurrencyName(code),
+        exchangeRate: config.rates[code] || 1.0,
+        decimalPlaces: config.displayFormats[code]?.decimalPlaces || 2,
+        isDefault: code === config.default,
         isActive: true,
-      };
-    });
-
-    return currencies;
+      }));
+    }
+    // Fallback for backward compatibility
+    const config = await this.getConfig(tenantId);
+    return config.currencies.supported.map((code) => ({
+      code,
+      symbol: (config.currencies as any).displayFormats?.[code]?.symbol || code,
+      name: this.defaultsService.getCurrencyName(code),
+      exchangeRate: (config.currencies as any).rates?.[code] || 1.0,
+      decimalPlaces: (config.currencies as any).displayFormats?.[code]?.decimalPlaces || 2,
+      isDefault: code === config.currencies.default,
+      isActive: true,
+    }));
   }
 
   async updateCurrencies(tenantId: string, currencies: any[]): Promise<any[]> {
+    // Use config service for updates
     const config = await this.getConfig(tenantId);
-
-    // Build updated currencies config
     const supported = currencies.filter(c => c.isActive !== false).map(c => c.code);
     const defaultCurrency = currencies.find(c => c.isDefault)?.code || supported[0];
     const rates: Record<string, number> = {};
@@ -445,433 +324,10 @@ export class TenantService {
       };
     });
 
-    config.currencies = {
-      ...config.currencies,
-      default: defaultCurrency,
-      supported,
-      rates,
-      displayFormats,
-    };
-
-    await this.configRepository.save(config);
+    await this.updateConfig(tenantId, {
+      currencies: { ...config.currencies, default: defaultCurrency, supported, rates, displayFormats } as any,
+    });
 
     return this.getCurrencies(tenantId);
-  }
-
-  private getCurrencyName(code: string): string {
-    const names: Record<string, string> = {
-      USD: 'US Dollar',
-      EUR: 'Euro',
-      GBP: 'British Pound',
-      JPY: 'Japanese Yen',
-      CNY: 'Chinese Yuan',
-      INR: 'Indian Rupee',
-      BRL: 'Brazilian Real',
-      CAD: 'Canadian Dollar',
-      AUD: 'Australian Dollar',
-      KRW: 'South Korean Won',
-    };
-    return names[code] || code;
-  }
-
-  private getDefaultResourceLimits(tier: TenantTier) {
-    const limits = {
-      [TenantTier.FREE]: {
-        maxPlayers: 100,
-        maxApiCallsPerDay: 1000,
-        maxStorageMB: 100,
-        maxCustomDomains: 0,
-        maxAdminUsers: 1,
-        features: ['casino', 'kyc'],
-      },
-      [TenantTier.STARTER]: {
-        maxPlayers: 1000,
-        maxApiCallsPerDay: 10000,
-        maxStorageMB: 1000,
-        maxCustomDomains: 1,
-        maxAdminUsers: 3,
-        features: ['casino', 'sportsbook', 'kyc', 'bonusEngine'],
-      },
-      [TenantTier.PROFESSIONAL]: {
-        maxPlayers: 10000,
-        maxApiCallsPerDay: 100000,
-        maxStorageMB: 10000,
-        maxCustomDomains: 5,
-        maxAdminUsers: 10,
-        features: ['casino', 'sportsbook', 'kyc', 'bonusEngine', 'affiliates', 'loyalty'],
-      },
-      [TenantTier.ENTERPRISE]: {
-        maxPlayers: -1, // unlimited
-        maxApiCallsPerDay: -1,
-        maxStorageMB: -1,
-        maxCustomDomains: -1,
-        maxAdminUsers: -1,
-        features: ['casino', 'sportsbook', 'poker', 'kyc', 'bonusEngine', 'affiliates', 'loyalty', 'apiAccess'],
-      },
-    };
-
-    return limits[tier];
-  }
-
-  private async createDefaultConfig(tenantId: string): Promise<TenantConfig> {
-    const config = this.configRepository.create({
-      tenantId,
-      featureFlags: {
-        kyc: true,
-        multiCurrency: false,
-        bonusEngine: false,
-        sportsbook: false,
-        casino: true,
-        lottery: false,
-        poker: false,
-        liveDealer: false,
-        virtualSports: false,
-        affiliates: false,
-        loyalty: false,
-        tournaments: false,
-        socialFeatures: false,
-        mobileApp: false,
-        apiAccess: false,
-      },
-      products: [],
-      pricing: {
-        currency: 'USD',
-        commissionRate: 0,
-        minDeposit: 10,
-        maxDeposit: 10000,
-        minWithdrawal: 20,
-        maxWithdrawal: 10000,
-        withdrawalFee: 0,
-        depositFee: 0,
-      },
-      limits: {
-        dailyDepositLimit: 1000,
-        weeklyDepositLimit: 5000,
-        monthlyDepositLimit: 20000,
-        dailyWithdrawalLimit: 1000,
-        weeklyWithdrawalLimit: 5000,
-        monthlyWithdrawalLimit: 20000,
-        maxBetAmount: 1000,
-        maxWinAmount: 50000,
-      },
-      jurisdictions: {
-        allowed: [],
-        blocked: [],
-        requiresLicense: [],
-        licenses: [],
-      },
-      languages: {
-        default: 'en',
-        supported: ['en'],
-        fallback: 'en',
-      },
-      currencies: {
-        default: 'USD',
-        supported: ['USD'],
-        displayFormat: {
-          symbolPosition: 'before',
-          decimalSeparator: '.',
-          thousandsSeparator: ',',
-        },
-      },
-      paymentMethods: {
-        deposits: [],
-        withdrawals: [],
-      },
-      communication: {
-        email: {
-          fromName: '',
-          fromEmail: '',
-          replyTo: '',
-          smtp: {
-            host: '',
-            port: 587,
-            secure: false,
-            user: '',
-            password: '',
-          },
-        },
-        sms: {
-          provider: '',
-          config: {},
-        },
-        push: {
-          enabled: false,
-          config: {},
-        },
-      },
-      compliance: {
-        kycRequired: true,
-        kycThreshold: 2000,
-        amlEnabled: true,
-        responsibleGaming: {
-          selfExclusion: true,
-          depositLimits: true,
-          sessionLimits: true,
-          realityChecks: true,
-          coolingOffPeriod: true,
-        },
-        gdpr: {
-          enabled: true,
-          dataRetentionDays: 365,
-          cookieConsent: true,
-        },
-      },
-      integrations: {
-        analytics: {},
-        support: {},
-        marketing: {},
-      },
-    });
-
-    return this.configRepository.save(config);
-  }
-
-  private async createDefaultTheme(tenantId: string, brandName: string): Promise<TenantTheme> {
-    const theme = this.themeRepository.create({
-      tenantId,
-      brandName,
-      tagline: '',
-      colors: {
-        primary: '#3b82f6',
-        primaryHover: '#2563eb',
-        secondary: '#8b5cf6',
-        accent: '#f59e0b',
-        background: '#ffffff',
-        surface: '#f3f4f6',
-        text: '#111827',
-        textSecondary: '#6b7280',
-        border: '#e5e7eb',
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#3b82f6',
-      },
-      typography: {
-        fontFamily: 'Inter, system-ui, sans-serif',
-        fontFamilyHeading: 'Inter, system-ui, sans-serif',
-        fontSize: {
-          base: '16px',
-          sm: '14px',
-          lg: '18px',
-          xl: '20px',
-        },
-        fontWeight: {
-          normal: 400,
-          medium: 500,
-          bold: 700,
-        },
-      },
-      layout: {
-        borderRadius: '8px',
-        spacing: '16px',
-        containerMaxWidth: '1280px',
-        headerHeight: '64px',
-        sidebarWidth: '256px',
-      },
-      emailTemplate: {
-        headerColor: '#3b82f6',
-        footerColor: '#111827',
-        buttonColor: '#3b82f6',
-        footerText: '',
-        socialLinks: {},
-      },
-      smsTemplate: {
-        senderName: brandName,
-        signature: '',
-      },
-      seo: {
-        title: brandName,
-        description: '',
-        keywords: [],
-        ogImage: '',
-      },
-    });
-
-    return this.themeRepository.save(theme);
-  }
-
-  // ==================== TRANSACTION HELPER METHODS ====================
-
-  /**
-   * Create default config within a transaction
-   */
-  private async createDefaultConfigTx(
-    tenantId: string,
-    entityManager: EntityManager,
-  ): Promise<TenantConfig> {
-    const config = entityManager.create(TenantConfig, {
-      tenantId,
-      featureFlags: {
-        kyc: true,
-        multiCurrency: false,
-        bonusEngine: false,
-        sportsbook: false,
-        casino: true,
-        lottery: false,
-        poker: false,
-        liveDealer: false,
-        virtualSports: false,
-        affiliates: false,
-        loyalty: false,
-        tournaments: false,
-        socialFeatures: false,
-        mobileApp: false,
-        apiAccess: false,
-      },
-      products: [],
-      pricing: {
-        currency: 'USD',
-        commissionRate: 0,
-        minDeposit: 10,
-        maxDeposit: 10000,
-        minWithdrawal: 20,
-        maxWithdrawal: 10000,
-        withdrawalFee: 0,
-        depositFee: 0,
-      },
-      limits: {
-        dailyDepositLimit: 1000,
-        weeklyDepositLimit: 5000,
-        monthlyDepositLimit: 20000,
-        dailyWithdrawalLimit: 1000,
-        weeklyWithdrawalLimit: 5000,
-        monthlyWithdrawalLimit: 20000,
-        maxBetAmount: 1000,
-        maxWinAmount: 50000,
-      },
-      jurisdictions: {
-        allowed: [],
-        blocked: [],
-        requiresLicense: [],
-        licenses: [],
-      },
-      languages: {
-        default: 'en',
-        supported: ['en'],
-        fallback: 'en',
-      },
-      currencies: {
-        default: 'USD',
-        supported: ['USD'],
-        displayFormat: {
-          symbolPosition: 'before',
-          decimalSeparator: '.',
-          thousandsSeparator: ',',
-        },
-      },
-      paymentMethods: {
-        deposits: [],
-        withdrawals: [],
-      },
-      communication: {
-        email: {
-          fromName: '',
-          fromEmail: '',
-          replyTo: '',
-          smtp: { host: '', port: 587, secure: false, user: '', password: '' },
-        },
-        sms: { provider: '', config: {} },
-        push: { enabled: false, config: {} },
-      },
-      compliance: {
-        kycRequired: true,
-        kycThreshold: 2000,
-        amlEnabled: true,
-        responsibleGaming: {
-          selfExclusion: true,
-          depositLimits: true,
-          sessionLimits: true,
-          realityChecks: true,
-          coolingOffPeriod: true,
-        },
-        gdpr: {
-          enabled: true,
-          dataRetentionDays: 365,
-          cookieConsent: true,
-        },
-      },
-      integrations: {
-        analytics: {},
-        support: {},
-        marketing: {},
-      },
-    });
-
-    return entityManager.save(config);
-  }
-
-  /**
-   * Create default theme within a transaction
-   */
-  private async createDefaultThemeTx(
-    tenantId: string,
-    brandName: string,
-    entityManager: EntityManager,
-  ): Promise<TenantTheme> {
-    const theme = entityManager.create(TenantTheme, {
-      tenantId,
-      brandName,
-      tagline: '',
-      colors: {
-        primary: '#3b82f6',
-        primaryHover: '#2563eb',
-        secondary: '#8b5cf6',
-        accent: '#f59e0b',
-        background: '#ffffff',
-        surface: '#f3f4f6',
-        text: '#111827',
-        textSecondary: '#6b7280',
-        border: '#e5e7eb',
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#3b82f6',
-      },
-      typography: {
-        fontFamily: 'Inter, system-ui, sans-serif',
-        fontFamilyHeading: 'Inter, system-ui, sans-serif',
-        fontSize: { base: '16px', sm: '14px', lg: '18px', xl: '20px' },
-        fontWeight: { normal: 400, medium: 500, bold: 700 },
-      },
-      layout: {
-        borderRadius: '8px',
-        spacing: '16px',
-        containerMaxWidth: '1280px',
-        headerHeight: '64px',
-        sidebarWidth: '256px',
-      },
-      emailTemplate: {
-        headerColor: '#3b82f6',
-        footerColor: '#111827',
-        buttonColor: '#3b82f6',
-        footerText: '',
-        socialLinks: {},
-      },
-      smsTemplate: { senderName: brandName, signature: '' },
-      seo: { title: brandName, description: '', keywords: [], ogImage: '' },
-    });
-
-    return entityManager.save(theme);
-  }
-
-  // ==================== KAFKA EVENT HELPER ====================
-
-  /**
-   * Emit tenant lifecycle event to Kafka
-   */
-  private async emitTenantEvent(topic: string, payload: Record<string, any>): Promise<void> {
-    if (!this.kafkaClient) {
-      this.logger.debug(`Kafka not configured, skipping event: ${topic}`);
-      return;
-    }
-
-    try {
-      await this.kafkaClient.emit(topic, payload).toPromise();
-      this.logger.debug(`Emitted Kafka event: ${topic}`);
-    } catch (error) {
-      this.logger.error(`Failed to emit Kafka event: ${topic}`, error);
-      // Don't throw - event emission failure shouldn't fail the operation
-    }
   }
 }

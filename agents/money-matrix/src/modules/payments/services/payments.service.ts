@@ -9,6 +9,7 @@ import { PaymentMethodService } from '@modules/providers/services/payment-method
 import { WalletsService } from '@modules/wallets/services/wallets.service';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
 import { AuthServiceClient } from '@clients/auth-service.client';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 import {
   TransactionType,
   TransactionStatus,
@@ -32,6 +33,7 @@ export class PaymentsService {
     private readonly walletsService: WalletsService,
     private readonly kafkaProducer: KafkaProducerService,
     private readonly authServiceClient: AuthServiceClient,
+    private readonly gammatrixCoreClient: GammatrixCoreClient,
   ) {}
 
   /**
@@ -177,9 +179,24 @@ export class PaymentsService {
     }
 
     // 4. Check KYC requirements
-    if (paymentMethod.requiresKyc) {
-      // TODO: Integrate with KYC service to check user's KYC level
-      this.logger.log(`Payment method ${paymentMethod.code} requires KYC level: ${paymentMethod.kycLevelRequired}`);
+    if (paymentMethod.requiresKyc && paymentMethod.kycLevelRequired) {
+      const kycVerification = await this.gammatrixCoreClient.verifyKycLevel(
+        userId,
+        paymentMethod.kycLevelRequired,
+      );
+
+      if (!kycVerification.verified) {
+        this.logger.warn(
+          `KYC verification failed for user ${userId}: ${kycVerification.reason}`,
+        );
+        throw new ForbiddenException(
+          `KYC verification required. ${kycVerification.reason}. Please complete KYC verification to use this payment method.`,
+        );
+      }
+
+      this.logger.log(
+        `KYC verified for user ${userId}: level ${kycVerification.currentLevel} meets requirement ${kycVerification.requiredLevel}`,
+      );
     }
 
     // 5. Calculate fees

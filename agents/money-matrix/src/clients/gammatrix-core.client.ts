@@ -513,6 +513,64 @@ export class GammatrixCoreClient implements OnModuleInit {
   }
 
   /**
+   * Verify player's KYC level meets the required level
+   * KYC levels hierarchy: none < basic < intermediate < advanced < full
+   */
+  async verifyKycLevel(
+    playerId: string,
+    requiredLevel: string,
+  ): Promise<{
+    verified: boolean;
+    currentLevel: string;
+    requiredLevel: string;
+    reason?: string;
+  }> {
+    const kycLevelHierarchy: Record<string, number> = {
+      none: 0,
+      basic: 1,
+      intermediate: 2,
+      advanced: 3,
+      full: 4,
+    };
+
+    try {
+      const player = await this.getPlayer(playerId);
+      const currentLevel = (player.kycLevel || 'none').toLowerCase();
+      const required = requiredLevel.toLowerCase();
+
+      const currentLevelValue = kycLevelHierarchy[currentLevel] ?? 0;
+      const requiredLevelValue = kycLevelHierarchy[required] ?? 0;
+
+      if (currentLevelValue >= requiredLevelValue) {
+        return {
+          verified: true,
+          currentLevel,
+          requiredLevel: required,
+        };
+      }
+
+      this.logger.warn(
+        `KYC verification failed for player ${playerId}: has ${currentLevel}, requires ${required}`,
+      );
+
+      return {
+        verified: false,
+        currentLevel,
+        requiredLevel: required,
+        reason: `KYC level insufficient. Current: ${currentLevel}, Required: ${required}`,
+      };
+    } catch (error) {
+      this.logger.error(`verifyKycLevel failed for ${playerId}`, error);
+      return {
+        verified: false,
+        currentLevel: 'unknown',
+        requiredLevel,
+        reason: 'Unable to verify KYC status',
+      };
+    }
+  }
+
+  /**
    * Health check for Gammatrix Core
    */
   async healthCheck(): Promise<boolean> {
