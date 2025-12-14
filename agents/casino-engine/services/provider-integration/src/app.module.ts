@@ -7,6 +7,7 @@ import { AdapterModule } from './adapter/adapter.module';
 import { WalletModule } from './wallet/wallet.module';
 import { HealthModule } from './health/health.module';
 import { ReconciliationModule } from './reconciliation/reconciliation.module';
+import { RngModule } from './rng/rng.module';
 
 @Module({
   imports: [
@@ -23,7 +24,8 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module';
     AdapterModule,
     WalletModule,
     HealthModule,
-    ReconciliationModule
+    ReconciliationModule,
+    RngModule
   ]
 })
 export class AppModule {}

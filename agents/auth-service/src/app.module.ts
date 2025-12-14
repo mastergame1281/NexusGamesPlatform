@@ -18,6 +18,7 @@ import { InternalModule } from './modules/internal/internal.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { KycModule } from './modules/kyc/kyc.module';
+import { SecurityModule } from './modules/security/security.module';
 
 // Config
 import { databaseConfig } from './config/database.config';
@@ -56,6 +57,9 @@ import { HealthController } from './health.controller';
 
     // Passport
     PassportModule.register({ defaultStrategy: 'jwt' }),
+
+    // Security module (must be first for global guards/interceptors)
+    SecurityModule,
 
     // Feature modules
     IdentityModule,
