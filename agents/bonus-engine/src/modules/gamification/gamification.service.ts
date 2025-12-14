@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -273,6 +273,57 @@ export class GamificationService {
       entry.rank = rank++;
       await this.leaderboardEntryRepo.save(entry);
     }
+  }
+
+  async createLeaderboard(tenantId: string, data: Partial<Leaderboard>): Promise<Leaderboard> {
+    // Check for duplicate leaderboard (same tenant, type, metric, and period)
+    const existingLeaderboard = await this.leaderboardRepo.findOne({
+      where: {
+        tenantId,
+        type: data.type,
+        metric: data.metric,
+        period: data.period,
+      },
+    });
+
+    if (existingLeaderboard) {
+      throw new BadRequestException(
+        `Leaderboard for ${data.type} ${data.metric} in period ${data.period} already exists`
+      );
+    }
+
+    // Validate dates (they should already be Date objects from controller)
+    if (!data.startDate || !data.endDate) {
+      throw new BadRequestException('Start date and end date are required');
+    }
+
+    const startDate = data.startDate instanceof Date ? data.startDate : new Date(data.startDate);
+    const endDate = data.endDate instanceof Date ? data.endDate : new Date(data.endDate);
+
+    if (endDate <= startDate) {
+      throw new BadRequestException('End date must be after start date');
+    }
+
+    const leaderboard = this.leaderboardRepo.create({
+      ...data,
+      tenantId,
+      isActive: data.isActive !== undefined ? data.isActive : true,
+    });
+
+    const savedLeaderboard = await this.leaderboardRepo.save(leaderboard);
+
+    this.eventEmitter.emit('leaderboard.created', {
+      tenantId,
+      leaderboardId: savedLeaderboard.id,
+      type: savedLeaderboard.type,
+      metric: savedLeaderboard.metric,
+    });
+
+    this.logger.log(
+      `Created leaderboard ${savedLeaderboard.id} for tenant ${tenantId}: ${savedLeaderboard.name}`
+    );
+
+    return savedLeaderboard;
   }
 
   private calculatePointsForLevel(level: number): number {

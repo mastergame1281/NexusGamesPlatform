@@ -143,6 +143,82 @@ export class LoyaltyService {
     return this.tierRepo.find({ order: { level: 'ASC' } });
   }
 
+  async createTier(tenantId: string, data: Partial<LoyaltyTier>): Promise<LoyaltyTier> {
+    // Check for duplicate level within tenant
+    const existingTier = await this.tierRepo.findOne({
+      where: { tenantId, level: data.level },
+    });
+
+    if (existingTier) {
+      throw new NotFoundException(`Tier with level ${data.level} already exists for this tenant`);
+    }
+
+    const tier = this.tierRepo.create({ ...data, tenantId });
+    const savedTier = await this.tierRepo.save(tier);
+
+    this.eventEmitter.emit('loyalty.tierCreated', {
+      tenantId,
+      tierId: savedTier.id,
+      level: savedTier.level,
+    });
+
+    return savedTier;
+  }
+
+  async updateTier(tenantId: string, id: string, updates: Partial<LoyaltyTier>): Promise<LoyaltyTier> {
+    const tier = await this.tierRepo.findOne({ where: { id, tenantId } });
+    if (!tier) {
+      throw new NotFoundException('Loyalty tier not found');
+    }
+
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
+
+    // If updating level, check for conflicts
+    if (updates.level && updates.level !== tier.level) {
+      const existingTier = await this.tierRepo.findOne({
+        where: { tenantId, level: updates.level },
+      });
+      if (existingTier && existingTier.id !== id) {
+        throw new NotFoundException(`Tier with level ${updates.level} already exists for this tenant`);
+      }
+    }
+
+    Object.assign(tier, updates);
+    const updatedTier = await this.tierRepo.save(tier);
+
+    this.eventEmitter.emit('loyalty.tierUpdated', {
+      tenantId,
+      tierId: updatedTier.id,
+      level: updatedTier.level,
+    });
+
+    return updatedTier;
+  }
+
+  async deleteTier(tenantId: string, id: string): Promise<{ deleted: boolean }> {
+    const tier = await this.tierRepo.findOne({ where: { id, tenantId } });
+    if (!tier) {
+      throw new NotFoundException('Loyalty tier not found');
+    }
+
+    // Check if any players are using this tier
+    const playersUsingTier = await this.playerLoyaltyRepo.count({ where: { tierId: id } });
+    if (playersUsingTier > 0) {
+      throw new NotFoundException(`Cannot delete tier: ${playersUsingTier} players are currently using this tier`);
+    }
+
+    await this.tierRepo.remove(tier);
+
+    this.eventEmitter.emit('loyalty.tierDeleted', {
+      tenantId,
+      tierId: id,
+      level: tier.level,
+    });
+
+    return { deleted: true };
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async processDailyBenefits() {
     const allPlayers = await this.playerLoyaltyRepo.find({ relations: ['tier'] });

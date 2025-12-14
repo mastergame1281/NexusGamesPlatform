@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+
+// Guards
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 // Modules
 import { IdentityModule } from './modules/identity/identity.module';
@@ -77,5 +81,12 @@ import { HealthController } from './health.controller';
     KycModule,
   ],
   controllers: [HealthController],
+  providers: [
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
+    },
+  ],
 })
 export class AppModule {}

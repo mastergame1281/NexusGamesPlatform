@@ -352,4 +352,44 @@ export class TenantController {
   async updateCurrencies(@Param('id') id: string, @Body() body: { currencies: any[] }) {
     return this.tenantService.updateCurrencies(id, body.currencies);
   }
+
+  // ==================== TIER & USAGE ENDPOINTS ====================
+
+  @Post(':id/upgrade')
+  @HttpCode(HttpStatus.OK)
+  @Permissions(['tenant:upgrade:global'], true)
+  @Roles([DEFAULT_ROLES.ADMIN, DEFAULT_ROLES.SUPER_ADMIN])
+  @ApiOperation({ summary: 'Upgrade tenant tier' })
+  @ApiResponse({ status: 200, description: 'Tenant tier upgraded successfully' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient permissions' })
+  async upgradeTier(
+    @Param('id') id: string,
+    @Body() dto: { tier: string },
+  ) {
+    return this.tenantService.upgradeTier(id, dto.tier);
+  }
+
+  @Get(':id/usage')
+  @Permissions(['tenant:read:global', 'tenant:read:tenant'], false)
+  @Roles([DEFAULT_ROLES.ADMIN, DEFAULT_ROLES.SUPER_ADMIN, DEFAULT_ROLES.TENANT_ADMIN], true)
+  @ApiOperation({ summary: 'Get tenant usage statistics' })
+  @ApiResponse({ status: 200, description: 'Returns tenant usage statistics' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  async getUsage(
+    @Param('id') id: string,
+    @Query('period') period?: string,
+  ) {
+    return this.tenantService.getUsageStats(id, period);
+  }
+
+  @Get(':id/invoices')
+  @Permissions(['tenant:read:global', 'tenant:read:tenant'], false)
+  @Roles([DEFAULT_ROLES.ADMIN, DEFAULT_ROLES.SUPER_ADMIN, DEFAULT_ROLES.TENANT_ADMIN], true)
+  @ApiOperation({ summary: 'Get tenant invoices' })
+  @ApiResponse({ status: 200, description: 'Returns tenant invoices' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  async getInvoices(@Param('id') id: string) {
+    return this.tenantService.getInvoices(id);
+  }
 }

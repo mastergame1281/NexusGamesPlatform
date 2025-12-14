@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository, Between, In } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Campaign, CampaignStatus } from './entities/campaign.entity';
 import { CampaignVariant } from './entities/campaign-variant.entity';
@@ -206,6 +206,27 @@ export class CampaignService {
     }
 
     await this.campaignRepo.save(campaign);
+  }
+
+  async bulkUpdateStatus(tenantId: string, campaignIds: string[], status: string): Promise<{ updated: number }> {
+    // Validate status
+    if (!Object.values(CampaignStatus).includes(status as CampaignStatus)) {
+      throw new BadRequestException(`Invalid status: ${status}`);
+    }
+
+    const result = await this.campaignRepo.update(
+      { id: In(campaignIds), tenantId },
+      { status: status as CampaignStatus, updatedAt: new Date() }
+    );
+
+    this.eventEmitter.emit('campaigns.bulkStatusUpdated', {
+      tenantId,
+      campaignIds,
+      status,
+      updated: result.affected,
+    });
+
+    return { updated: result.affected || 0 };
   }
 
   private hashPlayerId(playerId: string): number {

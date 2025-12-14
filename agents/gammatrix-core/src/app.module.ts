@@ -52,6 +52,7 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 // Centralized Auth Components
 import { JwtAuthCentralizedGuard } from './common/guards/jwt-auth-centralized.guard';
 import { RolesCentralizedGuard } from './common/guards/roles-centralized.guard';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 import { AuthServiceClient } from './clients/auth-service.client';
 import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
 
@@ -159,6 +160,11 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     {
       provide: APP_GUARD,
       useClass: RolesCentralizedGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
     },
 
     // Global audit log interceptor - auto-captures all POST/PUT/DELETE operations

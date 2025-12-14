@@ -82,7 +82,18 @@ export function createMockTheme(overrides: Partial<TenantTheme> = {}): Partial<T
     brandName: 'Test Tenant',
     colors: {
       primary: '#3b82f6',
+      primaryHover: '#2563eb',
       secondary: '#8b5cf6',
+      accent: '#ec4899',
+      background: '#ffffff',
+      surface: '#f9fafb',
+      text: '#1f2937',
+      textSecondary: '#6b7280',
+      border: '#e5e7eb',
+      success: '#10b981',
+      warning: '#f59e0b',
+      error: '#ef4444',
+      info: '#3b82f6',
     },
     ...overrides,
   };

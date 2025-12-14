@@ -82,11 +82,25 @@ spec:
   - match:
     - uri:
         prefix: "/api/v1/payments"
+    - uri:
+        prefix: "/api/v1/approval-queue"
+    - uri:
+        prefix: "/api/v1/approval-rules"
+    - uri:
+        prefix: "/api/v1/disputes"
+    - uri:
+        prefix: "/api/v1/provider-health"
+    - uri:
+        prefix: "/api/v1/transactions"
+    - uri:
+        prefix: "/api/v1/wallets"
+    - uri:
+        prefix: "/api/v1/providers"
     route:
     - destination:
         host: money-matrix.nexusgames-prod.svc.cluster.local
         port:
-          number: 8005
+          number: 3005
     timeout: 120s  # Longer timeout for payment processing
     retries:
       attempts: 5

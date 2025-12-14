@@ -73,11 +73,18 @@ declare -A ADDITIONAL_ROUTES=(
   # API v1 routes
   ["api-v1-admin"]="/api/v1/admin|gammatrix-core|false"
   ["api-v1-players"]="/api/v1/players|gammatrix-core|false"
-  ["api-v1-wallets"]="/api/v1/wallets|gammatrix-core|false"
-  ["api-v1-transactions"]="/api/v1/transactions|gammatrix-core|false"
+  ["api-v1-wallets"]="/api/v1/wallets|money-matrix|false"
+  ["api-v1-transactions"]="/api/v1/transactions|money-matrix|false"
   ["api-v1-auth"]="/api/v1/auth/|gammatrix-core|false"
   ["api-v1-internal-tokens"]="/api/v1/internal/tokens|auth-service|false"
   ["api-v1-compliance"]="/api/v1/compliance|gammatrix-core|false"
+  # Money Matrix API v1 routes
+  ["api-v1-payments"]="/api/v1/payments|money-matrix|false"
+  ["api-v1-approval-queue"]="/api/v1/approval-queue|money-matrix|false"
+  ["api-v1-approval-rules"]="/api/v1/approval-rules|money-matrix|false"
+  ["api-v1-disputes"]="/api/v1/disputes|money-matrix|false"
+  ["api-v1-provider-health"]="/api/v1/provider-health|money-matrix|false"
+  ["api-v1-providers"]="/api/v1/providers|money-matrix|false"
   # Aggregator route
   ["aggregator"]="/aggregator|aggregator-integration|true"
   # Game launch route
@@ -264,7 +271,7 @@ if [ -z "$CORS_PLUGIN" ] || [ "$CORS_PLUGIN" == "null" ]; then
       \"config\": {
         \"origins\": ${CORS_ORIGINS},
         \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
-        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"X-Tenant-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
         \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
         \"credentials\": true,
         \"max_age\": 3600
@@ -279,7 +286,7 @@ else
       \"config\": {
         \"origins\": ${CORS_ORIGINS},
         \"methods\": [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"],
-        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
+        \"headers\": [\"Accept\", \"Accept-Version\", \"Content-Length\", \"Content-MD5\", \"Content-Type\", \"Date\", \"Authorization\", \"X-Request-ID\", \"X-Player-Token\", \"X-Player-ID\", \"X-Internal-Api-Key\", \"X-Tenant-ID\", \"DNT\", \"Keep-Alive\", \"User-Agent\", \"X-Requested-With\", \"If-Modified-Since\", \"Cache-Control\", \"Range\"],
         \"exposed_headers\": [\"X-Auth-Token\", \"X-Request-ID\"],
         \"credentials\": true,
         \"max_age\": 3600

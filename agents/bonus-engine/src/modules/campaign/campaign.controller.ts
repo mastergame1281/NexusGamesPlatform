@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { CampaignService } from './campaign.service';
 import { CreateCampaignDto } from './dto/create-campaign.dto';
@@ -87,5 +87,18 @@ export class CampaignController {
       spent: campaign.spent,
       budget: campaign.budget,
     };
+  }
+
+  @Patch('bulk-status')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Bulk update campaign status' })
+  @ApiResponse({ status: 200, description: 'Campaigns status updated' })
+  @ApiResponse({ status: 400, description: 'Invalid request' })
+  async bulkUpdateStatus(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: { campaignIds: string[]; status: string },
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.campaignService.bulkUpdateStatus(tenantId, dto.campaignIds, dto.status);
   }
 }

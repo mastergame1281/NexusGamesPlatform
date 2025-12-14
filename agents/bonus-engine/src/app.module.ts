@@ -24,6 +24,7 @@ import { AuthServiceClient } from './clients/auth-service.client';
 import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 // Import all entities
 import { Bonus } from './modules/bonus/entities/bonus.entity';
@@ -123,6 +124,11 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
     },
   ],
 })

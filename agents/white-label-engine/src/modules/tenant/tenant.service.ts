@@ -330,4 +330,73 @@ export class TenantService {
 
     return this.getCurrencies(tenantId);
   }
+
+  // ==================== TIER & USAGE OPERATIONS ====================
+
+  async upgradeTier(tenantId: string, tier: string): Promise<Tenant> {
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Validate tier
+    const validTiers = Object.values(TenantTier);
+    if (!validTiers.includes(tier as TenantTier)) {
+      throw new BadRequestException(`Invalid tier. Valid tiers: ${validTiers.join(', ')}`);
+    }
+
+    tenant.tier = tier as TenantTier;
+    tenant.updatedAt = new Date();
+
+    const savedTenant = await this.tenantRepository.save(tenant);
+
+    await this.provisioningService.emitTenantEvent('tenant.tier.upgraded', {
+      tenantId: savedTenant.id,
+      oldTier: tenant.tier,
+      newTier: tier,
+      timestamp: new Date().toISOString(),
+    });
+
+    this.logger.log(`Tenant tier upgraded: ${savedTenant.id} to ${tier}`);
+    return savedTenant;
+  }
+
+  async getUsageStats(tenantId: string, period?: string): Promise<any> {
+    // Verify tenant exists
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Return usage statistics - can be expanded later with actual metrics
+    return {
+      tenantId,
+      period: period || 'current_month',
+      apiCalls: 0,
+      activeUsers: 0,
+      storageUsed: 0,
+      lastUpdated: new Date(),
+      limits: {
+        maxPlayers: tenant.resourceLimits?.maxPlayers || 1000,
+        maxStorageMB: tenant.resourceLimits?.maxStorageMB || 1000,
+        maxApiCallsPerDay: tenant.resourceLimits?.maxApiCallsPerDay || 10000,
+      },
+    };
+  }
+
+  async getInvoices(tenantId: string): Promise<any> {
+    // Verify tenant exists
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Return invoices - placeholder for billing integration
+    return {
+      tenantId,
+      invoices: [],
+      message: 'Billing integration pending',
+      totalInvoices: 0,
+    };
+  }
 }

@@ -28,6 +28,7 @@ import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
 import { JwtAuthGuard, RolesGuard } from './common/guards';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 @Module({
   imports: [
@@ -104,6 +105,11 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
     },
   ],
 })
