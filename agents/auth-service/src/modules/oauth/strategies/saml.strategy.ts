@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { Strategy, Profile } from 'passport-saml';
+import { Strategy, Profile } from '@node-saml/passport-saml';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()

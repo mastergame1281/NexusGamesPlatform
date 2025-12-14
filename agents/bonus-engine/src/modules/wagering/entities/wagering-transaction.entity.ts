@@ -11,8 +11,8 @@ export class WageringTransaction {
   @Column({ type: 'varchar', length: 50 })
   tenantId: string;
 
-  @Column()
-  playerBonusId: string;
+  @Column({ nullable: true })
+  playerBonusId?: string;
 
   @ManyToOne(() => PlayerBonus)
   @JoinColumn({ name: 'playerBonusId' })
