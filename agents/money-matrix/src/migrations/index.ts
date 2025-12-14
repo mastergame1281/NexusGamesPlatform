@@ -5,6 +5,7 @@ import { AddPay2LocalProvider1732617600000 } from './1732617600000-AddPay2LocalP
 import { AddNewModules1733840000000 } from './1733840000000-AddNewModules';
 import { AddTenantPaymentProviders1733926800000 } from './1733926800000-AddTenantPaymentProviders';
 import { AddAMLTables1734174000000 } from './1734174000000-AddAMLTables';
+import { CreatePCIAccessLogsTable1734200000000 } from './1734200000000-CreatePCIAccessLogsTable';
 
 export const migrations = [
   InitialSchema1732531200000,
@@ -14,4 +15,5 @@ export const migrations = [
   AddNewModules1733840000000,
   AddTenantPaymentProviders1733926800000,
   AddAMLTables1734174000000,
+  CreatePCIAccessLogsTable1734200000000,
 ];
