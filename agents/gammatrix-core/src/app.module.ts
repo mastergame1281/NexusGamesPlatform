@@ -4,7 +4,6 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { HttpModule } from '@nestjs/axios';
 // import { GraphQLModule } from '@nestjs/graphql';
 // import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 // import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
@@ -29,6 +28,7 @@ import { ResponsibleGamingModule } from './modules/responsible-gaming/responsibl
 import { DatabaseModule } from './shared/database/database.module';
 import { RedisModule } from './shared/redis/redis.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
+import { AuthClientModule } from './shared/auth-client/auth-client.module';
 
 // Entities (explicitly imported for webpack builds)
 import { Player } from './modules/player/entities/player.entity';
@@ -53,8 +53,6 @@ import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
 import { JwtAuthCentralizedGuard } from './common/guards/jwt-auth-centralized.guard';
 import { RolesCentralizedGuard } from './common/guards/roles-centralized.guard';
 import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
-import { AuthServiceClient } from './clients/auth-service.client';
-import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
 
 @Module({
   imports: [
@@ -77,11 +75,8 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     // Passport Module
     PassportModule.register({ defaultStrategy: 'jwt' }),
 
-    // HTTP Module (required for AuthServiceClient)
-    HttpModule.register({
-      timeout: 15000,
-      maxRedirects: 5,
-    }),
+    // Global AuthClient Module (provides AuthServiceClient, CircuitBreakerService globally)
+    AuthClientModule,
 
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
@@ -148,9 +143,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     ResponsibleGamingModule,
   ],
   providers: [
-    // Centralized Auth Infrastructure
-    AuthServiceClient,
-    CircuitBreakerService,
+    // AuthServiceClient & CircuitBreakerService are now provided by AuthClientModule (global)
 
     // Global Guards - Centralized Auth
     {
