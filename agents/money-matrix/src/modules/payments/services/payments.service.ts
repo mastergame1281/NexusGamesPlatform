@@ -48,11 +48,11 @@ export class PaymentsService {
   ): Promise<PaymentStatusResponse> {
     this.logger.log(`Initiating deposit for user ${userId}: ${dto.amount} ${dto.currency}`);
 
-    // 0. Verify player eligibility
-    const eligibility = await this.authServiceClient.verifyPlayerEligibility(userId);
+    // 0. Verify player eligibility for deposits (no email verification required)
+    const eligibility = await this.authServiceClient.verifyDepositEligibility(userId);
     if (!eligibility.eligible) {
       throw new ForbiddenException(
-        `Player not eligible for transactions: ${eligibility.reason}`,
+        `Player not eligible for deposits: ${eligibility.reason}`,
       );
     }
 
@@ -145,11 +145,11 @@ export class PaymentsService {
   ): Promise<PaymentStatusResponse> {
     this.logger.log(`Initiating withdrawal for user ${userId}: ${dto.amount} ${dto.currency}`);
 
-    // 0. Verify player eligibility
-    const eligibility = await this.authServiceClient.verifyPlayerEligibility(userId);
+    // 0. Verify player eligibility for withdrawals (requires email verification)
+    const eligibility = await this.authServiceClient.verifyWithdrawalEligibility(userId);
     if (!eligibility.eligible) {
       throw new ForbiddenException(
-        `Player not eligible for transactions: ${eligibility.reason}`,
+        `Player not eligible for withdrawals: ${eligibility.reason}`,
       );
     }
 

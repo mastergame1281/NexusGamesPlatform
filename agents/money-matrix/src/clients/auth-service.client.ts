@@ -171,9 +171,10 @@ export class AuthServiceClient {
   }
 
   /**
-   * Verify player is active and can make transactions
+   * Verify player is eligible for deposits
+   * Deposits allowed without email verification
    */
-  async verifyPlayerEligibility(userId: string): Promise<{
+  async verifyDepositEligibility(userId: string): Promise<{
     eligible: boolean;
     reason?: string;
   }> {
@@ -191,21 +192,10 @@ export class AuthServiceClient {
         };
       }
 
-      const skipEmailVerification =
-        this.configService.get<string>('SKIP_EMAIL_VERIFICATION') === 'true' ||
-        this.configService.get<string>('NODE_ENV') === 'development';
-
-      if (!profile.emailVerified && !skipEmailVerification) {
-        return {
-          eligible: false,
-          reason: 'Email not verified',
-        };
-      }
-
       return { eligible: true };
     } catch (error) {
       this.logger.error(
-        `Failed to verify player eligibility: ${error.message}`,
+        `Failed to verify deposit eligibility: ${error.message}`,
         error.stack,
       );
       return {
@@ -213,6 +203,59 @@ export class AuthServiceClient {
         reason: 'Verification service unavailable',
       };
     }
+  }
+
+  /**
+   * Verify player is eligible for withdrawals
+   * Withdrawals require email verification
+   */
+  async verifyWithdrawalEligibility(userId: string): Promise<{
+    eligible: boolean;
+    reason?: string;
+  }> {
+    try {
+      const profile = await this.getPlayerProfile(userId);
+
+      if (!profile) {
+        return { eligible: false, reason: 'Player not found' };
+      }
+
+      if (profile.status !== 'active') {
+        return {
+          eligible: false,
+          reason: `Account is ${profile.status}`,
+        };
+      }
+
+      if (!profile.emailVerified) {
+        return {
+          eligible: false,
+          reason: 'Email must be verified for withdrawals',
+        };
+      }
+
+      return { eligible: true };
+    } catch (error) {
+      this.logger.error(
+        `Failed to verify withdrawal eligibility: ${error.message}`,
+        error.stack,
+      );
+      return {
+        eligible: false,
+        reason: 'Verification service unavailable',
+      };
+    }
+  }
+
+  /**
+   * Verify player is active and can make transactions (backwards compatibility)
+   * @deprecated Use verifyDepositEligibility or verifyWithdrawalEligibility instead
+   */
+  async verifyPlayerEligibility(userId: string): Promise<{
+    eligible: boolean;
+    reason?: string;
+  }> {
+    return this.verifyWithdrawalEligibility(userId);
   }
 
   /**

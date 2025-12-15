@@ -108,6 +108,7 @@ export class PlayerLimit {
   previousAmount: number | null;
 
   @Column({
+    type: 'varchar',
     nullable: true,
     comment: 'Admin ID if limit was set by admin',
   })
@@ -134,6 +135,7 @@ export class PlayerLimit {
   ipAddress: string | null;
 
   @Column({
+    type: 'varchar',
     nullable: true,
     comment: 'User agent when limit was set',
   })

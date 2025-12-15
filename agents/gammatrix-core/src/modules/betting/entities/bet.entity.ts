@@ -73,7 +73,7 @@ export class Bet {
   @Column({ type: 'enum', enum: BetStatus, default: BetStatus.COMPLETED })
   status: BetStatus;
 
-  @Column({ name: 'wallet_transaction_id', nullable: true })
+  @Column({ type: 'varchar', name: 'wallet_transaction_id', nullable: true })
   walletTransactionId: string; // FK to transactions table in wallet
 
   @Column({ name: 'game_code', length: 100, nullable: true })
@@ -97,7 +97,7 @@ export class Bet {
   @Column({ name: 'error_code', length: 50, nullable: true })
   errorCode: string;
 
-  @Column({ name: 'error_message', nullable: true })
+  @Column({ type: 'varchar', name: 'error_message', nullable: true })
   errorMessage: string;
 
   @CreateDateColumn({ name: 'created_at' })

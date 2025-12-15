@@ -71,13 +71,13 @@ export class ExclusionReversalRequest {
   @Column({ type: 'inet', nullable: true, name: 'request_ip' })
   requestIp: string | null;
 
-  @Column({ nullable: true, name: 'request_user_agent' })
+  @Column({ type: 'varchar', nullable: true, name: 'request_user_agent' })
   requestUserAgent: string | null;
 
   @Column({ type: 'timestamp', nullable: true, name: 'approved_at' })
   approvedAt: Date | null;
 
-  @Column({ nullable: true, name: 'approved_by' })
+  @Column({ type: 'varchar', nullable: true, name: 'approved_by' })
   approvedBy: string | null;
 
   @Column({ type: 'text', nullable: true, name: 'approval_notes' })
@@ -86,7 +86,7 @@ export class ExclusionReversalRequest {
   @Column({ type: 'timestamp', nullable: true, name: 'rejected_at' })
   rejectedAt: Date | null;
 
-  @Column({ nullable: true, name: 'rejected_by' })
+  @Column({ type: 'varchar', nullable: true, name: 'rejected_by' })
   rejectedBy: string | null;
 
   @Column({ type: 'text', nullable: true, name: 'rejection_reason' })

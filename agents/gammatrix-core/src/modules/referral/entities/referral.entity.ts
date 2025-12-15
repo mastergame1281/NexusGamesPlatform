@@ -27,7 +27,7 @@ export class Referral {
   @JoinColumn({ name: 'referrer_id' })
   referrer: Player;
 
-  @Column({ name: 'referred_id', nullable: true })
+  @Column({ type: 'varchar', name: 'referred_id', nullable: true })
   referredId: string;
 
   @ManyToOne(() => Player, { nullable: true })
@@ -40,7 +40,7 @@ export class Referral {
   @Column({ type: 'enum', enum: ReferralStatus, default: ReferralStatus.PENDING })
   status: ReferralStatus;
 
-  @Column({ name: 'bonus_type', nullable: true })
+  @Column({ type: 'varchar', name: 'bonus_type', nullable: true })
   bonusType: string;
 
   @Column({ type: 'decimal', precision: 18, scale: 2, name: 'reward_amount', default: 0 })

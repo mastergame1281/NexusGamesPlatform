@@ -93,7 +93,7 @@ export class GameRound {
   @Column({ name: 'is_free_round', default: false })
   isFreeRound: boolean;
 
-  @Column({ name: 'bonus_id', nullable: true })
+  @Column({ type: 'varchar', name: 'bonus_id', nullable: true })
   bonusId: string; // Link to bonus if free round
 
   @Column({ name: 'channel_code', length: 50, nullable: true })
@@ -105,7 +105,7 @@ export class GameRound {
   @Column({ name: 'ip_address', length: 45, nullable: true })
   ipAddress: string;
 
-  @Column({ name: 'session_id', nullable: true })
+  @Column({ type: 'varchar', name: 'session_id', nullable: true })
   sessionId: string;
 
   @Column({ name: 'provider_data', type: 'jsonb', nullable: true })

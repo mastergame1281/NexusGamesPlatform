@@ -111,12 +111,14 @@ export class LimitChangeRequest {
   processedAt: Date | null;
 
   @Column({
+    type: 'varchar',
     nullable: true,
     comment: 'Admin ID if request was processed by admin',
   })
   processedByAdminId: string | null;
 
   @Column({
+    type: 'varchar',
     nullable: true,
     comment: 'ID of the PlayerLimit entity that will be updated',
   })
@@ -144,6 +146,7 @@ export class LimitChangeRequest {
   ipAddress: string | null;
 
   @Column({
+    type: 'varchar',
     nullable: true,
     comment: 'User agent when request was made',
   })

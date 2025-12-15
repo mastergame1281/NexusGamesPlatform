@@ -102,13 +102,13 @@ export class SelfExclusion {
   @Column({ type: 'inet', nullable: true, name: 'request_ip' })
   requestIp: string | null;
 
-  @Column({ nullable: true, name: 'request_user_agent' })
+  @Column({ type: 'varchar', nullable: true, name: 'request_user_agent' })
   requestUserAgent: string | null;
 
   @Column({ type: 'timestamp', nullable: true, name: 'reversed_at' })
   reversedAt: Date | null;
 
-  @Column({ nullable: true, name: 'reversed_by' })
+  @Column({ type: 'varchar', nullable: true, name: 'reversed_by' })
   reversedBy: string | null;
 
   @Column({ type: 'text', nullable: true, name: 'reversal_reason' })
