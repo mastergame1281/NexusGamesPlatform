@@ -66,13 +66,13 @@ export class GamstopCheck {
   @Column({ type: 'jsonb' })
   responseData: Record<string, any>;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   errorMessage: string | null;
 
   @Column({ type: 'inet', nullable: true })
   ipAddress: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   userAgent: string | null;
 
   @CreateDateColumn()
