@@ -84,7 +84,7 @@ export class RealityCheck {
   @Column({ type: 'inet', nullable: true })
   ipAddress: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   userAgent: string | null;
 
   @Column({ type: 'jsonb', nullable: true })

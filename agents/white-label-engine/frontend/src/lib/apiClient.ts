@@ -16,6 +16,8 @@ import axios, { AxiosInstance, AxiosError } from 'axios';
 // API Configuration
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 const REQUEST_TIMEOUT = 30000; // 30 seconds
+const MAX_RETRIES = 3;
+const INITIAL_BACKOFF_MS = 1000;
 
 // Type Definitions
 export interface ApiError {
@@ -151,9 +153,13 @@ class WhiteLabelApiClient {
       async (error: AxiosError) => {
         const originalRequest = error.config as any;
 
-        // Handle 401 Unauthorized - Try to refresh token
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          originalRequest._retry = true;
+        // Handle 401 Unauthorized - Try to refresh token with retry limit
+        if (error.response?.status === 401 && !originalRequest._retryCount) {
+          originalRequest._retryCount = 0;
+        }
+
+        if (error.response?.status === 401 && originalRequest._retryCount < MAX_RETRIES) {
+          originalRequest._retryCount = (originalRequest._retryCount || 0) + 1;
 
           try {
             const refreshToken = localStorage.getItem('wl_refreshToken');
@@ -164,6 +170,10 @@ class WhiteLabelApiClient {
 
               const newToken = await this.tokenRefreshPromise;
               this.tokenRefreshPromise = null;
+
+              // Apply exponential backoff before retry
+              const backoffMs = INITIAL_BACKOFF_MS * Math.pow(2, originalRequest._retryCount - 1);
+              await new Promise(resolve => setTimeout(resolve, backoffMs));
 
               originalRequest.headers.Authorization = `Bearer ${newToken}`;
               return this.client(originalRequest);

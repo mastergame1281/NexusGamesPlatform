@@ -26,22 +26,22 @@ export class Session {
   @Column({ type: 'enum', enum: SessionStatus, default: SessionStatus.ACTIVE })
   status: SessionStatus;
 
-  @Column({ name: 'device_type', nullable: true })
+  @Column({ type: 'varchar', name: 'device_type', nullable: true })
   deviceType: string;
 
-  @Column({ name: 'device_id', nullable: true })
+  @Column({ type: 'varchar', name: 'device_id', nullable: true })
   deviceId: string;
 
-  @Column({ name: 'user_agent', nullable: true })
+  @Column({ type: 'varchar', name: 'user_agent', nullable: true })
   userAgent: string;
 
   @Column({ type: 'inet', name: 'ip_address' })
   ipAddress: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   country: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   city: string;
 
   @Column({ type: 'point', nullable: true, name: 'geo_location' })

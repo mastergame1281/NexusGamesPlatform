@@ -86,10 +86,10 @@ export class AuditLog {
   @Column({ name: 'entity_id' })
   entityId: string;
 
-  @Column({ name: 'player_id', nullable: true })
+  @Column({ type: 'varchar', name: 'player_id', nullable: true })
   playerId: string;
 
-  @Column({ name: 'admin_id', nullable: true })
+  @Column({ type: 'varchar', name: 'admin_id', nullable: true })
   adminId: string;
 
   @Column({ type: 'jsonb', nullable: true, name: 'old_values' })
@@ -104,10 +104,10 @@ export class AuditLog {
   @Column({ type: 'inet', nullable: true, name: 'ip_address' })
   ipAddress: string;
 
-  @Column({ name: 'user_agent', nullable: true })
+  @Column({ type: 'varchar', name: 'user_agent', nullable: true })
   userAgent: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   description: string;
 
   @CreateDateColumn({ name: 'created_at' })

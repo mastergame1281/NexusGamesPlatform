@@ -98,7 +98,7 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
     }),
 
     HttpModule.register({
-      timeout: 5000,
+      timeout: 15000,
       maxRedirects: 5,
     }),
 

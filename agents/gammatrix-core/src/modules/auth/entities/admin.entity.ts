@@ -50,7 +50,7 @@ export class Admin {
   })
   status: AdminStatus;
 
-  @Column({ nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   lastLoginAt: Date;
 
   @CreateDateColumn()

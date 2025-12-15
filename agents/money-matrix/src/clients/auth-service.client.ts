@@ -191,7 +191,11 @@ export class AuthServiceClient {
         };
       }
 
-      if (!profile.emailVerified) {
+      const skipEmailVerification =
+        this.configService.get<string>('SKIP_EMAIL_VERIFICATION') === 'true' ||
+        this.configService.get<string>('NODE_ENV') === 'development';
+
+      if (!profile.emailVerified && !skipEmailVerification) {
         return {
           eligible: false,
           reason: 'Email not verified',
