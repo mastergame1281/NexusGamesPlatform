@@ -128,11 +128,29 @@ export class CommissionController {
     return this.dealService.getActiveDeal(tenantId, affiliateId);
   }
 
+  @Get('deals/:id/active')
+  @ApiOperation({ summary: 'Get active deal for affiliate (alternate route)' })
+  async getActiveDealAlt(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.dealService.getActiveDeal(tenantId, id);
+  }
+
   @Get('deals/:id')
-  @ApiOperation({ summary: 'Get deal by ID' })
+  @ApiOperation({ summary: 'Get deal by ID or affiliate deals' })
   async getDealById(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const tenantId = this.getTenantId(req);
-    return this.dealService.getDealById(tenantId, id);
+    // First try to find a deal with this ID
+    try {
+      return await this.dealService.getDealById(tenantId, id);
+    } catch (error) {
+      // If deal not found, try to get deals for affiliate with this ID
+      const affiliateDeals = await this.dealService.getDeals(tenantId, id);
+      if (affiliateDeals && affiliateDeals.length > 0) {
+        return affiliateDeals;
+      }
+      // Re-throw original error if no affiliate deals found either
+      throw error;
+    }
   }
 
   @Patch('deals/:id')

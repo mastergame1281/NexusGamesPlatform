@@ -96,7 +96,6 @@ export class AffiliateController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Update affiliate' })
   update(
     @Req() req: AuthenticatedRequest,
@@ -104,6 +103,19 @@ export class AffiliateController {
     @Body() updateAffiliateDto: UpdateAffiliateDto,
   ) {
     const tenantId = this.getTenantId(req);
+    const userId = req.user?.sub;
+    const userType = req.user?.type;
+    const userRoles = req.user?.roles || [];
+
+    // Admins and operators can update any affiliate
+    const isAdminOrOperator = userRoles.includes('admin') || userRoles.includes('operator') ||
+                              userRoles.includes('ADMIN') || userRoles.includes('OPERATOR');
+
+    // Affiliates can only update their own profile
+    if (!isAdminOrOperator && userType !== 'admin' && userId !== id) {
+      throw new BadRequestException('Insufficient permissions: affiliates can only update their own profile');
+    }
+
     return this.affiliateService.update(tenantId, id, updateAffiliateDto);
   }
 
