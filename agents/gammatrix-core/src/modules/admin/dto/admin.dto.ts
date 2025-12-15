@@ -233,6 +233,11 @@ export class PlayerSearchDto {
   @IsString()
   vipTier?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by tenant ID' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsDateString()

@@ -271,6 +271,10 @@ export class AdminService {
       qb.andWhere('p.vip_tier = :vipTier', { vipTier: query.vipTier });
     }
 
+    if (query.tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
+
     if (query.registeredAfter) {
       qb.andWhere('p.created_at >= :after', { after: new Date(query.registeredAfter) });
     }

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Query, Param, Body, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Query, Param, Body, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { Request } from 'express';
 import { DashboardService, DashboardStats } from './dashboard.service';
@@ -141,7 +141,27 @@ export class AdminController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Search players with filters (admin)' })
   @ApiResponse({ status: 200, description: 'Paginated player list' })
-  async searchPlayers(@Query() query: PlayerSearchDto) {
+  async searchPlayers(@Query() query: PlayerSearchDto, @Req() req: Request) {
+    const user = (req as any).user;
+    const userTenantId = user?.tenantId;
+
+    // Check for super admin using complete pattern (roles array + single role)
+    const isSuperAdmin =
+      (Array.isArray(user?.roles) && (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'))) ||
+      user?.role === 'super_admin' || user?.role === 'SUPER_ADMIN';
+
+    // Allow internal service calls to bypass tenant filtering
+    const isInternalService = user?.isInternalService === true;
+
+    if (!isSuperAdmin && !isInternalService) {
+      // Non-super admins must have a tenantId
+      if (!userTenantId) {
+        throw new ForbiddenException('Tenant context required for this operation');
+      }
+      // Force tenant filter - cannot be overridden by query params
+      query.tenantId = userTenantId;
+    }
+
     return this.adminService.searchPlayers(query);
   }
 
