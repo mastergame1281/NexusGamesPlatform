@@ -16,6 +16,7 @@ import { ReconciliationModule } from './modules/reconciliation/reconciliation.mo
 import { HealthModule } from './modules/health/health.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { WalletsModule } from './modules/wallets/wallets.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { WithdrawalApprovalModule } from './modules/withdrawal-approval/withdrawal-approval.module';
 import { ProviderHealthModule } from './modules/provider-health/provider-health.module';
@@ -89,6 +90,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
     HealthModule,
     WebhooksModule,
     WalletsModule,
+    WalletModule,
     PaymentsModule,
     WithdrawalApprovalModule,
     ProviderHealthModule,

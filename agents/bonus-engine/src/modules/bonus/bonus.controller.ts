@@ -50,12 +50,73 @@ export class BonusController {
 
   // ============ PLAYER ROUTES (must be before :id routes) ============
 
+  @Get('available')
+  @ApiOperation({ summary: 'Get available bonuses for authenticated player' })
+  @ApiResponse({ status: 200, description: 'Available bonuses retrieved' })
+  async getAvailableBonuses(@Req() req: AuthenticatedRequest) {
+    const tenantId = this.getTenantId(req);
+    const playerId = req.user?.sub;
+
+    if (!playerId) {
+      throw new BadRequestException('Player ID not found in token');
+    }
+
+    const bonuses = await this.bonusService.getAvailableBonuses(tenantId, playerId);
+
+    return {
+      success: true,
+      data: {
+        bonuses: bonuses.map(bonus => ({
+          id: bonus.id,
+          name: bonus.name,
+          type: bonus.type,
+          amount: bonus.amount,
+          percentage: bonus.percentage,
+          maxBonus: bonus.maxBonus,
+          currency: 'BDT', // Default currency from tenant context
+          wagering: bonus.wageringMultiplier,
+          validityDays: bonus.validityDays,
+          minDeposit: bonus.minDeposit,
+          freeSpinsCount: bonus.freeSpinsCount,
+          expiresAt: bonus.endDate,
+          status: 'available',
+          description: bonus.description,
+          termsAndConditions: bonus.termsAndConditions,
+          bonusCode: bonus.requiresCode ? null : bonus.bonusCode, // Hide code if it's required
+          requiresCode: bonus.requiresCode,
+        })),
+      },
+    };
+  }
+
   @Get('player/:playerId')
   @ApiOperation({ summary: 'Get all bonuses for player' })
   @ApiResponse({ status: 200, description: 'Player bonuses retrieved' })
   async getPlayerBonuses(@Req() req: AuthenticatedRequest, @Param('playerId') playerId: string) {
     const tenantId = this.getTenantId(req);
-    return this.bonusService.getPlayerBonuses(tenantId, playerId);
+    const bonuses = await this.bonusService.getPlayerBonuses(tenantId, playerId);
+
+    return {
+      success: true,
+      data: {
+        bonuses: bonuses.map(pb => ({
+          id: pb.id,
+          bonusId: pb.bonusId,
+          name: pb.bonus?.name,
+          type: pb.bonus?.type,
+          bonusAmount: pb.bonusAmount,
+          bonusBalance: pb.bonusBalance,
+          wageringRequired: pb.wageringRequired,
+          wageringCompleted: pb.wageringCompleted,
+          freeSpinsRemaining: pb.freeSpinsRemaining,
+          currency: 'BDT', // Default currency from tenant context
+          status: pb.status,
+          activatedAt: pb.activatedAt,
+          expiresAt: pb.expiresAt,
+          completedAt: pb.completedAt,
+        })),
+      },
+    };
   }
 
   // ============ BONUS CRUD ROUTES ============

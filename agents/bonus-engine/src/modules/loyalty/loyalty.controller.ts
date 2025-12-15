@@ -33,7 +33,11 @@ export class LoyaltyController {
   @ApiOperation({ summary: 'Get player loyalty status' })
   @ApiResponse({ status: 200, description: 'Loyalty status retrieved' })
   async getPlayerLoyalty(@Param('playerId') playerId: string) {
-    return this.loyaltyService.getPlayerLoyalty(playerId);
+    const loyaltyData = await this.loyaltyService.getPlayerLoyalty(playerId);
+    return {
+      success: true,
+      data: loyaltyData,
+    };
   }
 
   @Post('player/:playerId/points')

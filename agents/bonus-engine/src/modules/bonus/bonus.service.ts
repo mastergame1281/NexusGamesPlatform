@@ -289,6 +289,51 @@ export class BonusService {
   }
 
   /**
+   * Get available bonuses for player - bonuses they can claim
+   */
+  async getAvailableBonuses(tenantId: string, playerId: string): Promise<Bonus[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const now = new Date();
+
+    // Get all active bonuses
+    const activeBonuses = await this.bonusRepo
+      .createQueryBuilder('bonus')
+      .where('bonus.tenantId = :tenantId', { tenantId })
+      .andWhere('bonus.status = :status', { status: BonusStatus.ACTIVE })
+      .andWhere('(bonus.startDate IS NULL OR bonus.startDate <= :now)', { now })
+      .andWhere('(bonus.endDate IS NULL OR bonus.endDate >= :now)', { now })
+      .orderBy('bonus.priority', 'DESC')
+      .addOrderBy('bonus.createdAt', 'DESC')
+      .getMany();
+
+    // Get player's existing bonuses to filter out already claimed ones
+    const existingBonuses = await this.playerBonusRepo.find({
+      where: {
+        tenantId,
+        playerId,
+        status: Not(In([PlayerBonusStatus.CANCELLED, PlayerBonusStatus.EXPIRED, PlayerBonusStatus.FORFEITED])),
+      },
+    });
+
+    const claimedBonusIds = new Set(existingBonuses.map(pb => pb.bonusId));
+
+    // Filter out bonuses the player has already claimed (unless they're claimable multiple times)
+    return activeBonuses.filter(bonus => {
+      // If bonus is welcome type, only show if player hasn't claimed it before
+      if (bonus.type === BonusType.WELCOME) {
+        const everClaimed = existingBonuses.some(pb => pb.bonusId === bonus.id);
+        return !everClaimed;
+      }
+
+      // For other bonus types, exclude if currently active
+      return !claimedBonusIds.has(bonus.id);
+    });
+  }
+
+  /**
    * Delete bonus - soft delete with tenant validation
    */
   async deleteBonus(tenantId: string, id: string): Promise<void> {

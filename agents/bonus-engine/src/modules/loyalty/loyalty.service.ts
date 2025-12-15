@@ -103,7 +103,52 @@ export class LoyaltyService {
     return available;
   }
 
-  async getPlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+  async getPlayerLoyalty(playerId: string): Promise<any> {
+    const playerLoyalty = await this.playerLoyaltyRepo.findOne({
+      where: { playerId },
+      relations: ['tier'],
+    });
+
+    // If no loyalty record exists, return default Bronze level
+    if (!playerLoyalty) {
+      this.logger.log(`No loyalty record found for player ${playerId}, returning defaults`);
+      return {
+        vipLevel: 'Bronze',
+        loyaltyPoints: 0,
+        nextLevelPoints: 1000,
+        benefits: [],
+      };
+    }
+
+    // Calculate next level points
+    const nextTier = await this.tierRepo.findOne({
+      where: { level: playerLoyalty.tier.level + 1 },
+    });
+    const nextLevelPoints = nextTier ? nextTier.pointsRequired : playerLoyalty.tier.pointsRequired;
+
+    // Transform entity to API response format
+    const benefits = [];
+    if (playerLoyalty.tier.benefits) {
+      if (playerLoyalty.tier.benefits.monthlyBonus) benefits.push(`Monthly Bonus: ${playerLoyalty.tier.benefits.monthlyBonus}`);
+      if (playerLoyalty.tier.benefits.birthdayBonus) benefits.push(`Birthday Bonus: ${playerLoyalty.tier.benefits.birthdayBonus}`);
+      if (playerLoyalty.tier.benefits.dedicatedManager) benefits.push('Dedicated Account Manager');
+      if (playerLoyalty.tier.benefits.fasterWithdrawals) benefits.push('Faster Withdrawals');
+      if (playerLoyalty.tier.benefits.exclusiveEvents) benefits.push('Exclusive Events Access');
+      if (playerLoyalty.tier.benefits.customLimits) benefits.push('Custom Betting Limits');
+    }
+
+    return {
+      vipLevel: playerLoyalty.tier.name,
+      loyaltyPoints: Number(playerLoyalty.loyaltyPoints),
+      nextLevelPoints: Number(nextLevelPoints),
+      benefits,
+    };
+  }
+
+  /**
+   * Get or create player loyalty (alias for Kafka listener)
+   */
+  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
     const playerLoyalty = await this.playerLoyaltyRepo.findOne({
       where: { playerId },
       relations: ['tier'],
@@ -114,13 +159,6 @@ export class LoyaltyService {
     }
 
     return playerLoyalty;
-  }
-
-  /**
-   * Get or create player loyalty (alias for Kafka listener)
-   */
-  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
-    return this.getPlayerLoyalty(playerId);
   }
 
   /**
