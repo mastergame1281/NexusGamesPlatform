@@ -1,0 +1,73 @@
+================================================================================
+AFFILIATE PORTAL - QA SECURITY TEST FILES INDEX
+================================================================================
+Generated: 2025-12-16T01:05:00Z
+Test Status: COMPLETE
+Overall Score: 67% (20/30 tests passed)
+Production Ready: NO - Blocked by protected routes issue
+================================================================================
+
+ALL GENERATED FILES (6 files total)
+================================================================================
+
+1. Main Index & Summary
+   File: QA_SECURITY_TEST_RESULTS.md
+   Size: 12 KB
+   Path: /g/nexdev/NexusGamesPlatform/QA_SECURITY_TEST_RESULTS.md
+   Description: Main index with complete test results summary and next steps
+
+2. Comprehensive Report
+   File: AFFILIATE_SECURITY_TEST_REPORT.md
+   Size: 21 KB
+   Path: /g/nexdev/NexusGamesPlatform/AFFILIATE_SECURITY_TEST_REPORT.md
+   Description: 25-page detailed report with all technical details and findings
+
+3. Executive Summary
+   File: AFFILIATE_SECURITY_SUMMARY.md
+   Size: 8.0 KB
+   Path: /g/nexdev/NexusGamesPlatform/AFFILIATE_SECURITY_SUMMARY.md
+   Description: 5-page summary for stakeholders with quick reference
+
+4. Security Scorecard
+   File: AFFILIATE_SECURITY_SCORECARD.md
+   Size: 6.0 KB
+   Path: /g/nexdev/NexusGamesPlatform/AFFILIATE_SECURITY_SCORECARD.md
+   Description: Visual scorecard with grades and test matrices
+
+5. Test Output Log
+   File: AFFILIATE_SECURITY_TEST_OUTPUT.txt
+   Size: 5.0 KB
+   Path: /g/nexdev/NexusGamesPlatform/AFFILIATE_SECURITY_TEST_OUTPUT.txt
+   Description: Raw console output from test execution
+
+6. Test Script (Re-runnable)
+   File: affiliate-security-tests.js
+   Size: 27 KB
+   Path: /g/nexdev/NexusGamesPlatform/scripts/affiliate-security-tests.js
+   Description: Automated security test suite (Node.js)
+
+================================================================================
+QUICK START GUIDE
+================================================================================
+
+START HERE:
+-----------
+Read: QA_SECURITY_TEST_RESULTS.md
+      Main index with all test results and summary
+
+DETAILED ANALYSIS:
+------------------
+Read: AFFILIATE_SECURITY_TEST_REPORT.md
+      Comprehensive 25-page report
+
+EXECUTIVE OVERVIEW:
+-------------------
+Read: AFFILIATE_SECURITY_SUMMARY.md
+      5-page summary for stakeholders
+
+RE-RUN TESTS:
+-------------
+cd /g/nexdev/NexusGamesPlatform/scripts
+node affiliate-security-tests.js
+
+================================================================================

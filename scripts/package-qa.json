@@ -1,0 +1,18 @@
+{
+  "name": "nexus-qa-tests",
+  "version": "1.0.0",
+  "description": "QA test suite for NexusGames Affiliate Portal",
+  "scripts": {
+    "test:commissions": "playwright test qa-commissions-page.spec.ts",
+    "test:commissions:headed": "playwright test qa-commissions-page.spec.ts --headed",
+    "test:commissions:debug": "playwright test qa-commissions-page.spec.ts --debug",
+    "test:report": "playwright show-report",
+    "test:install": "playwright install chromium",
+    "test:all": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0",
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0"
+  }
+}
