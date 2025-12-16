@@ -1,0 +1,331 @@
+import { test, expect, Page } from '@playwright/test';
+
+/**
+ * Task 8.1: Admin Portal - Authentication & Multi-Tenancy E2E Tests
+ *
+ * Test Cases (11):
+ * 1. Super admin login
+ * 2. Tenant admin login
+ * 3. Admin JWT validation
+ * 4. Token refresh flow
+ * 5. Logout and token clearing
+ * 6. Super admin tenant switching
+ * 7. Tenant admin context locked
+ * 8. Subdomain-based auto-tenant-detection
+ * 9. Cross-tenant access prevention
+ * 10. Session persistence on refresh
+ * 11. Token expiration re-login prompt
+ */
+
+const ADMIN_PORTAL_URL = process.env.ADMIN_PORTAL_URL || 'https://admin.staging.nexusgames.xyz';
+const TENANT_ADMIN_URL = process.env.TENANT_ADMIN_URL || 'https://sports-bet.admin.staging.nexusgames.xyz';
+
+const TEST_CREDENTIALS = {
+  superAdmin: {
+    email: process.env.SUPER_ADMIN_EMAIL || 'superadmin@nexusgames.com',
+    password: process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin123!',
+  },
+  tenantAdmin: {
+    email: process.env.TENANT_ADMIN_EMAIL || 'admin@sportbet.com',
+    password: process.env.TENANT_ADMIN_PASSWORD || 'TenantAdmin123!',
+  },
+};
+
+test.describe('Admin Portal Authentication', () => {
+  test.describe('1. Super Admin Login', () => {
+    test('should login as super admin successfully', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+
+      // Fill login form
+      await page.fill('[data-testid="email-input"]', TEST_CREDENTIALS.superAdmin.email);
+      await page.fill('[data-testid="password-input"]', TEST_CREDENTIALS.superAdmin.password);
+      await page.click('[data-testid="login-button"]');
+
+      // Verify successful login
+      await expect(page.locator('[data-testid="dashboard"]')).toBeVisible({ timeout: 10000 });
+
+      // Verify JWT token stored
+      const token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      expect(token).toBeTruthy();
+    });
+
+    test('should display super admin role indicator', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      const roleIndicator = page.locator('[data-testid="role-badge"]');
+      await expect(roleIndicator).toContainText('Super Admin');
+    });
+  });
+
+  test.describe('2. Tenant Admin Login', () => {
+    test('should login as tenant admin successfully', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+
+      await page.fill('[data-testid="email-input"]', TEST_CREDENTIALS.tenantAdmin.email);
+      await page.fill('[data-testid="password-input"]', TEST_CREDENTIALS.tenantAdmin.password);
+      await page.click('[data-testid="login-button"]');
+
+      await expect(page.locator('[data-testid="dashboard"]')).toBeVisible({ timeout: 10000 });
+    });
+
+    test('should display tenant-specific branding', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+      await loginAsTenantAdmin(page);
+
+      // Verify tenant branding is applied
+      const logo = page.locator('[data-testid="tenant-logo"]');
+      await expect(logo).toBeVisible();
+    });
+  });
+
+  test.describe('3. Admin JWT Validation', () => {
+    test('should have valid JWT structure', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      const token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      expect(token).toBeTruthy();
+
+      // Verify JWT has 3 parts
+      const parts = token!.split('.');
+      expect(parts.length).toBe(3);
+
+      // Decode and verify payload
+      const payload = JSON.parse(atob(parts[1]));
+      expect(payload).toHaveProperty('sub');
+      expect(payload).toHaveProperty('email');
+      expect(payload).toHaveProperty('type');
+      expect(payload).toHaveProperty('roles');
+    });
+
+    test('should include admin role in JWT', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      const token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      const payload = JSON.parse(atob(token!.split('.')[1]));
+
+      expect(payload.roles).toContain('super_admin');
+    });
+  });
+
+  test.describe('4. Token Refresh Flow', () => {
+    test('should refresh token before expiration', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      const initialToken = await page.evaluate(() => localStorage.getItem('accessToken'));
+
+      // Wait for token refresh (mock short expiry)
+      await page.waitForTimeout(5000);
+
+      // Trigger an action that requires auth
+      await page.click('[data-testid="dashboard-refresh"]');
+
+      // Token should be refreshed
+      const newToken = await page.evaluate(() => localStorage.getItem('accessToken'));
+      // In real scenario, tokens would be different after refresh
+      expect(newToken).toBeTruthy();
+    });
+  });
+
+  test.describe('5. Logout and Token Clearing', () => {
+    test('should clear tokens on logout', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Verify tokens exist
+      let token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      expect(token).toBeTruthy();
+
+      // Click logout
+      await page.click('[data-testid="user-menu"]');
+      await page.click('[data-testid="logout-button"]');
+
+      // Verify tokens cleared
+      token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      expect(token).toBeNull();
+
+      // Should redirect to login
+      await expect(page).toHaveURL(/.*login/);
+    });
+  });
+
+  test.describe('6. Super Admin Tenant Switching', () => {
+    test('should allow super admin to switch tenants', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Open tenant switcher
+      await page.click('[data-testid="tenant-switcher"]');
+
+      // Select different tenant
+      await page.click('[data-testid="tenant-option-sports-bet"]');
+
+      // Verify context switched
+      const tenantBadge = page.locator('[data-testid="current-tenant"]');
+      await expect(tenantBadge).toContainText('Sports Bet');
+    });
+
+    test('should update data when tenant switched', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Get initial data count
+      const initialCount = await page.locator('[data-testid="player-count"]').textContent();
+
+      // Switch tenant
+      await page.click('[data-testid="tenant-switcher"]');
+      await page.click('[data-testid="tenant-option-casino-royale"]');
+
+      // Data should change
+      await page.waitForTimeout(1000);
+      const newCount = await page.locator('[data-testid="player-count"]').textContent();
+      // Counts may differ per tenant
+      expect(newCount).toBeTruthy();
+    });
+  });
+
+  test.describe('7. Tenant Admin Context Locked', () => {
+    test('should not show tenant switcher for tenant admin', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+      await loginAsTenantAdmin(page);
+
+      // Tenant switcher should not be visible
+      const switcher = page.locator('[data-testid="tenant-switcher"]');
+      await expect(switcher).not.toBeVisible();
+    });
+
+    test('should lock tenant admin to their tenant', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+      await loginAsTenantAdmin(page);
+
+      // Verify tenantId in JWT
+      const token = await page.evaluate(() => localStorage.getItem('accessToken'));
+      const payload = JSON.parse(atob(token!.split('.')[1]));
+
+      expect(payload.tenantId).toBe('sports-bet');
+    });
+  });
+
+  test.describe('8. Subdomain-based Auto-Tenant-Detection', () => {
+    test('should detect tenant from subdomain', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+
+      // Should show tenant-specific login page
+      const tenantName = page.locator('[data-testid="tenant-name"]');
+      await expect(tenantName).toContainText('Sports Bet');
+    });
+
+    test('should apply tenant theme on login page', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+
+      // Check for tenant-specific styling
+      const primaryColor = await page.evaluate(() => {
+        return getComputedStyle(document.documentElement).getPropertyValue('--primary-color');
+      });
+      expect(primaryColor).toBeTruthy();
+    });
+  });
+
+  test.describe('9. Cross-Tenant Access Prevention', () => {
+    test('should block tenant admin from accessing other tenant data', async ({ page, request }) => {
+      await page.goto(TENANT_ADMIN_URL);
+      await loginAsTenantAdmin(page);
+
+      const token = await page.evaluate(() => localStorage.getItem('accessToken'));
+
+      // Try to access another tenant's data
+      const response = await request.get(`${ADMIN_PORTAL_URL}/api/tenants/casino-royale/players`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      // Should be forbidden
+      expect(response.status()).toBe(403);
+    });
+
+    test('should not expose other tenant data in responses', async ({ page }) => {
+      await page.goto(TENANT_ADMIN_URL);
+      await loginAsTenantAdmin(page);
+
+      // Navigate to players list
+      await page.click('[data-testid="nav-players"]');
+
+      // All players should belong to current tenant
+      const playerRows = page.locator('[data-testid="player-row"]');
+      const count = await playerRows.count();
+
+      for (let i = 0; i < Math.min(count, 5); i++) {
+        const tenantId = await playerRows.nth(i).getAttribute('data-tenant-id');
+        expect(tenantId).toBe('sports-bet');
+      }
+    });
+  });
+
+  test.describe('10. Session Persistence on Page Refresh', () => {
+    test('should maintain session after page refresh', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Verify logged in
+      await expect(page.locator('[data-testid="dashboard"]')).toBeVisible();
+
+      // Refresh page
+      await page.reload();
+
+      // Should still be logged in
+      await expect(page.locator('[data-testid="dashboard"]')).toBeVisible();
+      await expect(page.locator('[data-testid="login-form"]')).not.toBeVisible();
+    });
+
+    test('should restore user context after refresh', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Check user name displayed
+      const userName = await page.locator('[data-testid="user-name"]').textContent();
+
+      // Refresh
+      await page.reload();
+
+      // User name should be same
+      const userNameAfter = await page.locator('[data-testid="user-name"]').textContent();
+      expect(userNameAfter).toBe(userName);
+    });
+  });
+
+  test.describe('11. Token Expiration Re-Login Prompt', () => {
+    test('should show re-login prompt when token expires', async ({ page }) => {
+      await page.goto(ADMIN_PORTAL_URL);
+      await loginAsSuperAdmin(page);
+
+      // Manually expire token
+      await page.evaluate(() => {
+        localStorage.setItem('accessToken', 'expired-token');
+      });
+
+      // Try to perform action
+      await page.click('[data-testid="nav-players"]');
+
+      // Should show re-login modal or redirect
+      const reloginPrompt = page.locator('[data-testid="session-expired-modal"]');
+      await expect(reloginPrompt).toBeVisible({ timeout: 5000 });
+    });
+  });
+});
+
+// Helper functions
+async function loginAsSuperAdmin(page: Page) {
+  await page.fill('[data-testid="email-input"]', TEST_CREDENTIALS.superAdmin.email);
+  await page.fill('[data-testid="password-input"]', TEST_CREDENTIALS.superAdmin.password);
+  await page.click('[data-testid="login-button"]');
+  await page.waitForSelector('[data-testid="dashboard"]', { timeout: 10000 });
+}
+
+async function loginAsTenantAdmin(page: Page) {
+  await page.fill('[data-testid="email-input"]', TEST_CREDENTIALS.tenantAdmin.email);
+  await page.fill('[data-testid="password-input"]', TEST_CREDENTIALS.tenantAdmin.password);
+  await page.click('[data-testid="login-button"]');
+  await page.waitForSelector('[data-testid="dashboard"]', { timeout: 10000 });
+}

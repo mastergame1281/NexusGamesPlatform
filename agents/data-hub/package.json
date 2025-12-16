@@ -11,6 +11,8 @@
     "kafka:down": "docker-compose down",
     "schema:register": "tsx src/scripts/register-schemas.ts",
     "test": "vitest",
+    "test:jest": "jest --runInBand --detectOpenHandles",
+    "test:kafka": "jest tests/kafka-streaming.test.ts --runInBand --detectOpenHandles --verbose",
     "lint": "eslint src --ext .ts"
   },
   "dependencies": {
@@ -34,13 +36,20 @@
     "zod": "^3.22.4"
   },
   "devDependencies": {
+    "@jest/globals": "^30.2.0",
+    "@testcontainers/kafka": "^11.10.0",
     "@types/express": "^4.17.21",
+    "@types/jest": "^30.0.0",
     "@types/node": "^20.10.5",
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.5.10",
     "@typescript-eslint/eslint-plugin": "^6.16.0",
     "@typescript-eslint/parser": "^6.16.0",
     "eslint": "^8.56.0",
+    "jest": "^30.2.0",
+    "jest-junit": "^16.0.0",
+    "testcontainers": "^11.10.0",
+    "ts-jest": "^29.4.6",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3",
     "vitest": "^1.1.0"
