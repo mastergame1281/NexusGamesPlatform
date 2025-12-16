@@ -187,6 +187,27 @@ export class SeamlessWalletService {
           continue;
         }
 
+        // Calculate total withdraw amount and check for insufficient balance
+        const totalWithdrawAmount = item.transactions
+          .filter(tx => tx.action === 'BET' || tx.action === 'TIP')
+          .reduce((sum, tx) => sum + Math.abs(this.currencyService.fromGscAmount(tx.amount, currency)), 0);
+
+        if (beforeBalance < totalWithdrawAmount) {
+          this.logger.warn(
+            `Insufficient balance for ${item.member_account}: ` +
+            `balance=${beforeBalance}, required=${totalWithdrawAmount}`
+          );
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            balance: this.currencyService.toGscAmount(beforeBalance, currency),
+            code: GscErrorCode.INSUFFICIENT_BALANCE,
+            message: 'Insufficient balance'
+          });
+          continue;
+        }
+
         for (const tx of item.transactions) {
           // Convert amount from GSC to internal
           const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
