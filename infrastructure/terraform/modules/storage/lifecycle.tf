@@ -65,9 +65,7 @@ resource "azurerm_storage_management_policy" "lifecycle" {
       }
 
       snapshot {
-        tier_to_cool_after_days_since_creation_greater_than    = var.db_backup_cool_tier_days
-        tier_to_archive_after_days_since_creation_greater_than = var.db_backup_archive_tier_days
-        delete_after_days_since_creation_greater_than          = var.db_backup_deletion_days
+        delete_after_days_since_creation_greater_than = var.db_backup_deletion_days
       }
     }
   }
