@@ -66,17 +66,16 @@ resource "azurerm_private_endpoint" "vault" {
     is_manual_connection           = false
   }
 
+  # Private DNS Zone Group for automatic DNS registration
+  dynamic "private_dns_zone_group" {
+    for_each = var.private_dns_zone_id != null ? [1] : []
+    content {
+      name                 = "${var.name_prefix}-kv-dns-group"
+      private_dns_zone_ids = [var.private_dns_zone_id]
+    }
+  }
+
   tags = var.tags
-}
-
-# Private DNS Zone Group for Private Endpoint
-# Automatically registers private endpoint in DNS for seamless resolution
-resource "azurerm_private_dns_zone_group" "vault" {
-  count               = var.enable_private_endpoint ? 1 : 0
-  name                = "${var.name_prefix}-kv-dns-group"
-  private_endpoint_id = azurerm_private_endpoint.vault[0].id
-
-  private_dns_zone_ids = [var.private_dns_zone_id]
 }
 
 # Data source for current Azure client configuration
