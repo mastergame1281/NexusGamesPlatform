@@ -1,0 +1,20 @@
+{
+  "timestamp": "2025-12-18T01:29:08+06:00",
+  "totalTests": 12,
+  "passed": 10,
+  "failed": 2,
+  "testResults": {
+    "Bet Amount Limit": "PASS",
+    "Self-Exclusion Request": "PASS",
+    "Loss Limit Tracking": "PASS",
+    "Set Deposit Limits": "PASS",
+    "Self-Exclusion Reversal Request": "PASS",
+    "Deposit Limit Enforcement": "FAIL: Over-limit deposit was not rejected",
+    "Set Loss Limits": "PASS",
+    "GAMSTOP Integration": "PASS",
+    "Session Duration Limit": "PASS",
+    "Self-Exclusion Enforcement": "FAIL: Exclusion not active or not enforced",
+    "Reality Checks": "PASS",
+    "Time-Out Functionality": "PASS"
+  }
+}

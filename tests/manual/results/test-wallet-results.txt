@@ -1,0 +1,43 @@
+======================================
+GamMatrix Core - Wallet Tests
+======================================
+
+[SETUP] Creating test player...
+  Player created: 
+
+[TEST 1] Wallet creation on player registration
+  Checking if wallet was auto-created during registration...
+[FAIL] Error: The remote server returned an error: (500) Internal Server Error.
+
+[TEST 2] Balance accuracy after deposit
+
+[TEST 3] Balance accuracy after withdrawal
+
+[TEST 4] Balance accuracy after bonus allocation (reserve)
+
+[TEST 5] Balance accuracy after bonus completion (release)
+
+[TEST 6] Multi-currency wallet support
+
+[TEST 7] Transaction history retrieval and accuracy
+
+[TEST 8] Reserve/Release funds for bonuses (double-spend prevention)
+
+[TEST 9] Insufficient balance prevention (critical)
+
+[TEST 10] Transaction rollback on failure (idempotency)
+
+[TEST 11] Concurrent transaction handling (race condition prevention)
+
+[TEST 12] Wallet reconciliation reports
+
+======================================
+TEST SUMMARY
+======================================
+
+[FAIL] Test 1: Wallet Creation
+    The remote server returned an error: (500) Internal Server Error.
+
+Total: 1 | PASS: 0 | FAIL: 3 | WARN: 0
+
+3 TESTS FAILED!

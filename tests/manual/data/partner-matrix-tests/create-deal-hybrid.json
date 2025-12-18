@@ -1,0 +1,13 @@
+{
+  "name": "Hybrid Deal - CPA + RevShare",
+  "description": "Hybrid commission model",
+  "dealType": "HYBRID",
+  "hybridConfig": {
+    "cpaEnabled": true,
+    "cpaAmount": 50.00,
+    "revSharePercentage": 25.00
+  },
+  "currency": "USD",
+  "calculationPeriod": "MONTHLY",
+  "validFrom": "2025-01-01T00:00:00.000Z"
+}

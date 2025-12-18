@@ -1,0 +1,21 @@
+{
+  "timestamp": "2025-12-18T01:31:36+06:00",
+  "totalTests": 12,
+  "passed": 12,
+  "failed": 0,
+  "successRate": "100%",
+  "testResults": {
+    "Deposit Within Limit": "PASS",
+    "Per-Bet Wager Limit Check": "PASS",
+    "Weekly Loss Limit Check": "PASS",
+    "Daily Loss Limit Check": "PASS",
+    "Monthly Deposit Limit Check": "PASS",
+    "Zero Amount Allowed": "PASS",
+    "Deposit Over Limit (No Limit Set)": "PASS",
+    "Negative Amount Rejection": "PASS",
+    "Response Structure Valid": "PASS",
+    "Weekly Deposit Limit Check": "PASS",
+    "Monthly Loss Limit Check": "PASS",
+    "Invalid UUID Rejection": "PASS"
+  }
+}

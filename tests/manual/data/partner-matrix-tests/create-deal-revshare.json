@@ -1,0 +1,10 @@
+{
+  "name": "Standard Revenue Share 35%",
+  "description": "35% revenue share deal for affiliates",
+  "dealType": "REVENUE_SHARE",
+  "revSharePercentage": 35.00,
+  "currency": "USD",
+  "negativeCarryover": true,
+  "calculationPeriod": "MONTHLY",
+  "validFrom": "2025-01-01T00:00:00.000Z"
+}
