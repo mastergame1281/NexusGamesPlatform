@@ -1,0 +1,29 @@
+# infrastructure/argocd/applications/wave3-odds-matrix.yaml
+# Wave 3: Business services - Odds Matrix
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: odds-matrix
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    targetRevision: HEAD
+    path: infrastructure/helm/services/odds-matrix
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,29 @@
+# infrastructure/argocd/applications/wave3-white-label-engine.yaml
+# Wave 3: Business services - White Label Engine
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: white-label-engine
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    targetRevision: HEAD
+    path: infrastructure/helm/services/white-label-engine
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,57 @@
+# infrastructure/pipelines/templates/layer-terraform.yml
+# Reusable template for deploying Terraform layers
+parameters:
+  - name: layerName
+    type: string
+  - name: layerPath
+    type: string
+  - name: environment
+    type: string
+  - name: azureSubscription
+    type: string
+  - name: dependsOn
+    type: object
+    default: []
+
+jobs:
+  - job: ${{ replace(parameters.layerName, '-', '_') }}
+    displayName: 'Terraform ${{ parameters.layerName }}'
+    dependsOn: ${{ parameters.dependsOn }}
+    steps:
+      - task: TerraformInstaller@1
+        displayName: 'Install Terraform'
+        inputs:
+          terraformVersion: 'latest'
+
+      - task: AzureCLI@2
+        displayName: 'Terraform Init'
+        inputs:
+          azureSubscription: ${{ parameters.azureSubscription }}
+          scriptType: 'bash'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            cd ${{ parameters.layerPath }}
+            terraform init \
+              -backend-config="key=${{ parameters.environment }}/${{ parameters.layerName }}.tfstate"
+
+      - task: AzureCLI@2
+        displayName: 'Terraform Plan'
+        inputs:
+          azureSubscription: ${{ parameters.azureSubscription }}
+          scriptType: 'bash'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            cd ${{ parameters.layerPath }}
+            terraform plan \
+              -var-file="environments/${{ parameters.environment }}.tfvars" \
+              -out=tfplan
+
+      - task: AzureCLI@2
+        displayName: 'Terraform Apply'
+        inputs:
+          azureSubscription: ${{ parameters.azureSubscription }}
+          scriptType: 'bash'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            cd ${{ parameters.layerPath }}
+            terraform apply -auto-approve tfplan

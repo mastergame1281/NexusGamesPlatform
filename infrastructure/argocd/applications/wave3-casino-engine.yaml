@@ -1,0 +1,29 @@
+# infrastructure/argocd/applications/wave3-casino-engine.yaml
+# Wave 3: Business services - Casino Engine
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: casino-engine
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    targetRevision: HEAD
+    path: infrastructure/helm/services/casino-engine
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

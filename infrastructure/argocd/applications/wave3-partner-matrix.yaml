@@ -1,0 +1,29 @@
+# infrastructure/argocd/applications/wave3-partner-matrix.yaml
+# Wave 3: Business services - Partner Matrix
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: partner-matrix
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    targetRevision: HEAD
+    path: infrastructure/helm/services/partner-matrix
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
