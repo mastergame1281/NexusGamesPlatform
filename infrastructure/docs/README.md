@@ -249,6 +249,119 @@ kubectl logs -f deployment/gammatrix-core -n applications
   -ClusterName nexusgames-staging-aks
 ```
 
+## Infrastructure Provisioning Pipeline
+
+The NexusGames platform uses a GitOps-driven infrastructure provisioning pipeline with layered Terraform and ArgoCD App-of-Apps patterns.
+
+### Branch Strategy
+
+| Branch | Environment | Trigger | Approval Required |
+|--------|-------------|---------|-------------------|
+| `infra/staging` | Staging | Push to branch | No |
+| `infra/prod` | Production | Push to branch | Yes (manual gate) |
+
+### How to Trigger Provisioning
+
+```bash
+# Deploy to staging
+git checkout infra/staging
+git merge feature/your-changes
+git push origin infra/staging
+
+# Deploy to production (requires approval)
+git checkout infra/prod
+git merge infra/staging  # Always promote from staging
+git push origin infra/prod
+```
+
+### Layer Structure
+
+The infrastructure is provisioned in 4 sequential layers with dependencies:
+
+| Layer | Name | Resources | Depends On |
+|-------|------|-----------|------------|
+| 0 | Foundation | Resource Group, VNet, Subnets, Key Vault, NSGs | None |
+| 1 | Data | PostgreSQL, Storage Account, Private Endpoints | Layer 0 |
+| 2 | Compute | AKS Cluster, ACR | Layer 0, 1 |
+| 3 | Platform | Monitoring (Log Analytics, App Insights) | Layer 0, 2 |
+| 4 | Applications | ArgoCD App-of-Apps (13 microservices in 5 waves) | Layer 3 |
+
+### Pipeline Stages
+
+1. **Validate** - Terraform validate and fmt check for all layers
+2. **Production Approval** - Manual approval gate (prod only)
+3. **Layer 0-3** - Sequential Terraform apply
+4. **Layer 4** - ArgoCD App-of-Apps deployment
+5. **Validation** - Health checks and smoke tests
+
+### ArgoCD Sync Waves
+
+Applications are deployed in ordered waves:
+
+| Wave | Applications |
+|------|-------------|
+| 0 | Redis, Kafka (infrastructure) |
+| 1 | auth-service, api-gateway (core) |
+| 2 | gammatrix-core, money-matrix, data-hub (platform) |
+| 3 | bonus-engine, casino-engine, partner-matrix, white-label-engine, odds-matrix (business) |
+| 4 | notification-gateway, analytics-platform, compliance-engine (supporting) |
+
+### Rollback Procedures
+
+**Terraform Rollback:**
+```bash
+# Rollback to previous state
+cd infrastructure/terraform/layers/<layer>
+terraform plan -var-file="environments/<env>.tfvars" -target=<resource>
+terraform apply
+
+# Or restore from backup state
+az storage blob download \
+  --account-name nexusgamestfstate \
+  --container-name tfstate \
+  --name "<env>/<layer>.tfstate.backup" \
+  --file tfstate.backup
+```
+
+**ArgoCD Rollback:**
+```bash
+# Rollback specific application
+argocd app rollback <app-name> <revision>
+
+# Or via kubectl
+kubectl patch application <app-name> -n argocd \
+  --type merge -p '{"spec":{"source":{"targetRevision":"<commit-sha>"}}}'
+```
+
+### Environment-Specific Configuration
+
+Each layer has environment-specific tfvars:
+- `infrastructure/terraform/layers/<layer>/environments/staging.tfvars`
+- `infrastructure/terraform/layers/<layer>/environments/production.tfvars`
+
+Key differences:
+
+| Setting | Staging | Production |
+|---------|---------|------------|
+| AKS SKU | Free | Standard |
+| AKS Node Size | Standard_B2als_v2 | Standard_D4s_v3 |
+| PostgreSQL SKU | B_Standard_B1ms | GP_Standard_D4s_v3 |
+| Private Endpoints | Disabled | Enabled |
+| Geo-Replication | Disabled | Enabled |
+
+### Monitoring Pipeline Runs
+
+```bash
+# View pipeline status in Azure DevOps
+# Navigate to: Pipelines > infra-provisioning
+
+# Check ArgoCD sync status
+kubectl get applications -n argocd -o wide
+
+# View application health
+argocd app list
+```
+
 ## Common Commands
 
 ### Kubectl Operations
