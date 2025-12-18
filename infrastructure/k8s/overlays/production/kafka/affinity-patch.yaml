@@ -1,0 +1,144 @@
+# Pod affinity and anti-affinity rules for production high availability
+# Ensures brokers are distributed across different nodes and availability zones
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: nexusgames-kafka
+  namespace: kafka
+spec:
+  kafka:
+    template:
+      pod:
+        # Affinity rules for broker distribution
+        affinity:
+          # Anti-affinity: Prefer brokers on different nodes
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchExpressions:
+                    - key: strimzi.io/cluster
+                      operator: In
+                      values:
+                        - nexusgames-kafka
+                    - key: strimzi.io/kind
+                      operator: In
+                      values:
+                        - Kafka
+                topologyKey: kubernetes.io/hostname
+
+            # Prefer distribution across availability zones
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchExpressions:
+                      - key: strimzi.io/cluster
+                        operator: In
+                        values:
+                          - nexusgames-kafka
+                  topologyKey: topology.kubernetes.io/zone
+
+        # Tolerations for dedicated Kafka nodes (if using node taints)
+        tolerations:
+          - key: "workload"
+            operator: "Equal"
+            value: "kafka"
+            effect: "NoSchedule"
+
+        # Priority class for production workloads
+        priorityClassName: high-priority
+
+        # Security context
+        securityContext:
+          runAsNonRoot: true
+          fsGroup: 1000
+
+        # Metadata for better organization
+        metadata:
+          labels:
+            app.kubernetes.io/tier: messaging
+            app.kubernetes.io/criticality: high
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+  # Entity operator affinity
+  entityOperator:
+    template:
+      pod:
+        affinity:
+          # Prefer different node from Kafka brokers
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchExpressions:
+                      - key: strimzi.io/cluster
+                        operator: In
+                        values:
+                          - nexusgames-kafka
+                      - key: strimzi.io/kind
+                        operator: In
+                        values:
+                          - Kafka
+                  topologyKey: kubernetes.io/hostname
+
+        securityContext:
+          runAsNonRoot: true
+          fsGroup: 1000
+
+        metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+  # Cruise Control affinity
+  cruiseControl:
+    template:
+      pod:
+        affinity:
+          # Prefer different node from Kafka brokers
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchExpressions:
+                      - key: strimzi.io/cluster
+                        operator: In
+                        values:
+                          - nexusgames-kafka
+                      - key: strimzi.io/kind
+                        operator: In
+                        values:
+                          - Kafka
+                  topologyKey: kubernetes.io/hostname
+
+        securityContext:
+          runAsNonRoot: true
+          fsGroup: 1000
+
+        metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+  # Kafka Exporter affinity
+  kafkaExporter:
+    template:
+      pod:
+        affinity:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchExpressions:
+                      - key: strimzi.io/cluster
+                        operator: In
+                        values:
+                          - nexusgames-kafka
+                  topologyKey: kubernetes.io/hostname
+
+        securityContext:
+          runAsNonRoot: true
+          fsGroup: 1000

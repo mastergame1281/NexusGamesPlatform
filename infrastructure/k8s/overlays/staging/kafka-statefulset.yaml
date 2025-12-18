@@ -1,0 +1,293 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: applications
+  labels:
+    app: kafka
+    component: messaging
+    environment: staging
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9092
+      targetPort: 9092
+      protocol: TCP
+      name: kafka
+  selector:
+    app: kafka
+  clusterIP: None
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-headless
+  namespace: applications
+  labels:
+    app: kafka
+    component: messaging
+    environment: staging
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - port: 9092
+      targetPort: 9092
+      protocol: TCP
+      name: kafka
+  selector:
+    app: kafka
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-topics-init
+  namespace: applications
+  labels:
+    app: kafka
+    component: messaging
+    environment: staging
+data:
+  create-topics.sh: |
+    #!/bin/bash
+    set -e
+
+    echo "Waiting for Kafka to be ready..."
+    until kafka-topics.sh --bootstrap-server localhost:9092 --list &>/dev/null; do
+      echo "Kafka not ready yet, waiting..."
+      sleep 5
+    done
+
+    echo "Kafka is ready. Creating topics..."
+
+    # Function to create topic if it doesn't exist
+    create_topic() {
+      local topic_name=$1
+      local partitions=${2:-3}
+      local replication=${3:-1}
+
+      if kafka-topics.sh --bootstrap-server localhost:9092 --list | grep -q "^${topic_name}$"; then
+        echo "Topic ${topic_name} already exists"
+      else
+        echo "Creating topic: ${topic_name}"
+        kafka-topics.sh --bootstrap-server localhost:9092 \
+          --create \
+          --topic "${topic_name}" \
+          --partitions "${partitions}" \
+          --replication-factor "${replication}" \
+          --config retention.ms=604800000 \
+          --config segment.ms=86400000
+        echo "Topic ${topic_name} created successfully"
+      fi
+    }
+
+    # Create topics
+    create_topic "player-events" 3 1
+    create_topic "game-events" 3 1
+    create_topic "transaction-events" 3 1
+    create_topic "notification-events" 3 1
+    create_topic "audit-events" 3 1
+
+    echo "All topics created successfully"
+
+    # List all topics
+    echo "Current topics:"
+    kafka-topics.sh --bootstrap-server localhost:9092 --list
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: applications
+  labels:
+    app: kafka
+    component: messaging
+    environment: staging
+spec:
+  serviceName: kafka-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+        component: messaging
+        environment: staging
+    spec:
+      initContainers:
+        - name: init-kafka-data
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Initializing Kafka data directory..."
+              chown -R 1001:1001 /bitnami/kafka
+              chmod -R 755 /bitnami/kafka
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /bitnami/kafka
+      containers:
+        - name: kafka
+          image: bitnami/kafka:3.6
+          ports:
+            - containerPort: 9092
+              name: kafka
+              protocol: TCP
+            - containerPort: 9093
+              name: controller
+              protocol: TCP
+          env:
+            # KRaft mode configuration (no ZooKeeper)
+            - name: KAFKA_CFG_NODE_ID
+              value: "1"
+            - name: KAFKA_CFG_PROCESS_ROLES
+              value: "broker,controller"
+            - name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS
+              value: "1@kafka-0.kafka-headless.applications.svc.cluster.local:9093"
+            - name: KAFKA_KRAFT_CLUSTER_ID
+              value: "nexusgames-staging-kafka-cluster"
+
+            # Listener configuration
+            - name: KAFKA_CFG_LISTENERS
+              value: "PLAINTEXT://:9092,CONTROLLER://:9093"
+            - name: KAFKA_CFG_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://kafka-0.kafka-headless.applications.svc.cluster.local:9092"
+            - name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+            - name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_CFG_INTER_BROKER_LISTENER_NAME
+              value: "PLAINTEXT"
+
+            # Log configuration
+            - name: KAFKA_CFG_LOG_DIRS
+              value: "/bitnami/kafka/data"
+            - name: KAFKA_CFG_LOG_RETENTION_HOURS
+              value: "168"
+            - name: KAFKA_CFG_LOG_SEGMENT_BYTES
+              value: "1073741824"
+            - name: KAFKA_CFG_LOG_RETENTION_CHECK_INTERVAL_MS
+              value: "300000"
+
+            # Performance tuning
+            - name: KAFKA_CFG_NUM_NETWORK_THREADS
+              value: "3"
+            - name: KAFKA_CFG_NUM_IO_THREADS
+              value: "8"
+            - name: KAFKA_CFG_SOCKET_SEND_BUFFER_BYTES
+              value: "102400"
+            - name: KAFKA_CFG_SOCKET_RECEIVE_BUFFER_BYTES
+              value: "102400"
+            - name: KAFKA_CFG_SOCKET_REQUEST_MAX_BYTES
+              value: "104857600"
+
+            # Topic defaults
+            - name: KAFKA_CFG_NUM_PARTITIONS
+              value: "3"
+            - name: KAFKA_CFG_DEFAULT_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_CFG_MIN_INSYNC_REPLICAS
+              value: "1"
+            - name: KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+
+            # Heap size
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xmx768m -Xms768m"
+
+            # Auto create topics
+            - name: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE
+              value: "true"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /bitnami/kafka
+            - name: kafka-topics-init
+              mountPath: /opt/kafka-topics-init
+          livenessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+        - name: topic-creator
+          image: bitnami/kafka:3.6
+          command:
+            - sh
+            - -c
+            - |
+              # Wait for Kafka to be ready
+              sleep 45
+
+              # Run topic creation script
+              /opt/kafka-topics-init/create-topics.sh
+
+              # Keep container running to prevent restart loop
+              echo "Topic creation completed. Container will sleep..."
+              sleep infinity
+          env:
+            - name: KAFKA_CFG_BOOTSTRAP_SERVERS
+              value: "localhost:9092"
+          volumeMounts:
+            - name: kafka-topics-init
+              mountPath: /opt/kafka-topics-init
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+      volumes:
+        - name: kafka-topics-init
+          configMap:
+            name: kafka-topics-init
+            defaultMode: 0755
+  volumeClaimTemplates:
+    - metadata:
+        name: kafka-data
+        labels:
+          app: kafka
+          component: messaging
+          environment: staging
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+        storageClassName: managed-csi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-config
+  namespace: applications
+  labels:
+    app: kafka
+    component: messaging
+    environment: staging
+data:
+  KAFKA_BROKERS: "kafka-0.kafka-headless.applications.svc.cluster.local:9092"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-0.kafka-headless.applications.svc.cluster.local:9092"

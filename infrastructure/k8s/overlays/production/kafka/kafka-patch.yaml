@@ -1,0 +1,201 @@
+# Production Kafka Cluster Configuration
+# High-availability setup with 3 brokers and enhanced resources
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: nexusgames-kafka
+  namespace: kafka
+spec:
+  kafka:
+    # 3 brokers for high availability
+    replicas: 3
+
+    # Both plain and TLS listeners for production
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+        configuration:
+          useServiceDnsDomain: true
+
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: scram-sha-512
+        configuration:
+          useServiceDnsDomain: true
+
+    # Production replication settings
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      inter.broker.protocol.version: "3.6"
+      log.retention.hours: 168  # 7 days
+      log.segment.bytes: 1073741824  # 1GB
+      compression.type: producer
+      auto.create.topics.enable: false  # Prevent accidental topic creation
+      num.network.threads: 3
+      num.io.threads: 8
+      socket.send.buffer.bytes: 102400
+      socket.receive.buffer.bytes: 102400
+      socket.request.max.bytes: 104857600
+      group.initial.rebalance.delay.ms: 3000
+
+    # Large storage for production
+    storage:
+      type: jbod
+      volumes:
+        - id: 0
+          type: persistent-claim
+          size: 50Gi
+          class: managed-premium
+          deleteClaim: false
+
+    # Production resources
+    resources:
+      requests:
+        memory: 2Gi
+        cpu: 1000m
+      limits:
+        memory: 4Gi
+        cpu: 2000m
+
+    # Production JVM settings
+    jvmOptions:
+      -Xms: 2048m
+      -Xmx: 2048m
+      -XX:
+        - UseG1GC
+        - MaxGCPauseMillis=20
+        - InitiatingHeapOccupancyPercent=35
+        - ExplicitGCInvokesConcurrent
+      gcLoggingEnabled: true
+
+    # Enable rack awareness for multi-AZ
+    rack:
+      topologyKey: topology.kubernetes.io/zone
+
+    # Production readiness and liveness probes
+    livenessProbe:
+      initialDelaySeconds: 30
+      timeoutSeconds: 5
+      periodSeconds: 10
+      successThreshold: 1
+      failureThreshold: 3
+
+    readinessProbe:
+      initialDelaySeconds: 15
+      timeoutSeconds: 5
+      periodSeconds: 10
+      successThreshold: 1
+      failureThreshold: 3
+
+  # Production entity operator
+  entityOperator:
+    topicOperator:
+      watchedNamespace: kafka
+      reconciliationIntervalSeconds: 90
+      resources:
+        requests:
+          memory: 512Mi
+          cpu: 200m
+        limits:
+          memory: 1Gi
+          cpu: 500m
+      logging:
+        type: inline
+        loggers:
+          rootLogger.level: INFO
+
+    userOperator:
+      watchedNamespace: kafka
+      reconciliationIntervalSeconds: 120
+      resources:
+        requests:
+          memory: 512Mi
+          cpu: 200m
+        limits:
+          memory: 1Gi
+          cpu: 500m
+      logging:
+        type: inline
+        loggers:
+          rootLogger.level: INFO
+
+    tlsSidecar:
+      resources:
+        requests:
+          cpu: 200m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+
+  # Kafka Exporter for production metrics
+  kafkaExporter:
+    topicRegex: ".*"
+    groupRegex: ".*"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    livenessProbe:
+      initialDelaySeconds: 15
+      timeoutSeconds: 5
+    readinessProbe:
+      initialDelaySeconds: 15
+      timeoutSeconds: 5
+
+  # Cruise Control for production optimization
+  cruiseControl:
+    brokerCapacity:
+      inboundNetwork: 10000KB/s
+      outboundNetwork: 10000KB/s
+      cpu: "2"
+      disk: 50Gi
+    config:
+      default.goals: >
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.RackAwareGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.ReplicaCapacityGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.DiskCapacityGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.NetworkInboundCapacityGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.NetworkOutboundCapacityGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.CpuCapacityGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.ReplicaDistributionGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.LeaderReplicaDistributionGoal,
+        com.linkedin.kafka.cruisecontrol.analyzer.goals.LeaderBytesInDistributionGoal
+      cpu.balance.threshold: 1.1
+      disk.balance.threshold: 1.1
+      network.inbound.balance.threshold: 1.1
+      network.outbound.balance.threshold: 1.1
+      num.partition.metrics.windows: 5
+      num.broker.metrics.windows: 5
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+    livenessProbe:
+      initialDelaySeconds: 15
+      timeoutSeconds: 5
+    readinessProbe:
+      initialDelaySeconds: 15
+      timeoutSeconds: 5
+    metricsConfig:
+      type: jmxPrometheusExporter
+      valueFrom:
+        configMapKeyRef:
+          name: cruise-control-metrics
+          key: metrics-config.yml

@@ -1,0 +1,93 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+metadata:
+  name: velero-backup
+  annotations:
+    nexusgames.io/description: "Velero backup and disaster recovery configuration"
+    nexusgames.io/owner: "platform-ops"
+
+namespace: velero
+
+# Create namespace first
+resources:
+  - namespace.yaml
+  - velero-install.yaml
+  - backup-locations/azure-blob.yaml
+  - backup-locations/cross-region.yaml
+  - schedules/daily-backup.yaml
+  - schedules/weekly-backup.yaml
+  - schedules/pre-deploy-backup.yaml
+
+# Common labels applied to all resources
+commonLabels:
+  app.kubernetes.io/managed-by: kustomize
+  app.kubernetes.io/part-of: nexusgames-platform
+  nexusgames.io/component: backup
+
+# Common annotations
+commonAnnotations:
+  nexusgames.io/version: "1.13.0"
+  nexusgames.io/documentation: "https://velero.io/docs/v1.13/"
+
+# Images
+images:
+  - name: velero/velero
+    newTag: v1.13.0
+
+# ConfigMap generator for Velero configuration
+configMapGenerator:
+  - name: velero-config
+    literals:
+      - backup-retention-period=168h
+      - weekly-retention-period=720h
+      - cross-region-enabled=true
+      - snapshot-volumes=true
+      - default-backup-location=azure-primary
+      - default-volume-snapshot-location=azure-primary
+
+# Secret generator for Azure credentials (update with actual values)
+secretGenerator:
+  - name: azure-credentials
+    envs:
+      - azure-credentials.env
+    options:
+      disableNameSuffixHash: true
+
+# Replacements for environment-specific values
+replacements:
+  - source:
+      kind: ConfigMap
+      name: velero-config
+      fieldPath: data.default-backup-location
+    targets:
+      - select:
+          kind: Schedule
+        fieldPaths:
+          - spec.template.storageLocation
+
+# Patches
+patches:
+  # Add monitoring annotations to Velero deployment
+  - target:
+      kind: Deployment
+      name: velero
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/annotations/prometheus.io~1scrape
+        value: "true"
+      - op: add
+        path: /spec/template/metadata/annotations/prometheus.io~1port
+        value: "8085"
+
+  # Add resource limits to node-agent
+  - target:
+      kind: DaemonSet
+      name: node-agent
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: "1Gi"
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "512Mi"

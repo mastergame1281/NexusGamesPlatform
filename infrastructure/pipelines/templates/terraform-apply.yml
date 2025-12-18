@@ -1,0 +1,316 @@
+# Terraform Apply Template - Apply Infrastructure Changes
+parameters:
+  - name: environment
+    type: string
+    values:
+      - staging
+      - production
+  - name: workingDirectory
+    type: string
+    default: 'infrastructure/terraform'
+  - name: azureSubscription
+    type: string
+  - name: backendResourceGroup
+    type: string
+  - name: backendStorageAccount
+    type: string
+  - name: backendContainer
+    type: string
+    default: 'tfstate'
+  - name: requireManualApproval
+    type: boolean
+    default: true
+
+steps:
+  - task: TerraformInstaller@0
+    displayName: 'Install Terraform'
+    inputs:
+      terraformVersion: 'latest'
+
+  - task: Bash@3
+    displayName: 'Terraform Init'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Initializing Terraform for ${{ parameters.environment }}..."
+
+        # Initialize with Azure backend
+        terraform init \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainer }}" \
+          -backend-config="key=${{ parameters.environment }}.tfstate" \
+          -upgrade
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Terraform init failed"
+          exit 1
+        fi
+
+        echo "Terraform initialization complete"
+
+  - task: DownloadPipelineArtifact@2
+    displayName: 'Download Terraform Plan'
+    inputs:
+      artifact: 'terraform-plan-${{ parameters.environment }}'
+      path: '${{ parameters.workingDirectory }}'
+
+  - task: DownloadPipelineArtifact@2
+    displayName: 'Download Plan Summary'
+    inputs:
+      artifact: 'terraform-plan-summary-${{ parameters.environment }}'
+      path: '${{ parameters.workingDirectory }}'
+
+  - task: Bash@3
+    displayName: 'Verify Plan Exists'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Verifying plan file exists..."
+
+        if [ ! -f tfplan-${{ parameters.environment }} ]; then
+          echo "##vso[task.logissue type=error]Plan file tfplan-${{ parameters.environment }} not found"
+          echo "You must run terraform-plan before applying"
+          exit 1
+        fi
+
+        echo "Plan file verified"
+
+        # Display plan summary
+        if [ -f tfplan-${{ parameters.environment }}.txt ]; then
+          echo ""
+          echo "Plan Summary to be Applied:"
+          echo "========================================"
+          cat tfplan-${{ parameters.environment }}.txt
+          echo "========================================"
+        fi
+
+  - ${{ if and(eq(parameters.environment, 'production'), eq(parameters.requireManualApproval, true)) }}:
+    - task: ManualValidation@0
+      displayName: 'Manual Approval for Production'
+      inputs:
+        notifyUsers: |
+          [Project]\Contributors
+        instructions: |
+          Please review the Terraform plan for PRODUCTION environment before approving.
+
+          Review the following artifacts:
+          - terraform-plan-summary-${{ parameters.environment }}
+          - terraform-plan-metadata-${{ parameters.environment }}
+
+          This action will make changes to production infrastructure.
+          Only approve if you have verified the changes are safe and expected.
+        onTimeout: 'reject'
+
+  - task: Bash@3
+    displayName: 'Pre-Apply Snapshot'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Creating pre-apply state snapshot..."
+
+        # Get current state
+        terraform state pull > state-before-apply-${{ parameters.environment }}.json
+
+        if [ -s state-before-apply-${{ parameters.environment }}.json ]; then
+          echo "State snapshot created successfully"
+        else
+          echo "##vso[task.logissue type=warning]Could not create state snapshot"
+        fi
+
+  - task: Bash@3
+    displayName: 'Terraform Apply'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Applying Terraform changes for ${{ parameters.environment }}..."
+
+        # Apply the saved plan
+        terraform apply \
+          -auto-approve \
+          tfplan-${{ parameters.environment }}
+
+        APPLY_EXIT_CODE=$?
+
+        if [ $APPLY_EXIT_CODE -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Terraform apply failed with exit code $APPLY_EXIT_CODE"
+
+          # Show recent state for debugging
+          echo ""
+          echo "Current state:"
+          terraform state list
+
+          exit 1
+        fi
+
+        echo "Terraform apply completed successfully"
+
+  - task: Bash@3
+    displayName: 'Capture Terraform Outputs'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Retrieving Terraform outputs..."
+
+        terraform output -json > terraform-outputs-${{ parameters.environment }}.json
+
+        echo "Terraform Outputs:"
+        cat terraform-outputs-${{ parameters.environment }}.json | jq '.'
+
+        # Extract key outputs and set as pipeline variables
+        if [ -f terraform-outputs-${{ parameters.environment }}.json ]; then
+          # AKS cluster name
+          aks_name=$(jq -r '.aks_cluster_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$aks_name" ]; then
+            echo "##vso[task.setvariable variable=aksClusterName;isOutput=true]$aks_name"
+            echo "AKS Cluster Name: $aks_name"
+          fi
+
+          # Resource group
+          rg_name=$(jq -r '.resource_group_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$rg_name" ]; then
+            echo "##vso[task.setvariable variable=resourceGroupName;isOutput=true]$rg_name"
+            echo "Resource Group: $rg_name"
+          fi
+
+          # ACR name
+          acr_name=$(jq -r '.acr_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$acr_name" ]; then
+            echo "##vso[task.setvariable variable=acrName;isOutput=true]$acr_name"
+            echo "ACR Name: $acr_name"
+          fi
+
+          # PostgreSQL server
+          postgres_server=$(jq -r '.postgres_server_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$postgres_server" ]; then
+            echo "##vso[task.setvariable variable=postgresServer;isOutput=true]$postgres_server"
+            echo "PostgreSQL Server: $postgres_server"
+          fi
+
+          # Redis cache
+          redis_name=$(jq -r '.redis_cache_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$redis_name" ]; then
+            echo "##vso[task.setvariable variable=redisName;isOutput=true]$redis_name"
+            echo "Redis Cache: $redis_name"
+          fi
+
+          # Application Insights
+          app_insights=$(jq -r '.application_insights_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+          if [ -n "$app_insights" ]; then
+            echo "##vso[task.setvariable variable=appInsightsName;isOutput=true]$app_insights"
+            echo "Application Insights: $app_insights"
+          fi
+        fi
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Terraform Outputs'
+    inputs:
+      targetPath: '${{ parameters.workingDirectory }}/terraform-outputs-${{ parameters.environment }}.json'
+      artifact: 'terraform-outputs-${{ parameters.environment }}'
+      publishLocation: 'pipeline'
+
+  - task: Bash@3
+    displayName: 'Generate Apply Metadata'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Generating apply metadata..."
+
+        cat > apply-metadata-${{ parameters.environment }}.json <<EOF
+        {
+          "environment": "${{ parameters.environment }}",
+          "applied_at": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+          "applied_by": "$(Build.RequestedFor)",
+          "build_id": "$(Build.BuildId)",
+          "build_number": "$(Build.BuildNumber)",
+          "source_version": "$(Build.SourceVersion)",
+          "source_branch": "$(Build.SourceBranchName)",
+          "repository": "$(Build.Repository.Uri)"
+        }
+        EOF
+
+        cat apply-metadata-${{ parameters.environment }}.json
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Apply Metadata'
+    inputs:
+      targetPath: '${{ parameters.workingDirectory }}/apply-metadata-${{ parameters.environment }}.json'
+      artifact: 'terraform-apply-metadata-${{ parameters.environment }}'
+      publishLocation: 'pipeline'
+
+  - task: Bash@3
+    displayName: 'Post-Apply Verification'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Running post-apply verification..."
+
+        # Verify state is consistent
+        terraform plan \
+          -var-file="${{ parameters.environment }}.tfvars" \
+          -detailed-exitcode
+
+        VERIFY_EXIT_CODE=$?
+
+        if [ $VERIFY_EXIT_CODE -eq 0 ]; then
+          echo "Infrastructure is in sync with configuration"
+        elif [ $VERIFY_EXIT_CODE -eq 2 ]; then
+          echo "##vso[task.logissue type=warning]Drift detected after apply"
+          echo "Run terraform plan again to see differences"
+        else
+          echo "##vso[task.logissue type=error]Post-apply verification failed"
+          exit 1
+        fi
+
+  - task: AzureCLI@2
+    displayName: 'Tag Resources with Deployment Info'
+    inputs:
+      azureSubscription: ${{ parameters.azureSubscription }}
+      scriptType: 'bash'
+      scriptLocation: 'inlineScript'
+      inlineScript: |
+        echo "Tagging resources with deployment metadata..."
+
+        # Get resource group name from outputs
+        cd ${{ parameters.workingDirectory }}
+        rg_name=$(jq -r '.resource_group_name.value // empty' terraform-outputs-${{ parameters.environment }}.json)
+
+        if [ -z "$rg_name" ]; then
+          echo "##vso[task.logissue type=warning]Resource group name not found in outputs"
+          exit 0
+        fi
+
+        # Tag resource group
+        az group update \
+          --name "$rg_name" \
+          --tags \
+            last_deployed="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            deployed_by="$(Build.RequestedFor)" \
+            build_id="$(Build.BuildId)" \
+            source_version="$(Build.SourceVersion)" \
+            environment="${{ parameters.environment }}" \
+            managed_by="terraform"
+
+        echo "Resource group tagged successfully"
+
+  - task: Bash@3
+    displayName: 'Cleanup Plan Files'
+    condition: always()
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Cleaning up plan files..."
+
+        # Remove plan files (keep outputs and metadata)
+        rm -f tfplan-${{ parameters.environment }}
+        rm -f tfplan-${{ parameters.environment }}.txt
+
+        echo "Cleanup complete"

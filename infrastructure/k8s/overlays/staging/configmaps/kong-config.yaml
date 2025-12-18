@@ -1,0 +1,215 @@
+# Kong Gateway Configuration for Staging Environment
+# Route definitions for all services in staging
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kong-routes-config
+  namespace: gateway
+  labels:
+    app: kong-gateway
+    environment: staging
+data:
+  kong-routes.json: |
+    {
+      "routes": [
+        {
+          "name": "gammatrix-core",
+          "paths": ["/api/v1/gammatrix"],
+          "methods": ["GET", "POST", "PUT", "DELETE", "PATCH"],
+          "service": {
+            "name": "gammatrix-core-service",
+            "url": "http://gammatrix-core.applications.svc.cluster.local:8001"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+                "headers": ["Accept", "Authorization", "Content-Type"],
+                "exposed_headers": ["X-Auth-Token"],
+                "credentials": true,
+                "max_age": 3600
+              }
+            },
+            {
+              "name": "rate-limiting",
+              "config": {
+                "minute": 100,
+                "hour": 5000,
+                "policy": "local"
+              }
+            }
+          ]
+        },
+        {
+          "name": "game-catalog",
+          "paths": ["/api/v1/games"],
+          "methods": ["GET", "POST", "PUT", "DELETE"],
+          "service": {
+            "name": "game-catalog-service",
+            "url": "http://game-catalog.applications.svc.cluster.local:8002"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            },
+            {
+              "name": "rate-limiting",
+              "config": {
+                "minute": 200,
+                "hour": 10000
+              }
+            }
+          ]
+        },
+        {
+          "name": "session-service",
+          "paths": ["/api/v1/sessions"],
+          "methods": ["GET", "POST", "PUT", "DELETE"],
+          "service": {
+            "name": "session-service",
+            "url": "http://session-service.applications.svc.cluster.local:8003"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "money-matrix",
+          "paths": ["/api/v1/payments", "/api/v1/wallet"],
+          "methods": ["GET", "POST", "PUT"],
+          "service": {
+            "name": "money-matrix-service",
+            "url": "http://money-matrix.applications.svc.cluster.local:8005"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            },
+            {
+              "name": "rate-limiting",
+              "config": {
+                "minute": 50,
+                "hour": 2000,
+                "policy": "local"
+              }
+            }
+          ]
+        },
+        {
+          "name": "bonus-engine",
+          "paths": ["/api/v1/bonuses", "/api/v1/promotions"],
+          "methods": ["GET", "POST", "PUT"],
+          "service": {
+            "name": "bonus-engine-service",
+            "url": "http://bonus-engine.applications.svc.cluster.local:8004"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "auth-service",
+          "paths": ["/api/v1/auth"],
+          "methods": ["GET", "POST"],
+          "service": {
+            "name": "auth-service",
+            "url": "http://auth-service.applications.svc.cluster.local:8010"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            },
+            {
+              "name": "rate-limiting",
+              "config": {
+                "minute": 20,
+                "hour": 1000,
+                "policy": "local"
+              }
+            }
+          ]
+        },
+        {
+          "name": "aggregator-integration",
+          "paths": ["/api/v1/aggregator"],
+          "methods": ["GET", "POST"],
+          "service": {
+            "name": "aggregator-integration-service",
+            "url": "http://aggregator-integration.applications.svc.cluster.local:8011"
+          },
+          "plugins": [
+            {
+              "name": "cors",
+              "config": {
+                "origins": ["https://*.staging.nexusgames.xyz"],
+                "credentials": true
+              }
+            }
+          ]
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "gammatrix-core-upstream",
+          "algorithm": "round-robin",
+          "healthchecks": {
+            "active": {
+              "healthy": {
+                "interval": 10,
+                "successes": 2
+              },
+              "unhealthy": {
+                "interval": 5,
+                "http_failures": 3
+              }
+            }
+          }
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: staging-app-config
+  namespace: applications
+  labels:
+    environment: staging
+data:
+  ENVIRONMENT: staging
+  LOG_LEVEL: info
+  API_URL: https://api.staging.nexusgames.xyz
+  FRONTEND_URL: https://staging.nexusgames.xyz
+  REDIS_URL: redis://redis.gateway.svc.cluster.local:6379
+  KAFKA_BROKERS: kafka.messaging.svc.cluster.local:9092
+  CORS_ORIGINS: https://*.staging.nexusgames.xyz
+  SESSION_TIMEOUT: "3600"
+  RATE_LIMIT_WINDOW: "60"
+  RATE_LIMIT_MAX: "100"

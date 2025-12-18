@@ -1,0 +1,146 @@
+---
+# Full Cluster Restore Template
+# Usage: kubectl apply -f full-cluster-restore.yaml
+# Then update the backup name to match your backup
+apiVersion: velero.io/v1
+kind: Restore
+metadata:
+  name: full-cluster-restore
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: velero
+    app.kubernetes.io/component: restore
+    nexusgames.io/restore-type: full-cluster
+spec:
+  # Backup name - UPDATE THIS with your backup name
+  # Example: weekly-full-backup-20250101010000
+  backupName: BACKUP_NAME_HERE
+
+  # Restore all namespaces
+  includedNamespaces:
+    - '*'
+
+  excludedNamespaces:
+    - velero  # Don't restore velero namespace itself
+
+  # Restore all resources
+  includedResources:
+    - '*'
+
+  excludedResources:
+    - nodes
+    - events
+    - events.events.k8s.io
+    - backups.velero.io
+    - restores.velero.io
+    - resticrepositories.velero.io
+
+  # Include cluster-scoped resources
+  includeClusterResources: true
+
+  # Namespace mappings (optional - for restore to different namespace)
+  # namespaceMapping:
+  #   old-namespace: new-namespace
+
+  # Label selector (optional)
+  # labelSelector:
+  #   matchLabels:
+  #     app: myapp
+
+  # Restore PVs
+  restorePVs: true
+
+  # Preserve node ports
+  preserveNodePorts: true
+
+  # Restore status
+  includeClusterResources: true
+
+  # Existing resource policy
+  existingResourcePolicy: update
+
+  # Restore hooks
+  hooks:
+    resources:
+      - name: postgres-restore-hook
+        includedNamespaces:
+          - postgres
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: postgresql
+        postHooks:
+          - exec:
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  echo "PostgreSQL restore completed, running ANALYZE..."
+                  psql -U postgres -d nexusgames -c "ANALYZE;"
+              container: postgresql
+              execTimeout: 5m
+              waitTimeout: 10m
+              onError: Continue
+
+      - name: redis-restore-hook
+        includedNamespaces:
+          - redis
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: redis
+        postHooks:
+          - exec:
+              command:
+                - /bin/sh
+                - -c
+                - redis-cli FLUSHALL && redis-cli CONFIG REWRITE
+              container: redis
+              execTimeout: 1m
+              waitTimeout: 2m
+              onError: Continue
+
+---
+# Disaster Recovery Full Restore (from cross-region backup)
+apiVersion: velero.io/v1
+kind: Restore
+metadata:
+  name: disaster-recovery-restore
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: velero
+    app.kubernetes.io/component: restore
+    nexusgames.io/restore-type: disaster-recovery
+spec:
+  # Backup name from secondary region
+  backupName: BACKUP_NAME_FROM_SECONDARY_REGION
+
+  includedNamespaces:
+    - '*'
+
+  excludedNamespaces:
+    - velero
+
+  includedResources:
+    - '*'
+
+  excludedResources:
+    - nodes
+    - events
+    - events.events.k8s.io
+
+  includeClusterResources: true
+  restorePVs: true
+  preserveNodePorts: false  # May need to change ports in DR scenario
+  existingResourcePolicy: update
+
+  # Namespace mappings for DR environment
+  namespaceMapping:
+    monitoring: monitoring-dr
+
+  # Label selector to restore only critical services
+  labelSelector:
+    matchExpressions:
+      - key: nexusgames.io/disaster-recovery
+        operator: In
+        values:
+          - "true"
+          - "critical"

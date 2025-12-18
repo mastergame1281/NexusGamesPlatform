@@ -1,0 +1,226 @@
+# NexusGames Platform Kafka Topics
+# Managed by Strimzi Topic Operator
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: game-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: game-events
+spec:
+  partitions: 12
+  replicas: 3
+  config:
+    retention.ms: 604800000  # 7 days
+    segment.bytes: 1073741824  # 1GB
+    compression.type: snappy
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: player-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: player-events
+spec:
+  partitions: 12
+  replicas: 3
+  config:
+    retention.ms: 2592000000  # 30 days (compliance requirement)
+    segment.bytes: 1073741824
+    compression.type: snappy
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: transaction-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: transaction-events
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    retention.ms: 7776000000  # 90 days (financial compliance)
+    segment.bytes: 1073741824
+    compression.type: lz4
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: bonus-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: bonus-events
+spec:
+  partitions: 8
+  replicas: 3
+  config:
+    retention.ms: 2592000000  # 30 days
+    segment.bytes: 1073741824
+    compression.type: snappy
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: analytics-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: analytics-events
+spec:
+  partitions: 24
+  replicas: 3
+  config:
+    retention.ms: 1209600000  # 14 days
+    segment.bytes: 1073741824
+    compression.type: lz4
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: audit-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: audit-events
+spec:
+  partitions: 8
+  replicas: 3
+  config:
+    retention.ms: 31536000000  # 365 days (regulatory requirement)
+    segment.bytes: 1073741824
+    compression.type: lz4
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: notification-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: notification-events
+spec:
+  partitions: 8
+  replicas: 3
+  config:
+    retention.ms: 604800000  # 7 days
+    segment.bytes: 536870912  # 512MB
+    compression.type: snappy
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: casino-integration-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: casino-integration
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    retention.ms: 2592000000  # 30 days
+    segment.bytes: 1073741824
+    compression.type: lz4
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: aggregator-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: aggregator-integration
+spec:
+  partitions: 12
+  replicas: 3
+  config:
+    retention.ms: 1209600000  # 14 days
+    segment.bytes: 1073741824
+    compression.type: snappy
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+# Dead Letter Queue for failed message processing
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: dlq-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+    app.kubernetes.io/component: dead-letter-queue
+spec:
+  partitions: 4
+  replicas: 3
+  config:
+    retention.ms: 2592000000  # 30 days
+    segment.bytes: 536870912
+    compression.type: lz4
+    min.insync.replicas: 2
+    cleanup.policy: delete
+---
+# Connect cluster status topics (for Kafka Connect if needed)
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: connect-cluster-configs
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  partitions: 1
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: 2
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: connect-cluster-offsets
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  partitions: 25
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: 2
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: connect-cluster-status
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  partitions: 5
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: 2

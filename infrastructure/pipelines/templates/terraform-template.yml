@@ -1,0 +1,316 @@
+# Reusable Terraform Template - Plan and Apply Infrastructure Changes
+parameters:
+  - name: action
+    type: string
+    values:
+      - plan
+      - apply
+  - name: environment
+    type: string
+  - name: azureSubscription
+    type: string
+  - name: backendResourceGroup
+    type: string
+  - name: backendStorageAccount
+    type: string
+  - name: backendContainer
+    type: string
+
+steps:
+  - task: TerraformInstaller@0
+    displayName: 'Install Terraform'
+    inputs:
+      terraformVersion: 'latest'
+
+  - task: AzureCLI@2
+    displayName: 'Setup Terraform Backend'
+    inputs:
+      azureSubscription: ${{ parameters.azureSubscription }}
+      scriptType: 'bash'
+      scriptLocation: 'inlineScript'
+      inlineScript: |
+        echo "Ensuring Terraform backend exists..."
+
+        # Create resource group if it doesn't exist
+        az group create \
+          --name ${{ parameters.backendResourceGroup }} \
+          --location eastus \
+          --tags purpose=terraform-state environment=shared
+
+        # Create storage account if it doesn't exist
+        az storage account create \
+          --name ${{ parameters.backendStorageAccount }} \
+          --resource-group ${{ parameters.backendResourceGroup }} \
+          --location eastus \
+          --sku Standard_LRS \
+          --encryption-services blob \
+          --https-only true \
+          --min-tls-version TLS1_2 \
+          --allow-blob-public-access false
+
+        # Get storage account key
+        ACCOUNT_KEY=$(az storage account keys list \
+          --resource-group ${{ parameters.backendResourceGroup }} \
+          --account-name ${{ parameters.backendStorageAccount }} \
+          --query '[0].value' -o tsv)
+
+        # Create container if it doesn't exist
+        az storage container create \
+          --name ${{ parameters.backendContainer }} \
+          --account-name ${{ parameters.backendStorageAccount }} \
+          --account-key $ACCOUNT_KEY \
+          --public-access off
+
+        echo "Terraform backend ready"
+
+  - task: Bash@3
+    displayName: 'Terraform Init'
+    inputs:
+      targetType: 'inline'
+      script: |
+        echo "Initializing Terraform for ${{ parameters.environment }}..."
+
+        cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+        # Initialize with Azure backend
+        terraform init \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainer }}" \
+          -backend-config="key=${{ parameters.environment }}.tfstate"
+
+        echo "Terraform initialization complete"
+
+  - task: Bash@3
+    displayName: 'Terraform Validate'
+    inputs:
+      targetType: 'inline'
+      script: |
+        echo "Validating Terraform configuration..."
+
+        cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+        terraform validate
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Terraform validation failed"
+          exit 1
+        fi
+
+        echo "Terraform configuration is valid"
+
+  - task: Bash@3
+    displayName: 'Terraform Format Check'
+    inputs:
+      targetType: 'inline'
+      script: |
+        echo "Checking Terraform formatting..."
+
+        cd infrastructure/terraform
+
+        terraform fmt -check -recursive
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=warning]Terraform files are not properly formatted"
+          echo "Run 'terraform fmt -recursive' to fix formatting"
+        fi
+
+  - ${{ if eq(parameters.action, 'plan') }}:
+    - task: Bash@3
+      displayName: 'Terraform Plan'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Running Terraform plan for ${{ parameters.environment }}..."
+
+          cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+          # Run plan and save to file
+          terraform plan \
+            -var-file="terraform.tfvars" \
+            -out=tfplan \
+            -detailed-exitcode
+
+          PLAN_EXIT_CODE=$?
+
+          echo "Plan exit code: $PLAN_EXIT_CODE"
+
+          # Exit codes:
+          # 0 = No changes
+          # 1 = Error
+          # 2 = Changes present
+
+          if [ $PLAN_EXIT_CODE -eq 1 ]; then
+            echo "##vso[task.logissue type=error]Terraform plan failed"
+            exit 1
+          fi
+
+          if [ $PLAN_EXIT_CODE -eq 2 ]; then
+            echo "##vso[task.logissue type=warning]Terraform plan shows changes"
+          else
+            echo "No infrastructure changes detected"
+          fi
+
+          # Generate human-readable plan
+          terraform show tfplan > tfplan.txt
+
+          # Show plan summary
+          echo ""
+          echo "Plan Summary:"
+          cat tfplan.txt
+
+    - task: Bash@3
+      displayName: 'Analyze Plan Changes'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Analyzing plan for risky changes..."
+
+          cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+          if [ ! -f tfplan.txt ]; then
+            echo "No plan file found"
+            exit 0
+          fi
+
+          # Check for destructive operations
+          if grep -q "destroy" tfplan.txt; then
+            echo "##vso[task.logissue type=warning]Plan includes DESTROY operations"
+            grep "destroy" tfplan.txt
+          fi
+
+          if grep -q "force replacement" tfplan.txt; then
+            echo "##vso[task.logissue type=warning]Plan includes FORCE REPLACEMENT operations"
+            grep "force replacement" tfplan.txt
+          fi
+
+          # Check for database changes
+          if grep -q "azurerm_postgresql" tfplan.txt; then
+            echo "##vso[task.logissue type=warning]Plan includes database changes"
+          fi
+
+          # Check for AKS changes
+          if grep -q "azurerm_kubernetes_cluster" tfplan.txt; then
+            echo "##vso[task.logissue type=warning]Plan includes AKS cluster changes"
+          fi
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Terraform Plan'
+      inputs:
+        targetPath: 'infrastructure/terraform/environments/${{ parameters.environment }}/tfplan'
+        artifact: 'terraform-plan-${{ parameters.environment }}'
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Plan Summary'
+      inputs:
+        targetPath: 'infrastructure/terraform/environments/${{ parameters.environment }}/tfplan.txt'
+        artifact: 'terraform-plan-summary-${{ parameters.environment }}'
+
+  - ${{ if eq(parameters.action, 'apply') }}:
+    - task: DownloadPipelineArtifact@2
+      displayName: 'Download Terraform Plan'
+      inputs:
+        artifact: 'terraform-plan-${{ parameters.environment }}'
+        path: 'infrastructure/terraform/environments/${{ parameters.environment }}'
+
+    - task: Bash@3
+      displayName: 'Terraform Apply'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Applying Terraform changes for ${{ parameters.environment }}..."
+
+          cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+          # Apply the saved plan
+          terraform apply \
+            -auto-approve \
+            tfplan
+
+          if [ $? -ne 0 ]; then
+            echo "##vso[task.logissue type=error]Terraform apply failed"
+            exit 1
+          fi
+
+          echo "Terraform apply completed successfully"
+
+    - task: Bash@3
+      displayName: 'Terraform Output'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Retrieving Terraform outputs..."
+
+          cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+          terraform output -json > terraform-outputs.json
+
+          echo "Terraform Outputs:"
+          cat terraform-outputs.json | jq '.'
+
+          # Extract key outputs for use in deployment
+          if [ -f terraform-outputs.json ]; then
+            # AKS cluster name
+            aks_name=$(jq -r '.aks_cluster_name.value // empty' terraform-outputs.json)
+            if [ -n "$aks_name" ]; then
+              echo "##vso[task.setvariable variable=aksClusterName;isOutput=true]$aks_name"
+            fi
+
+            # Resource group
+            rg_name=$(jq -r '.resource_group_name.value // empty' terraform-outputs.json)
+            if [ -n "$rg_name" ]; then
+              echo "##vso[task.setvariable variable=resourceGroupName;isOutput=true]$rg_name"
+            fi
+
+            # ACR name
+            acr_name=$(jq -r '.acr_name.value // empty' terraform-outputs.json)
+            if [ -n "$acr_name" ]; then
+              echo "##vso[task.setvariable variable=acrName;isOutput=true]$acr_name"
+            fi
+          fi
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Terraform Outputs'
+      inputs:
+        targetPath: 'infrastructure/terraform/environments/${{ parameters.environment }}/terraform-outputs.json'
+        artifact: 'terraform-outputs-${{ parameters.environment }}'
+
+    - task: Bash@3
+      displayName: 'Update State Metadata'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Updating Terraform state metadata..."
+
+          cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+          # Create metadata file
+          cat > state-metadata.json <<EOF
+          {
+            "environment": "${{ parameters.environment }}",
+            "applied_at": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+            "applied_by": "$(Build.RequestedFor)",
+            "build_id": "$(Build.BuildId)",
+            "source_version": "$(Build.SourceVersion)"
+          }
+          EOF
+
+          cat state-metadata.json
+
+  - task: Bash@3
+    displayName: 'Terraform Security Check'
+    condition: always()
+    inputs:
+      targetType: 'inline'
+      script: |
+        echo "Running Terraform security checks..."
+
+        cd infrastructure/terraform/environments/${{ parameters.environment }}
+
+        # Check for exposed secrets in state
+        if grep -qi "password\|secret\|key" terraform-outputs.json 2>/dev/null; then
+          echo "##vso[task.logissue type=warning]Potential secrets found in outputs"
+        fi
+
+        # Verify state file encryption
+        echo "State file should be encrypted at rest in Azure Storage"

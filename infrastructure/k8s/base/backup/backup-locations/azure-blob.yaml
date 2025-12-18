@@ -1,0 +1,47 @@
+---
+# Primary Azure Backup Storage Location
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata:
+  name: azure-primary
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: velero
+    app.kubernetes.io/component: backup
+    nexusgames.io/region: primary
+spec:
+  provider: azure
+  objectStorage:
+    bucket: velero-backups
+    prefix: nexusgames-prod
+  config:
+    resourceGroup: nexusgames-prod-rg
+    storageAccount: nexusgamesbackups
+    subscriptionId: ${AZURE_SUBSCRIPTION_ID}
+  credential:
+    name: azure-credentials
+    key: cloud
+  default: true
+  accessMode: ReadWrite
+  backupSyncPeriod: 1m
+
+---
+# Azure Volume Snapshot Location
+apiVersion: velero.io/v1
+kind: VolumeSnapshotLocation
+metadata:
+  name: azure-primary
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: velero
+    app.kubernetes.io/component: backup
+    nexusgames.io/region: primary
+spec:
+  provider: azure
+  config:
+    resourceGroup: nexusgames-prod-rg
+    subscriptionId: ${AZURE_SUBSCRIPTION_ID}
+    incremental: "true"
+  credential:
+    name: azure-credentials
+    key: cloud

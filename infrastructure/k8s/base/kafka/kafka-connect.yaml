@@ -1,0 +1,142 @@
+# Kafka Connect Cluster (Optional)
+# For streaming data between Kafka and external systems
+# Uncomment and configure if needed for connectors
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnect
+metadata:
+  name: nexusgames-connect
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka-connect
+  annotations:
+    strimzi.io/use-connector-resources: "true"
+spec:
+  version: 3.6.1
+  replicas: 2
+  bootstrapServers: nexusgames-kafka-kafka-bootstrap:9092
+
+  # Configuration
+  config:
+    group.id: nexusgames-connect-cluster
+    offset.storage.topic: connect-cluster-offsets
+    config.storage.topic: connect-cluster-configs
+    status.storage.topic: connect-cluster-status
+
+    # Replication factors
+    offset.storage.replication.factor: 3
+    config.storage.replication.factor: 3
+    status.storage.replication.factor: 3
+
+    # Converters
+    key.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    key.converter.schemas.enable: false
+    value.converter.schemas.enable: false
+
+  # Build configuration for custom connectors
+  build:
+    output:
+      type: docker
+      image: nexusgames-connect:latest
+    plugins:
+      # JDBC Connector for database integration
+      - name: jdbc-connector
+        artifacts:
+          - type: tgz
+            url: https://d1i4a15mxbxib1.cloudfront.net/api/plugins/confluentinc/kafka-connect-jdbc/versions/10.7.4/confluentinc-kafka-connect-jdbc-10.7.4.zip
+
+      # Debezium PostgreSQL CDC connector
+      - name: debezium-postgres-connector
+        artifacts:
+          - type: tgz
+            url: https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/2.4.0.Final/debezium-connector-postgres-2.4.0.Final-plugin.tar.gz
+
+      # Elasticsearch connector
+      - name: elasticsearch-connector
+        artifacts:
+          - type: tgz
+            url: https://d1i4a15mxbxib1.cloudfront.net/api/plugins/confluentinc/kafka-connect-elasticsearch/versions/14.0.10/confluentinc-kafka-connect-elasticsearch-14.0.10.zip
+
+  # Resources
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 200m
+    limits:
+      memory: 1Gi
+      cpu: 1000m
+
+  # Metrics
+  metricsConfig:
+    type: jmxPrometheusExporter
+    valueFrom:
+      configMapKeyRef:
+        name: kafka-connect-metrics
+        key: metrics-config.yml
+
+  # Logging
+  logging:
+    type: inline
+    loggers:
+      connect.root.logger.level: INFO
+      log4j.logger.org.apache.kafka.connect: INFO
+
+  # Template for pod configuration
+  template:
+    pod:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    strimzi.io/cluster: nexusgames-connect
+                topologyKey: kubernetes.io/hostname
+
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+
+    connectContainer:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        runAsUser: 1000
+        capabilities:
+          drop:
+            - ALL
+
+---
+# ConfigMap for Kafka Connect Metrics
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-connect-metrics
+  namespace: kafka
+data:
+  metrics-config.yml: |
+    lowercaseOutputName: true
+    lowercaseOutputLabelNames: true
+    rules:
+    # Connector metrics
+    - pattern: kafka.connect<type=connect-worker-metrics>([^:]+)
+      name: kafka_connect_worker_$1
+      type: GAUGE
+
+    # Task metrics
+    - pattern: kafka.connect<type=connector-task-metrics, connector=([^,]+), task=([^>]+)><>([^:]+)
+      name: kafka_connect_task_$3
+      labels:
+        connector: "$1"
+        task: "$2"
+      type: GAUGE
+
+    # Source/Sink task metrics
+    - pattern: kafka.connect<type=(source|sink)-task-metrics, connector=([^,]+), task=([^>]+)><>([^:]+)
+      name: kafka_connect_$1_task_$4
+      labels:
+        connector: "$2"
+        task: "$3"
+      type: GAUGE

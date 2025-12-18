@@ -1,0 +1,16 @@
+# Production Pod Disruption Budget patches
+# Stricter availability requirements for production
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka-pdb
+  namespace: kafka
+spec:
+  # Require minimum 2 brokers available during disruptions
+  minAvailable: 2
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: Kafka
+  unhealthyPodEvictionPolicy: IfHealthyBudget

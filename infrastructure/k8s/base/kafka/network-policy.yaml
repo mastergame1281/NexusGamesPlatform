@@ -1,0 +1,301 @@
+# Network Policies for Kafka Security
+# Restricts access to Kafka brokers to authorized namespaces only
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-broker-network-policy
+  namespace: kafka
+spec:
+  podSelector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: Kafka
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow from same namespace (for operator and entity operators)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: kafka
+      ports:
+        - protocol: TCP
+          port: 9092  # Plain
+        - protocol: TCP
+          port: 9093  # TLS
+        - protocol: TCP
+          port: 9404  # Metrics
+
+    # Allow from applications namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: applications
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow from gateway namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: gateway
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow from data namespace (for data pipelines)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: data
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow from monitoring namespace (for Prometheus)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9404  # Metrics endpoint
+
+  egress:
+    # Allow DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+    # Allow inter-broker communication
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+              strimzi.io/kind: Kafka
+      ports:
+        - protocol: TCP
+          port: 9091  # Replication
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow to entity operators
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+              strimzi.io/kind: Kafka
+              strimzi.io/name: nexusgames-kafka-entity-operator
+      ports:
+        - protocol: TCP
+          port: 8080
+
+    # Allow egress to external systems (if needed for connectors)
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: strimzi-operator-network-policy
+  namespace: kafka
+spec:
+  podSelector:
+    matchLabels:
+      name: strimzi-cluster-operator
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow health checks
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+
+  egress:
+    # Allow DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+    # Allow to Kafka brokers
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+      ports:
+        - protocol: TCP
+          port: 9091
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow to Kubernetes API
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: TCP
+          port: 443
+
+    # Allow to container registries
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-entity-operator-network-policy
+  namespace: kafka
+spec:
+  podSelector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/name: nexusgames-kafka-entity-operator
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow from operator
+    - from:
+        - podSelector:
+            matchLabels:
+              name: strimzi-cluster-operator
+      ports:
+        - protocol: TCP
+          port: 8080
+
+    # Allow from brokers
+    - from:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+              strimzi.io/kind: Kafka
+      ports:
+        - protocol: TCP
+          port: 8080
+
+  egress:
+    # Allow DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+    # Allow to Kafka brokers
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+              strimzi.io/kind: Kafka
+      ports:
+        - protocol: TCP
+          port: 9091
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+    # Allow to Kubernetes API
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: TCP
+          port: 443
+
+---
+# Network policy for Kafka Exporter (metrics)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-exporter-network-policy
+  namespace: kafka
+spec:
+  podSelector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: KafkaExporter
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow from monitoring namespace (Prometheus)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9404
+
+  egress:
+    # Allow DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+    # Allow to Kafka brokers
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: nexusgames-kafka
+              strimzi.io/kind: Kafka
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+
+---
+# Default deny all ingress for added security
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: kafka
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

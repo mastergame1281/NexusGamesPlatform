@@ -1,0 +1,31 @@
+# Kustomization for Network Policies
+# Zero-trust networking configuration for NexusGames platform
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  # Default deny all policies (applied first)
+  - default-deny.yaml
+
+  # Namespace-level policies
+  - namespaces/applications.yaml
+  - namespaces/gateway.yaml
+  - namespaces/monitoring.yaml
+  - namespaces/kafka.yaml
+  - namespaces/redis.yaml
+
+  # Service-specific policies (override namespace defaults)
+  - services/auth-service.yaml
+  - services/money-matrix.yaml
+  - services/gammatrix-core.yaml
+  - services/api-gateway.yaml
+
+commonLabels:
+  platform: nexusgames
+  managed-by: kustomize
+  security-policy: network-policy
+
+commonAnnotations:
+  compliance.nexusgames.io/pci-dss: "enabled"
+  security.nexusgames.io/zero-trust: "enabled"
+  documentation: "https://docs.nexusgames.io/infrastructure/network-policies"

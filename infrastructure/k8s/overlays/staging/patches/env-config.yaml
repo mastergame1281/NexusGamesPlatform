@@ -1,0 +1,279 @@
+# Staging environment-specific configuration
+# Sets NODE_ENV=staging and LOG_LEVEL=info for all application services
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: gammatrix-core
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+        - name: API_URL
+          value: https://api.staging.nexusgames.xyz
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-catalog
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: game-catalog
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+        - name: API_URL
+          value: https://api.staging.nexusgames.xyz
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: aggregator-integration
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+        - name: API_URL
+          value: https://api.staging.nexusgames.xyz
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: odds-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: odds-matrix
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bonus-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: bonus-engine
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: money-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: money-matrix
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: partner-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: partner-matrix
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-hub
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: data-hub
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliance-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: compliance-engine
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-platform
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: analytics-platform
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: white-label-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: white-label-engine
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: session-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: session-service
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: provider-integration
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobby-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: lobby-service
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: free-rounds
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: free-rounds
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: content-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: content-service
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+---
+# Kong Gateway
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong-gateway
+  namespace: gateway
+spec:
+  template:
+    spec:
+      containers:
+      - name: kong
+        env:
+        - name: KONG_LOG_LEVEL
+          value: info

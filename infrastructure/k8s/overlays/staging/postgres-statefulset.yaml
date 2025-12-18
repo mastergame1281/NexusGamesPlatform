@@ -1,0 +1,217 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: applications
+  labels:
+    app: postgres
+    component: database
+    environment: staging
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      targetPort: 5432
+      protocol: TCP
+      name: postgres
+  selector:
+    app: postgres
+  clusterIP: None
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-script
+  namespace: applications
+  labels:
+    app: postgres
+    component: database
+    environment: staging
+data:
+  init-databases.sql: |
+    -- Create databases for NexusGames Platform
+    -- This script runs during PostgreSQL initialization
+
+    -- Kong API Gateway
+    CREATE DATABASE kong;
+    GRANT ALL PRIVILEGES ON DATABASE kong TO postgres;
+
+    -- Gammatrix Core
+    CREATE DATABASE gammatrix;
+    GRANT ALL PRIVILEGES ON DATABASE gammatrix TO postgres;
+
+    -- Money Matrix
+    CREATE DATABASE moneymatrix;
+    GRANT ALL PRIVILEGES ON DATABASE moneymatrix TO postgres;
+
+    -- Bonus Engine
+    CREATE DATABASE bonusengine;
+    GRANT ALL PRIVILEGES ON DATABASE bonusengine TO postgres;
+
+    -- Odds Matrix
+    CREATE DATABASE odds;
+    GRANT ALL PRIVILEGES ON DATABASE odds TO postgres;
+
+    -- Partner Matrix
+    CREATE DATABASE partner;
+    GRANT ALL PRIVILEGES ON DATABASE partner TO postgres;
+
+    -- Data Hub
+    CREATE DATABASE datahub;
+    GRANT ALL PRIVILEGES ON DATABASE datahub TO postgres;
+
+    -- Compliance Engine
+    CREATE DATABASE compliance;
+    GRANT ALL PRIVILEGES ON DATABASE compliance TO postgres;
+
+    -- Analytics Platform
+    CREATE DATABASE analytics;
+    GRANT ALL PRIVILEGES ON DATABASE analytics TO postgres;
+
+    -- White Label Engine
+    CREATE DATABASE whitelabel;
+    GRANT ALL PRIVILEGES ON DATABASE whitelabel TO postgres;
+
+    -- Notifications
+    CREATE DATABASE notifications;
+    GRANT ALL PRIVILEGES ON DATABASE notifications TO postgres;
+
+    -- Log completion
+    \echo 'Database initialization completed successfully';
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: applications
+  labels:
+    app: postgres
+    component: database
+    environment: staging
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        component: database
+        environment: staging
+    spec:
+      initContainers:
+        - name: init-databases
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -c
+            - |
+              # Wait for PostgreSQL to be ready
+              until pg_isready -h localhost -U postgres; do
+                echo "Waiting for PostgreSQL to start..."
+                sleep 2
+              done
+
+              # Run initialization script
+              echo "Initializing databases..."
+              psql -U postgres -f /docker-entrypoint-initdb.d/init-databases.sql
+              echo "Database initialization completed"
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: password
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: password
+          volumeMounts:
+            - name: init-script
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: "postgres"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_INITDB_ARGS
+              value: "--encoding=UTF8 --locale=en_US.utf8"
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: init-script
+          configMap:
+            name: postgres-init-script
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+        labels:
+          app: postgres
+          component: database
+          environment: staging
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+        storageClassName: managed-csi
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  namespace: applications
+  labels:
+    app: postgres
+    component: database
+    environment: staging
+type: Opaque
+stringData:
+  password: "staging_postgres_password_change_in_production"
+  username: "postgres"
+  connection-string: "postgresql://postgres:staging_postgres_password_change_in_production@postgres.applications.svc.cluster.local:5432"

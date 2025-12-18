@@ -1,0 +1,18 @@
+formatter: markdown table
+
+sections:
+  show:
+    - header
+    - requirements
+    - providers
+    - resources
+    - inputs
+    - outputs
+
+output:
+  file: README.md
+  mode: inject
+
+sort:
+  enabled: true
+  by: required

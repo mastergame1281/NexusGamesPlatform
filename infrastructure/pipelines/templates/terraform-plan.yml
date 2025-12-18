@@ -1,0 +1,285 @@
+# Terraform Plan Template - Generate and Validate Infrastructure Changes
+parameters:
+  - name: environment
+    type: string
+    values:
+      - staging
+      - production
+  - name: workingDirectory
+    type: string
+    default: 'infrastructure/terraform'
+  - name: azureSubscription
+    type: string
+  - name: backendResourceGroup
+    type: string
+  - name: backendStorageAccount
+    type: string
+  - name: backendContainer
+    type: string
+    default: 'tfstate'
+  - name: enableInfracost
+    type: boolean
+    default: false
+
+steps:
+  - task: TerraformInstaller@0
+    displayName: 'Install Terraform'
+    inputs:
+      terraformVersion: 'latest'
+
+  - task: AzureCLI@2
+    displayName: 'Verify Terraform Backend'
+    inputs:
+      azureSubscription: ${{ parameters.azureSubscription }}
+      scriptType: 'bash'
+      scriptLocation: 'inlineScript'
+      inlineScript: |
+        echo "Verifying Terraform backend storage..."
+
+        # Check if storage account exists
+        if ! az storage account show \
+          --name ${{ parameters.backendStorageAccount }} \
+          --resource-group ${{ parameters.backendResourceGroup }} &>/dev/null; then
+          echo "##vso[task.logissue type=error]Storage account ${{ parameters.backendStorageAccount }} not found"
+          echo "Run setup-state-storage.sh to create the backend"
+          exit 1
+        fi
+
+        echo "Backend storage verified"
+
+  - task: Bash@3
+    displayName: 'Terraform Init'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Initializing Terraform for ${{ parameters.environment }}..."
+
+        # Initialize with Azure backend
+        terraform init \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainer }}" \
+          -backend-config="key=${{ parameters.environment }}.tfstate" \
+          -upgrade
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Terraform init failed"
+          exit 1
+        fi
+
+        echo "Terraform initialization complete"
+
+  - task: Bash@3
+    displayName: 'Terraform Validate'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Validating Terraform configuration..."
+
+        terraform validate
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Terraform validation failed"
+          exit 1
+        fi
+
+        echo "Terraform configuration is valid"
+
+  - task: Bash@3
+    displayName: 'Terraform Format Check'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Checking Terraform formatting..."
+
+        terraform fmt -check -recursive
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=warning]Terraform files are not properly formatted"
+          echo "Run 'terraform fmt -recursive' to fix formatting"
+        else
+          echo "Terraform files are properly formatted"
+        fi
+
+  - task: Bash@3
+    displayName: 'Terraform Plan'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Running Terraform plan for ${{ parameters.environment }}..."
+
+        # Run plan and save to file
+        terraform plan \
+          -var-file="${{ parameters.environment }}.tfvars" \
+          -out=tfplan-${{ parameters.environment }} \
+          -detailed-exitcode
+
+        PLAN_EXIT_CODE=$?
+
+        echo "Plan exit code: $PLAN_EXIT_CODE"
+
+        # Exit codes:
+        # 0 = No changes
+        # 1 = Error
+        # 2 = Changes present
+
+        if [ $PLAN_EXIT_CODE -eq 1 ]; then
+          echo "##vso[task.logissue type=error]Terraform plan failed"
+          exit 1
+        fi
+
+        if [ $PLAN_EXIT_CODE -eq 2 ]; then
+          echo "##vso[task.logissue type=warning]Terraform plan shows changes"
+        else
+          echo "No infrastructure changes detected"
+        fi
+
+        # Generate human-readable plan
+        terraform show tfplan-${{ parameters.environment }} > tfplan-${{ parameters.environment }}.txt
+
+        # Show plan summary
+        echo ""
+        echo "Plan Summary:"
+        cat tfplan-${{ parameters.environment }}.txt
+
+  - task: Bash@3
+    displayName: 'Analyze Plan for Risky Changes'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Analyzing plan for risky changes..."
+
+        if [ ! -f tfplan-${{ parameters.environment }}.txt ]; then
+          echo "No plan file found"
+          exit 0
+        fi
+
+        # Check for destructive operations
+        if grep -q "destroy" tfplan-${{ parameters.environment }}.txt; then
+          echo "##vso[task.logissue type=warning]Plan includes DESTROY operations"
+          grep "destroy" tfplan-${{ parameters.environment }}.txt
+        fi
+
+        if grep -q "force replacement" tfplan-${{ parameters.environment }}.txt; then
+          echo "##vso[task.logissue type=warning]Plan includes FORCE REPLACEMENT operations"
+          grep "force replacement" tfplan-${{ parameters.environment }}.txt
+        fi
+
+        # Check for critical resource changes
+        if grep -q "azurerm_postgresql" tfplan-${{ parameters.environment }}.txt; then
+          echo "##vso[task.logissue type=warning]Plan includes database changes"
+        fi
+
+        if grep -q "azurerm_kubernetes_cluster" tfplan-${{ parameters.environment }}.txt; then
+          echo "##vso[task.logissue type=warning]Plan includes AKS cluster changes"
+        fi
+
+        if grep -q "azurerm_virtual_network" tfplan-${{ parameters.environment }}.txt; then
+          echo "##vso[task.logissue type=warning]Plan includes network changes"
+        fi
+
+        echo "Risk analysis complete"
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Terraform Plan Binary'
+    inputs:
+      targetPath: '${{ parameters.workingDirectory }}/tfplan-${{ parameters.environment }}'
+      artifact: 'terraform-plan-${{ parameters.environment }}'
+      publishLocation: 'pipeline'
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Terraform Plan Summary'
+    inputs:
+      targetPath: '${{ parameters.workingDirectory }}/tfplan-${{ parameters.environment }}.txt'
+      artifact: 'terraform-plan-summary-${{ parameters.environment }}'
+      publishLocation: 'pipeline'
+
+  - ${{ if eq(parameters.enableInfracost, true) }}:
+    - task: Bash@3
+      displayName: 'Install Infracost'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Installing Infracost..."
+          curl -fsSL https://raw.githubusercontent.com/infracost/infracost/master/scripts/install.sh | sh
+          infracost --version
+
+    - task: Bash@3
+      displayName: 'Generate Cost Estimation'
+      env:
+        INFRACOST_API_KEY: $(INFRACOST_API_KEY)
+      inputs:
+        targetType: 'inline'
+        workingDirectory: ${{ parameters.workingDirectory }}
+        script: |
+          echo "Generating cost estimation with Infracost..."
+
+          if [ -z "$INFRACOST_API_KEY" ]; then
+            echo "##vso[task.logissue type=warning]INFRACOST_API_KEY not set, skipping cost estimation"
+            exit 0
+          fi
+
+          # Generate cost breakdown
+          infracost breakdown \
+            --path . \
+            --terraform-var-file ${{ parameters.environment }}.tfvars \
+            --format json \
+            --out-file infracost-${{ parameters.environment }}.json
+
+          # Generate human-readable output
+          infracost output \
+            --path infracost-${{ parameters.environment }}.json \
+            --format table \
+            --out-file infracost-${{ parameters.environment }}.txt
+
+          # Display cost estimate
+          echo ""
+          echo "Cost Estimation:"
+          cat infracost-${{ parameters.environment }}.txt
+
+          # Check for cost increase
+          MONTHLY_COST=$(jq -r '.totalMonthlyCost' infracost-${{ parameters.environment }}.json)
+          echo "Estimated monthly cost: \$${MONTHLY_COST}"
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Cost Estimation'
+      condition: and(succeeded(), eq('${{ parameters.enableInfracost }}', true))
+      inputs:
+        targetPath: '${{ parameters.workingDirectory }}/infracost-${{ parameters.environment }}.txt'
+        artifact: 'infracost-report-${{ parameters.environment }}'
+        publishLocation: 'pipeline'
+
+  - task: Bash@3
+    displayName: 'Generate Plan Metadata'
+    inputs:
+      targetType: 'inline'
+      workingDirectory: ${{ parameters.workingDirectory }}
+      script: |
+        echo "Generating plan metadata..."
+
+        cat > plan-metadata-${{ parameters.environment }}.json <<EOF
+        {
+          "environment": "${{ parameters.environment }}",
+          "planned_at": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+          "planned_by": "$(Build.RequestedFor)",
+          "build_id": "$(Build.BuildId)",
+          "build_number": "$(Build.BuildNumber)",
+          "source_version": "$(Build.SourceVersion)",
+          "source_branch": "$(Build.SourceBranchName)",
+          "repository": "$(Build.Repository.Uri)"
+        }
+        EOF
+
+        cat plan-metadata-${{ parameters.environment }}.json
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Plan Metadata'
+    inputs:
+      targetPath: '${{ parameters.workingDirectory }}/plan-metadata-${{ parameters.environment }}.json'
+      artifact: 'terraform-plan-metadata-${{ parameters.environment }}'
+      publishLocation: 'pipeline'

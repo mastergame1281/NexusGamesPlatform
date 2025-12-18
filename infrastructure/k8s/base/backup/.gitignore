@@ -1,0 +1,16 @@
+# Azure credentials - NEVER commit to git
+azure-credentials.env
+*.secret
+*.key
+
+# Velero CLI cache
+.velero/
+
+# Temporary files
+*.tmp
+*.bak
+*~
+
+# OS files
+.DS_Store
+Thumbs.db

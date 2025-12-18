@@ -1,0 +1,152 @@
+# Application-wide configuration for staging environment
+# Shared configuration values used across all microservices
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: applications
+  labels:
+    environment: staging
+    managed-by: kustomize
+data:
+  # Environment
+  ENVIRONMENT: staging
+  NODE_ENV: staging
+
+  # Logging
+  LOG_LEVEL: info
+  LOG_FORMAT: json
+
+  # URLs
+  API_URL: https://api.staging.nexusgames.xyz
+  FRONTEND_URL: https://staging.nexusgames.xyz
+  ADMIN_URL: https://admin.staging.nexusgames.xyz
+
+  # Service URLs
+  GAMMATRIX_URL: http://gammatrix-core.applications.svc.cluster.local:8001
+  GAME_CATALOG_URL: http://game-catalog.applications.svc.cluster.local:8002
+  SESSION_SERVICE_URL: http://session-service.applications.svc.cluster.local:8003
+  BONUS_ENGINE_URL: http://bonus-engine.applications.svc.cluster.local:8004
+  MONEY_MATRIX_URL: http://money-matrix.applications.svc.cluster.local:8005
+  PARTNER_MATRIX_URL: http://partner-matrix.applications.svc.cluster.local:8006
+  AUTH_SERVICE_URL: http://auth-service.applications.svc.cluster.local:8010
+
+  # Redis
+  REDIS_HOST: redis.gateway.svc.cluster.local
+  REDIS_PORT: "6379"
+  REDIS_URL: redis://redis.gateway.svc.cluster.local:6379
+  REDIS_TLS_ENABLED: "false"
+
+  # Kafka
+  KAFKA_ENABLED: "true"
+  KAFKA_BROKERS: kafka.messaging.svc.cluster.local:9092
+  KAFKA_CLIENT_ID: nexusgames-staging
+  KAFKA_GROUP_ID: nexusgames-consumer-group
+  KAFKA_RETRY_ATTEMPTS: "3"
+  KAFKA_RETRY_DELAY: "1000"
+
+  # CORS
+  CORS_ENABLED: "true"
+  CORS_ORIGINS: https://*.staging.nexusgames.xyz
+  CORS_CREDENTIALS: "true"
+
+  # Security
+  ENABLE_HTTPS: "true"
+  TRUST_PROXY: "true"
+  HELMET_ENABLED: "true"
+
+  # Rate Limiting
+  RATE_LIMIT_ENABLED: "true"
+  RATE_LIMIT_WINDOW: "60"
+  RATE_LIMIT_MAX: "100"
+
+  # Session
+  SESSION_TIMEOUT: "3600"
+  SESSION_REFRESH_THRESHOLD: "300"
+
+  # JWT
+  JWT_EXPIRES_IN: 15m
+  JWT_REFRESH_EXPIRES_IN: 7d
+
+  # Database
+  DB_SYNC: "false"
+  DB_LOGGING: "false"
+  DB_POOL_MIN: "2"
+  DB_POOL_MAX: "10"
+  DB_CONNECTION_TIMEOUT: "30000"
+
+  # Monitoring
+  METRICS_ENABLED: "true"
+  METRICS_PORT: "9090"
+  HEALTH_CHECK_PATH: /health
+
+  # Feature Flags
+  USE_CENTRALIZED_AUTH: "true"
+  ENABLE_ANALYTICS: "true"
+  ENABLE_REAL_TIME_UPDATES: "true"
+
+  # Casino Settings
+  GAME_SESSION_TIMEOUT: "1800"
+  MAX_CONCURRENT_SESSIONS: "3"
+
+  # Payment Settings
+  PAYMENT_TIMEOUT: "30000"
+  MIN_DEPOSIT: "10"
+  MAX_DEPOSIT: "10000"
+  MIN_WITHDRAWAL: "20"
+  MAX_WITHDRAWAL: "50000"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-topics-config
+  namespace: messaging
+  labels:
+    environment: staging
+data:
+  topics.json: |
+    [
+      {
+        "name": "game-events",
+        "partitions": 3,
+        "replication": 1,
+        "config": {
+          "retention.ms": "604800000",
+          "segment.ms": "86400000"
+        }
+      },
+      {
+        "name": "transaction-events",
+        "partitions": 3,
+        "replication": 1,
+        "config": {
+          "retention.ms": "2592000000",
+          "segment.ms": "86400000"
+        }
+      },
+      {
+        "name": "user-events",
+        "partitions": 2,
+        "replication": 1,
+        "config": {
+          "retention.ms": "604800000"
+        }
+      },
+      {
+        "name": "bonus-events",
+        "partitions": 2,
+        "replication": 1,
+        "config": {
+          "retention.ms": "1209600000"
+        }
+      },
+      {
+        "name": "session-events",
+        "partitions": 2,
+        "replication": 1,
+        "config": {
+          "retention.ms": "259200000"
+        }
+      }
+    ]

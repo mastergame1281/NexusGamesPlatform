@@ -1,0 +1,123 @@
+# Production OAuth Provider IPs for Auth Service
+# Restricts OAuth callbacks to verified provider IPs
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-service
+  namespace: applications
+  annotations:
+    security.nexusgames.io/oauth-providers: "azure-ad,google,facebook"
+spec:
+  podSelector:
+    matchLabels:
+      app: auth-service
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: applications
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: service
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # PostgreSQL
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Redis
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redis
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    # Azure AD / Microsoft Identity Platform
+    - to:
+        - ipBlock:
+            cidr: 40.126.0.0/18  # Azure AD Global
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 20.190.128.0/18  # Azure AD Europe
+      ports:
+        - protocol: TCP
+          port: 443
+    # Google OAuth
+    - to:
+        - ipBlock:
+            cidr: 142.250.0.0/15  # Google APIs
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 172.217.0.0/16  # Google Auth
+      ports:
+        - protocol: TCP
+          port: 443
+    # Facebook Login (if used)
+    - to:
+        - ipBlock:
+            cidr: 157.240.0.0/16  # Facebook CDN
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 31.13.0.0/16  # Facebook Infrastructure
+      ports:
+        - protocol: TCP
+          port: 443

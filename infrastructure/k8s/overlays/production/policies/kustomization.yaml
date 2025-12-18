@@ -1,0 +1,44 @@
+# Production NetworkPolicy Overlay
+# Applies production-specific IP whitelists and configurations
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Reference base policies
+bases:
+  - ../../../base/policies
+
+# Production-specific namespace configuration
+namespace: applications
+
+# Apply production labels
+commonLabels:
+  environment: production
+  compliance: pci-dss-v3.2.1
+
+commonAnnotations:
+  deployed-by: "gitops"
+  compliance.nexusgames.io/environment: "production"
+  security.nexusgames.io/audit-required: "true"
+
+# Strategic merge patches for production IPs
+patchesStrategicMerge:
+  - money-matrix-production.yaml
+  - auth-service-production.yaml
+  - gammatrix-core-production.yaml
+
+# JSON patches for fine-grained updates
+patchesJson6902:
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: NetworkPolicy
+      name: money-matrix
+      namespace: applications
+    patch: |-
+      - op: add
+        path: /metadata/annotations/last-reviewed
+        value: "2025-12-18"
+      - op: add
+        path: /metadata/annotations/compliance-validated
+        value: "true"

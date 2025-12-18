@@ -1,42 +1,51 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+metadata:
+  name: nexusgames-staging
+  annotations:
+    description: "NexusGames iGaming Platform - Staging Environment"
+    version: "1.0.0"
+    environment: "staging"
+
+# Base manifests
 resources:
   - ../../base
-  - aggregator-secrets.yaml
-  - casino-secrets.yaml
-  - money-matrix-secrets.yaml
+  - secrets/external-secrets.yaml
+  - configmaps/kong-config.yaml
+  - configmaps/app-config.yaml
 
+# Strategic merge patches for environment customization
 patches:
-  - path: replicas-patch.yaml
-  - path: resources-patch.yaml
-  - path: env-patch.yaml
+  - path: patches/replicas.yaml
+  - path: patches/resources.yaml
+  - path: patches/env-config.yaml
 
-configMapGenerator:
-  - name: kong-routes-config
-    namespace: gateway
-    files:
-      - kong-routes.json
-
+# Image tags for staging environment
 images:
+  # Core Services
   - name: nexusgamesstaging.azurecr.io/gammatrix-core
-    newTag: 28cd0e6
+    newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/odds-matrix
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/bonus-engine
-    newTag: 28cd0e6
+    newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/money-matrix
-    newTag: 28cd0e6-fix
+    newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/partner-matrix
-    newTag: 28cd0e6
+    newTag: staging-latest
+
+  # Data & Analytics Services
   - name: nexusgamesstaging.azurecr.io/data-hub
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/compliance-engine
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/analytics-platform
     newTag: staging-latest
+
+  # Casino Engine Microservices
   - name: nexusgamesstaging.azurecr.io/white-label-engine
-    newTag: 28cd0e6
+    newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/aggregator-integration
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/game-catalog
@@ -51,12 +60,61 @@ images:
     newTag: staging-latest
   - name: nexusgamesstaging.azurecr.io/content-service
     newTag: staging-latest
-  - name: nexusgamesstaging.azurecr.io/auth-service
-    newTag: 28cd0e6
+
+  # Infrastructure
   - name: kong
     newTag: "3.4"
+  - name: postgres
+    newTag: "14-alpine"
+  - name: redis
+    newTag: "7.2-alpine"
+  - name: confluentinc/cp-kafka
+    newTag: "7.5.0"
+  - name: confluentinc/cp-zookeeper
+    newTag: "7.5.0"
 
-labels:
-  - pairs:
-      environment: staging
-      managed-by: kustomize
+# Common labels applied to all resources
+commonLabels:
+  environment: staging
+  managed-by: kustomize
+  platform: nexusgames
+  tier: backend
+
+# Common annotations applied to all resources
+commonAnnotations:
+  environment: staging
+  deployed-by: kustomize
+  argocd.argoproj.io/sync-wave: "1"
+
+# ConfigMap generator for environment-specific config
+configMapGenerator:
+  - name: staging-config
+    namespace: applications
+    literals:
+      - ENVIRONMENT=staging
+      - LOG_LEVEL=info
+      - API_URL=https://api.staging.nexusgames.xyz
+      - FRONTEND_URL=https://staging.nexusgames.xyz
+      - REDIS_URL=redis://redis.gateway.svc.cluster.local:6379
+      - KAFKA_BROKERS=kafka.messaging.svc.cluster.local:9092
+    options:
+      disableNameSuffixHash: false
+      labels:
+        environment: staging
+
+# Name prefix for all resources (optional - commented out to avoid conflicts)
+# namePrefix: staging-
+
+# Namespace for all resources (optional - resources already have namespaces)
+# namespace: applications
+
+# Generators (optional)
+generatorOptions:
+  disableNameSuffixHash: false
+  labels:
+    environment: staging
+  annotations:
+    managed-by: kustomize
+
+# Build metadata
+buildMetadata: [originAnnotations, transformerAnnotations]

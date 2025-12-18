@@ -1,0 +1,387 @@
+# Kafka Users with SCRAM-SHA-512 Authentication and ACLs
+# Managed by Strimzi User Operator
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: gammatrix-core
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Game events
+      - resource:
+          type: topic
+          name: game-events
+          patternType: literal
+        operations: [Read, Write, Describe, Create]
+        host: "*"
+      # Player events
+      - resource:
+          type: topic
+          name: player-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: gammatrix-core
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: casino-engine
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Casino integration events
+      - resource:
+          type: topic
+          name: casino-integration-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Game events (read-only)
+      - resource:
+          type: topic
+          name: game-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Transaction events
+      - resource:
+          type: topic
+          name: transaction-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: casino-engine
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: bonus-engine
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Bonus events
+      - resource:
+          type: topic
+          name: bonus-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Player events (read-only)
+      - resource:
+          type: topic
+          name: player-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Transaction events (write for bonus transactions)
+      - resource:
+          type: topic
+          name: transaction-events
+          patternType: literal
+        operations: [Write, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: bonus-engine
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: money-matrix
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Transaction events (primary responsibility)
+      - resource:
+          type: topic
+          name: transaction-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Audit events
+      - resource:
+          type: topic
+          name: audit-events
+          patternType: literal
+        operations: [Write, Describe]
+        host: "*"
+      # Player events (read for balance checks)
+      - resource:
+          type: topic
+          name: player-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: money-matrix
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: aggregator-integration
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Aggregator events
+      - resource:
+          type: topic
+          name: aggregator-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Game events
+      - resource:
+          type: topic
+          name: game-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Casino integration events
+      - resource:
+          type: topic
+          name: casino-integration-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: aggregator-integration
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: analytics-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Analytics events (write)
+      - resource:
+          type: topic
+          name: analytics-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Read-only access to all event streams for analytics
+      - resource:
+          type: topic
+          name: "*"
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: analytics-service
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: notification-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Notification events
+      - resource:
+          type: topic
+          name: notification-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Read player events for notification triggers
+      - resource:
+          type: topic
+          name: player-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Read bonus events for notification triggers
+      - resource:
+          type: topic
+          name: bonus-events
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: notification-service
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: audit-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Audit events (read/write)
+      - resource:
+          type: topic
+          name: audit-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Read-only access to all topics for audit trail
+      - resource:
+          type: topic
+          name: "*"
+          patternType: literal
+        operations: [Read, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: audit-service
+          patternType: prefix
+        operations: [Read]
+        host: "*"
+---
+# Admin user for management and operations
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: kafka-admin
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Full access to all topics
+      - resource:
+          type: topic
+          name: "*"
+          patternType: literal
+        operations: [All]
+        host: "*"
+      # Full access to all groups
+      - resource:
+          type: group
+          name: "*"
+          patternType: literal
+        operations: [All]
+        host: "*"
+      # Cluster operations
+      - resource:
+          type: cluster
+        operations: [All]
+        host: "*"
+---
+# Dead Letter Queue processor
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: dlq-processor
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: nexusgames-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # DLQ events
+      - resource:
+          type: topic
+          name: dlq-events
+          patternType: literal
+        operations: [Read, Write, Describe]
+        host: "*"
+      # Write access to retry topics
+      - resource:
+          type: topic
+          name: "*"
+          patternType: literal
+        operations: [Write, Describe]
+        host: "*"
+      # Consumer group
+      - resource:
+          type: group
+          name: dlq-processor
+          patternType: prefix
+        operations: [Read]
+        host: "*"

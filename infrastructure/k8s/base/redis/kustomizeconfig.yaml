@@ -1,0 +1,14 @@
+nameReference:
+- kind: ConfigMap
+  version: v1
+  fieldSpecs:
+  - path: spec/volumes/configMap/name
+    kind: StatefulSet
+  - path: spec/template/spec/volumes/configMap/name
+    kind: StatefulSet
+
+varReference:
+- path: spec/template/spec/containers/env/value
+  kind: StatefulSet
+- path: spec/template/spec/initContainers/env/value
+  kind: StatefulSet

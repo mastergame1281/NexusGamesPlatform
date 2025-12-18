@@ -1,0 +1,313 @@
+# Production Environment Configuration
+# Environment-specific settings for all services
+
+---
+# Core Platform Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: gammatrix-core
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: ENABLE_METRICS
+              value: "true"
+            - name: ENABLE_TRACING
+              value: "true"
+            - name: DATABASE_SSL
+              value: "true"
+            - name: REDIS_TLS
+              value: "true"
+            - name: KAFKA_SSL
+              value: "true"
+            - name: API_RATE_LIMIT
+              value: "1000"
+            - name: MAX_CONNECTIONS
+              value: "100"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: auth-service
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: JWT_EXPIRY
+              value: "3600"  # 1 hour
+            - name: REFRESH_TOKEN_EXPIRY
+              value: "604800"  # 7 days
+            - name: ENABLE_MFA
+              value: "true"
+            - name: PASSWORD_MIN_LENGTH
+              value: "12"
+            - name: BCRYPT_ROUNDS
+              value: "12"
+            - name: SESSION_TIMEOUT
+              value: "1800"  # 30 minutes
+
+---
+# Casino Engine Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: session-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: session-service
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: SESSION_TTL
+              value: "3600"
+            - name: MAX_CONCURRENT_SESSIONS
+              value: "10000"
+            - name: REDIS_CLUSTER_MODE
+              value: "true"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: provider-integration
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: CIRCUIT_BREAKER_ENABLED
+              value: "true"
+            - name: CIRCUIT_BREAKER_THRESHOLD
+              value: "50"
+            - name: CIRCUIT_BREAKER_TIMEOUT
+              value: "60000"
+            - name: RETRY_MAX_ATTEMPTS
+              value: "3"
+            - name: REQUEST_TIMEOUT
+              value: "30000"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-catalog
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: game-catalog
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: CACHE_TTL
+              value: "3600"
+            - name: ENABLE_CDN
+              value: "true"
+
+---
+# Financial Services - Enhanced security
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: money-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: money-matrix
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: TRANSACTION_LOGGING
+              value: "true"
+            - name: AUDIT_LOGGING
+              value: "true"
+            - name: ENABLE_FRAUD_DETECTION
+              value: "true"
+            - name: DATABASE_SSL
+              value: "true"
+            - name: ENCRYPTION_AT_REST
+              value: "true"
+            - name: TRANSACTION_TIMEOUT
+              value: "30000"
+            - name: MAX_TRANSACTION_AMOUNT
+              value: "100000"
+            - name: DOUBLE_ENTRY_VALIDATION
+              value: "true"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bonus-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: bonus-engine
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: BONUS_CALCULATION_CACHE_TTL
+              value: "300"
+            - name: ENABLE_WAGERING_VALIDATION
+              value: "true"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: partner-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: partner-matrix
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: API_KEY_ROTATION_ENABLED
+              value: "true"
+            - name: WEBHOOK_RETRY_ATTEMPTS
+              value: "5"
+
+---
+# Data and Analytics
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-hub
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: data-hub
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: BATCH_SIZE
+              value: "1000"
+            - name: PROCESSING_INTERVAL
+              value: "300000"  # 5 minutes
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliance-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: compliance-engine
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: ENABLE_KYC_VALIDATION
+              value: "true"
+            - name: ENABLE_AML_SCREENING
+              value: "true"
+            - name: COMPLIANCE_CHECK_INTERVAL
+              value: "86400000"  # 24 hours
+            - name: SUSPICIOUS_ACTIVITY_THRESHOLD
+              value: "10000"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-platform
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: analytics-platform
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: METRICS_AGGREGATION_INTERVAL
+              value: "300000"
+            - name: RETENTION_DAYS
+              value: "90"
+
+---
+# Gateway Configuration
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong-gateway
+  namespace: gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: kong
+          env:
+            - name: KONG_LOG_LEVEL
+              value: "info"
+            - name: KONG_PLUGINS
+              value: "bundled,rate-limiting,jwt,cors,request-transformer,response-transformer"
+            - name: KONG_NGINX_WORKER_PROCESSES
+              value: "auto"
+            - name: KONG_PROXY_LISTEN
+              value: "0.0.0.0:8000 ssl http2"
+            - name: KONG_ADMIN_LISTEN
+              value: "127.0.0.1:8001"
+            - name: KONG_SSL_PROTOCOLS
+              value: "TLSv1.2 TLSv1.3"
+            - name: KONG_SSL_PREFER_SERVER_CIPHERS
+              value: "on"
+            - name: KONG_CLIENT_MAX_BODY_SIZE
+              value: "10m"
+            - name: KONG_UPSTREAM_KEEPALIVE_POOL_SIZE
+              value: "60"
+            - name: KONG_UPSTREAM_KEEPALIVE_MAX_REQUESTS
+              value: "100"

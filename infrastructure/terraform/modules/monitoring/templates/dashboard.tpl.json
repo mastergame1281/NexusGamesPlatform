@@ -1,0 +1,320 @@
+{
+  "lenses": {
+    "0": {
+      "order": 0,
+      "parts": {
+        "0": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.Insights/components/${application_insights}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "PartId",
+                "value": "1d2b0f82-2f16-4c48-9b4f-1f5c5e6b5c5e",
+                "isOptional": true
+              },
+              {
+                "name": "Version",
+                "value": "2.0",
+                "isOptional": true
+              },
+              {
+                "name": "TimeRange",
+                "value": "P1D",
+                "isOptional": true
+              },
+              {
+                "name": "DashboardId",
+                "isOptional": true
+              },
+              {
+                "name": "DraftRequestParameters",
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "requests\n| where timestamp > ago(1h)\n| summarize \n    TotalRequests = count(),\n    FailedRequests = countif(success == false),\n    AvgDuration = avg(duration),\n    P95Duration = percentile(duration, 95)\n    by bin(timestamp, 5m)\n| render timechart\n",
+                "isOptional": true
+              },
+              {
+                "name": "ControlType",
+                "value": "FrameControlChart",
+                "isOptional": true
+              },
+              {
+                "name": "SpecificChart",
+                "value": "Line",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "Request Performance",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        },
+        "1": {
+          "position": {
+            "x": 6,
+            "y": 0,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.Insights/components/${application_insights}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "exceptions\n| where timestamp > ago(1h)\n| summarize Count = count() by problemId, outerMessage\n| top 10 by Count desc\n",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "Top Exceptions (Last Hour)",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        },
+        "2": {
+          "position": {
+            "x": 0,
+            "y": 4,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.OperationalInsights/workspaces/${log_analytics_workspace}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "KubePodInventory\n| where TimeGenerated > ago(1h)\n| summarize \n    TotalPods = dcount(Name),\n    RunningPods = dcountif(Name, PodStatus == \"Running\"),\n    PendingPods = dcountif(Name, PodStatus == \"Pending\"),\n    FailedPods = dcountif(Name, PodStatus == \"Failed\")\n    by bin(TimeGenerated, 5m)\n| render timechart\n",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "AKS Pod Status",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        },
+        "3": {
+          "position": {
+            "x": 6,
+            "y": 4,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.OperationalInsights/workspaces/${log_analytics_workspace}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "Perf\n| where TimeGenerated > ago(1h)\n| where ObjectName == \"K8SNode\"\n| where CounterName in (\"cpuUsageNanoCores\", \"memoryWorkingSetBytes\")\n| summarize \n    AvgCPU = avg(CounterValue) / 1000000000,\n    AvgMemoryGB = avg(CounterValue) / 1073741824\n    by bin(TimeGenerated, 5m), Computer\n| render timechart\n",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "Node Resource Usage",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        },
+        "4": {
+          "position": {
+            "x": 0,
+            "y": 8,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.OperationalInsights/workspaces/${log_analytics_workspace}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "ContainerLog\n| where TimeGenerated > ago(1h)\n| where LogEntry contains \"error\" or LogEntry contains \"exception\" or LogEntry contains \"ERROR\"\n| summarize ErrorCount = count() by Namespace, ContainerID\n| top 10 by ErrorCount desc\n",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "Top Containers by Error Count",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        },
+        "5": {
+          "position": {
+            "x": 6,
+            "y": 8,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "inputs": [
+              {
+                "name": "resourceTypeMode",
+                "isOptional": true
+              },
+              {
+                "name": "ComponentId",
+                "isOptional": true
+              },
+              {
+                "name": "Scope",
+                "value": {
+                  "resourceIds": [
+                    "/subscriptions/${subscription_id}/resourceGroups/${resource_group_name}/providers/Microsoft.Insights/components/${application_insights}"
+                  ]
+                },
+                "isOptional": true
+              },
+              {
+                "name": "Query",
+                "value": "requests\n| where timestamp > ago(24h)\n| summarize \n    RequestCount = count(),\n    FailureRate = (countif(success == false) * 100.0) / count(),\n    AvgDuration = avg(duration),\n    P95Duration = percentile(duration, 95)\n    by name\n| top 10 by RequestCount desc\n",
+                "isOptional": true
+              },
+              {
+                "name": "PartTitle",
+                "value": "API Endpoint Statistics (24h)",
+                "isOptional": true
+              }
+            ],
+            "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+            "settings": {}
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "model": {
+      "timeRange": {
+        "value": {
+          "relative": {
+            "duration": 24,
+            "timeUnit": 1
+          }
+        },
+        "type": "MsPortalFx.Composition.Configuration.ValueTypes.TimeRange"
+      },
+      "filterLocale": {
+        "value": "en-us"
+      },
+      "filters": {
+        "value": {
+          "MsPortalFx_TimeRange": {
+            "model": {
+              "format": "utc",
+              "granularity": "auto",
+              "relative": "24h"
+            },
+            "displayCache": {
+              "name": "UTC Time",
+              "value": "Past 24 hours"
+            },
+            "filteredPartIds": []
+          }
+        }
+      }
+    }
+  }
+}

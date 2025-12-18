@@ -1,0 +1,447 @@
+# Production Resource Allocation
+# CPU/Memory requests and limits for production workloads
+# Requests guarantee minimum resources, Limits prevent resource starvation
+
+---
+# Gateway Layer
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong-gateway
+  namespace: gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: kong
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong-postgres
+  namespace: gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: redis
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+# Messaging Layer
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: zookeeper
+  namespace: messaging
+spec:
+  template:
+    spec:
+      containers:
+        - name: zookeeper
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: messaging
+spec:
+  template:
+    spec:
+      containers:
+        - name: kafka
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+
+---
+# Core Platform Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gammatrix-core
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: gammatrix-core
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: auth-service
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+# Casino Engine Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-catalog
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: game-catalog
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: session-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: session-service
+          resources:
+            requests:
+              cpu: 400m
+              memory: 768Mi
+            limits:
+              cpu: 1500m
+              memory: 1.5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: provider-integration
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobby-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: lobby-service
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: free-rounds
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: free-rounds
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: 800m
+              memory: 768Mi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: content-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: content-service
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator-integration
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: aggregator-integration
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+# Business Logic Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: odds-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: odds-matrix
+          resources:
+            requests:
+              cpu: 400m
+              memory: 768Mi
+            limits:
+              cpu: 1500m
+              memory: 1.5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bonus-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: bonus-engine
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+# Financial Services - Enhanced Resources for PCI Compliance
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: money-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: money-matrix
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: partner-matrix
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: partner-matrix
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+# Data and Analytics Services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-hub
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: data-hub
+          resources:
+            requests:
+              cpu: 400m
+              memory: 1Gi
+            limits:
+              cpu: 1500m
+              memory: 2Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliance-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: compliance-engine
+          resources:
+            requests:
+              cpu: 300m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-platform
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: analytics-platform
+          resources:
+            requests:
+              cpu: 400m
+              memory: 1Gi
+            limits:
+              cpu: 1500m
+              memory: 2Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: white-label-engine
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: white-label-engine
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-gateway
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+        - name: notification-gateway
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: 800m
+              memory: 768Mi

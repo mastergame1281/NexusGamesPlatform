@@ -1,0 +1,285 @@
+# Build Stage - Compile, Test, and Build Docker Images
+parameters:
+  - name: imageTag
+    type: string
+  - name: acrName
+    type: string
+  - name: dockerRegistryServiceConnection
+    type: string
+
+stages:
+  - stage: Build
+    displayName: 'Build and Test'
+    jobs:
+      # Job 1: Build Shared Libraries
+      - job: BuildSharedLibraries
+        displayName: 'Build Shared Libraries'
+        steps:
+          - task: NodeTool@0
+            displayName: 'Install Node.js'
+            inputs:
+              versionSpec: '20.x'
+
+          - task: Cache@2
+            displayName: 'Cache npm packages'
+            inputs:
+              key: 'npm | "$(Agent.OS)" | shared/**/package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Install Shared Dependencies'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd shared/types && npm ci --cache $(Pipeline.Workspace)/.npm
+                cd ../interfaces && npm ci --cache $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Build Shared Libraries'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd shared/types && npm run build
+                cd ../interfaces && npm run build
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish Shared Artifacts'
+            inputs:
+              targetPath: 'shared'
+              artifact: 'shared-libraries'
+
+      # Job 2: Build and Test Microservices (Parallel)
+      - job: BuildMicroservices
+        displayName: 'Build Microservices'
+        dependsOn: BuildSharedLibraries
+        strategy:
+          maxParallel: 7
+          matrix:
+            GammatrixCore:
+              serviceName: 'gammatrix-core'
+              servicePath: 'agents/gammatrix-core'
+            MoneyMatrix:
+              serviceName: 'money-matrix'
+              servicePath: 'agents/money-matrix'
+            PartnerMatrix:
+              serviceName: 'partner-matrix'
+              servicePath: 'agents/partner-matrix'
+            BonusEngine:
+              serviceName: 'bonus-engine'
+              servicePath: 'agents/bonus-engine'
+            DataHub:
+              serviceName: 'data-hub'
+              servicePath: 'agents/data-hub'
+            ComplianceEngine:
+              serviceName: 'compliance-engine'
+              servicePath: 'agents/compliance-engine'
+            NotificationGateway:
+              serviceName: 'notification-gateway'
+              servicePath: 'agents/notification-gateway'
+        steps:
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download Shared Libraries'
+            inputs:
+              artifact: 'shared-libraries'
+              path: '$(Pipeline.Workspace)/shared'
+
+          - task: NodeTool@0
+            displayName: 'Install Node.js'
+            inputs:
+              versionSpec: '20.x'
+
+          - task: Cache@2
+            displayName: 'Cache npm packages'
+            inputs:
+              key: 'npm | "$(Agent.OS)" | $(servicePath)/package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Install Dependencies'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm ci --cache $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Run Linter'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run lint
+
+          - task: Bash@3
+            displayName: 'Run Unit Tests'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run test:unit -- --coverage --reporters=default --reporters=jest-junit
+            continueOnError: false
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '$(servicePath)/junit.xml'
+              testRunTitle: '$(serviceName) Unit Tests'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publish Code Coverage'
+            condition: succeededOrFailed()
+            inputs:
+              codeCoverageTool: 'Cobertura'
+              summaryFileLocation: '$(servicePath)/coverage/cobertura-coverage.xml'
+              pathToSources: '$(servicePath)/src'
+
+          - task: Bash@3
+            displayName: 'Build Service'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run build
+
+      # Job 3: Build Casino Engine Microservices
+      - job: BuildCasinoEngine
+        displayName: 'Build Casino Engine Services'
+        dependsOn: BuildSharedLibraries
+        strategy:
+          maxParallel: 6
+          matrix:
+            GameCatalog:
+              serviceName: 'game-catalog'
+              servicePath: 'agents/casino-engine/services/game-catalog'
+            SessionService:
+              serviceName: 'session-service'
+              servicePath: 'agents/casino-engine/services/session-service'
+            ProviderIntegration:
+              serviceName: 'provider-integration'
+              servicePath: 'agents/casino-engine/services/provider-integration'
+            LobbyService:
+              serviceName: 'lobby-service'
+              servicePath: 'agents/casino-engine/services/lobby-service'
+            FreeRounds:
+              serviceName: 'free-rounds'
+              servicePath: 'agents/casino-engine/services/free-rounds'
+            ContentService:
+              serviceName: 'content-service'
+              servicePath: 'agents/casino-engine/services/content-service'
+            AggregatorIntegration:
+              serviceName: 'aggregator-integration'
+              servicePath: 'agents/casino-engine/services/aggregator-integration'
+        steps:
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download Shared Libraries'
+            inputs:
+              artifact: 'shared-libraries'
+              path: '$(Pipeline.Workspace)/shared'
+
+          - task: NodeTool@0
+            displayName: 'Install Node.js'
+            inputs:
+              versionSpec: '20.x'
+
+          - task: Cache@2
+            displayName: 'Cache npm packages'
+            inputs:
+              key: 'npm | "$(Agent.OS)" | $(servicePath)/package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Install Dependencies'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm ci --cache $(Pipeline.Workspace)/.npm
+
+          - task: Bash@3
+            displayName: 'Run Linter'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run lint
+
+          - task: Bash@3
+            displayName: 'Run Unit Tests'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run test:unit -- --coverage --reporters=default --reporters=jest-junit
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '$(servicePath)/junit.xml'
+              testRunTitle: '$(serviceName) Unit Tests'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publish Code Coverage'
+            condition: succeededOrFailed()
+            inputs:
+              codeCoverageTool: 'Cobertura'
+              summaryFileLocation: '$(servicePath)/coverage/cobertura-coverage.xml'
+
+          - task: Bash@3
+            displayName: 'Build Service'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(servicePath)
+                npm run build
+
+      # Job 4: Build Docker Images
+      - job: BuildDockerImages
+        displayName: 'Build Docker Images'
+        dependsOn:
+          - BuildMicroservices
+          - BuildCasinoEngine
+        steps:
+          - template: ../templates/build-template.yml
+            parameters:
+              services:
+                - name: 'gammatrix-core'
+                  path: 'agents/gammatrix-core'
+                - name: 'money-matrix'
+                  path: 'agents/money-matrix'
+                - name: 'partner-matrix'
+                  path: 'agents/partner-matrix'
+                - name: 'bonus-engine'
+                  path: 'agents/bonus-engine'
+                - name: 'data-hub'
+                  path: 'agents/data-hub'
+                - name: 'compliance-engine'
+                  path: 'agents/compliance-engine'
+                - name: 'notification-gateway'
+                  path: 'agents/notification-gateway'
+                - name: 'game-catalog'
+                  path: 'agents/casino-engine/services/game-catalog'
+                - name: 'session-service'
+                  path: 'agents/casino-engine/services/session-service'
+                - name: 'provider-integration'
+                  path: 'agents/casino-engine/services/provider-integration'
+                - name: 'lobby-service'
+                  path: 'agents/casino-engine/services/lobby-service'
+                - name: 'free-rounds'
+                  path: 'agents/casino-engine/services/free-rounds'
+                - name: 'content-service'
+                  path: 'agents/casino-engine/services/content-service'
+                - name: 'aggregator-integration'
+                  path: 'agents/casino-engine/services/aggregator-integration'
+              imageTag: ${{ parameters.imageTag }}
+              acrName: ${{ parameters.acrName }}
+              dockerRegistryServiceConnection: ${{ parameters.dockerRegistryServiceConnection }}

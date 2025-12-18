@@ -1,0 +1,212 @@
+# Prometheus ServiceMonitor for Kafka Metrics
+# Automatically discovered by Prometheus Operator
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kafka-broker-metrics
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: broker
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: Kafka
+      strimzi.io/name: nexusgames-kafka-kafka
+  endpoints:
+    - port: tcp-prometheus
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+      scheme: http
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kafka-exporter-metrics
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: exporter
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: KafkaExporter
+  endpoints:
+    - port: tcp-prometheus
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+      scheme: http
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kafka-cruise-control-metrics
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: cruise-control
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: CruiseControl
+  endpoints:
+    - port: tcp-prometheus
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+      scheme: http
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: strimzi-operator-metrics
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: strimzi-operator
+spec:
+  selector:
+    matchLabels:
+      name: strimzi-cluster-operator
+  endpoints:
+    - port: http
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+      scheme: http
+---
+# PrometheusRule for Kafka Alerts
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kafka-alerts
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    prometheus: kube-prometheus
+spec:
+  groups:
+    - name: kafka.rules
+      interval: 30s
+      rules:
+        # Offline partitions alert
+        - alert: KafkaOfflinePartitions
+          expr: kafka_controller_offline_partitions_count > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kafka has offline partitions"
+            description: "Kafka cluster {{ $labels.cluster }} has {{ $value }} offline partitions"
+
+        # Under-replicated partitions alert
+        - alert: KafkaUnderReplicatedPartitions
+          expr: kafka_server_replica_manager_under_replicated_partitions > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka has under-replicated partitions"
+            description: "Kafka broker {{ $labels.pod }} has {{ $value }} under-replicated partitions"
+
+        # No active controller alert
+        - alert: KafkaNoActiveController
+          expr: sum(kafka_controller_active_controller_count) != 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kafka cluster has no active controller"
+            description: "Kafka cluster should have exactly 1 active controller, currently has {{ $value }}"
+
+        # ISR shrink rate alert
+        - alert: KafkaISRShrinkRate
+          expr: rate(kafka_server_replica_manager_isr_shrinks_total[5m]) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka ISR is shrinking"
+            description: "Kafka broker {{ $labels.pod }} ISR is shrinking at {{ $value }} per second"
+
+        # Broker down alert
+        - alert: KafkaBrokerDown
+          expr: up{job="kafka-broker-metrics"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kafka broker is down"
+            description: "Kafka broker {{ $labels.pod }} is down"
+
+        # High request latency alert
+        - alert: KafkaHighRequestLatency
+          expr: kafka_network_request_time_ms{statistic="99thPercentile"} > 1000
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka high request latency"
+            description: "Kafka {{ $labels.request }} requests on {{ $labels.pod }} have 99th percentile latency of {{ $value }}ms"
+
+        # Consumer lag alert
+        - alert: KafkaConsumerLag
+          expr: kafka_server_fetcher_lag_consumer_lag > 1000
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka consumer lag is high"
+            description: "Consumer {{ $labels.client_id }} on topic {{ $labels.topic }} partition {{ $labels.partition }} has lag of {{ $value }}"
+
+        # Disk usage alert
+        - alert: KafkaHighDiskUsage
+          expr: (kubelet_volume_stats_used_bytes{persistentvolumeclaim=~"data-.*-nexusgames-kafka-.*"} / kubelet_volume_stats_capacity_bytes{persistentvolumeclaim=~"data-.*-nexusgames-kafka-.*"}) > 0.85
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka broker disk usage is high"
+            description: "Kafka broker disk {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+
+        # Memory usage alert
+        - alert: KafkaHighMemoryUsage
+          expr: (container_memory_usage_bytes{pod=~"nexusgames-kafka-kafka-.*"} / container_spec_memory_limit_bytes{pod=~"nexusgames-kafka-kafka-.*"}) > 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka broker memory usage is high"
+            description: "Kafka broker {{ $labels.pod }} memory usage is {{ $value | humanizePercentage }}"
+
+        # Failed produce requests
+        - alert: KafkaFailedProduceRequests
+          expr: rate(kafka_server_broker_topic_metrics_FailedProduceRequestsPerSec_total[5m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kafka has failed produce requests"
+            description: "Kafka broker {{ $labels.pod }} has {{ $value }} failed produce requests per second"
+
+        # Unclean leader election
+        - alert: KafkaUncleanLeaderElection
+          expr: rate(kafka_controller_unclean_leader_elections_total[5m]) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kafka unclean leader election detected"
+            description: "Kafka cluster had {{ $value }} unclean leader elections per second (potential data loss)"

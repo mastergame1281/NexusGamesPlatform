@@ -1,0 +1,47 @@
+# Pod Disruption Budgets for Kafka High Availability
+# Ensures minimum number of brokers remain available during disruptions
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka-pdb
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: broker
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/kind: Kafka
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka-entity-operator-pdb
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: entity-operator
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/name: nexusgames-kafka-entity-operator
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka-cruise-control-pdb
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: cruise-control
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      strimzi.io/cluster: nexusgames-kafka
+      strimzi.io/name: nexusgames-kafka-cruise-control

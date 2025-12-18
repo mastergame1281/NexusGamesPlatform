@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: kafka
+
+# Reference base Kafka configuration
+bases:
+  - ../../../base/kafka
+
+# Production-specific patches
+patchesStrategicMerge:
+  - kafka-patch.yaml
+  - affinity-patch.yaml
+  - tls-config.yaml
+  - pdb-patch.yaml
+
+# Production environment labels
+commonLabels:
+  environment: production
+
+commonAnnotations:
+  environment: production
+  argocd.argoproj.io/sync-wave: "2"
+  argocd.argoproj.io/sync-options: "PruneLast=true"

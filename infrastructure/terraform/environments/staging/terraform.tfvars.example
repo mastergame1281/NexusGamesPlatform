@@ -1,0 +1,111 @@
+# ==============================================================================
+# Terraform Variables - Staging Environment (EXAMPLE)
+# ==============================================================================
+# Copy this file to terraform.tfvars and update with your actual values
+# DO NOT commit terraform.tfvars to version control
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Azure Configuration
+# ------------------------------------------------------------------------------
+
+subscription_id = "00000000-0000-0000-0000-000000000000"  # Get via: az account show --query id -o tsv
+tenant_id       = "00000000-0000-0000-0000-000000000000"  # Get via: az account show --query tenantId -o tsv
+
+# ------------------------------------------------------------------------------
+# Environment Configuration
+# ------------------------------------------------------------------------------
+
+project_name = "nexusgames"
+environment  = "staging"
+location     = "eastus"
+
+# ------------------------------------------------------------------------------
+# Networking Configuration
+# ------------------------------------------------------------------------------
+
+vnet_address_space            = "10.1.0.0/16"
+public_lb_subnet_cidr         = "10.1.0.0/24"
+aks_subnet_cidr               = "10.1.16.0/20"
+database_subnet_cidr          = "10.1.32.0/24"
+private_endpoints_subnet_cidr = "10.1.35.0/24"
+bastion_subnet_cidr           = "10.1.254.0/26"
+
+# ------------------------------------------------------------------------------
+# AKS Configuration
+# ------------------------------------------------------------------------------
+
+kubernetes_version = "1.28"
+aks_sku_tier      = "Free"
+
+system_node_count   = 1
+system_node_vm_size = "Standard_B2ats_v2"
+
+user_node_min_count = 1
+user_node_max_count = 2
+user_node_vm_size   = "Standard_B2ats_v2"
+
+# ------------------------------------------------------------------------------
+# PostgreSQL Configuration
+# ------------------------------------------------------------------------------
+
+postgres_sku_name              = "B_Standard_B1ms"
+postgres_version               = "15"
+postgres_storage_mb            = 32768
+postgres_backup_retention_days = 7
+
+postgres_admin_username = "nexusadmin"
+postgres_admin_password = "CHANGE_ME_REQUIRED"  # Must be 8-128 chars with upper, lower, digit
+
+postgres_databases = [
+  "gammatrix",
+  "casinoengine",
+  "moneymatrix",
+  "partnermatrix",
+  "bonusengine",
+  "datahub"
+]
+
+# ------------------------------------------------------------------------------
+# Storage Configuration
+# ------------------------------------------------------------------------------
+
+storage_replication_type = "Standard_LRS"
+backup_retention_days    = 7
+
+# ------------------------------------------------------------------------------
+# Monitoring Configuration
+# ------------------------------------------------------------------------------
+
+log_retention_days = 30
+
+alert_email_receivers = [
+  # {
+  #   name  = "DevOps Team"
+  #   email = "devops@example.com"
+  # }
+]
+
+# ------------------------------------------------------------------------------
+# Security Configuration
+# ------------------------------------------------------------------------------
+
+enable_bastion         = false
+enable_private_cluster = false
+
+authorized_ip_ranges = [
+  # "203.0.113.0/24",  # Example: Office network
+]
+
+# ------------------------------------------------------------------------------
+# Common Tags
+# ------------------------------------------------------------------------------
+
+tags = {
+  Project      = "NexusGames"
+  Environment  = "Staging"
+  ManagedBy    = "Terraform"
+  CostCenter   = "Engineering"
+  Owner        = "Platform Team"
+  AutoShutdown = "Enabled"
+}

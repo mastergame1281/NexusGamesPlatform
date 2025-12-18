@@ -1,0 +1,217 @@
+# NexusGames Platform - Azure DevOps CI/CD Pipeline
+# Multi-stage pipeline with environment promotion and approval gates
+
+trigger:
+  branches:
+    include:
+      - develop    # Build & Test only
+      - staging    # Deploy to Staging
+      - main       # Deploy to Production
+  paths:
+    exclude:
+      - docs/**
+      - README.md
+      - .gitignore
+
+pr:
+  branches:
+    include:
+      - develop
+      - staging
+      - main
+  paths:
+    exclude:
+      - docs/**
+      - README.md
+
+variables:
+  # Common variables
+  - group: nexusgames-common
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+  - name: acrName
+    value: 'nexusgamesacr'
+  - name: dockerRegistryServiceConnection
+    value: 'nexusgames-acr-connection'
+  - name: imageTag
+    value: '$(Build.SourceBranchName)-$(Build.BuildId)'
+  - name: kubernetesServiceConnection
+    value: 'nexusgames-aks-connection'
+  - name: terraformBackendResourceGroup
+    value: 'nexusgames-terraform-rg'
+  - name: terraformBackendStorageAccount
+    value: 'nexusgamestfstate'
+  - name: terraformBackendContainer
+    value: 'tfstate'
+
+  # Conditional environment-specific variable groups
+  - ${{ if eq(variables['Build.SourceBranchName'], 'staging') }}:
+    - group: nexusgames-staging-secrets
+    - name: environment
+      value: 'staging'
+    - name: aksResourceGroup
+      value: 'nexusgames-staging-rg'
+    - name: aksClusterName
+      value: 'nexusgames-staging-aks'
+    - name: kubernetesNamespace
+      value: 'nexusgames-staging'
+
+  - ${{ if eq(variables['Build.SourceBranchName'], 'main') }}:
+    - group: nexusgames-prod-secrets
+    - name: environment
+      value: 'production'
+    - name: aksResourceGroup
+      value: 'nexusgames-prod-rg'
+    - name: aksClusterName
+      value: 'nexusgames-prod-aks'
+    - name: kubernetesNamespace
+      value: 'nexusgames-prod'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  # Stage 1: Build and Test
+  - template: stages/build-stage.yml
+    parameters:
+      imageTag: $(imageTag)
+      acrName: $(acrName)
+      dockerRegistryServiceConnection: $(dockerRegistryServiceConnection)
+
+  # Stage 2: Security Scanning
+  - template: stages/security-scan-stage.yml
+    parameters:
+      imageTag: $(imageTag)
+      acrName: $(acrName)
+      dependsOn: Build
+
+  # Stage 3: Terraform Plan (always run)
+  - stage: TerraformPlan
+    displayName: 'Terraform Plan'
+    dependsOn: SecurityScan
+    jobs:
+      - job: TerraformPlan
+        displayName: 'Plan Infrastructure Changes'
+        steps:
+          - template: templates/terraform-template.yml
+            parameters:
+              action: 'plan'
+              environment: $(environment)
+              azureSubscription: $(azureSubscription)
+              backendResourceGroup: $(terraformBackendResourceGroup)
+              backendStorageAccount: $(terraformBackendStorageAccount)
+              backendContainer: $(terraformBackendContainer)
+
+  # Stage 4: Terraform Apply (manual trigger for infra changes)
+  - stage: TerraformApply
+    displayName: 'Terraform Apply'
+    dependsOn: TerraformPlan
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+    jobs:
+      - deployment: ApplyInfrastructure
+        displayName: 'Apply Infrastructure Changes'
+        environment: 'terraform-approval'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: templates/terraform-template.yml
+                  parameters:
+                    action: 'apply'
+                    environment: $(environment)
+                    azureSubscription: $(azureSubscription)
+                    backendResourceGroup: $(terraformBackendResourceGroup)
+                    backendStorageAccount: $(terraformBackendStorageAccount)
+                    backendContainer: $(terraformBackendContainer)
+
+  # Stage 5: Deploy to Staging (automatic on staging branch)
+  - template: stages/staging-deploy-stage.yml
+    parameters:
+      environment: 'staging'
+      imageTag: $(imageTag)
+      aksResourceGroup: $(aksResourceGroup)
+      aksClusterName: $(aksClusterName)
+      kubernetesNamespace: $(kubernetesNamespace)
+      azureSubscription: $(azureSubscription)
+      kubernetesServiceConnection: $(kubernetesServiceConnection)
+      dependsOn:
+        - SecurityScan
+        - TerraformPlan
+      condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'staging'))
+
+  # Stage 6: Integration Tests (staging only)
+  - stage: IntegrationTests
+    displayName: 'Integration Tests'
+    dependsOn: DeployToStaging
+    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'staging'))
+    jobs:
+      - job: RunIntegrationTests
+        displayName: 'Run Integration Test Suite'
+        steps:
+          - task: PowerShell@2
+            displayName: 'Health Check'
+            inputs:
+              filePath: '$(System.DefaultWorkingDirectory)/infrastructure/pipelines/scripts/health-check.ps1'
+              arguments: '-Environment staging -ResourceGroup $(aksResourceGroup) -ClusterName $(aksClusterName)'
+              pwsh: true
+
+          - task: Bash@3
+            displayName: 'Run API Integration Tests'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Running integration tests against staging environment..."
+                # Add integration test commands here
+                # Example: newman run tests/postman/integration-tests.json --environment tests/postman/staging.json
+
+  # Stage 7: Deploy to Production (requires approval)
+  - template: stages/production-deploy-stage.yml
+    parameters:
+      environment: 'production'
+      imageTag: $(imageTag)
+      aksResourceGroup: $(aksResourceGroup)
+      aksClusterName: $(aksClusterName)
+      kubernetesNamespace: $(kubernetesNamespace)
+      azureSubscription: $(azureSubscription)
+      kubernetesServiceConnection: $(kubernetesServiceConnection)
+      dependsOn:
+        - SecurityScan
+        - TerraformPlan
+      condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+
+  # Stage 8: Production Smoke Tests
+  - stage: ProductionSmokeTests
+    displayName: 'Production Smoke Tests'
+    dependsOn: DeployToProduction
+    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+    jobs:
+      - job: SmokeTests
+        displayName: 'Run Smoke Tests'
+        steps:
+          - task: PowerShell@2
+            displayName: 'Production Health Check'
+            inputs:
+              filePath: '$(System.DefaultWorkingDirectory)/infrastructure/pipelines/scripts/health-check.ps1'
+              arguments: '-Environment production -ResourceGroup $(aksResourceGroup) -ClusterName $(aksClusterName)'
+              pwsh: true
+
+          - task: Bash@3
+            displayName: 'Critical Path Smoke Tests'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Running production smoke tests..."
+                # Add smoke test commands here
+                # Example: newman run tests/postman/smoke-tests.json --environment tests/postman/production.json
+
+  # Stage 9: Rollback (manual trigger only)
+  - template: stages/rollback-stage.yml
+    parameters:
+      environment: $(environment)
+      aksResourceGroup: $(aksResourceGroup)
+      aksClusterName: $(aksClusterName)
+      kubernetesNamespace: $(kubernetesNamespace)
+      azureSubscription: $(azureSubscription)
+      kubernetesServiceConnection: $(kubernetesServiceConnection)
+      dependsOn: []
+      condition: and(failed(), eq(variables['Build.Reason'], 'Manual'))

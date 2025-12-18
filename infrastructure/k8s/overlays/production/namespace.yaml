@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexusgames-production
+  labels:
+    name: nexusgames-production
+    environment: production
+    compliance: pci-dss
+    managed-by: kustomize
+  annotations:
+    description: "NexusGames iGaming Platform - Production Environment"
+    compliance.pci-dss: "required"
+    network-isolation: "strict"

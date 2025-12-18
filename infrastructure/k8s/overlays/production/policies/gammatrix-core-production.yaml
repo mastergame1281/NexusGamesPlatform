@@ -1,0 +1,154 @@
+# Production Game Provider IPs for GamMatrix Core
+# Whitelists verified game provider integration endpoints
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gammatrix-core
+  namespace: applications
+  annotations:
+    security.nexusgames.io/game-providers: "evolution,pragmatic-play,netent"
+spec:
+  podSelector:
+    matchLabels:
+      app: gammatrix-core
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: applications
+        - podSelector:
+            matchLabels:
+              app: casino-engine
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: applications
+        - podSelector:
+            matchLabels:
+              app: bonus-engine
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # PostgreSQL
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Redis
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redis
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    # Kafka
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kafka
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - protocol: TCP
+          port: 9092
+    # Money Matrix for balance checks
+    - to:
+        - podSelector:
+            matchLabels:
+              app: money-matrix
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Evolution Gaming API (Production)
+    - to:
+        - ipBlock:
+            cidr: 185.150.196.0/22  # Evolution Gaming infrastructure
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 104.20.0.0/20  # Evolution Gaming CDN
+      ports:
+        - protocol: TCP
+          port: 443
+    # Pragmatic Play Integration (Production)
+    - to:
+        - ipBlock:
+            cidr: 91.213.84.0/22  # Pragmatic Play API
+      ports:
+        - protocol: TCP
+          port: 443
+    # NetEnt Integration (Production)
+    - to:
+        - ipBlock:
+            cidr: 185.35.60.0/22  # NetEnt platform
+      ports:
+        - protocol: TCP
+          port: 443
+    # Push Gaming (if integrated)
+    - to:
+        - ipBlock:
+            cidr: 52.56.0.0/16  # Push Gaming AWS
+      ports:
+        - protocol: TCP
+          port: 443
+    # Game aggregator platforms (example - replace with actual)
+    - to:
+        - ipBlock:
+            cidr: 54.72.0.0/16  # Generic game aggregator
+      ports:
+        - protocol: TCP
+          port: 443
