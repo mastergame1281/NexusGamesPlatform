@@ -1,0 +1,29 @@
+# infrastructure/argocd/applications/wave2-gammatrix-core.yaml
+# Wave 2: Platform services - GamMatrix Core gaming platform
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gammatrix-core
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    targetRevision: HEAD
+    path: infrastructure/helm/services/gammatrix-core
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
