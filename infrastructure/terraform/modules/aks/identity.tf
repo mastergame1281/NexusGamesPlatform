@@ -10,7 +10,9 @@
 # ==============================================================================
 
 data "azurerm_subnet" "aks" {
-  id = var.vnet_subnet_id
+  name                 = split("/", var.vnet_subnet_id)[10]
+  virtual_network_name = split("/", var.vnet_subnet_id)[8]
+  resource_group_name  = split("/", var.vnet_subnet_id)[4]
 }
 
 resource "azurerm_role_assignment" "aks_network_contributor" {

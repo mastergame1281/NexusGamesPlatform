@@ -36,10 +36,6 @@ resource "azurerm_container_registry" "main" {
   # Staging: Allow public access for easier development
   public_network_access_enabled = !var.enable_private_endpoint
 
-  # Disable geo-replication for cost optimization
-  # Can be enabled later if multi-region deployment is required
-  georeplications = []
-
   tags = var.tags
 }
 
@@ -59,15 +55,13 @@ resource "azurerm_private_endpoint" "acr" {
     is_manual_connection           = false
   }
 
+  dynamic "private_dns_zone_group" {
+    for_each = var.private_dns_zone_id != null ? [1] : []
+    content {
+      name                 = "${var.name_prefix}-acr-dns-group"
+      private_dns_zone_ids = [var.private_dns_zone_id]
+    }
+  }
+
   tags = var.tags
-}
-
-# Private DNS Zone Group for Private Endpoint
-# Automatically registers private endpoint in DNS for seamless resolution
-resource "azurerm_private_dns_zone_group" "acr" {
-  count               = var.enable_private_endpoint ? 1 : 0
-  name                = "${var.name_prefix}-acr-dns-group"
-  private_endpoint_id = azurerm_private_endpoint.acr[0].id
-
-  private_dns_zone_ids = [var.private_dns_zone_id]
 }

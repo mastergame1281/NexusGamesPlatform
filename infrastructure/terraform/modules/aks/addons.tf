@@ -75,26 +75,8 @@ data "azurerm_log_analytics_workspace" "monitoring" {
   resource_group_name = split("/", var.log_analytics_workspace_id)[4]
 }
 
-# OMS Agent configuration
-resource "azurerm_kubernetes_cluster" "oms_agent" {
-  count = 0 # Placeholder - OMS agent is configured in main.tf
-
-  name                = azurerm_kubernetes_cluster.main.name
-  location            = azurerm_kubernetes_cluster.main.location
-  resource_group_name = azurerm_kubernetes_cluster.main.resource_group_name
-
-  oms_agent {
-    log_analytics_workspace_id      = var.log_analytics_workspace_id
-    msi_auth_for_monitoring_enabled = true
-  }
-
-  lifecycle {
-    ignore_changes = all
-  }
-}
-
 # ==============================================================================
-# Addon Configuration via azurerm_kubernetes_cluster
+# Addon Configuration Notes
 # ==============================================================================
 
 # Most addons are configured directly in main.tf azurerm_kubernetes_cluster resource

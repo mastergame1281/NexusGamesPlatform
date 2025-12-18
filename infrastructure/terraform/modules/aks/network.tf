@@ -21,7 +21,9 @@ data "azurerm_virtual_network" "aks" {
 data "azurerm_subnet" "pod" {
   count = var.pod_subnet_id != null ? 1 : 0
 
-  id = var.pod_subnet_id
+  name                 = split("/", var.pod_subnet_id)[10]
+  virtual_network_name = split("/", var.pod_subnet_id)[8]
+  resource_group_name  = split("/", var.pod_subnet_id)[4]
 }
 
 # ==============================================================================
