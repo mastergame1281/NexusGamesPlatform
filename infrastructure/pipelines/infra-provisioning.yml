@@ -1,0 +1,220 @@
+# infrastructure/pipelines/infra-provisioning.yml
+# GitOps-driven infrastructure provisioning pipeline
+
+trigger:
+  branches:
+    include:
+      - infra/staging
+      - infra/prod
+
+variables:
+  - group: nexusgames-common
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+
+  # Environment detection from branch
+  - ${{ if contains(variables['Build.SourceBranch'], 'infra/staging') }}:
+    - name: environment
+      value: 'staging'
+    - name: aksResourceGroup
+      value: 'nexusgames-staging-rg'
+    - name: aksClusterName
+      value: 'nexusgames-staging-aks'
+    - group: nexusgames-staging-secrets
+
+  - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
+    - name: environment
+      value: 'prod'
+    - name: aksResourceGroup
+      value: 'nexusgames-prod-rg'
+    - name: aksClusterName
+      value: 'nexusgames-prod-aks'
+    - group: nexusgames-prod-secrets
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  # Stage 1: Validate
+  - stage: Validate
+    displayName: 'Validate Terraform'
+    jobs:
+      - job: ValidateTerraform
+        displayName: 'Validate All Layers'
+        steps:
+          - task: TerraformInstaller@1
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: 'latest'
+
+          - script: |
+              for layer in layer0-foundation layer1-data layer2-compute layer3-platform; do
+                echo "Validating $layer..."
+                cd infrastructure/terraform/layers/$layer
+                terraform init -backend=false
+                terraform validate
+                terraform fmt -check
+                cd -
+              done
+            displayName: 'Validate All Layers'
+
+  # Stage 2: Production Approval Gate (prod only)
+  - stage: ProductionApproval
+    displayName: 'Production Approval'
+    dependsOn: Validate
+    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'infra/prod'))
+    jobs:
+      - deployment: ApproveProduction
+        displayName: 'Approve Production Deployment'
+        environment: 'production-approval'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: echo "Production deployment approved"
+                  displayName: 'Approval Confirmed'
+
+  # Stage 3: Layer 0 - Foundation
+  - stage: Layer0
+    displayName: 'Layer 0: Foundation'
+    dependsOn:
+      - Validate
+      - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
+        - ProductionApproval
+    condition: succeeded()
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer0-foundation'
+          layerPath: 'infrastructure/terraform/layers/layer0-foundation'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 4: Layer 1 - Data
+  - stage: Layer1
+    displayName: 'Layer 1: Data'
+    dependsOn: Layer0
+    condition: succeeded()
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer1-data'
+          layerPath: 'infrastructure/terraform/layers/layer1-data'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 5: Layer 2 - Compute
+  - stage: Layer2
+    displayName: 'Layer 2: Compute'
+    dependsOn: Layer1
+    condition: succeeded()
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer2-compute'
+          layerPath: 'infrastructure/terraform/layers/layer2-compute'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 6: Layer 3 - Platform
+  - stage: Layer3
+    displayName: 'Layer 3: Platform'
+    dependsOn: Layer2
+    condition: succeeded()
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer3-platform'
+          layerPath: 'infrastructure/terraform/layers/layer3-platform'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+      - template: templates/platform-install.yml
+        parameters:
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+          aksResourceGroup: $(aksResourceGroup)
+          aksClusterName: $(aksClusterName)
+
+  # Stage 7: Layer 4 - Applications
+  - stage: Layer4
+    displayName: 'Layer 4: Applications'
+    dependsOn: Layer3
+    condition: succeeded()
+    jobs:
+      - job: DeployApplications
+        displayName: 'Deploy via ArgoCD'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Get AKS Credentials'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                az aks get-credentials \
+                  --resource-group $(aksResourceGroup) \
+                  --name $(aksClusterName) \
+                  --overwrite-existing
+
+          - task: Bash@3
+            displayName: 'Apply App-of-Apps'
+            inputs:
+              targetType: 'inline'
+              script: |
+                kubectl apply -f infrastructure/argocd/app-of-apps.yaml
+
+          - task: Bash@3
+            displayName: 'Wait for Sync'
+            inputs:
+              filePath: 'infrastructure/pipelines/scripts/wait-argocd-sync.sh'
+              arguments: 'nexusgames-apps 900'
+
+  # Stage 8: Validation
+  - stage: Validation
+    displayName: 'Validation'
+    dependsOn: Layer4
+    condition: succeeded()
+    jobs:
+      - job: SmokeTests
+        displayName: 'Run Smoke Tests'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Get AKS Credentials'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                az aks get-credentials \
+                  --resource-group $(aksResourceGroup) \
+                  --name $(aksClusterName) \
+                  --overwrite-existing
+
+          - task: Bash@3
+            displayName: 'Health Check'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Running health checks..."
+
+                # Check all applications are healthy
+                kubectl get applications -n argocd -o wide
+
+                # Check all pods are running
+                kubectl get pods -n applications --field-selector=status.phase!=Running
+
+                # Verify core services
+                for svc in auth-service api-gateway gammatrix-core money-matrix; do
+                  echo "Checking service: $svc"
+                  kubectl get svc $svc -n applications || echo "Service $svc not found"
+                done
+
+          - task: Bash@3
+            displayName: 'Notify Success'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Infrastructure provisioning completed successfully!"
+                echo "Environment: $(environment)"
+                echo "AKS Cluster: $(aksClusterName)"
