@@ -32,7 +32,7 @@ variables:
     - group: nexusgames-prod-secrets
 
 pool:
-  vmImage: 'ubuntu-latest'
+  name: 'Default'
 
 stages:
   # Stage 1: Validate
