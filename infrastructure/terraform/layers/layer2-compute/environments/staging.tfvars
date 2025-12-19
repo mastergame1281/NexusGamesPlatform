@@ -4,7 +4,7 @@ location     = "westus2"
 project_name = "nexusgames"
 
 # AKS - Cost-optimized for staging
-aks_kubernetes_version  = "1.28"
+aks_kubernetes_version  = "1.32"
 aks_system_node_count   = 1
 aks_system_node_vm_size = "Standard_B2als_v2"
 aks_user_node_min_count = 1
