@@ -1,0 +1,63 @@
+{
+  "_comment": "Kong JWT Plugin Configuration for NexusGames Auth Service",
+  "jwt_plugin": {
+    "name": "jwt",
+    "config": {
+      "uri_param_names": ["jwt"],
+      "cookie_names": [],
+      "key_claim_name": "sub",
+      "secret_is_base64": false,
+      "claims_to_verify": ["exp"],
+      "maximum_expiration": 31536000,
+      "header_names": ["authorization"],
+      "run_on_preflight": true
+    }
+  },
+  "routes_with_jwt": [
+    {
+      "name": "gammatrix-route",
+      "paths": ["/gammatrix"],
+      "apply_jwt": true,
+      "strip_path": true
+    },
+    {
+      "name": "casino-route",
+      "paths": ["/casino"],
+      "apply_jwt": true,
+      "strip_path": true
+    },
+    {
+      "name": "money-route",
+      "paths": ["/money"],
+      "apply_jwt": true,
+      "strip_path": true
+    },
+    {
+      "name": "partner-route",
+      "paths": ["/partner"],
+      "apply_jwt": true,
+      "strip_path": true
+    },
+    {
+      "name": "bonus-route",
+      "paths": ["/bonus"],
+      "apply_jwt": true,
+      "strip_path": true
+    }
+  ],
+  "public_routes": [
+    {
+      "name": "auth-public-route",
+      "paths": ["/auth/login", "/auth/register", "/auth/oauth"],
+      "apply_jwt": false
+    }
+  ],
+  "provider_callback_routes": [
+    {
+      "name": "gsc-callback-route",
+      "paths": ["/callbacks/gsc"],
+      "service": "auth-service",
+      "custom_auth": "provider-verification"
+    }
+  ]
+}

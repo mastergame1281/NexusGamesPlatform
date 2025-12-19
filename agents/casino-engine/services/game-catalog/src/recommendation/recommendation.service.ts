@@ -23,7 +23,7 @@ export class RecommendationService {
 
   async getSimilarGames(gameId: string, limit: number = 5): Promise<Game[]> {
     const game = await this.gameRepository.findOne({
-      where: { id: gameId },
+      where: { id: gameId, status: 'active' },
       relations: ['provider', 'categories']
     });
 

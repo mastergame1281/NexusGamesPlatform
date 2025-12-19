@@ -1,17 +1,21 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
-import { Wallet, WalletType } from './entities/wallet.entity';
+import { Wallet, WalletType, WalletStatus } from './entities/wallet.entity';
 import { TransactionService } from '../transaction/transaction.service';
-import { TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
+import { Transaction, TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
+import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 
 @Injectable()
 export class WalletService {
+  private readonly logger = new Logger(WalletService.name);
+
   constructor(
     @InjectRepository(Wallet)
     private walletRepo: Repository<Wallet>,
     private transactionService: TransactionService,
     private dataSource: DataSource,
+    private kafkaService: KafkaService,
   ) {}
 
   async createWallet(playerId: string, currency: string, walletType: WalletType): Promise<Wallet> {
@@ -47,6 +51,27 @@ export class WalletService {
     return wallet;
   }
 
+  async findByPlayerAndCurrency(
+    playerId: string,
+    currency: string,
+    walletType?: WalletType,
+  ): Promise<Wallet> {
+    const where: any = { playerId, currency };
+    if (walletType) {
+      where.walletType = walletType;
+    } else {
+      where.walletType = WalletType.REAL_MONEY;
+    }
+
+    const wallet = await this.walletRepo.findOne({ where });
+    if (!wallet) {
+      throw new NotFoundException(
+        `Wallet not found for player ${playerId} with currency ${currency}`,
+      );
+    }
+    return wallet;
+  }
+
   async getBalance(walletId: string): Promise<number> {
     const wallet = await this.findOne(walletId);
     return wallet.availableBalance;
@@ -63,23 +88,37 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
-      const balanceBefore = wallet.balance;
-      wallet.balance += amount;
-      wallet.availableBalance += amount;
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore + amount;
+      wallet.availableBalance = Number(wallet.availableBalance) + amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
 
-      await this.transactionService.create({
+      // Create transaction record atomically using manager.save() directly
+      const txn = manager.create(Transaction, {
         walletId,
         type,
         amount,
         currency: wallet.currency,
         balanceBefore,
-        balanceAfter: wallet.balance,
+        balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
         metadata,
       });
+      await manager.save(txn);
+
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_CREDITED, {
+        walletId,
+        playerId: wallet.playerId,
+        amount,
+        currency: wallet.currency,
+        type,
+        balanceBefore,
+        balanceAfter: wallet.balance,
+        metadata,
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
 
       return wallet;
     });
@@ -96,27 +135,42 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
-      if (wallet.availableBalance < amount) {
+      const availableBalance = Number(wallet.availableBalance);
+      if (availableBalance < amount) {
         throw new BadRequestException('Insufficient balance');
       }
 
-      const balanceBefore = wallet.balance;
-      wallet.balance -= amount;
-      wallet.availableBalance -= amount;
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore - amount;
+      wallet.availableBalance = availableBalance - amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
 
-      await this.transactionService.create({
+      // Create transaction record atomically using manager.save() directly
+      const txn = manager.create(Transaction, {
         walletId,
         type,
         amount: -amount,
         currency: wallet.currency,
         balanceBefore,
-        balanceAfter: wallet.balance,
+        balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
         metadata,
       });
+      await manager.save(txn);
+
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_DEBITED, {
+        walletId,
+        playerId: wallet.playerId,
+        amount,
+        currency: wallet.currency,
+        type,
+        balanceBefore,
+        balanceAfter: wallet.balance,
+        metadata,
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
 
       return wallet;
     });
@@ -125,12 +179,13 @@ export class WalletService {
   async reserve(walletId: string, amount: number): Promise<void> {
     const wallet = await this.findOne(walletId);
 
-    if (wallet.availableBalance < amount) {
+    const availableBalance = Number(wallet.availableBalance);
+    if (availableBalance < amount) {
       throw new BadRequestException('Insufficient balance');
     }
 
-    wallet.availableBalance -= amount;
-    wallet.reservedBalance += amount;
+    wallet.availableBalance = availableBalance - amount;
+    wallet.reservedBalance = Number(wallet.reservedBalance) + amount;
 
     await this.walletRepo.save(wallet);
   }
@@ -138,13 +193,70 @@ export class WalletService {
   async release(walletId: string, amount: number): Promise<void> {
     const wallet = await this.findOne(walletId);
 
-    if (wallet.reservedBalance < amount) {
+    const reservedBalance = Number(wallet.reservedBalance);
+    if (reservedBalance < amount) {
       throw new BadRequestException('Insufficient reserved balance');
     }
 
-    wallet.reservedBalance -= amount;
-    wallet.availableBalance += amount;
+    wallet.reservedBalance = reservedBalance - amount;
+    wallet.availableBalance = Number(wallet.availableBalance) + amount;
 
     await this.walletRepo.save(wallet);
+  }
+
+  async lock(walletId: string, reason: string, lockedBy?: string): Promise<Wallet> {
+    const wallet = await this.findOne(walletId);
+
+    if (wallet.status === WalletStatus.LOCKED) {
+      throw new BadRequestException('Wallet is already locked');
+    }
+
+    wallet.status = WalletStatus.LOCKED;
+    wallet.metadata = {
+      ...wallet.metadata,
+      lockReason: reason,
+      lockedBy: lockedBy || 'system',
+      lockedAt: new Date().toISOString(),
+    };
+
+    this.logger.warn(`Wallet ${walletId} locked: ${reason} by ${lockedBy || 'system'}`);
+    const saved = await this.walletRepo.save(wallet);
+
+    // Publish Kafka event
+    this.kafkaService.publish(KafkaTopics.WALLET_LOCKED, {
+      walletId,
+      playerId: wallet.playerId,
+      reason,
+      lockedBy: lockedBy || 'system',
+    }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+    return saved;
+  }
+
+  async unlock(walletId: string, unlockedBy?: string): Promise<Wallet> {
+    const wallet = await this.findOne(walletId);
+
+    if (wallet.status !== WalletStatus.LOCKED) {
+      throw new BadRequestException('Wallet is not locked');
+    }
+
+    wallet.status = WalletStatus.ACTIVE;
+    wallet.metadata = {
+      ...wallet.metadata,
+      unlockedBy: unlockedBy || 'system',
+      unlockedAt: new Date().toISOString(),
+    };
+
+    this.logger.log(`Wallet ${walletId} unlocked by ${unlockedBy || 'system'}`);
+    const saved = await this.walletRepo.save(wallet);
+
+    // Publish Kafka event
+    this.kafkaService.publish(KafkaTopics.WALLET_UNLOCKED, {
+      walletId,
+      playerId: wallet.playerId,
+      unlockedBy: unlockedBy || 'system',
+    }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+    return saved;
   }
 }

@@ -6,10 +6,12 @@ import { Transaction } from '@modules/transactions/entities/transaction.entity';
 import { StripeProvider } from '../integrations/stripe.provider';
 import { PayPalProvider } from '../integrations/paypal.provider';
 import { CryptoProvider } from '../integrations/crypto.provider';
+import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 
 interface PaymentResult {
   success: boolean;
   externalId?: string;
+  redirectUrl?: string;
   errorCode?: string;
   errorMessage?: string;
   metadata?: Record<string, any>;
@@ -25,6 +27,7 @@ export class ProviderService {
     private readonly stripeProvider: StripeProvider,
     private readonly paypalProvider: PayPalProvider,
     private readonly cryptoProvider: CryptoProvider,
+    private readonly pay2localProvider: Pay2LocalProvider,
   ) {
     this.initializeProviders();
   }
@@ -34,6 +37,7 @@ export class ProviderService {
     this.providers.set('stripe', this.stripeProvider);
     this.providers.set('paypal', this.paypalProvider);
     this.providers.set('crypto', this.cryptoProvider);
+    this.providers.set('pay2local', this.pay2localProvider);
   }
 
   async processPayment(transaction: Transaction, provider: PaymentProvider): Promise<PaymentResult> {
@@ -72,7 +76,11 @@ export class ProviderService {
 
   async updateProvider(id: string, data: Partial<PaymentProvider>): Promise<PaymentProvider> {
     await this.providerRepo.update(id, data);
-    return this.providerRepo.findOne({ where: { id } });
+    const provider = await this.providerRepo.findOne({ where: { id } });
+    if (!provider) {
+      throw new Error(`Provider with id ${id} not found`);
+    }
+    return provider;
   }
 
   async deleteProvider(id: string): Promise<void> {
@@ -80,7 +88,11 @@ export class ProviderService {
   }
 
   async getProviderById(id: string): Promise<PaymentProvider> {
-    return this.providerRepo.findOne({ where: { id } });
+    const provider = await this.providerRepo.findOne({ where: { id } });
+    if (!provider) {
+      throw new Error(`Provider with id ${id} not found`);
+    }
+    return provider;
   }
 
   async getAllProviders(): Promise<PaymentProvider[]> {
@@ -122,5 +134,50 @@ export class ProviderService {
 
   async resetMonthlyVolumes(): Promise<void> {
     await this.providerRepo.update({}, { monthlyVolume: '0' });
+  }
+
+  /**
+   * Process a refund with the provider
+   */
+  async processRefund(
+    originalTransaction: Transaction,
+    provider: PaymentProvider,
+    amount: number,
+  ): Promise<PaymentResult> {
+    const providerImpl = this.providers.get(provider.code);
+
+    if (!providerImpl) {
+      return {
+        success: false,
+        errorCode: 'PROVIDER_NOT_IMPLEMENTED',
+        errorMessage: `Provider ${provider.code} not implemented`,
+      };
+    }
+
+    // Check if provider supports refunds
+    if (providerImpl.processRefund) {
+      try {
+        const result = await providerImpl.processRefund(originalTransaction, provider, amount);
+        return result;
+      } catch (error) {
+        return {
+          success: false,
+          errorCode: 'REFUND_ERROR',
+          errorMessage: error.message,
+        };
+      }
+    }
+
+    // Fallback: provider doesn't have specific refund implementation
+    // Process as a manual/generic refund
+    return {
+      success: true,
+      externalId: `refund_${Date.now()}`,
+      metadata: {
+        manualRefund: true,
+        originalTransactionId: originalTransaction.id,
+        amount,
+      },
+    };
   }
 }

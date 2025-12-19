@@ -1,0 +1,94 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gammatrix-core-network-policy
+  namespace: applications
+  labels:
+    app: gammatrix-core
+spec:
+  podSelector:
+    matchLabels:
+      app: gammatrix-core
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow from Kong Gateway
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: gateway
+      podSelector:
+        matchLabels:
+          app: kong
+    ports:
+    - protocol: TCP
+      port: 8001
+  # Allow from other application services
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: applications
+    ports:
+    - protocol: TCP
+      port: 8001
+  # Allow health checks from kubelet
+  - from: []
+    ports:
+    - protocol: TCP
+      port: 8001
+  egress:
+  # Allow to PostgreSQL
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: data
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Allow to Redis
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: gateway
+      podSelector:
+        matchLabels:
+          app: redis
+    ports:
+    - protocol: TCP
+      port: 6379
+  # Allow to Kafka
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: messaging
+    ports:
+    - protocol: TCP
+      port: 9092
+  # Allow DNS
+  - to:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+  # Allow to Azure PostgreSQL (external)
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Allow to Auth Service
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: applications
+      podSelector:
+        matchLabels:
+          app: auth-service
+    ports:
+    - protocol: TCP
+      port: 3000

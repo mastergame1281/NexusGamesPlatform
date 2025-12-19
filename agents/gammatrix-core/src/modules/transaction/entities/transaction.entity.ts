@@ -35,10 +35,10 @@ export class Transaction {
   @Column({ name: 'wallet_id' })
   walletId: string;
 
-  @Column({ name: 'external_id', nullable: true })
+  @Column({ type: 'varchar', name: 'external_id', nullable: true })
   externalId: string;
 
-  @Column({ name: 'reference_id', nullable: true })
+  @Column({ type: 'varchar', name: 'reference_id', nullable: true })
   referenceId: string;
 
   @Column({ type: 'enum', enum: TransactionType })
@@ -59,25 +59,25 @@ export class Transaction {
   @Column({ type: 'enum', enum: TransactionStatus, default: TransactionStatus.PENDING })
   status: TransactionStatus;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   description: string;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any>;
 
-  @Column({ name: 'payment_method', nullable: true })
+  @Column({ type: 'varchar', name: 'payment_method', nullable: true })
   paymentMethod: string;
 
-  @Column({ name: 'payment_provider', nullable: true })
+  @Column({ type: 'varchar', name: 'payment_provider', nullable: true })
   paymentProvider: string;
 
-  @Column({ name: 'provider_transaction_id', nullable: true })
+  @Column({ type: 'varchar', name: 'provider_transaction_id', nullable: true })
   providerTransactionId: string;
 
-  @Column({ nullable: true, name: 'error_code' })
+  @Column({ type: 'varchar', nullable: true, name: 'error_code' })
   errorCode: string;
 
-  @Column({ nullable: true, name: 'error_message' })
+  @Column({ type: 'varchar', nullable: true, name: 'error_message' })
   errorMessage: string;
 
   @Column({ type: 'timestamp', nullable: true, name: 'processed_at' })

@@ -31,7 +31,7 @@ export class KycDocument {
   @Column({ type: 'enum', enum: DocumentType, name: 'document_type' })
   documentType: DocumentType;
 
-  @Column({ name: 'document_number', nullable: true })
+  @Column({ type: 'varchar', name: 'document_number', nullable: true })
   documentNumber: string;
 
   @Column({ name: 'file_url' })
@@ -46,13 +46,13 @@ export class KycDocument {
   @Column({ type: 'enum', enum: VerificationStatus, default: VerificationStatus.PENDING })
   status: VerificationStatus;
 
-  @Column({ name: 'verified_by', nullable: true })
+  @Column({ type: 'varchar', name: 'verified_by', nullable: true })
   verifiedBy: string;
 
   @Column({ type: 'timestamp', nullable: true, name: 'verified_at' })
   verifiedAt: Date;
 
-  @Column({ name: 'rejection_reason', nullable: true })
+  @Column({ type: 'varchar', name: 'rejection_reason', nullable: true })
   rejectionReason: string;
 
   @Column({ type: 'date', nullable: true, name: 'expiry_date' })

@@ -10,6 +10,15 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.CORS_ORIGIN || '*',
     credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
   });
 
   // Global validation pipe

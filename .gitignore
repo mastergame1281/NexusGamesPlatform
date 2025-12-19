@@ -26,8 +26,19 @@ dist/
 build/
 *.tsbuildinfo
 
+# Azure credentials (DO NOT COMMIT)
+infrastructure/k8s/scripts/azure-credentials.env
+
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
+.next/
+*.tmp.*
+
+# Documentation backup
+docs_backup/
+
+# External API documentation
+doc/GSC+ Seamless Wallet API v2.0.5EN (1).md

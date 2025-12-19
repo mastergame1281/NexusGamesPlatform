@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: money-matrix-config
+  namespace: applications
+  labels:
+    app: money-matrix
+data:
+  # Redis configuration
+  redis-host: "redis.gateway.svc.cluster.local"
+
+  # Kafka configuration
+  kafka-broker: "kafka.messaging.svc.cluster.local:9092"
+
+  # Gammatrix Core URL
+  gammatrix-core-url: "http://gammatrix-core.applications.svc.cluster.local:8001"
+
+  # Auth Service URL
+  auth-service-url: "http://auth-service.applications.svc.cluster.local:3000"
+
+  # Application configuration
+  log-level: "info"
+  node-env: "production"
+
+  # Pay2Local configuration (Bangladesh mobile wallets)
+  pay2local-base-url: "https://api.pay2local.com/api/v1"
+  pay2local-redirect-url: "https://api.nexusgames.xyz/money/api/v1/webhooks/pay2local"

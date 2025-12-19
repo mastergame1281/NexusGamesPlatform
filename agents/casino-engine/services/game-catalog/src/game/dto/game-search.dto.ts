@@ -1,18 +1,42 @@
 import { IsOptional, IsString, IsNumber, IsBoolean, IsEnum, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 
+// Game types aligned with GSC+ API v2.0.4
+export enum GameType {
+  SLOT = 'slot',
+  LIVE_CASINO = 'live',
+  SPORT_BOOK = 'sport',
+  VIRTUAL_SPORT = 'virtual',
+  LOTTERY = 'lottery',
+  QIPAI = 'qipai',
+  P2P = 'p2p',
+  FISHING = 'fishing',
+  COCK_FIGHTING = 'cockfighting',
+  BONUS = 'bonus',
+  ESPORT = 'esport',
+  POKER = 'poker',
+  OTHERS = 'others',
+  OTHER = 'other',  // backwards compatibility
+  CRASH = 'crash',  // virtual type - maps to AVIATRIX provider
+  LIVE_CASINO_PREMIUM = 'live_premium'
+}
+
 export class GameSearchDto {
   @IsOptional()
   @IsString()
   query?: string;
 
   @IsOptional()
-  @IsString()
-  type?: string;
+  @IsEnum(GameType)
+  type?: GameType;
 
   @IsOptional()
   @IsString()
   providerId?: string;
+
+  @IsOptional()
+  @IsString()
+  providerCode?: string;
 
   @IsOptional()
   @IsString()

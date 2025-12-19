@@ -1,40 +1,49 @@
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, Logger } from '@nestjs/common';
 import { ApiKeyService } from '../api-key.service';
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
+  private readonly logger = new Logger(ApiKeyGuard.name);
+
   constructor(private readonly apiKeyService: ApiKeyService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const apiKey = this.extractApiKey(request);
+    const apiKeyString = this.extractApiKey(request);
 
-    if (!apiKey) {
+    if (!apiKeyString) {
       throw new UnauthorizedException('API key required');
     }
 
     try {
-      const validatedKey = await this.apiKeyService.validate(apiKey);
-
-      // Check rate limit
-      const rateLimit = await this.apiKeyService.checkRateLimit(validatedKey.id);
-
-      if (!rateLimit.allowed) {
-        throw new UnauthorizedException('Rate limit exceeded');
+      // Extract key ID (without secret) for rate limit check FIRST
+      // This prevents expensive bcrypt operations when rate limited
+      const [keyId] = apiKeyString.split('.');
+      if (keyId) {
+        const preRateLimit = await this.apiKeyService.checkRateLimitByKey(keyId);
+        if (!preRateLimit.allowed) {
+          this.logger.warn(`Rate limit exceeded for key: ${keyId.substring(0, 8)}...`);
+          throw new UnauthorizedException('Rate limit exceeded');
+        }
       }
+
+      // Now validate (expensive bcrypt operation) - includes IP whitelist check
+      const validatedKey = await this.apiKeyService.validate(apiKeyString, request.ip);
 
       // Add to request for later use
       request.apiKey = validatedKey;
       request.tenantId = validatedKey.tenantId;
 
-      // Log usage (async, don't wait)
+      // Log usage (async, don't wait) - with sanitized endpoint
       const startTime = Date.now();
       request.on('finish', () => {
         const responseTime = Date.now() - startTime;
+        // Sanitize endpoint to remove UUIDs and query params for logging
+        const sanitizedPath = this.sanitizeEndpoint(request.path);
         this.apiKeyService.logUsage(
           validatedKey.id,
           validatedKey.tenantId,
-          request.path,
+          sanitizedPath,
           request.method,
           request.res.statusCode,
           responseTime,
@@ -45,7 +54,8 @@ export class ApiKeyGuard implements CanActivate {
 
       return true;
     } catch (error) {
-      throw new UnauthorizedException(error.message);
+      // Use generic error message to prevent enumeration
+      throw new UnauthorizedException('Invalid API key');
     }
   }
 
@@ -62,12 +72,21 @@ export class ApiKeyGuard implements CanActivate {
       return apiKeyHeader;
     }
 
-    // Check query parameter
-    const queryKey = request.query.api_key;
-    if (queryKey) {
-      return queryKey;
-    }
+    // SECURITY: Query parameter support REMOVED
+    // API keys in URLs get logged in server access logs, browser history,
+    // referrer headers, and proxy caches - exposing credentials
+    // API keys should only be passed via Authorization header or X-API-Key header
 
     return undefined;
+  }
+
+  /**
+   * Sanitize endpoint path to remove sensitive data before logging
+   * Replaces UUIDs with :id and removes query parameters
+   */
+  private sanitizeEndpoint(path: string): string {
+    return path
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+      .replace(/\?.*$/, '');
   }
 }

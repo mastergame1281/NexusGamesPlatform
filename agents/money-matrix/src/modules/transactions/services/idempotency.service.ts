@@ -1,0 +1,96 @@
+import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Transaction, TransactionStatus } from '../entities/transaction.entity';
+import { CreateTransactionDto } from '../dto/create-transaction.dto';
+import { createHash } from 'crypto';
+
+/**
+ * Handles idempotency key generation and duplicate detection for transactions
+ */
+@Injectable()
+export class IdempotencyService {
+  private readonly logger = new Logger(IdempotencyService.name);
+
+  constructor(
+    @InjectRepository(Transaction)
+    private readonly transactionRepo: Repository<Transaction>,
+  ) {}
+
+  /**
+   * Generate idempotency key from transaction data
+   */
+  generateKey(dto: CreateTransactionDto): string {
+    const keyData = {
+      userId: dto.userId,
+      amount: dto.amount.toFixed(8),
+      currency: dto.currency,
+      paymentMethod: dto.paymentMethod,
+      type: dto.type,
+      timestamp: Math.floor(Date.now() / 60000), // 1-minute window
+    };
+
+    return createHash('sha256')
+      .update(JSON.stringify(keyData))
+      .digest('hex');
+  }
+
+  /**
+   * Check if transaction with idempotency key exists
+   */
+  async checkByKey(idempotencyKey: string): Promise<Transaction | null> {
+    return this.transactionRepo.findOne({
+      where: { idempotencyKey },
+    });
+  }
+
+  /**
+   * Check for recent duplicate transactions (5-minute window)
+   */
+  async checkRecentDuplicate(dto: CreateTransactionDto): Promise<Transaction | null> {
+    const windowStart = new Date();
+    windowStart.setMinutes(windowStart.getMinutes() - 5);
+
+    return this.transactionRepo
+      .createQueryBuilder('t')
+      .where('t.userId = :userId', { userId: dto.userId })
+      .andWhere('t.amount = :amount', { amount: dto.amount.toString() })
+      .andWhere('t.currency = :currency', { currency: dto.currency })
+      .andWhere('t.paymentMethod = :paymentMethod', { paymentMethod: dto.paymentMethod })
+      .andWhere('t.type = :type', { type: dto.type })
+      .andWhere('t.createdAt >= :windowStart', { windowStart })
+      .andWhere('t.status != :failed', { failed: TransactionStatus.FAILED })
+      .orderBy('t.createdAt', 'DESC')
+      .getOne();
+  }
+
+  /**
+   * Validate and check for duplicates - throws if duplicate found
+   */
+  async validateOrGetExisting(
+    dto: CreateTransactionDto,
+    providedKey?: string,
+  ): Promise<{ existing: Transaction | null; idempotencyKey: string }> {
+    const idempotencyKey = providedKey || this.generateKey(dto);
+
+    // Check for existing transaction with same key
+    const existing = await this.checkByKey(idempotencyKey);
+    if (existing) {
+      this.logger.log(`Returning existing transaction for idempotency key: ${idempotencyKey}`);
+      return { existing, idempotencyKey };
+    }
+
+    // Check for recent duplicates
+    const recentDuplicate = await this.checkRecentDuplicate(dto);
+    if (recentDuplicate) {
+      throw new ConflictException({
+        message: 'Potential duplicate transaction detected within the last 5 minutes',
+        existingTransactionId: recentDuplicate.id,
+        status: recentDuplicate.status,
+        createdAt: recentDuplicate.createdAt,
+      });
+    }
+
+    return { existing: null, idempotencyKey };
+  }
+}

@@ -6,6 +6,8 @@ import { ProviderModule } from './provider/provider.module';
 import { AdapterModule } from './adapter/adapter.module';
 import { WalletModule } from './wallet/wallet.module';
 import { HealthModule } from './health/health.module';
+import { ReconciliationModule } from './reconciliation/reconciliation.module';
+import { RngModule } from './rng/rng.module';
 
 @Module({
   imports: [
@@ -14,13 +16,16 @@ import { HealthModule } from './health/health.module';
       type: 'postgres',
       url: process.env.DATABASE_URL,
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
-      synchronize: false
+      synchronize: process.env.DB_SYNC === 'true',
+      ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
     }),
     HttpModule,
     ProviderModule,
     AdapterModule,
     WalletModule,
-    HealthModule
+    HealthModule,
+    ReconciliationModule,
+    RngModule
   ]
 })
 export class AppModule {}

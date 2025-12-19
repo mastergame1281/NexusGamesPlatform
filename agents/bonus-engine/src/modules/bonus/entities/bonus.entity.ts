@@ -1,0 +1,111 @@
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm';
+import { PlayerBonus } from './player-bonus.entity';
+
+export enum BonusType {
+  WELCOME = 'WELCOME',
+  DEPOSIT = 'DEPOSIT',
+  NO_DEPOSIT = 'NO_DEPOSIT',
+  FREE_SPINS = 'FREE_SPINS',
+  FREE_BETS = 'FREE_BETS',
+  CASHBACK = 'CASHBACK',
+  RELOAD = 'RELOAD',
+  VIP = 'VIP',
+  REFERRAL = 'REFERRAL',
+  LOYALTY = 'LOYALTY',
+}
+
+export enum BonusStatus {
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+  EXPIRED = 'EXPIRED',
+  DRAFT = 'DRAFT',
+}
+
+@Entity('bonuses')
+@Index('idx_bonus_tenant', ['tenantId'])
+@Index('idx_bonus_tenant_status', ['tenantId', 'status'])
+export class Bonus {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'varchar', length: 50 })
+  tenantId: string;
+
+  @Column()
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'enum', enum: BonusType })
+  type: BonusType;
+
+  @Column({ type: 'enum', enum: BonusStatus, default: BonusStatus.DRAFT })
+  status: BonusStatus;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  amount: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  percentage: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  minDeposit: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  maxBonus: number;
+
+  @Column({ type: 'int', default: 1 })
+  wageringMultiplier: number;
+
+  @Column({ type: 'int', default: 30 })
+  validityDays: number;
+
+  @Column({ type: 'int', nullable: true })
+  freeSpinsCount: number;
+
+  @Column({ nullable: true })
+  freeSpinsGame: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  freeBetAmount: number;
+
+  @Column({ type: 'jsonb', nullable: true })
+  eligibilityCriteria: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  gameContributions: Record<string, number>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  termsAndConditions: Record<string, any>;
+
+  @Column({ type: 'int', default: 0 })
+  priority: number;
+
+  @Column({ default: true })
+  isAutoClaim: boolean;
+
+  @Column({ default: false })
+  requiresCode: boolean;
+
+  @Column({ nullable: true })
+  bonusCode: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  startDate: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  endDate: Date;
+
+  @Column({ nullable: true })
+  campaignId: string;
+
+  @OneToMany(() => PlayerBonus, playerBonus => playerBonus.bonus)
+  playerBonuses: PlayerBonus[];
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

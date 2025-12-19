@@ -7,7 +7,7 @@ import * as geoip from 'geoip-lite';
 export class ClickTrackingService {
   constructor(private prisma: PrismaService) {}
 
-  async processClick(data: {
+  async processClick(tenantId: string, data: {
     clickId: string;
     affiliateId: string;
     campaignId?: string;
@@ -34,6 +34,7 @@ export class ClickTrackingService {
     // Store click
     const click = await this.prisma.trackingClick.create({
       data: {
+        tenantId,
         clickId: data.clickId,
         affiliateId: data.affiliateId,
         campaignId: data.campaignId,
@@ -72,9 +73,9 @@ export class ClickTrackingService {
     return Buffer.from(components.join('|')).toString('base64');
   }
 
-  async getClickDetails(clickId: string) {
-    return this.prisma.trackingClick.findUnique({
-      where: { clickId },
+  async getClickDetails(tenantId: string, clickId: string) {
+    return this.prisma.trackingClick.findFirst({
+      where: { clickId, tenantId },
       include: {
         affiliate: {
           select: {
@@ -89,12 +90,14 @@ export class ClickTrackingService {
   }
 
   async getClicksByAffiliate(
+    tenantId: string,
     affiliateId: string,
     startDate: Date,
     endDate: Date,
   ) {
     return this.prisma.trackingClick.findMany({
       where: {
+        tenantId,
         affiliateId,
         timestamp: {
           gte: startDate,
@@ -105,51 +108,72 @@ export class ClickTrackingService {
     });
   }
 
-  async getClickAnalytics(affiliateId: string, period: string) {
+  async getClickAnalytics(tenantId: string, affiliateId: string, period: string) {
     const { startDate, endDate } = this.getPeriodDates(period);
 
-    const totalClicks = await this.prisma.trackingClick.count({
-      where: {
-        affiliateId,
-        timestamp: { gte: startDate, lte: endDate },
-      },
+    const [totalClicks, uniqueIps, conversions, registrations, deposits] = await Promise.all([
+      this.prisma.trackingClick.count({
+        where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
+      }),
+      this.prisma.trackingClick.findMany({
+        where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
+        select: { ipAddress: true },
+        distinct: ['ipAddress'],
+      }),
+      this.prisma.trackingClick.count({
+        where: { tenantId, affiliateId, converted: true, timestamp: { gte: startDate, lte: endDate } },
+      }),
+      this.prisma.playerAttribution.count({
+        where: { tenantId, affiliateId, registrationDate: { gte: startDate, lte: endDate } },
+      }),
+      this.prisma.playerAttribution.count({
+        where: { tenantId, affiliateId, firstDepositDate: { gte: startDate, lte: endDate } },
+      }),
+    ]);
+
+    // By source distribution
+    const sourceData = await this.prisma.trackingClick.groupBy({
+      by: ['source'],
+      where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
+      _count: { source: true },
     });
 
-    const uniqueIps = await this.prisma.trackingClick.findMany({
-      where: {
-        affiliateId,
-        timestamp: { gte: startDate, lte: endDate },
-      },
-      select: { ipAddress: true },
-      distinct: ['ipAddress'],
+    const bySource: Record<string, number> = {};
+    sourceData.forEach((s: any) => {
+      bySource[s.source || 'direct'] = s._count.source;
     });
 
-    const conversions = await this.prisma.trackingClick.count({
-      where: {
-        affiliateId,
-        converted: true,
-        timestamp: { gte: startDate, lte: endDate },
-      },
+    // By day data
+    const clicksByDay = await this.prisma.trackingClick.groupBy({
+      by: ['timestamp'],
+      where: { tenantId, affiliateId, timestamp: { gte: startDate, lte: endDate } },
+      _count: true,
     });
 
-    // Geographic distribution
-    const geoDistribution = await this.prisma.$queryRaw`
-      SELECT country, COUNT(*) as count
-      FROM tracking_clicks
-      WHERE affiliate_id = ${affiliateId}
-        AND timestamp >= ${startDate}
-        AND timestamp <= ${endDate}
-      GROUP BY country
-      ORDER BY count DESC
-      LIMIT 10
-    `;
+    // Group by date (simplified)
+    const byDay: Array<{ date: string; clicks: number; conversions: number }> = [];
+    const dateMap = new Map<string, { clicks: number; conversions: number }>();
+
+    clicksByDay.forEach((c: any) => {
+      const date = new Date(c.timestamp).toISOString().split('T')[0];
+      const existing = dateMap.get(date) || { clicks: 0, conversions: 0 };
+      existing.clicks += c._count;
+      dateMap.set(date, existing);
+    });
+
+    dateMap.forEach((value, key) => {
+      byDay.push({ date: key, clicks: value.clicks, conversions: value.conversions });
+    });
 
     return {
       totalClicks,
       uniqueClicks: uniqueIps.length,
       conversions,
-      conversionRate: totalClicks > 0 ? (conversions / totalClicks) * 100 : 0,
-      geoDistribution,
+      conversionRate: totalClicks > 0 ? parseFloat(((conversions / totalClicks) * 100).toFixed(2)) : 0,
+      registrations,
+      deposits,
+      bySource,
+      byDay: byDay.sort((a, b) => a.date.localeCompare(b.date)),
     };
   }
 

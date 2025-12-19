@@ -28,7 +28,8 @@ export enum Currency {
   GBP = 'GBP',
   BTC = 'BTC',
   ETH = 'ETH',
-  USDT = 'USDT'
+  USDT = 'USDT',
+  BDT = 'BDT'
 }
 
 @Entity('transactions')
@@ -87,6 +88,14 @@ export class Transaction extends BaseEntity {
 
   @Column({ name: 'parent_transaction_id', nullable: true })
   parentTransactionId: string;
+
+  @Column({ name: 'idempotency_key', nullable: true, unique: true })
+  @Index({ unique: true, where: '"idempotency_key" IS NOT NULL' })
+  idempotencyKey: string;
+
+  @Column({ name: 'tenant_id', nullable: true })
+  @Index()
+  tenantId: string;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any>;

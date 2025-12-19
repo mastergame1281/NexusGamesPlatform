@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
 // import { GraphQLModule } from '@nestjs/graphql';
 // import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 // import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
@@ -14,11 +17,42 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { KycModule } from './modules/kyc/kyc.module';
 import { BonusModule } from './modules/bonus/bonus.module';
+import { HealthModule } from './modules/health/health.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { BettingModule } from './modules/betting/betting.module';
+import { InternalModule } from './modules/internal/internal.module';
+import { ReferralModule } from './modules/referral/referral.module';
+import { ResponsibleGamingModule } from './modules/responsible-gaming/responsible-gaming.module';
 
 // Shared
 import { DatabaseModule } from './shared/database/database.module';
 import { RedisModule } from './shared/redis/redis.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
+import { AuthClientModule } from './shared/auth-client/auth-client.module';
+
+// Entities (explicitly imported for webpack builds)
+import { Player } from './modules/player/entities/player.entity';
+import { Wallet } from './modules/wallet/entities/wallet.entity';
+import { Transaction } from './modules/transaction/entities/transaction.entity';
+import { Session } from './modules/session/entities/session.entity';
+import { AuditLog } from './modules/audit/entities/audit-log.entity';
+import { KycDocument } from './modules/kyc/entities/kyc-document.entity';
+// Bonus entities removed - now managed by bonus-engine microservice
+import { Admin } from './modules/auth/entities/admin.entity';
+import { GameRound } from './modules/betting/entities/game-round.entity';
+import { Bet } from './modules/betting/entities/bet.entity';
+import { Referral } from './modules/referral/entities/referral.entity';
+import { GamstopCheck } from './modules/responsible-gaming/entities/gamstop-check.entity';
+import { PlayerSession } from './modules/responsible-gaming/entities/player-session.entity';
+import { RealityCheck } from './modules/responsible-gaming/entities/reality-check.entity';
+import { PlayerLimit } from './modules/responsible-gaming/entities/player-limit.entity';
+import { LimitChangeRequest } from './modules/responsible-gaming/entities/limit-change-request.entity';
+import { AuditLogInterceptor } from './modules/audit/audit-log.interceptor';
+
+// Centralized Auth Components
+import { JwtAuthCentralizedGuard } from './common/guards/jwt-auth-centralized.guard';
+import { RolesCentralizedGuard } from './common/guards/roles-centralized.guard';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 @Module({
   imports: [
@@ -26,6 +60,24 @@ import { KafkaModule } from './shared/kafka/kafka.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
+
+    // JWT Module for centralized auth
+    JwtModule.registerAsync({
+      global: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    // Passport Module
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+
+    // Global AuthClient Module (provides AuthServiceClient, CircuitBreakerService globally)
+    AuthClientModule,
+
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -37,9 +89,29 @@ import { KafkaModule } from './shared/kafka/kafka.module';
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_DATABASE'),
         schema: config.get('DB_SCHEMA'),
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: config.get('DB_SYNC', false),
-        logging: config.get('DB_LOGGING', false),
+        // Explicitly list entities instead of glob pattern (required for webpack builds)
+        entities: [
+          Player,
+          Wallet,
+          Transaction,
+          Session,
+          AuditLog,
+          KycDocument,
+          // Bonus entities removed - now managed by bonus-engine microservice
+          Admin,
+          GameRound,
+          Bet,
+          Referral,
+          GamstopCheck,
+          PlayerSession,
+          RealityCheck,
+          PlayerLimit,
+          LimitChangeRequest,
+        ],
+        dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
+        synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
+        logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
+        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
         migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
         migrationsRun: false,
       }),
@@ -54,7 +126,8 @@ import { KafkaModule } from './shared/kafka/kafka.module';
     // }),
     DatabaseModule,
     // RedisModule,  // Disabled for local dev
-    // KafkaModule,  // Disabled for local dev
+    KafkaModule,
+    HealthModule,
     AuthModule,
     PlayerModule,
     WalletModule,
@@ -63,6 +136,35 @@ import { KafkaModule } from './shared/kafka/kafka.module';
     AuditModule,
     KycModule,
     BonusModule,
+    AdminModule,
+    BettingModule,
+    InternalModule,
+    ReferralModule,
+    ResponsibleGamingModule,
+  ],
+  providers: [
+    // AuthServiceClient & CircuitBreakerService are now provided by AuthClientModule (global)
+
+    // Global Guards - Centralized Auth
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthCentralizedGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesCentralizedGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
+    },
+
+    // Global audit log interceptor - auto-captures all POST/PUT/DELETE operations
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuditLogInterceptor,
+    },
   ],
 })
 export class AppModule {}

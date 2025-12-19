@@ -20,9 +20,10 @@
     "paths": {
       "@/*": ["src/*"],
       "@modules/*": ["src/modules/*"],
-      "@shared/*": ["src/shared/*"]
+      "@shared/*": ["src/shared/*"],
+      "@app/auth-common": ["../../libs/auth-common/src"]
     }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "frontend"]
+  "exclude": ["node_modules", "dist", "frontend", "**/*.spec.ts", "**/*.test.ts"]
 }

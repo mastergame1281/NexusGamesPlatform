@@ -1,0 +1,356 @@
+import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Kafka, Consumer, EachMessagePayload, SASLOptions } from 'kafkajs';
+import { PrismaService } from '../../prisma/prisma.service';
+import { TrackingService } from '../../modules/tracking/tracking.service';
+import { CommissionService } from '../../modules/commission/commission.service';
+import { FraudService } from '../../modules/fraud/fraud.service';
+import {
+  PlayerRegisteredEvent,
+  WalletCreditedEvent,
+  BetPlacedEvent,
+  GameRoundCompletedEvent,
+} from './events';
+
+@Injectable()
+export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(KafkaConsumerService.name);
+  private kafka: Kafka;
+  private consumer: Consumer;
+  private isConnected = false;
+
+  private readonly TOPICS = [
+    'gammatrix.player.registered',
+    'gammatrix.wallet.credited',
+    'gammatrix.wallet.debited',
+    'game.bet.placed',
+    'game.round.completed',
+  ];
+
+  constructor(
+    private configService: ConfigService,
+    private prisma: PrismaService,
+    private trackingService: TrackingService,
+    private commissionService: CommissionService,
+    private fraudService: FraudService,
+  ) {
+    const brokers = this.configService.get<string>('KAFKA_BROKERS', 'localhost:9092').split(',');
+
+    this.kafka = new Kafka({
+      clientId: 'partner-matrix-consumer',
+      brokers,
+      ssl: this.configService.get<string>('KAFKA_SSL', 'false') === 'true',
+      sasl: this.getSaslConfig(),
+      retry: {
+        initialRetryTime: 100,
+        retries: 8,
+      },
+    });
+
+    this.consumer = this.kafka.consumer({
+      groupId: 'partner-matrix-group',
+      sessionTimeout: 30000,
+      heartbeatInterval: 3000,
+    });
+  }
+
+  private getSaslConfig(): SASLOptions | undefined {
+    const mechanism = this.configService.get<string>('KAFKA_SASL_MECHANISM');
+    const username = this.configService.get<string>('KAFKA_SASL_USERNAME');
+    const password = this.configService.get<string>('KAFKA_SASL_PASSWORD');
+
+    if (mechanism && username && password) {
+      if (mechanism === 'plain') {
+        return { mechanism: 'plain', username, password };
+      } else if (mechanism === 'scram-sha-256') {
+        return { mechanism: 'scram-sha-256', username, password };
+      } else if (mechanism === 'scram-sha-512') {
+        return { mechanism: 'scram-sha-512', username, password };
+      }
+    }
+    return undefined;
+  }
+
+  async onModuleInit() {
+    try {
+      await this.consumer.connect();
+      this.isConnected = true;
+      this.logger.log('Kafka consumer connected');
+
+      await this.consumer.subscribe({
+        topics: this.TOPICS,
+        fromBeginning: false,
+      });
+
+      await this.consumer.run({
+        eachMessage: async (payload) => {
+          await this.handleMessage(payload);
+        },
+      });
+
+      this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
+    } catch (error) {
+      this.logger.error('Failed to connect Kafka consumer', error);
+    }
+  }
+
+  async onModuleDestroy() {
+    if (this.isConnected) {
+      await this.consumer.disconnect();
+      this.logger.log('Kafka consumer disconnected');
+    }
+  }
+
+  private async handleMessage({ topic, message }: EachMessagePayload) {
+    try {
+      const value = message.value?.toString();
+      if (!value) return;
+
+      const event = JSON.parse(value);
+      this.logger.debug(`Received event from ${topic}: ${event.eventType || 'unknown'}`);
+
+      switch (topic) {
+        case 'gammatrix.player.registered':
+          await this.handlePlayerRegistered(event as PlayerRegisteredEvent);
+          break;
+        case 'gammatrix.wallet.credited':
+          await this.handleWalletCredited(event as WalletCreditedEvent);
+          break;
+        case 'game.bet.placed':
+          await this.handleBetPlaced(event as BetPlacedEvent);
+          break;
+        case 'game.round.completed':
+          await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
+          break;
+        default:
+          this.logger.debug(`No handler for topic: ${topic}`);
+      }
+    } catch (error) {
+      this.logger.error(`Error processing message from ${topic}`, error);
+    }
+  }
+
+  private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
+    const tenantId = event.tenantId;
+    if (!tenantId) {
+      this.logger.warn(`Player registration event missing tenantId for player ${event.playerId}`);
+      return;
+    }
+
+    // Try to determine affiliateId from affiliateCode if not directly provided
+    let affiliateId = event.metadata?.affiliateId;
+    const affiliateCode = event.metadata?.affiliateCode;
+    const clickId = event.metadata?.clickId;
+
+    // If we have affiliateCode but no affiliateId, look up the affiliate within tenant
+    if (!affiliateId && affiliateCode) {
+      const affiliate = await this.prisma.affiliate.findFirst({
+        where: { code: affiliateCode, tenantId },
+        select: { id: true, status: true },
+      });
+      if (affiliate && affiliate.status === 'ACTIVE') {
+        affiliateId = affiliate.id;
+        this.logger.log(`Resolved affiliate code ${affiliateCode} to ID ${affiliateId} in tenant ${tenantId}`);
+      } else if (affiliate) {
+        this.logger.warn(`Affiliate ${affiliateCode} exists but is not active (status: ${affiliate.status})`);
+        return;
+      } else {
+        this.logger.warn(`Affiliate code ${affiliateCode} not found in tenant ${tenantId}`);
+        return;
+      }
+    }
+
+    // If no affiliate attribution, check if there's a clickId to look up
+    if (!affiliateId && clickId) {
+      const click = await this.prisma.trackingClick.findUnique({
+        where: { clickId },
+        select: { affiliateId: true },
+      });
+      if (click) {
+        affiliateId = click.affiliateId;
+        this.logger.log(`Resolved clickId ${clickId} to affiliate ${affiliateId}`);
+      }
+    }
+
+    // If still no affiliateId, player registered without affiliate tracking
+    if (!affiliateId) {
+      this.logger.debug(`Player ${event.playerId} registered without affiliate tracking`);
+      return;
+    }
+
+    // Create player attribution record directly with tenant isolation
+    try {
+      await this.prisma.playerAttribution.create({
+        data: {
+          tenantId,
+          playerId: event.playerId,
+          affiliateId,
+          clickId: clickId || null,
+          attributionType: clickId ? 'LAST_CLICK' : 'DIRECT_CODE',
+          registrationDate: new Date(),
+          source: event.metadata?.source || null,
+          medium: event.metadata?.medium || null,
+          campaign: event.metadata?.campaign || null,
+          attributionChain: await this.buildAttributionChain(affiliateId),
+        },
+      });
+      this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId} in tenant ${tenantId}`);
+    } catch (error) {
+      // Attribution might already exist
+      this.logger.warn(`Failed to create attribution for player ${event.playerId}: ${error.message}`);
+      return;
+    }
+
+    // Track registration conversion if we have a clickId
+    if (clickId) {
+      await this.trackingService.trackEvent({
+        type: 'REGISTRATION',
+        tenantId,
+        affiliateId,
+        playerId: event.playerId,
+        clickId,
+        ip: event.registrationIp || '',
+        userAgent: event.metadata?.userAgent || '',
+        data: {
+          source: event.metadata?.source,
+          medium: event.metadata?.medium,
+          campaign: event.metadata?.campaign,
+        },
+      });
+    }
+
+    this.logger.log(`Tracked registration for player ${event.playerId} from affiliate ${affiliateId}`);
+
+    // Check for CPA commission on registration
+    await this.commissionService.checkCpaCommission(affiliateId, event.playerId, 'REGISTRATION');
+  }
+
+  private async buildAttributionChain(affiliateId: string): Promise<any[]> {
+    const chain: Array<{ affiliateId: string; code: string; type: string; level: number }> = [];
+    let currentId: string | null = affiliateId;
+
+    while (currentId) {
+      const result = await this.prisma.affiliate.findUnique({
+        where: { id: currentId },
+        select: { id: true, code: true, type: true, tierLevel: true, parentId: true },
+      }) as { id: string; code: string; type: string; tierLevel: number; parentId: string | null } | null;
+
+      if (!result) break;
+
+      chain.push({
+        affiliateId: result.id,
+        code: result.code,
+        type: result.type,
+        level: result.tierLevel,
+      });
+
+      currentId = result.parentId;
+    }
+
+    return chain;
+  }
+
+  private async handleWalletCredited(event: WalletCreditedEvent) {
+    if (event.type !== 'DEPOSIT') return;
+
+    // Get player attribution
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) {
+      this.logger.debug(`No attribution found for player ${event.playerId}`);
+      return;
+    }
+
+    const isFirstDeposit = !attribution.firstDepositDate;
+
+    // Track deposit
+    await this.trackingService.trackEvent({
+      type: 'DEPOSIT',
+      tenantId: attribution.tenantId,
+      affiliateId: attribution.affiliateId,
+      playerId: event.playerId,
+      clickId: '',
+      ip: '',
+      userAgent: '',
+      data: {
+        amount: event.amount,
+        currency: event.currency,
+        isFirstDeposit,
+        paymentMethod: event.metadata?.paymentMethod,
+      },
+    });
+
+    // Check for CPA with FTD requirement
+    if (isFirstDeposit) {
+      await this.commissionService.checkCpaCommission(
+        attribution.affiliateId,
+        event.playerId,
+        'FTD',
+      );
+
+      // Update first deposit date
+      await this.prisma.playerAttribution.update({
+        where: { playerId: event.playerId },
+        data: {
+          firstDepositDate: new Date(),
+          firstDepositAmount: event.amount,
+        },
+      });
+
+      this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
+    }
+  }
+
+  private async handleBetPlaced(event: BetPlacedEvent) {
+    // Get player attribution (includes tenantId for isolation)
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) return;
+
+    // Accumulate player activity for period (with tenant context)
+    await this.commissionService.accumulateActivity(
+      attribution.tenantId,
+      attribution.affiliateId,
+      event.playerId,
+      {
+        bets: event.betAmount,
+        wins: 0,
+        netRevenue: event.betAmount,
+      },
+    );
+
+    // Check for fraud patterns
+    await this.fraudService.checkBetPattern(event.playerId, {
+      betAmount: event.betAmount,
+      gameId: event.gameId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  private async handleGameRoundCompleted(event: GameRoundCompletedEvent) {
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) return;
+
+    // Calculate GGR (Gross Gaming Revenue)
+    const ggr = event.betAmount - event.winAmount;
+
+    // Update activity with actual GGR (with tenant context)
+    await this.commissionService.accumulateActivity(
+      attribution.tenantId,
+      attribution.affiliateId,
+      event.playerId,
+      {
+        bets: 0,
+        wins: event.winAmount,
+        netRevenue: ggr,
+      },
+    );
+  }
+}

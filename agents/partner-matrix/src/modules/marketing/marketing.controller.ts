@@ -1,12 +1,19 @@
-import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Req, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Request } from 'express';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { MarketingService } from './marketing.service';
 import { BannerService } from './banner.service';
 import { LandingPageService } from './landing-page.service';
 import { LinkGeneratorService } from './link-generator.service';
 
+interface AuthenticatedRequest extends Request {
+  user?: { sub: string; tenantId?: string; };
+}
+
 @ApiTags('marketing')
 @Controller('marketing')
+@UseGuards(JwtAuthGuard)
 export class MarketingController {
   constructor(
     private readonly marketingService: MarketingService,
@@ -15,36 +22,48 @@ export class MarketingController {
     private readonly linkGenerator: LinkGeneratorService,
   ) {}
 
+  private getTenantId(req: AuthenticatedRequest): string {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) throw new BadRequestException('Tenant context required');
+    return tenantId;
+  }
+
   @Get('materials/:affiliateId')
   @ApiOperation({ summary: 'Get marketing materials' })
   getMaterials(
+    @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Query('type') type?: string,
   ) {
-    return this.marketingService.getMaterials(affiliateId, type);
+    const tenantId = this.getTenantId(req);
+    return this.marketingService.getMaterials(tenantId, affiliateId, type);
   }
 
   @Post('banners')
   @ApiOperation({ summary: 'Create banner' })
-  createBanner(@Body() data: any) {
-    return this.bannerService.createBanner(data);
+  createBanner(@Req() req: AuthenticatedRequest, @Body() data: any) {
+    const tenantId = this.getTenantId(req);
+    return this.bannerService.createBanner(tenantId, data);
   }
 
   @Post('landing-pages')
   @ApiOperation({ summary: 'Create landing page' })
-  createLandingPage(@Body() data: any) {
-    return this.landingPageService.createLandingPage(data);
+  createLandingPage(@Req() req: AuthenticatedRequest, @Body() data: any) {
+    const tenantId = this.getTenantId(req);
+    return this.landingPageService.createLandingPage(tenantId, data);
   }
 
   @Post('links/generate')
   @ApiOperation({ summary: 'Generate tracking link' })
-  generateLink(@Body() data: any) {
-    return this.linkGenerator.generateTrackingUrl(data);
+  generateLink(@Req() req: AuthenticatedRequest, @Body() data: any) {
+    const tenantId = this.getTenantId(req);
+    return this.linkGenerator.generateTrackingUrl({ ...data, tenantId });
   }
 
   @Get('materials/:id/performance')
   @ApiOperation({ summary: 'Get material performance' })
-  getPerformance(@Param('id') id: string) {
-    return this.marketingService.getMaterialPerformance(id);
+  getPerformance(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.marketingService.getMaterialPerformance(tenantId, id);
   }
 }

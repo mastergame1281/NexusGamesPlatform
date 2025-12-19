@@ -38,11 +38,6 @@ Microservices-based platform with the following services:
    - Thumbnail & video generation
    - Multi-language support
 
-7. **api-gateway** (Port 3000)
-   - Unified API endpoint
-   - Rate limiting
-   - Authentication
-
 ## Tech Stack
 
 - **Runtime**: Node.js 20+
@@ -72,15 +67,27 @@ npm run seed
 npm run dev
 ```
 
-## API Gateway
+## API Access
 
-All services accessible via: `http://localhost:3000`
+**Production & Local Development:**
+All casino APIs accessed via Kong Gateway:
+- **Base URL**: `http://localhost:8000/casino/`
+- **Example**: `GET http://localhost:8000/casino/games`
 
-- `/api/games` - Game catalog
-- `/api/lobby` - Lobby management
-- `/api/sessions` - Game launching
-- `/api/free-rounds` - Free spins
-- `/api/content` - Assets
+**Routes:**
+- `/casino/games` - Game catalog
+- `/casino/lobby` - Lobby management
+- `/casino/sessions` - Game launching
+- `/casino/free-rounds` - Free spins
+- `/casino/content` - Assets
+
+**Direct Service Access (Debugging Only):**
+- Game Catalog: `http://localhost:3001`
+- Provider Integration: `http://localhost:3002`
+- Lobby Service: `http://localhost:3003`
+- Session Service: `http://localhost:3004`
+- Free Rounds: `http://localhost:3005`
+- Content Service: `http://localhost:3006`
 
 ## Development
 

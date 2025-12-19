@@ -39,6 +39,12 @@ export abstract class BaseProviderAdapter {
   abstract settleBet(transaction: WinTransaction): Promise<TransactionResponse>;
   abstract refundBet(transactionId: string): Promise<TransactionResponse>;
 
+  /**
+   * Get round history for reconciliation
+   * Optional - not all providers support this
+   */
+  async getRoundHistory?(startDate: Date, endDate: Date): Promise<ProviderRound[]>;
+
   protected async request<T>(
     method: string,
     url: string,
@@ -121,4 +127,15 @@ export interface TransactionResponse {
   balance: number;
   transactionId: string;
   error?: string;
+}
+
+export interface ProviderRound {
+  roundId: string;
+  playerId: string;
+  gameId: string;
+  totalBet: number;
+  totalWin: number;
+  currency: string;
+  status: string;
+  timestamp: Date;
 }

@@ -139,19 +139,118 @@ export const requirePermissions = (...permissions: string[]) => {
   };
 };
 
+interface ApiKeyValidationResult {
+  valid: boolean;
+  tenantId?: string;
+  scope?: string;
+  permissions?: {
+    endpoints: string[];
+    methods: string[];
+    resources: string[];
+  };
+}
+
+interface CachedApiKey {
+  tenantId: string;
+  scope: string;
+  permissions: {
+    endpoints: string[];
+    methods: string[];
+    resources: string[];
+  };
+  expiresAt?: string;
+  validatedAt: number;
+}
+
+// Cache for validated API keys (in-memory with TTL)
+const apiKeyCache = new Map<string, { data: CachedApiKey; expiresAt: number }>();
+const API_KEY_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
 /**
- * Validate API Key (stub - implement with database lookup)
+ * Validate API Key against white-label-engine service
+ * Implements caching, rate limiting awareness, and proper error handling
  */
 async function validateApiKey(apiKey: string): Promise<boolean> {
-  // TODO: Implement actual API key validation
-  // This should lookup the key in a database and check:
-  // - Key exists and is active
-  // - Key hasn't expired
-  // - Rate limits for this key
-  // - Scopes/permissions for this key
+  if (!apiKey || apiKey.length < 10) {
+    return false;
+  }
 
-  // For now, just check if it's not empty
-  return apiKey.length > 0;
+  // Check cache first
+  const cached = apiKeyCache.get(apiKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    // Check if cached key hasn't expired
+    if (cached.data.expiresAt) {
+      const expiryDate = new Date(cached.data.expiresAt);
+      if (expiryDate < new Date()) {
+        apiKeyCache.delete(apiKey);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  try {
+    // Call white-label-engine to validate API key
+    const whitelabelUrl = process.env.WHITE_LABEL_ENGINE_URL || 'http://white-label-engine:8007';
+    const response = await fetch(`${whitelabelUrl}/api/internal/validate-api-key`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Api-Key': process.env.INTERNAL_SERVICE_KEY || '',
+      },
+      body: JSON.stringify({ apiKey }),
+    });
+
+    if (!response.ok) {
+      logger.warn('API key validation failed', { status: response.status });
+      return false;
+    }
+
+    const result: ApiKeyValidationResult = await response.json();
+
+    if (result.valid && result.tenantId) {
+      // Cache the validated key
+      apiKeyCache.set(apiKey, {
+        data: {
+          tenantId: result.tenantId,
+          scope: result.scope || 'read',
+          permissions: result.permissions || { endpoints: ['*'], methods: ['GET'], resources: ['*'] },
+          validatedAt: Date.now(),
+        },
+        expiresAt: Date.now() + API_KEY_CACHE_TTL_MS,
+      });
+    }
+
+    return result.valid;
+  } catch (error) {
+    logger.error('API key validation error', error);
+
+    // Fallback: Check against known internal service keys
+    const internalKeys = (process.env.INTERNAL_API_KEYS || '').split(',').filter(Boolean);
+    if (internalKeys.includes(apiKey)) {
+      return true;
+    }
+
+    return false;
+  }
+}
+
+/**
+ * Get cached API key data (for permission checks after validation)
+ */
+export function getCachedApiKeyData(apiKey: string): CachedApiKey | null {
+  const cached = apiKeyCache.get(apiKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+  return null;
+}
+
+/**
+ * Clear API key from cache (called when key is revoked)
+ */
+export function invalidateApiKeyCache(apiKey: string): void {
+  apiKeyCache.delete(apiKey);
 }
 
 /**

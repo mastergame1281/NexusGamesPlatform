@@ -1,0 +1,135 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ScheduleModule } from '@nestjs/schedule';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { JwtModule } from '@nestjs/jwt';
+import { HttpModule } from '@nestjs/axios';
+import { APP_GUARD } from '@nestjs/core';
+
+import { KafkaModule } from './shared/kafka/kafka.module';
+import { KafkaListener } from './shared/kafka/kafka.listener';
+import { BonusModule } from './modules/bonus/bonus.module';
+import { CampaignModule } from './modules/campaign/campaign.module';
+import { WageringModule } from './modules/wagering/wagering.module';
+import { GamificationModule } from './modules/gamification/gamification.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
+import { NotificationModule } from './modules/notification/notification.module';
+import { HealthModule } from './modules/health/health.module';
+import { AbusePreventionModule } from './modules/abuse-prevention/abuse-prevention.module';
+import { AuditModule } from './modules/audit/audit.module';
+
+// Auth
+import { AuthServiceClient } from './clients/auth-service.client';
+import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
+
+// Import all entities
+import { Bonus } from './modules/bonus/entities/bonus.entity';
+import { PlayerBonus } from './modules/bonus/entities/player-bonus.entity';
+import { BonusTemplate } from './modules/bonus/entities/bonus-template.entity';
+import { Campaign } from './modules/campaign/entities/campaign.entity';
+import { CampaignVariant } from './modules/campaign/entities/campaign-variant.entity';
+import { Achievement } from './modules/gamification/entities/achievement.entity';
+import { LeaderboardEntry } from './modules/gamification/entities/leaderboard-entry.entity';
+import { Leaderboard } from './modules/gamification/entities/leaderboard.entity';
+import { PlayerAchievement } from './modules/gamification/entities/player-achievement.entity';
+import { PlayerLevel } from './modules/gamification/entities/player-level.entity';
+import { LoyaltyTier } from './modules/loyalty/entities/loyalty-tier.entity';
+import { PlayerLoyalty } from './modules/loyalty/entities/player-loyalty.entity';
+import { NotificationLog } from './modules/notification/entities/notification-log.entity';
+import { NotificationTemplate } from './modules/notification/entities/notification-template.entity';
+import { WageringTransaction } from './modules/wagering/entities/wagering-transaction.entity';
+import { AbuseFlag } from './modules/abuse-prevention/entities/abuse-flag.entity';
+import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: '.env',
+    }),
+
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get('DB_HOST', 'localhost'),
+        port: config.get('DB_PORT', 5432),
+        username: config.get('DB_USER', 'postgres'),
+        password: config.get('DB_PASSWORD'),
+        database: config.get('DB_NAME', 'bonus_engine'),
+        entities: [
+          Bonus,
+          PlayerBonus,
+          BonusTemplate,
+          Campaign,
+          CampaignVariant,
+          Achievement,
+          LeaderboardEntry,
+          Leaderboard,
+          PlayerAchievement,
+          PlayerLevel,
+          LoyaltyTier,
+          PlayerLoyalty,
+          NotificationLog,
+          NotificationTemplate,
+          WageringTransaction,
+          AbuseFlag,
+          BonusAuditLog,
+        ],
+        synchronize: config.get('NODE_ENV') !== 'production',
+        logging: config.get('NODE_ENV') === 'development',
+        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+      }),
+    }),
+
+    ScheduleModule.forRoot(),
+    EventEmitterModule.forRoot(),
+
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret-change-in-production',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    HttpModule.register({
+      timeout: 15000,
+      maxRedirects: 5,
+    }),
+
+    KafkaModule,
+    HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id
+    AbusePreventionModule,
+    BonusModule,
+    CampaignModule,
+    WageringModule,
+    GamificationModule,
+    LoyaltyModule,
+    NotificationModule,
+    AuditModule,
+  ],
+  providers: [
+    KafkaListener,
+    AuthServiceClient,
+    CircuitBreakerService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
+    },
+  ],
+})
+export class AppModule {}

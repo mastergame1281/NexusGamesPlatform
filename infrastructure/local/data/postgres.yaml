@@ -1,0 +1,34 @@
+---
+# ExternalName service to use host machine's PostgreSQL
+# For Docker Desktop Kubernetes - connects to postgres on host
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: data
+spec:
+  type: ExternalName
+  externalName: host.docker.internal
+  ports:
+  - port: 5432
+    targetPort: 5432
+---
+# ConfigMap with init script for reference (run manually on host postgres)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: data
+data:
+  init-databases.sql: |
+    -- Run this on your host PostgreSQL to create required databases
+    CREATE DATABASE IF NOT EXISTS gammatrix;
+    CREATE DATABASE IF NOT EXISTS casino;
+    CREATE DATABASE IF NOT EXISTS odds;
+    CREATE DATABASE IF NOT EXISTS bonus;
+    CREATE DATABASE IF NOT EXISTS money;
+    CREATE DATABASE IF NOT EXISTS partner;
+    CREATE DATABASE IF NOT EXISTS datahub;
+    CREATE DATABASE IF NOT EXISTS compliance;
+    CREATE DATABASE IF NOT EXISTS analytics;
+    CREATE DATABASE IF NOT EXISTS whitelabel;

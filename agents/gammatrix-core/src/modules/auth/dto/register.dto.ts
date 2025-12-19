@@ -60,4 +60,14 @@ export class RegisterDto {
   @IsString()
   @IsOptional()
   tenantId?: string;
+
+  @ApiProperty({ required: false, description: 'Affiliate referral code (from ref URL parameter)' })
+  @IsString()
+  @IsOptional()
+  affiliateCode?: string;
+
+  @ApiProperty({ required: false, description: 'Click tracking ID for affiliate attribution' })
+  @IsString()
+  @IsOptional()
+  clickId?: string;
 }

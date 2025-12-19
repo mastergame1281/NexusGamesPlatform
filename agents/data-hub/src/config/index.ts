@@ -42,7 +42,7 @@ export const config = {
   },
 
   api: {
-    port: parseInt(process.env.API_PORT || '3000'),
+    port: parseInt(process.env.PORT || process.env.API_PORT || '8007'),
     wsPort: parseInt(process.env.WS_PORT || '3001'),
     grpcPort: parseInt(process.env.GRPC_PORT || '50051'),
   },

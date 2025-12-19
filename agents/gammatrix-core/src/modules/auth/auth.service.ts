@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, Logger, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -6,72 +6,208 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Player } from '../player/entities/player.entity';
 import { Session, SessionStatus } from '../session/entities/session.entity';
+import { Admin, AdminStatus } from './entities/admin.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { AdminRegisterDto } from './dto/admin-register.dto';
+import { WalletService } from '../wallet/wallet.service';
+import { WalletType } from '../wallet/entities/wallet.entity';
+import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
+import { AuthServiceClient } from '../../clients/auth-service.client';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  private readonly useCentralizedAuth: boolean;
+
   constructor(
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
     @InjectRepository(Session)
     private sessionRepo: Repository<Session>,
+    @InjectRepository(Admin)
+    private adminRepo: Repository<Admin>,
     private jwtService: JwtService,
     private config: ConfigService,
-  ) {}
+    private walletService: WalletService,
+    @Optional() private kafkaService?: KafkaService,
+    @Optional() private authServiceClient?: AuthServiceClient,
+  ) {
+    this.useCentralizedAuth = this.config.get('USE_CENTRALIZED_AUTH', 'false') === 'true';
+    this.logger.log(`Centralized auth mode: ${this.useCentralizedAuth ? 'ENABLED' : 'DISABLED (fallback)'}`);
+  }
 
   async register(dto: RegisterDto, ip: string): Promise<Player> {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
+    // Remove affiliate fields from player entity (they're not stored in Player table)
+    const { affiliateCode, clickId, ...playerData } = dto;
+
     const player = this.playerRepo.create({
-      ...dto,
+      ...playerData,
       password: hashedPassword,
       registrationIp: ip,
       tenantId: dto.tenantId || 'default',
     });
 
-    return this.playerRepo.save(player);
+    const savedPlayer = await this.playerRepo.save(player);
+
+    // Auto-create default wallet for new player using currency from registration
+    const currency = dto.currency || 'IDR';
+    try {
+      await this.walletService.createWallet(
+        savedPlayer.id,
+        currency,
+        WalletType.REAL_MONEY,
+      );
+      this.logger.log(`Created ${currency} wallet for player ${savedPlayer.id}`);
+    } catch (error) {
+      // Log but don't fail registration if wallet creation fails
+      this.logger.error(`Failed to create wallet for player ${savedPlayer.id}: ${error.message}`);
+    }
+
+    // Emit player registered event for partner-matrix affiliate tracking and bonus-engine
+    // This will be consumed by partner-matrix to create PlayerAttribution
+    this.kafkaService?.publish(
+      KafkaTopics.PLAYER_REGISTERED,
+      {
+        eventType: 'player.registered',
+        playerId: savedPlayer.id,
+        username: savedPlayer.username,
+        email: savedPlayer.email,
+        tenantId: savedPlayer.tenantId,
+        currency,
+        registrationIp: ip,
+        timestamp: new Date(),
+        metadata: {
+          affiliateCode: affiliateCode || null,
+          clickId: clickId || null,
+        },
+      },
+      savedPlayer.id,
+    );
+
+    if (affiliateCode || clickId) {
+      this.logger.log(`Player ${savedPlayer.id} registered with affiliate code: ${affiliateCode}, clickId: ${clickId}`);
+    }
+
+    // Sync player to auth-service to ensure both DBs have same UUID
+    // This is non-blocking - registration succeeds even if sync fails
+    this.authServiceClient?.syncPlayerToAuthService({
+      id: savedPlayer.id,
+      email: savedPlayer.email,
+      username: savedPlayer.username,
+      passwordHash: hashedPassword,
+      tenantId: savedPlayer.tenantId,
+      firstName: savedPlayer.firstName,
+      lastName: savedPlayer.lastName,
+      phone: savedPlayer.phone,
+      country: savedPlayer.country,
+      currency,
+    }).catch(err => {
+      this.logger.warn(`Auth-service sync failed for player ${savedPlayer.id}: ${err.message}`);
+    });
+
+    return savedPlayer;
   }
 
   async login(dto: LoginDto, ip: string, userAgent: string) {
-    const player = await this.validatePlayer(dto.email, dto.password);
+    try {
+      this.logger.log(`Login attempt for: ${dto.email} from IP: ${ip}`);
 
-    const payload = {
-      sub: player.id,
-      email: player.email,
-      tenantId: player.tenantId,
-    };
+      // Try centralized auth first if enabled
+      if (this.useCentralizedAuth && this.authServiceClient) {
+        const authResult = await this.authServiceClient.login(dto.email, dto.password);
+        if (authResult) {
+          this.logger.log(`Login via auth-service successful for: ${dto.email}`);
 
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.config.get('JWT_REFRESH_SECRET'),
-      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
-    });
+          // Update local player stats
+          await this.playerRepo.update(authResult.user.id, {
+            lastLoginAt: new Date(),
+            lastLoginIp: ip,
+            loginCount: () => 'login_count + 1',
+          });
 
-    await this.createSession(player.id, accessToken, refreshToken, ip, userAgent);
+          // Get player details for response
+          const player = await this.playerRepo.findOne({ where: { id: authResult.user.id } });
 
-    await this.playerRepo.update(player.id, {
-      lastLoginAt: new Date(),
-      lastLoginIp: ip,
-      loginCount: () => 'login_count + 1',
-    });
+          return {
+            accessToken: authResult.accessToken,
+            refreshToken: authResult.refreshToken,
+            player: player ? {
+              id: player.id,
+              email: player.email,
+              username: player.username,
+              firstName: player.firstName,
+              lastName: player.lastName,
+            } : {
+              id: authResult.user.id,
+              email: authResult.user.email,
+              username: authResult.user.email.split('@')[0],
+            },
+          };
+        }
+        // If auth-service fails, fall through to local auth
+        this.logger.warn(`Auth-service login failed, falling back to local auth for: ${dto.email}`);
+      }
 
-    return {
-      accessToken,
-      refreshToken,
-      player: {
-        id: player.id,
+      // Local authentication (fallback or primary if centralized disabled)
+      const player = await this.validatePlayer(dto.email, dto.password);
+      this.logger.log(`Player validated locally: ${player.id}`);
+
+      const payload = {
+        sub: player.id,
         email: player.email,
-        username: player.username,
-        firstName: player.firstName,
-        lastName: player.lastName,
-      },
-    };
+        tenantId: player.tenantId,
+      };
+
+      this.logger.log('Signing access token...');
+      const accessToken = this.jwtService.sign(payload);
+
+      this.logger.log('Signing refresh token...');
+      const refreshToken = this.jwtService.sign(payload, {
+        secret: this.config.get('JWT_REFRESH_SECRET'),
+        expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
+      });
+
+      this.logger.log('Creating session...');
+      await this.createSession(player.id, accessToken, refreshToken, ip, userAgent);
+
+      this.logger.log('Updating player stats...');
+      await this.playerRepo.update(player.id, {
+        lastLoginAt: new Date(),
+        lastLoginIp: ip,
+        loginCount: () => 'login_count + 1',
+      });
+
+      const response = {
+        accessToken,
+        refreshToken,
+        player: {
+          id: player.id,
+          email: player.email,
+          username: player.username,
+          firstName: player.firstName,
+          lastName: player.lastName,
+        },
+      };
+
+      this.logger.log(`Login successful for: ${player.email}`);
+      return response;
+    } catch (error) {
+      this.logger.error(`Login failed for ${dto.email}: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
-  async validatePlayer(email: string, password: string): Promise<Player> {
+  async validatePlayer(emailOrUsername: string, password: string): Promise<Player> {
+    // Check if input looks like an email
+    const isEmail = emailOrUsername.includes('@');
+
     const player = await this.playerRepo.findOne({
-      where: { email },
+      where: isEmail
+        ? { email: emailOrUsername }
+        : { username: emailOrUsername },
       select: ['id', 'email', 'password', 'username', 'firstName', 'lastName', 'status', 'tenantId'],
     });
 
@@ -145,5 +281,119 @@ export class AuthService {
     });
 
     return this.sessionRepo.save(session);
+  }
+
+  // ==================== ADMIN AUTHENTICATION ====================
+
+  async adminRegister(dto: AdminRegisterDto): Promise<Admin> {
+    const existing = await this.adminRepo.findOne({ where: { email: dto.email } });
+    if (existing) {
+      throw new UnauthorizedException('Email already registered');
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10);
+
+    const admin = this.adminRepo.create({
+      email: dto.email,
+      password: hashedPassword,
+      name: dto.name,
+      role: dto.role,
+      permissions: dto.permissions || [],
+    });
+
+    const saved = await this.adminRepo.save(admin);
+    const { password: _, ...result } = saved;
+    return result as Admin;
+  }
+
+  async adminLogin(dto: LoginDto, ip: string, userAgent: string) {
+    const admin = await this.validateAdmin(dto.email, dto.password);
+
+    const payload = {
+      sub: admin.id,
+      email: admin.email,
+      role: admin.role,
+      permissions: admin.permissions,
+      type: 'admin',
+    };
+
+    const accessToken = this.jwtService.sign(payload);
+    const refreshToken = this.jwtService.sign(payload, {
+      secret: this.config.get('JWT_REFRESH_SECRET'),
+      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
+    });
+
+    await this.adminRepo.update(admin.id, {
+      lastLoginAt: new Date(),
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      admin: {
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role,
+        permissions: admin.permissions,
+      },
+    };
+  }
+
+  async validateAdmin(email: string, password: string): Promise<Admin> {
+    const admin = await this.adminRepo.findOne({
+      where: { email, status: AdminStatus.ACTIVE },
+      select: ['id', 'email', 'password', 'name', 'role', 'permissions', 'status'],
+    });
+
+    if (!admin) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, admin.password);
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    return admin;
+  }
+
+  async adminRefreshToken(refreshToken: string) {
+    try {
+      const payload = this.jwtService.verify(refreshToken, {
+        secret: this.config.get('JWT_REFRESH_SECRET'),
+      });
+
+      if (payload.type !== 'admin') {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      const newPayload = {
+        sub: payload.sub,
+        email: payload.email,
+        role: payload.role,
+        permissions: payload.permissions,
+        type: 'admin',
+      };
+
+      const accessToken = this.jwtService.sign(newPayload);
+
+      return { accessToken };
+    } catch (error) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+  }
+
+  async getAdminProfile(adminId: string) {
+    const admin = await this.adminRepo.findOne({
+      where: { id: adminId, status: AdminStatus.ACTIVE },
+      select: ['id', 'email', 'name', 'role', 'permissions', 'lastLoginAt', 'createdAt'],
+    });
+
+    if (!admin) {
+      throw new UnauthorizedException('Admin not found');
+    }
+
+    return admin;
   }
 }

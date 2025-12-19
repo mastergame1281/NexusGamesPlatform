@@ -6,6 +6,8 @@ describe('AffiliateService', () => {
   let service: AffiliateService;
   let prisma: PrismaService;
 
+  const TEST_TENANT_ID = 'test-tenant-id';
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -55,7 +57,7 @@ describe('AffiliateService', () => {
       jest.spyOn(prisma.affiliate, 'findFirst').mockResolvedValue(null);
       jest.spyOn(prisma.affiliate, 'create').mockResolvedValue(mockAffiliate as any);
 
-      const result = await service.create(createDto);
+      const result = await service.create(TEST_TENANT_ID, createDto);
 
       expect(result).toBeDefined();
       expect(result.companyName).toBe(createDto.companyName);
@@ -72,7 +74,7 @@ describe('AffiliateService', () => {
 
       jest.spyOn(prisma.affiliate, 'findFirst').mockResolvedValue({ id: '1' } as any);
 
-      await expect(service.create(createDto)).rejects.toThrow();
+      await expect(service.create(TEST_TENANT_ID, createDto)).rejects.toThrow();
     });
   });
 
@@ -85,7 +87,7 @@ describe('AffiliateService', () => {
 
       jest.spyOn(prisma.affiliate, 'findMany').mockResolvedValue(mockAffiliates as any);
 
-      const result = await service.findAll();
+      const result = await service.findAll(TEST_TENANT_ID);
 
       expect(result).toHaveLength(2);
       expect(result).toEqual(mockAffiliates);

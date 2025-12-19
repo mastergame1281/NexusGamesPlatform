@@ -146,9 +146,9 @@ export class AttributionService {
     return subAffiliates;
   }
 
-  async getPlayerAttribution(playerId: string) {
-    return this.prisma.playerAttribution.findUnique({
-      where: { playerId },
+  async getPlayerAttribution(tenantId: string, playerId: string) {
+    return this.prisma.playerAttribution.findFirst({
+      where: { playerId, tenantId },
       include: {
         affiliate: {
           select: {

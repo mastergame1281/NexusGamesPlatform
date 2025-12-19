@@ -1,0 +1,136 @@
+# docker-compose.optimized.yml
+# Optimized configuration using local PostgreSQL
+version: '3.9'
+
+networks:
+  nexus:
+    driver: bridge
+
+services:
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 2gb --maxmemory-policy allkeys-lru
+    ports: ["6379:6379"]
+    networks: [nexus]
+    restart: unless-stopped
+
+  # Kafka (KRaft)
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,EXTERNAL://0.0.0.0:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      CLUSTER_ID: NexusKafka
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports: ["9092:9092", "29092:29092"]
+    networks: [nexus]
+    restart: unless-stopped
+
+  # Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    depends_on: [kafka]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: nexus
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    ports: ["8080:8080"]
+    networks: [nexus]
+
+  # API Gateway
+  api-gateway:
+    image: nexusgames/api-gateway:latest
+    build: ./agents/api-gateway
+    depends_on: [redis, kafka]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/nexusgames
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      JWT_SECRET: dev-jwt
+      GAMMATRIX_URL: http://gammatrix-core:8001
+      CASINO_URL: http://casino-engine:8002
+      ODDS_URL: http://odds-matrix:8003
+      BONUS_URL: http://bonus-engine:8004
+      MONEY_URL: http://money-matrix:8005
+    ports: ["3000:3000", "4000:4000"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  # GamMatrix Core
+  gammatrix-core:
+    image: nexusgames/gammatrix-core:latest
+    build: ./agents/gammatrix-core
+    depends_on: [redis, kafka]
+    environment:
+      NODE_ENV: development
+      API_PORT: 8001
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/gammatrix
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+    ports: ["8001:8001"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./agents/gammatrix-core:/app", "/app/node_modules"]
+    command: npm run start:dev
+
+  # Casino Engine
+  casino-engine:
+    image: nexusgames/casino-engine:latest
+    build: ./agents/casino-engine
+    depends_on: [redis, kafka]
+    environment:
+      NODE_ENV: development
+      API_PORT: 8002
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/casino
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+    ports: ["8002:8002"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # Odds Matrix
+  odds-matrix:
+    image: nexusgames/odds-matrix:latest
+    build: ./agents/odds-matrix
+    environment:
+      API_PORT: 8003
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/odds
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+    ports: ["8003:8003"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # Bonus Engine
+  bonus-engine:
+    image: nexusgames/bonus-engine:latest
+    build: ./agents/bonus-engine
+    environment:
+      API_PORT: 8004
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/bonus
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+    ports: ["8004:8004"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # Money Matrix
+  money-matrix:
+    image: nexusgames/money-matrix:latest
+    build: ./agents/money-matrix
+    environment:
+      API_PORT: 8005
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/money
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+    ports: ["8005:8005"]
+    networks: [nexus]
+    extra_hosts: ["host.docker.internal:host-gateway"]

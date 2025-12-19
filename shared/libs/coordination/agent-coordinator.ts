@@ -11,6 +11,7 @@ import {
 } from './types';
 import { DependencyGraphManager } from './dependency-graph';
 import { ContractValidator } from './contract-validator';
+import { SDKGenerator, GeneratedSDK } from './sdk-generator';
 
 /**
  * Configuration for the coordinator
@@ -37,8 +38,10 @@ export class AgentCoordinator {
   private agents: Map<string, DevelopmentAgent>;
   private dependencyGraph: DependencyGraphManager;
   private contractValidator: ContractValidator;
+  private sdkGenerator: SDKGenerator;
   private communicationBus: EventEmitter;
   private contracts: Map<string, APIContract>;
+  private generatedSdks: Map<string, GeneratedSDK>;
   private config: CoordinatorConfig;
   private syncInterval?: NodeJS.Timeout;
   private healthCheckInterval?: NodeJS.Timeout;
@@ -47,8 +50,15 @@ export class AgentCoordinator {
     this.agents = new Map();
     this.dependencyGraph = new DependencyGraphManager();
     this.contractValidator = new ContractValidator();
+    this.sdkGenerator = new SDKGenerator({
+      outputDir: './generated-sdk',
+      language: 'typescript',
+      includeTypes: true,
+      includeExamples: true,
+    });
     this.communicationBus = new EventEmitter();
     this.contracts = new Map();
+    this.generatedSdks = new Map();
     this.config = config;
   }
 
@@ -434,11 +444,58 @@ export class AgentCoordinator {
   }
 
   /**
-   * Generate SDK for contract (placeholder)
+   * Generate SDK for contract
    */
-  private async generateSDK(contract: APIContract): Promise<void> {
+  private async generateSDK(contract: APIContract): Promise<GeneratedSDK> {
     console.log(`🔧 Generating SDK for contract ${contract.id}`);
-    // TODO: Implement SDK generation
+
+    try {
+      const sdk = await this.sdkGenerator.generate(contract);
+      this.generatedSdks.set(contract.id, sdk);
+
+      this.emitEvent({
+        id: this.generateId(),
+        type: CoordinationEventType.CONTRACT_UPDATED,
+        source: 'coordinator',
+        timestamp: new Date(),
+        data: {
+          contractId: contract.id,
+          sdkGenerated: true,
+          files: sdk.files.map((f) => f.name),
+        },
+      });
+
+      console.log(`✅ SDK generated for contract ${contract.id}:`, sdk.files.map((f) => f.name));
+      return sdk;
+    } catch (error) {
+      console.error(`❌ Failed to generate SDK for contract ${contract.id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get generated SDK for a contract
+   */
+  getGeneratedSDK(contractId: string): GeneratedSDK | undefined {
+    return this.generatedSdks.get(contractId);
+  }
+
+  /**
+   * Regenerate all SDKs
+   */
+  async regenerateAllSDKs(): Promise<Map<string, GeneratedSDK>> {
+    console.log('🔄 Regenerating all SDKs...');
+
+    for (const contract of this.contracts.values()) {
+      try {
+        await this.generateSDK(contract);
+      } catch (error) {
+        console.error(`Failed to regenerate SDK for ${contract.id}:`, error);
+      }
+    }
+
+    console.log(`✅ Regenerated ${this.generatedSdks.size} SDKs`);
+    return this.generatedSdks;
   }
 
   /**

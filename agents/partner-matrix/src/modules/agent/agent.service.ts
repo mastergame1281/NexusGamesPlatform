@@ -9,7 +9,7 @@ export class AgentService {
     private eventEmitter: EventEmitter2,
   ) {}
 
-  async createAgent(data: {
+  async createAgent(tenantId: string, data: {
     companyName: string;
     contactEmail: string;
     parentId?: string;
@@ -19,20 +19,22 @@ export class AgentService {
     // Create affiliate with AGENT type
     const affiliate = await this.prisma.affiliate.create({
       data: {
-        code: await this.generateAgentCode(),
+        tenantId,
+        code: await this.generateAgentCode(tenantId),
         companyName: data.companyName,
         contactEmail: data.contactEmail,
         type: data.parentId ? 'AGENT' : 'MASTER_AGENT',
         parentId: data.parentId,
         status: 'PENDING',
         kycStatus: 'NOT_STARTED',
-        tierLevel: data.parentId ? await this.calculateTierLevel(data.parentId) : 1,
+        tierLevel: data.parentId ? await this.calculateTierLevel(tenantId, data.parentId) : 1,
       },
     });
 
     // Create agent credit
     const credit = await this.prisma.agentCredit.create({
       data: {
+        tenantId,
         agentId: affiliate.id,
         creditLimit: data.creditLimit,
         usedCredit: 0,
@@ -41,14 +43,15 @@ export class AgentService {
       },
     });
 
-    await this.eventEmitter.emitAsync('agent.created', { affiliate, credit });
+    await this.eventEmitter.emitAsync('agent.created', { tenantId, affiliate, credit });
 
     return { ...affiliate, credit };
   }
 
-  async getAgents(filters?: { status?: string; parentId?: string }) {
+  async getAgents(tenantId: string, filters?: { status?: string; parentId?: string }) {
     return this.prisma.affiliate.findMany({
       where: {
+        tenantId,
         type: { in: ['AGENT', 'MASTER_AGENT'] },
         status: filters?.status as any,
         parentId: filters?.parentId,
@@ -73,9 +76,9 @@ export class AgentService {
     });
   }
 
-  async getAgent(id: string) {
-    const agent = await this.prisma.affiliate.findUnique({
-      where: { id },
+  async getAgent(tenantId: string, id: string) {
+    const agent = await this.prisma.affiliate.findFirst({
+      where: { id, tenantId },
       include: {
         agentCredit: true,
         parent: true,
@@ -98,14 +101,14 @@ export class AgentService {
     return agent;
   }
 
-  async getAgentHierarchy(agentId: string) {
-    const agent = await this.getAgent(agentId);
+  async getAgentHierarchy(tenantId: string, agentId: string) {
+    const agent = await this.getAgent(tenantId, agentId);
 
     // Get downline
-    const downline = await this.getDownline(agentId);
+    const downline = await this.getDownline(tenantId, agentId);
 
     // Get upline
-    const upline = await this.getUpline(agentId);
+    const upline = await this.getUpline(tenantId, agentId);
 
     return {
       agent,
@@ -115,11 +118,11 @@ export class AgentService {
     };
   }
 
-  private async getDownline(agentId: string, depth: number = 5): Promise<any[]> {
+  private async getDownline(tenantId: string, agentId: string, depth: number = 5): Promise<any[]> {
     if (depth === 0) return [];
 
     const children = await this.prisma.affiliate.findMany({
-      where: { parentId: agentId },
+      where: { tenantId, parentId: agentId },
       include: {
         agentCredit: true,
         _count: {
@@ -133,7 +136,7 @@ export class AgentService {
 
     const result = [];
     for (const child of children) {
-      const subChildren = await this.getDownline(child.id, depth - 1);
+      const subChildren = await this.getDownline(tenantId, child.id, depth - 1);
       result.push({
         ...child,
         children: subChildren,
@@ -143,13 +146,13 @@ export class AgentService {
     return result;
   }
 
-  private async getUpline(agentId: string): Promise<any[]> {
+  private async getUpline(tenantId: string, agentId: string): Promise<any[]> {
     const upline = [];
     let currentId: string | null = agentId;
 
     while (currentId) {
-      const agent: any = await this.prisma.affiliate.findUnique({
-        where: { id: currentId },
+      const agent: any = await this.prisma.affiliate.findFirst({
+        where: { id: currentId, tenantId },
         include: {
           parent: true,
           agentCredit: true,
@@ -182,21 +185,21 @@ export class AgentService {
     return count;
   }
 
-  private async calculateTierLevel(parentId: string): Promise<number> {
-    const parent = await this.prisma.affiliate.findUnique({
-      where: { id: parentId },
+  private async calculateTierLevel(tenantId: string, parentId: string): Promise<number> {
+    const parent = await this.prisma.affiliate.findFirst({
+      where: { id: parentId, tenantId },
     });
     return (parent?.tierLevel || 0) + 1;
   }
 
-  private async generateAgentCode(): Promise<string> {
+  private async generateAgentCode(tenantId: string): Promise<string> {
     let code: string;
     let exists = true;
 
     while (exists) {
       code = `AGT${Math.random().toString(36).substr(2, 8).toUpperCase()}`;
-      const existing = await this.prisma.affiliate.findUnique({
-        where: { code },
+      const existing = await this.prisma.affiliate.findFirst({
+        where: { code, tenantId },
       });
       exists = !!existing;
     }
@@ -204,38 +207,40 @@ export class AgentService {
     return code!;
   }
 
-  async getAgentPerformance(agentId: string, period: string) {
+  async getAgentPerformance(tenantId: string, agentId: string, period: string) {
     // Get all players attributed to this agent
     const playerCount = await this.prisma.playerAttribution.count({
-      where: { affiliateId: agentId },
+      where: { tenantId, affiliateId: agentId },
     });
 
     // Get commissions for period
     const commissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId: agentId,
         period,
       },
     });
 
     const totalCommission = commissions.reduce(
-      (sum, c) => sum + parseFloat(c.commissionAmount.toString()),
+      (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
       0,
     );
 
     // Get downline performance
-    const downline = await this.getDownline(agentId, 10);
+    const downline = await this.getDownline(tenantId, agentId, 10);
     const downlineIds = this.extractDownlineIds(downline);
 
     const downlineCommissions = await this.prisma.commission.findMany({
       where: {
+        tenantId,
         affiliateId: { in: downlineIds },
         period,
       },
     });
 
     const totalDownlineCommission = downlineCommissions.reduce(
-      (sum, c) => sum + parseFloat(c.commissionAmount.toString()),
+      (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
       0,
     );
 

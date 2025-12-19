@@ -1,13 +1,19 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BullModule } from '@nestjs/bull';
 import { ScheduleModule } from '@nestjs/schedule';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { HttpModule } from '@nestjs/axios';
+import { APP_GUARD } from '@nestjs/core';
 
 // Modules
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
 import { AgentModule } from './modules/agent/agent.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
+import { PostbackModule } from './modules/postback/postback.module';
 import { CommissionModule } from './modules/commission/commission.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
@@ -16,6 +22,17 @@ import { CommunicationModule } from './modules/communication/communication.modul
 import { FraudModule } from './modules/fraud/fraud.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { HealthModule } from './modules/health/health.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { KafkaModule } from './shared/kafka/kafka.module';
+import { InternalModule } from './modules/internal/internal.module';
+import { AuditModule } from './modules/audit/audit.module';
+
+// Auth Components
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { AuthServiceClient } from './clients/auth-service.client';
+import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
 
 @Module({
   imports: [
@@ -23,6 +40,27 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+    }),
+
+    // JWT Module
+    JwtModule.registerAsync({
+      global: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>('JWT_SECRET') || 'default-secret',
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+
+    // Passport Module
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+
+    // HTTP Module (required for AuthServiceClient)
+    HttpModule.register({
+      global: true,
+      timeout: 5000,
+      maxRedirects: 5,
     }),
 
     // Event Emitter
@@ -44,9 +82,11 @@ import { PrismaModule } from './prisma/prisma.module';
     PrismaModule,
 
     // Business Modules
+    AuthModule,
     AffiliateModule,
     AgentModule,
     TrackingModule,
+    PostbackModule,
     CommissionModule,
     MarketingModule,
     ReportingModule,
@@ -54,6 +94,25 @@ import { PrismaModule } from './prisma/prisma.module';
     CommunicationModule,
     FraudModule,
     IntegrationModule,
+    HealthModule,
+    AdminModule,
+    KafkaModule,
+    InternalModule,
+    AuditModule,
+  ],
+  providers: [
+    // Auth Infrastructure
+    AuthServiceClient,
+    CircuitBreakerService,
+    // Global Guards
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
   ],
 })
 export class AppModule {}

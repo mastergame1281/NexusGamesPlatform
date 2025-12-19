@@ -1,0 +1,220 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
+import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import {
+  createDepositEventPayload,
+  createWithdrawalEventPayload,
+  createFailedTransactionEventPayload,
+  createFraudAlertEventPayload,
+} from '@common/kafka/events';
+
+interface FraudCheckResult {
+  score: number;
+  checks?: Record<string, any>;
+  reason?: string;
+  requiresReview: boolean;
+}
+
+/**
+ * Handles post-processing of transactions including wallet operations and Kafka events
+ */
+@Injectable()
+export class TransactionPostProcessor {
+  private readonly logger = new Logger(TransactionPostProcessor.name);
+
+  constructor(
+    @InjectRepository(Transaction)
+    private readonly transactionRepo: Repository<Transaction>,
+    private readonly kafkaProducer: KafkaProducerService,
+    private readonly gammatrixClient: GammatrixCoreClient,
+  ) {}
+
+  /**
+   * Handle successful transaction - credit wallet and emit events
+   */
+  async handleSuccess(transaction: Transaction, tenantId: string): Promise<void> {
+    this.logger.log(`Handling successful ${transaction.type} transaction: ${transaction.id}`);
+
+    try {
+      const walletId = await this.resolveWalletId(transaction);
+
+      if (transaction.type === TransactionType.DEPOSIT && walletId) {
+        await this.processSuccessfulDeposit(transaction, walletId, tenantId);
+      } else if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
+        await this.processSuccessfulWithdrawal(transaction, walletId, tenantId);
+      }
+    } catch (error) {
+      this.logger.error(`Failed to handle successful transaction: ${error.message}`, error.stack);
+      // Don't throw - the payment was successful, just log the error
+    }
+  }
+
+  /**
+   * Handle failed transaction - emit events and release reserved funds if needed
+   */
+  async handleFailure(
+    transaction: Transaction,
+    tenantId: string,
+    cascadeAttempted: boolean,
+    providersAttempted: number,
+  ): Promise<void> {
+    this.logger.log(`Handling failed ${transaction.type} transaction: ${transaction.id}`);
+
+    try {
+      const walletId = transaction.metadata?.walletId;
+
+      // Emit failed transaction event
+      await this.kafkaProducer.emitTransactionFailedEvent({
+        payload: createFailedTransactionEventPayload(
+          transaction,
+          tenantId,
+          cascadeAttempted,
+          providersAttempted,
+        ),
+      });
+
+      // If withdrawal failed, release reserved funds
+      if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
+        await this.releaseWithdrawalFunds(transaction, walletId, tenantId);
+      }
+    } catch (error) {
+      this.logger.error(`Failed to handle failed transaction: ${error.message}`, error.stack);
+    }
+  }
+
+  /**
+   * Emit fraud alert event
+   */
+  async emitFraudAlert(
+    transaction: Transaction,
+    tenantId: string,
+    fraudCheck: FraudCheckResult,
+    blocked: boolean,
+  ): Promise<void> {
+    await this.kafkaProducer.emitFraudAlert({
+      payload: createFraudAlertEventPayload(
+        transaction,
+        tenantId,
+        {
+          score: fraudCheck.score,
+          checks: fraudCheck.checks || {},
+          flags: [fraudCheck.reason || (blocked ? 'fraud_check_failed' : 'requires_review')],
+          requiresReview: fraudCheck.requiresReview,
+        },
+        blocked,
+      ),
+    });
+  }
+
+  /**
+   * Emit failed transaction event for fraud
+   */
+  async emitFraudFailure(transaction: Transaction, tenantId: string): Promise<void> {
+    await this.kafkaProducer.emitTransactionFailedEvent({
+      payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
+    });
+  }
+
+  /**
+   * Emit withdrawal rejection event
+   */
+  async emitWithdrawalRejection(
+    transaction: Transaction,
+    walletId: string,
+    tenantId: string,
+  ): Promise<void> {
+    await this.kafkaProducer.emitWithdrawalEvent({
+      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'REJECTED'),
+    });
+  }
+
+  /**
+   * Check if this is the user's first successful deposit
+   */
+  async isFirstDeposit(userId: string): Promise<boolean> {
+    const count = await this.transactionRepo.count({
+      where: {
+        userId,
+        type: TransactionType.DEPOSIT,
+        status: TransactionStatus.SUCCESS,
+      },
+    });
+    return count <= 1; // Current deposit might already be counted
+  }
+
+  private async resolveWalletId(transaction: Transaction): Promise<string | null> {
+    let walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      const wallets = await this.gammatrixClient.getPlayerWallets(transaction.userId);
+      const wallet = wallets.find(
+        (w) => w.currency === transaction.currency && w.walletType === 'REAL_MONEY',
+      );
+
+      if (wallet) {
+        walletId = wallet.id;
+        transaction.metadata = { ...transaction.metadata, walletId };
+        await this.transactionRepo.save(transaction);
+      }
+    }
+
+    return walletId;
+  }
+
+  private async processSuccessfulDeposit(
+    transaction: Transaction,
+    walletId: string,
+    tenantId: string,
+  ): Promise<void> {
+    // Credit wallet in Gammatrix Core
+    await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+      transactionId: transaction.id,
+      source: 'DEPOSIT',
+      providerCode: transaction.provider?.code || 'unknown',
+      externalTransactionId: transaction.externalTransactionId,
+      description: `Deposit via ${transaction.paymentMethod}`,
+    });
+
+    this.logger.log(`Wallet ${walletId} credited with ${transaction.netAmount}`);
+
+    // Emit Kafka deposit event
+    await this.kafkaProducer.emitDepositEvent({
+      payload: createDepositEventPayload(transaction, walletId, tenantId, {
+        isFirstDeposit: await this.isFirstDeposit(transaction.userId),
+      }),
+    });
+  }
+
+  private async processSuccessfulWithdrawal(
+    transaction: Transaction,
+    walletId: string,
+    tenantId: string,
+  ): Promise<void> {
+    // For withdrawals, funds should have been reserved - now they're released
+    // The actual payout is handled by the provider
+    await this.kafkaProducer.emitWithdrawalEvent({
+      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'COMPLETED'),
+    });
+  }
+
+  private async releaseWithdrawalFunds(
+    transaction: Transaction,
+    walletId: string,
+    tenantId: string,
+  ): Promise<void> {
+    try {
+      await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+      this.logger.log(`Released reserved funds for failed withdrawal: ${transaction.id}`);
+    } catch (releaseError) {
+      this.logger.error(`Failed to release funds: ${releaseError.message}`);
+    }
+
+    // Emit withdrawal failed event
+    await this.kafkaProducer.emitWithdrawalEvent({
+      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
+    });
+  }
+}

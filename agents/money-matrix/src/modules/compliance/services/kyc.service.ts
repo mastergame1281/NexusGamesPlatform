@@ -144,7 +144,7 @@ export class KYCService {
   async isUserVerified(userId: string, level: KYCLevel = KYCLevel.BASIC): Promise<boolean> {
     const verification = await this.getUserVerification(userId);
 
-    return (
+    return !!(
       verification &&
       verification.status === KYCStatus.VERIFIED &&
       verification.level >= level &&

@@ -69,7 +69,8 @@ enum PaymentMethod {
 
 model Affiliate {
   id              String          @id @default(uuid())
-  code            String          @unique
+  tenantId        String          @map("tenant_id")  // Tenant isolation
+  code            String          // Unique per tenant (enforced by @@unique below)
   type            AffiliateType
   parentId        String?         @map("parent_id")
   parent          Affiliate?      @relation("AffiliateHierarchy", fields: [parentId], references: [id])
@@ -112,58 +113,88 @@ model Affiliate {
   payments        Payment[]
   messages        Message[]
   notifications   Notification[]
+  postbackLogs    PostbackLog[]   @relation("PostbackLogs")
 
+  @@unique([tenantId, code])  // Unique affiliate code per tenant
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, parentId])
   @@map("affiliates")
 }
 
+enum CalculationPeriod {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
 model CommissionDeal {
-  id                    String    @id @default(uuid())
-  affiliateId           String    @map("affiliate_id")
-  affiliate             Affiliate @relation(fields: [affiliateId], references: [id])
+  id                    String            @id @default(uuid())
+  tenantId              String            @map("tenant_id")  // Tenant isolation
+  affiliateId           String            @map("affiliate_id")
+  affiliate             Affiliate         @relation(fields: [affiliateId], references: [id])
 
   name                  String
-  dealType              DealType  @map("deal_type")
+  description           String?
+  dealType              DealType          @map("deal_type")
 
   // Revenue Share
-  revSharePercentage    Decimal?  @map("rev_share_percentage") @db.Decimal(5, 2)
-  tieredRates           Json?     @map("tiered_rates")
+  revSharePercentage    Decimal?          @map("rev_share_percentage") @db.Decimal(5, 2)
+  useTieredRates        Boolean           @default(false) @map("use_tiered_rates")
+  tieredRates           Json?             @map("tiered_rates")
 
   // CPA
-  cpaAmount             Decimal?  @map("cpa_amount") @db.Decimal(10, 2)
+  cpaAmount             Decimal?          @map("cpa_amount") @db.Decimal(10, 2)
+  cpaQualifyingDeposit  Decimal?          @map("cpa_qualifying_deposit") @db.Decimal(10, 2)
 
   // Hybrid
-  hybridConfig          Json?     @map("hybrid_config")
+  hybridConfig          Json?             @map("hybrid_config")
 
   // Turnover
-  turnoverPercentage    Decimal?  @map("turnover_percentage") @db.Decimal(5, 2)
+  turnoverPercentage    Decimal?          @map("turnover_percentage") @db.Decimal(5, 2)
 
   currency              String
 
+  // Calculation settings
+  calculationPeriod     CalculationPeriod @default(MONTHLY) @map("calculation_period")
+  calculationSettings   Json?             @map("calculation_settings")
+
   // Settings
-  negativeCarryover     Boolean   @default(false) @map("negative_carryover")
-  highRollerExclusion   Boolean   @default(false) @map("high_roller_exclusion")
-  highRollerThreshold   Decimal?  @map("high_roller_threshold") @db.Decimal(10, 2)
+  negativeCarryover     Boolean           @default(true) @map("negative_carryover")
+  carryoverConfig       Json?             @map("carryover_config")
+  highRollerExclusion   Boolean           @default(false) @map("high_roller_exclusion")
+  highRollerThreshold   Decimal?          @map("high_roller_threshold") @db.Decimal(10, 2)
+  highRollerConfig      Json?             @map("high_roller_config")
 
   // Product specific rates
-  productRates          Json?     @map("product_rates")
+  useProductRates       Boolean           @default(false) @map("use_product_rates")
+  productRates          Json?             @map("product_rates")
 
   // Deductions
   deductions            Json?
 
+  // General terms and conditions
+  terms                 Json?
+  notes                 String?
+
   // Validity
-  validFrom             DateTime  @map("valid_from")
-  validTo               DateTime? @map("valid_to")
+  validFrom             DateTime          @map("valid_from")
+  validTo               DateTime?         @map("valid_to")
 
-  isActive              Boolean   @default(true) @map("is_active")
+  isActive              Boolean           @default(true) @map("is_active")
 
-  createdAt             DateTime  @default(now()) @map("created_at")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
 
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
   @@map("commission_deals")
 }
 
 model TrackingClick {
   id                String    @id @default(uuid())
+  tenantId          String    @map("tenant_id")  // Tenant isolation
   clickId           String    @unique @map("click_id")
 
   affiliateId       String    @map("affiliate_id")
@@ -195,6 +226,8 @@ model TrackingClick {
   convertedAt       DateTime? @map("converted_at")
 
   @@index([clickId])
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
   @@index([affiliateId, timestamp])
   @@index([ipAddress, timestamp])
   @@map("tracking_clicks")
@@ -202,6 +235,7 @@ model TrackingClick {
 
 model TrackingImpression {
   id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")  // Tenant isolation
   affiliateId String    @map("affiliate_id")
   campaignId  String?   @map("campaign_id")
   materialId  String?   @map("material_id")
@@ -211,12 +245,15 @@ model TrackingImpression {
 
   timestamp   DateTime  @default(now())
 
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
   @@index([affiliateId, timestamp])
   @@map("tracking_impressions")
 }
 
 model PlayerAttribution {
   playerId            String    @id @map("player_id")
+  tenantId            String    @map("tenant_id")  // Tenant isolation
 
   affiliateId         String    @map("affiliate_id")
   affiliate           Affiliate @relation(fields: [affiliateId], references: [id])
@@ -226,6 +263,7 @@ model PlayerAttribution {
 
   registrationDate    DateTime  @map("registration_date")
   firstDepositDate    DateTime? @map("first_deposit_date")
+  firstDepositAmount  Decimal?  @map("first_deposit_amount") @db.Decimal(15, 2)
 
   // Sub-affiliate chain
   attributionChain    Json      @map("attribution_chain")
@@ -243,13 +281,17 @@ model PlayerAttribution {
 
   // Relations
   commissions         Commission[]
+  activities          PlayerActivity[]
 
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
   @@index([affiliateId])
   @@map("player_attribution")
 }
 
 model Commission {
   id                String           @id @default(uuid())
+  tenantId          String           @map("tenant_id")  // Tenant isolation
 
   affiliateId       String           @map("affiliate_id")
   affiliate         Affiliate        @relation(fields: [affiliateId], references: [id])
@@ -292,6 +334,10 @@ model Commission {
   createdAt         DateTime         @default(now()) @map("created_at")
   updatedAt         DateTime         @updatedAt @map("updated_at")
 
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
+  @@index([tenantId, status])
+  @@index([tenantId, period])
   @@index([affiliateId, calculationDate])
   @@index([playerId])
   @@index([status])
@@ -300,6 +346,7 @@ model Commission {
 
 model AgentCredit {
   id              String    @id @default(uuid())
+  tenantId        String    @map("tenant_id")  // Tenant isolation
 
   agentId         String    @unique @map("agent_id")
   agent           Affiliate @relation(fields: [agentId], references: [id])
@@ -319,11 +366,13 @@ model AgentCredit {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  @@index([tenantId])
   @@map("agent_credits")
 }
 
 model MarketingMaterial {
   id              String                @id @default(uuid())
+  tenantId        String                @map("tenant_id")  // Tenant isolation
 
   affiliateId     String?               @map("affiliate_id")
   affiliate       Affiliate?            @relation(fields: [affiliateId], references: [id])
@@ -353,11 +402,13 @@ model MarketingMaterial {
   createdAt       DateTime              @default(now()) @map("created_at")
   updatedAt       DateTime              @updatedAt @map("updated_at")
 
+  @@index([tenantId])
   @@map("marketing_materials")
 }
 
 model Campaign {
   id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")  // Tenant isolation
 
   affiliateId String    @map("affiliate_id")
   affiliate   Affiliate @relation(fields: [affiliateId], references: [id])
@@ -392,11 +443,14 @@ model Campaign {
   // Relations
   trackingClicks TrackingClick[]
 
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
   @@map("campaigns")
 }
 
 model Payment {
   id              String        @id @default(uuid())
+  tenantId        String        @map("tenant_id")  // Tenant isolation
 
   affiliateId     String        @map("affiliate_id")
   affiliate       Affiliate     @relation(fields: [affiliateId], references: [id])
@@ -427,12 +481,15 @@ model Payment {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
 
+  @@index([tenantId])
+  @@index([tenantId, status])
   @@index([affiliateId, status])
   @@map("payments")
 }
 
 model Message {
   id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")  // Tenant isolation
 
   senderId    String?   @map("sender_id")
   recipientId String    @map("recipient_id")
@@ -448,12 +505,14 @@ model Message {
 
   createdAt   DateTime  @default(now()) @map("created_at")
 
+  @@index([tenantId])
   @@index([recipientId, isRead])
   @@map("messages")
 }
 
 model Notification {
   id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")  // Tenant isolation
 
   affiliateId String    @map("affiliate_id")
   affiliate   Affiliate @relation(fields: [affiliateId], references: [id])
@@ -469,51 +528,175 @@ model Notification {
 
   createdAt   DateTime  @default(now()) @map("created_at")
 
+  @@index([tenantId])
   @@index([affiliateId, isRead])
   @@map("notifications")
 }
 
+enum FraudAlertStatus {
+  PENDING
+  INVESTIGATING
+  RESOLVED
+  FALSE_POSITIVE
+  ESCALATED
+}
+
+enum FraudAlertType {
+  DUPLICATE_ACCOUNT
+  SUSPICIOUS_PATTERN
+  BONUS_ABUSE
+  COLLUSION
+  VELOCITY
+  CLICK_FRAUD
+  HIGH_STAKE
+  RAPID_BETTING
+  UNUSUAL_PATTERN
+}
+
+enum FraudSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 model FraudLog {
-  id          String   @id @default(uuid())
+  id          String           @id @default(uuid())
+  tenantId    String?          @map("tenant_id")  // Tenant isolation (nullable for cross-tenant fraud)
 
   type        String
+  alertType   FraudAlertType?  @map("alert_type")
   severity    String
+  severityLevel FraudSeverity? @map("severity_level")
 
-  affiliateId String?  @map("affiliate_id")
-  playerId    String?  @map("player_id")
+  affiliateId String?          @map("affiliate_id")
+  playerId    String?          @map("player_id")
+  transactionId String?        @map("transaction_id")
 
-  ipAddress   String   @map("ip_address")
+  ipAddress   String           @map("ip_address")
 
   description String
   data        Json
 
-  actionTaken String?  @map("action_taken")
+  // Status workflow
+  status      FraudAlertStatus @default(PENDING)
+  actionTaken String?          @map("action_taken")
 
-  createdAt   DateTime @default(now()) @map("created_at")
+  // Assignment and resolution
+  assignedTo  String?          @map("assigned_to")
+  assignedAt  DateTime?        @map("assigned_at")
+  resolvedBy  String?          @map("resolved_by")
+  resolvedAt  DateTime?        @map("resolved_at")
+  resolution  String?
 
+  // Risk score (0-100)
+  riskScore   Int?             @map("risk_score")
+
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([tenantId])
   @@index([type, createdAt])
   @@index([affiliateId])
+  @@index([status])
+  @@index([severity])
+  @@index([playerId])
   @@map("fraud_logs")
 }
 
+enum AuditLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
 model AuditLog {
+  id            String      @id @default(uuid())
+  tenantId      String      @map("tenant_id")  // Tenant isolation (required for GLI-19)
+
+  action        String      // AffiliateAuditAction enum value
+  level         AuditLevel  @default(INFO)
+
+  entityType    String      @map("entity_type")
+  entityId      String      @map("entity_id")
+
+  userId        String?     @map("user_id")      // Actor performing action
+  targetUserId  String?     @map("target_user_id") // Subject of action
+  affiliateId   String?     @map("affiliate_id")
+
+  requestId     String?     @map("request_id")   // For request tracing
+  sessionId     String?     @map("session_id")
+
+  previousState Json?       @map("previous_state")
+  newState      Json?       @map("new_state")
+  metadata      Json?
+
+  ipAddress     String?     @map("ip_address")
+  userAgent     String?     @map("user_agent")
+  country       String?
+  city          String?
+
+  description   String?
+  success       Boolean     @default(true)
+
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@index([tenantId, action])
+  @@index([tenantId, affiliateId])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@index([requestId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PlayerActivity {
   id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")  // Tenant isolation
 
-  entityType  String   @map("entity_type")
-  entityId    String   @map("entity_id")
+  playerId    String   @map("player_id")
+  player      PlayerAttribution @relation(fields: [playerId], references: [playerId])
 
-  action      String
-  userId      String?  @map("user_id")
+  affiliateId String   @map("affiliate_id")
+  period      String   // YYYY-MM format
 
-  before      Json?
-  after       Json?
+  totalBets   Decimal  @default(0) @map("total_bets") @db.Decimal(15, 2)
+  totalWins   Decimal  @default(0) @map("total_wins") @db.Decimal(15, 2)
+  netRevenue  Decimal  @default(0) @map("net_revenue") @db.Decimal(15, 2)
+  betCount    Int      @default(0) @map("bet_count")
 
-  ipAddress   String?  @map("ip_address")
-  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([playerId, affiliateId, period])
+  @@index([tenantId])
+  @@index([tenantId, affiliateId, period])
+  @@index([affiliateId, period])
+  @@map("player_activities")
+}
+
+model PostbackLog {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")  // Tenant isolation
+
+  affiliateId String   @map("affiliate_id")
+  affiliate   Affiliate? @relation("PostbackLogs", fields: [affiliateId], references: [id])
+
+  event       String
+  url         String
+  status      String   // SUCCESS, FAILED, PENDING
+  statusCode  Int?     @map("status_code")
+  response    String?
+  errorMessage String? @map("error_message")
+
+  attempts    Int      @default(1)
 
   createdAt   DateTime @default(now()) @map("created_at")
 
-  @@index([entityType, entityId])
-  @@index([createdAt])
-  @@map("audit_logs")
+  @@index([tenantId])
+  @@index([affiliateId, event])
+  @@index([status, createdAt])
+  @@map("postback_logs")
 }

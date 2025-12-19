@@ -10,8 +10,24 @@ async function bootstrap() {
     new FastifyAdapter({ logger: true })
   );
 
-  app.useGlobalPipes(new ValidationPipe({ transform: true }));
-  app.enableCors();
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }));
+  app.enableCors({
+    origin: true,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Internal-Api-Key',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+    ],
+  });
 
   const config = new DocumentBuilder()
     .setTitle('Provider Integration Service')

@@ -1,0 +1,22 @@
+{
+  "name": "@nexusgames/auth-common",
+  "version": "1.0.0",
+  "description": "Shared authentication utilities for NexusGames microservices",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  },
+  "keywords": [
+    "auth",
+    "jwt",
+    "nexusgames"
+  ],
+  "author": "NexusGames",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3"
+  }
+}

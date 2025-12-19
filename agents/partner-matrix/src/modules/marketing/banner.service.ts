@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LinkGeneratorService } from './link-generator.service';
 
@@ -9,7 +9,7 @@ export class BannerService {
     private linkGenerator: LinkGeneratorService,
   ) {}
 
-  async createBanner(data: {
+  async createBanner(tenantId: string, data: {
     affiliateId: string;
     name: string;
     width: number;
@@ -17,7 +17,12 @@ export class BannerService {
     imageUrl: string;
     campaignId?: string;
   }) {
-    const trackingUrl = await this.linkGenerator.generateTrackingUrl({
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const trackingLink = await this.linkGenerator.generateTrackingUrl({
+      tenantId,
       affiliateId: data.affiliateId,
       campaignId: data.campaignId,
       materialType: 'BANNER',
@@ -25,7 +30,7 @@ export class BannerService {
 
     const embedCode = this.generateEmbedCode({
       imageUrl: data.imageUrl,
-      trackingUrl,
+      trackingUrl: trackingLink.url,
       width: data.width,
       height: data.height,
       alt: data.name,
@@ -33,10 +38,11 @@ export class BannerService {
 
     return this.prisma.marketingMaterial.create({
       data: {
+        tenantId,
         affiliateId: data.affiliateId,
         type: 'BANNER',
         name: data.name,
-        trackingUrl,
+        trackingUrl: trackingLink.url,
         embedCode,
         imageUrl: data.imageUrl,
         width: data.width,

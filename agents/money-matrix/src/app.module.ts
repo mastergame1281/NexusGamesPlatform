@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
+import { JwtModule } from '@nestjs/jwt';
 
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { ProvidersModule } from './modules/providers/providers.module';
@@ -11,6 +13,23 @@ import { FraudModule } from './modules/fraud/fraud.module';
 import { RoutingModule } from './modules/routing/routing.module';
 import { ComplianceModule } from './modules/compliance/compliance.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
+import { HealthModule } from './modules/health/health.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
+import { WalletsModule } from './modules/wallets/wallets.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { WithdrawalApprovalModule } from './modules/withdrawal-approval/withdrawal-approval.module';
+import { ProviderHealthModule } from './modules/provider-health/provider-health.module';
+import { DisputesModule } from './modules/disputes/disputes.module';
+import { PlayerLimitsModule } from './modules/player-limits/player-limits.module';
+import { AMLModule } from './modules/aml/aml.module';
+import { PaymentOrchestrationModule } from './modules/payment-orchestration/payment-orchestration.module';
+import { PCIComplianceModule } from './modules/pci-compliance/pci-compliance.module';
+import { ClientsModule } from './clients/clients.module';
+import { KafkaModule } from './common/kafka/kafka.module';
+import { ResilienceModule } from './common/resilience/resilience.module';
+import { JwtAuthGuard, RolesGuard } from './common/guards';
+import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 @Module({
   imports: [
@@ -29,7 +48,7 @@ import { ReconciliationModule } from './modules/reconciliation/reconciliation.mo
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_DATABASE'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: configService.get('NODE_ENV') === 'development',
+        synchronize: configService.get('DB_SYNC') === 'true',
         logging: configService.get('NODE_ENV') === 'development',
         ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
       }),
@@ -47,12 +66,53 @@ import { ReconciliationModule } from './modules/reconciliation/reconciliation.mo
     }),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
+    JwtModule.registerAsync({
+      global: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.get<string>('JWT_SECRET', 'default-secret-change-me'),
+        signOptions: {
+          expiresIn: configService.get<string>('JWT_EXPIRES_IN', '24h'),
+        },
+      }),
+    }),
+    ClientsModule,
+    PlayerLimitsModule,
+    KafkaModule,
+    ResilienceModule,
     TransactionsModule,
     ProvidersModule,
     FraudModule,
     RoutingModule,
     ComplianceModule,
     ReconciliationModule,
+    HealthModule,
+    WebhooksModule,
+    WalletsModule,
+    WalletModule,
+    PaymentsModule,
+    WithdrawalApprovalModule,
+    ProviderHealthModule,
+    DisputesModule,
+    AMLModule,
+    PaymentOrchestrationModule,
+    PCIComplianceModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+    // Global Tenant Validation Guard
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
+    },
   ],
 })
 export class AppModule {}

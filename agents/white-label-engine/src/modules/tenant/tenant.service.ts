@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Tenant, TenantStatus, TenantTier } from './entities/tenant.entity';
@@ -6,9 +6,24 @@ import { TenantConfig } from './entities/tenant-config.entity';
 import { TenantTheme } from './entities/tenant-theme.entity';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { TenantConfigService } from './tenant-config.service';
+import { ThemeService } from './theme.service';
+import { CurrencyService } from './currency.service';
+import { TenantDefaultsService } from './services/tenant-defaults.service';
+import { TenantProvisioningService } from './services/tenant-provisioning.service';
+
+export interface PaginatedResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
 
 @Injectable()
 export class TenantService {
+  private readonly logger = new Logger(TenantService.name);
+
   constructor(
     @InjectRepository(Tenant)
     private tenantRepository: Repository<Tenant>,
@@ -16,51 +31,34 @@ export class TenantService {
     private configRepository: Repository<TenantConfig>,
     @InjectRepository(TenantTheme)
     private themeRepository: Repository<TenantTheme>,
+    private defaultsService: TenantDefaultsService,
+    private provisioningService: TenantProvisioningService,
+    @Optional() @Inject(forwardRef(() => TenantConfigService))
+    private tenantConfigService?: TenantConfigService,
+    @Optional() @Inject(forwardRef(() => ThemeService))
+    private themeService?: ThemeService,
+    @Optional() @Inject(forwardRef(() => CurrencyService))
+    private currencyService?: CurrencyService,
   ) {}
 
   async create(createTenantDto: CreateTenantDto): Promise<Tenant> {
-    // Check for existing tenant with same slug or subdomain
-    const existing = await this.tenantRepository.findOne({
-      where: [
-        { slug: createTenantDto.slug },
-        { subdomain: createTenantDto.subdomain },
-        { ownerEmail: createTenantDto.ownerEmail },
-      ],
-    });
-
-    if (existing) {
-      if (existing.slug === createTenantDto.slug) {
-        throw new ConflictException('Slug already exists');
-      }
-      if (existing.subdomain === createTenantDto.subdomain) {
-        throw new ConflictException('Subdomain already exists');
-      }
-      if (existing.ownerEmail === createTenantDto.ownerEmail) {
-        throw new ConflictException('Owner email already has a tenant');
-      }
-    }
-
-    // Create tenant with default resource limits
-    const tenant = this.tenantRepository.create({
-      ...createTenantDto,
-      resourceLimits: createTenantDto.resourceLimits || this.getDefaultResourceLimits(createTenantDto.tier || TenantTier.FREE),
-      status: TenantStatus.PENDING,
-      isActive: false,
-    });
-
-    const savedTenant = await this.tenantRepository.save(tenant);
-
-    // Create default config
-    await this.createDefaultConfig(savedTenant.id);
-
-    // Create default theme
-    await this.createDefaultTheme(savedTenant.id, createTenantDto.name);
-
-    return savedTenant;
+    return this.provisioningService.createTenant(createTenantDto);
   }
 
-  async findAll(filters?: { status?: TenantStatus; tier?: TenantTier; search?: string }): Promise<Tenant[]> {
+  async findAll(filters?: {
+    status?: TenantStatus;
+    tier?: TenantTier;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<PaginatedResult<Tenant>> {
+    const page = Math.max(1, filters?.page || 1);
+    const limit = Math.min(100, Math.max(1, filters?.limit || 20)); // Max 100 per page
+
     const query = this.tenantRepository.createQueryBuilder('tenant');
+
+    // Filter out soft-deleted tenants
+    query.andWhere('tenant.deletedAt IS NULL');
 
     if (filters?.status) {
       query.andWhere('tenant.status = :status', { status: filters.status });
@@ -79,7 +77,19 @@ export class TenantService {
 
     query.orderBy('tenant.createdAt', 'DESC');
 
-    return query.getMany();
+    // Apply pagination
+    const [data, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findOne(id: string): Promise<Tenant> {
@@ -155,7 +165,16 @@ export class TenantService {
     tenant.status = TenantStatus.ACTIVE;
     tenant.activatedAt = new Date();
 
-    return this.tenantRepository.save(tenant);
+    const savedTenant = await this.tenantRepository.save(tenant);
+
+    await this.provisioningService.emitTenantEvent('tenant.activated', {
+      tenantId: savedTenant.id,
+      activatedAt: savedTenant.activatedAt?.toISOString(),
+      timestamp: new Date().toISOString(),
+    });
+
+    this.logger.log(`Tenant activated: ${savedTenant.id}`);
+    return savedTenant;
   }
 
   async suspend(id: string, reason?: string): Promise<Tenant> {
@@ -167,7 +186,16 @@ export class TenantService {
       tenant.metadata = { ...tenant.metadata, suspensionReason: reason };
     }
 
-    return this.tenantRepository.save(tenant);
+    const savedTenant = await this.tenantRepository.save(tenant);
+
+    await this.provisioningService.emitTenantEvent('tenant.suspended', {
+      tenantId: savedTenant.id,
+      reason: reason || 'No reason provided',
+      timestamp: new Date().toISOString(),
+    });
+
+    this.logger.log(`Tenant suspended: ${savedTenant.id} - Reason: ${reason || 'None'}`);
+    return savedTenant;
   }
 
   async delete(id: string): Promise<void> {
@@ -178,222 +206,197 @@ export class TenantService {
     tenant.status = TenantStatus.CANCELLED;
 
     await this.tenantRepository.save(tenant);
-  }
 
-  private getDefaultResourceLimits(tier: TenantTier) {
-    const limits = {
-      [TenantTier.FREE]: {
-        maxPlayers: 100,
-        maxApiCallsPerDay: 1000,
-        maxStorageMB: 100,
-        maxCustomDomains: 0,
-        maxAdminUsers: 1,
-        features: ['casino', 'kyc'],
-      },
-      [TenantTier.STARTER]: {
-        maxPlayers: 1000,
-        maxApiCallsPerDay: 10000,
-        maxStorageMB: 1000,
-        maxCustomDomains: 1,
-        maxAdminUsers: 3,
-        features: ['casino', 'sportsbook', 'kyc', 'bonusEngine'],
-      },
-      [TenantTier.PROFESSIONAL]: {
-        maxPlayers: 10000,
-        maxApiCallsPerDay: 100000,
-        maxStorageMB: 10000,
-        maxCustomDomains: 5,
-        maxAdminUsers: 10,
-        features: ['casino', 'sportsbook', 'kyc', 'bonusEngine', 'affiliates', 'loyalty'],
-      },
-      [TenantTier.ENTERPRISE]: {
-        maxPlayers: -1, // unlimited
-        maxApiCallsPerDay: -1,
-        maxStorageMB: -1,
-        maxCustomDomains: -1,
-        maxAdminUsers: -1,
-        features: ['casino', 'sportsbook', 'poker', 'kyc', 'bonusEngine', 'affiliates', 'loyalty', 'apiAccess'],
-      },
-    };
-
-    return limits[tier];
-  }
-
-  private async createDefaultConfig(tenantId: string): Promise<TenantConfig> {
-    const config = this.configRepository.create({
-      tenantId,
-      featureFlags: {
-        kyc: true,
-        multiCurrency: false,
-        bonusEngine: false,
-        sportsbook: false,
-        casino: true,
-        lottery: false,
-        poker: false,
-        liveDealer: false,
-        virtualSports: false,
-        affiliates: false,
-        loyalty: false,
-        tournaments: false,
-        socialFeatures: false,
-        mobileApp: false,
-        apiAccess: false,
-      },
-      products: [],
-      pricing: {
-        currency: 'USD',
-        commissionRate: 0,
-        minDeposit: 10,
-        maxDeposit: 10000,
-        minWithdrawal: 20,
-        maxWithdrawal: 10000,
-        withdrawalFee: 0,
-        depositFee: 0,
-      },
-      limits: {
-        dailyDepositLimit: 1000,
-        weeklyDepositLimit: 5000,
-        monthlyDepositLimit: 20000,
-        dailyWithdrawalLimit: 1000,
-        weeklyWithdrawalLimit: 5000,
-        monthlyWithdrawalLimit: 20000,
-        maxBetAmount: 1000,
-        maxWinAmount: 50000,
-      },
-      jurisdictions: {
-        allowed: [],
-        blocked: [],
-        requiresLicense: [],
-        licenses: [],
-      },
-      languages: {
-        default: 'en',
-        supported: ['en'],
-        fallback: 'en',
-      },
-      currencies: {
-        default: 'USD',
-        supported: ['USD'],
-        displayFormat: {
-          symbolPosition: 'before',
-          decimalSeparator: '.',
-          thousandsSeparator: ',',
-        },
-      },
-      paymentMethods: {
-        deposits: [],
-        withdrawals: [],
-      },
-      communication: {
-        email: {
-          fromName: '',
-          fromEmail: '',
-          replyTo: '',
-          smtp: {
-            host: '',
-            port: 587,
-            secure: false,
-            user: '',
-            password: '',
-          },
-        },
-        sms: {
-          provider: '',
-          config: {},
-        },
-        push: {
-          enabled: false,
-          config: {},
-        },
-      },
-      compliance: {
-        kycRequired: true,
-        kycThreshold: 2000,
-        amlEnabled: true,
-        responsibleGaming: {
-          selfExclusion: true,
-          depositLimits: true,
-          sessionLimits: true,
-          realityChecks: true,
-          coolingOffPeriod: true,
-        },
-        gdpr: {
-          enabled: true,
-          dataRetentionDays: 365,
-          cookieConsent: true,
-        },
-      },
-      integrations: {
-        analytics: {},
-        support: {},
-        marketing: {},
-      },
+    await this.provisioningService.emitTenantEvent('tenant.deleted', {
+      tenantId: tenant.id,
+      deletedAt: tenant.deletedAt.toISOString(),
+      timestamp: new Date().toISOString(),
     });
 
+    this.logger.log(`Tenant deleted: ${tenant.id}`);
+  }
+
+  // ==================== CONFIG OPERATIONS (delegates to TenantConfigService) ====================
+
+  async getConfig(tenantId: string): Promise<TenantConfig> {
+    if (this.tenantConfigService) {
+      return this.tenantConfigService.getConfig(tenantId);
+    }
+    // Fallback for backward compatibility
+    const config = await this.configRepository.findOne({ where: { tenantId } });
+    if (!config) {
+      throw new NotFoundException('Tenant config not found');
+    }
+    return config;
+  }
+
+  async updateConfig(tenantId: string, updateData: Partial<TenantConfig>): Promise<TenantConfig> {
+    if (this.tenantConfigService) {
+      return this.tenantConfigService.updateConfig(tenantId, updateData as any);
+    }
+    // Fallback: direct update
+    await this.findOne(tenantId);
+    let config = await this.configRepository.findOne({ where: { tenantId } });
+    if (!config) {
+      config = await this.provisioningService.createDefaultConfig(tenantId);
+    }
+    Object.assign(config, updateData);
     return this.configRepository.save(config);
   }
 
-  private async createDefaultTheme(tenantId: string, brandName: string): Promise<TenantTheme> {
-    const theme = this.themeRepository.create({
-      tenantId,
-      brandName,
-      tagline: '',
-      colors: {
-        primary: '#3b82f6',
-        primaryHover: '#2563eb',
-        secondary: '#8b5cf6',
-        accent: '#f59e0b',
-        background: '#ffffff',
-        surface: '#f3f4f6',
-        text: '#111827',
-        textSecondary: '#6b7280',
-        border: '#e5e7eb',
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#3b82f6',
-      },
-      typography: {
-        fontFamily: 'Inter, system-ui, sans-serif',
-        fontFamilyHeading: 'Inter, system-ui, sans-serif',
-        fontSize: {
-          base: '16px',
-          sm: '14px',
-          lg: '18px',
-          xl: '20px',
-        },
-        fontWeight: {
-          normal: 400,
-          medium: 500,
-          bold: 700,
-        },
-      },
-      layout: {
-        borderRadius: '8px',
-        spacing: '16px',
-        containerMaxWidth: '1280px',
-        headerHeight: '64px',
-        sidebarWidth: '256px',
-      },
-      emailTemplate: {
-        headerColor: '#3b82f6',
-        footerColor: '#111827',
-        buttonColor: '#3b82f6',
-        footerText: '',
-        socialLinks: {},
-      },
-      smsTemplate: {
-        senderName: brandName,
-        signature: '',
-      },
-      seo: {
-        title: brandName,
-        description: '',
-        keywords: [],
-        ogImage: '',
-      },
+  // ==================== BRANDING/THEME OPERATIONS (delegates to ThemeService) ====================
+
+  async getBranding(tenantId: string): Promise<TenantTheme> {
+    if (this.themeService) {
+      return this.themeService.findByTenantId(tenantId);
+    }
+    // Fallback for backward compatibility
+    const theme = await this.themeRepository.findOne({ where: { tenantId } });
+    if (!theme) {
+      throw new NotFoundException('Tenant branding not found');
+    }
+    return theme;
+  }
+
+  async updateBranding(tenantId: string, updateData: Partial<TenantTheme>): Promise<TenantTheme> {
+    if (this.themeService) {
+      return this.themeService.update(tenantId, updateData as any);
+    }
+    // Fallback: direct update
+    const tenant = await this.findOne(tenantId);
+    let theme = await this.themeRepository.findOne({ where: { tenantId } });
+    if (!theme) {
+      theme = await this.provisioningService.createDefaultTheme(tenantId, tenant.name);
+    }
+    Object.assign(theme, updateData);
+    return this.themeRepository.save(theme);
+  }
+
+  async updateBrandingLogo(tenantId: string, logoUrl: string): Promise<{ logoUrl: string }> {
+    await this.updateBranding(tenantId, { logoUrl });
+    return { logoUrl };
+  }
+
+  // ==================== CURRENCIES OPERATIONS (delegates to CurrencyService) ====================
+
+  async getCurrencies(tenantId: string): Promise<any[]> {
+    if (this.currencyService) {
+      const config = await this.currencyService.getCurrencyConfig(tenantId);
+      return config.supported.map((code) => ({
+        code,
+        symbol: config.displayFormats[code]?.symbol || code,
+        name: this.defaultsService.getCurrencyName(code),
+        exchangeRate: config.rates[code] || 1.0,
+        decimalPlaces: config.displayFormats[code]?.decimalPlaces || 2,
+        isDefault: code === config.default,
+        isActive: true,
+      }));
+    }
+    // Fallback for backward compatibility
+    const config = await this.getConfig(tenantId);
+    return config.currencies.supported.map((code) => ({
+      code,
+      symbol: (config.currencies as any).displayFormats?.[code]?.symbol || code,
+      name: this.defaultsService.getCurrencyName(code),
+      exchangeRate: (config.currencies as any).rates?.[code] || 1.0,
+      decimalPlaces: (config.currencies as any).displayFormats?.[code]?.decimalPlaces || 2,
+      isDefault: code === config.currencies.default,
+      isActive: true,
+    }));
+  }
+
+  async updateCurrencies(tenantId: string, currencies: any[]): Promise<any[]> {
+    // Use config service for updates
+    const config = await this.getConfig(tenantId);
+    const supported = currencies.filter(c => c.isActive !== false).map(c => c.code);
+    const defaultCurrency = currencies.find(c => c.isDefault)?.code || supported[0];
+    const rates: Record<string, number> = {};
+    const displayFormats: Record<string, any> = {};
+
+    currencies.forEach(c => {
+      if (c.exchangeRate) rates[c.code] = c.exchangeRate;
+      displayFormats[c.code] = {
+        symbol: c.symbol || c.code,
+        symbolPosition: 'before',
+        decimalSeparator: '.',
+        thousandsSeparator: ',',
+        decimalPlaces: c.decimalPlaces || 2,
+      };
     });
 
-    return this.themeRepository.save(theme);
+    await this.updateConfig(tenantId, {
+      currencies: { ...config.currencies, default: defaultCurrency, supported, rates, displayFormats } as any,
+    });
+
+    return this.getCurrencies(tenantId);
+  }
+
+  // ==================== TIER & USAGE OPERATIONS ====================
+
+  async upgradeTier(tenantId: string, tier: string): Promise<Tenant> {
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Validate tier
+    const validTiers = Object.values(TenantTier);
+    if (!validTiers.includes(tier as TenantTier)) {
+      throw new BadRequestException(`Invalid tier. Valid tiers: ${validTiers.join(', ')}`);
+    }
+
+    tenant.tier = tier as TenantTier;
+    tenant.updatedAt = new Date();
+
+    const savedTenant = await this.tenantRepository.save(tenant);
+
+    await this.provisioningService.emitTenantEvent('tenant.tier.upgraded', {
+      tenantId: savedTenant.id,
+      oldTier: tenant.tier,
+      newTier: tier,
+      timestamp: new Date().toISOString(),
+    });
+
+    this.logger.log(`Tenant tier upgraded: ${savedTenant.id} to ${tier}`);
+    return savedTenant;
+  }
+
+  async getUsageStats(tenantId: string, period?: string): Promise<any> {
+    // Verify tenant exists
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Return usage statistics - can be expanded later with actual metrics
+    return {
+      tenantId,
+      period: period || 'current_month',
+      apiCalls: 0,
+      activeUsers: 0,
+      storageUsed: 0,
+      lastUpdated: new Date(),
+      limits: {
+        maxPlayers: tenant.resourceLimits?.maxPlayers || 1000,
+        maxStorageMB: tenant.resourceLimits?.maxStorageMB || 1000,
+        maxApiCallsPerDay: tenant.resourceLimits?.maxApiCallsPerDay || 10000,
+      },
+    };
+  }
+
+  async getInvoices(tenantId: string): Promise<any> {
+    // Verify tenant exists
+    const tenant = await this.tenantRepository.findOne({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Return invoices - placeholder for billing integration
+    return {
+      tenantId,
+      invoices: [],
+      message: 'Billing integration pending',
+      totalInvoices: 0,
+    };
   }
 }

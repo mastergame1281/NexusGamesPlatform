@@ -53,13 +53,13 @@ export class Player {
   @Column()
   country: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   city: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   address: string;
 
-  @Column({ name: 'postal_code', nullable: true })
+  @Column({ type: 'varchar', name: 'postal_code', nullable: true })
   postalCode: string;
 
   @Column()
@@ -86,10 +86,10 @@ export class Player {
   @Column({ default: 'USD' })
   currency: string;
 
-  @Column()
+  @Column({ default: 'en' })
   locale: string;
 
-  @Column()
+  @Column({ default: 'UTC' })
   timezone: string;
 
   @Column({ type: 'jsonb', nullable: true, name: 'responsible_gaming_limits' })

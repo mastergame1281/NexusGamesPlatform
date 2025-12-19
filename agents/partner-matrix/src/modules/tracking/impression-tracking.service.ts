@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class ImpressionTrackingService {
   constructor(private prisma: PrismaService) {}
 
-  async trackImpression(data: {
+  async trackImpression(tenantId: string, data: {
     affiliateId: string;
     campaignId?: string;
     materialId?: string;
@@ -14,6 +14,7 @@ export class ImpressionTrackingService {
   }) {
     return this.prisma.trackingImpression.create({
       data: {
+        tenantId,
         affiliateId: data.affiliateId,
         campaignId: data.campaignId,
         materialId: data.materialId,
@@ -24,12 +25,14 @@ export class ImpressionTrackingService {
   }
 
   async getImpressionStats(
+    tenantId: string,
     affiliateId: string,
     startDate: Date,
     endDate: Date,
   ) {
     const total = await this.prisma.trackingImpression.count({
       where: {
+        tenantId,
         affiliateId,
         timestamp: {
           gte: startDate,
@@ -41,7 +44,8 @@ export class ImpressionTrackingService {
     const byMaterial = await this.prisma.$queryRaw`
       SELECT material_id, COUNT(*) as count
       FROM tracking_impressions
-      WHERE affiliate_id = ${affiliateId}
+      WHERE tenant_id = ${tenantId}
+        AND affiliate_id = ${affiliateId}
         AND timestamp >= ${startDate}
         AND timestamp <= ${endDate}
         AND material_id IS NOT NULL

@@ -28,6 +28,31 @@ export enum AuditAction {
   // Admin actions
   ADMIN_ACTION = 'ADMIN_ACTION',
   SYSTEM_ACTION = 'SYSTEM_ACTION',
+
+  // Responsible Gaming actions
+  ACTIVITY_STATEMENT_GENERATED = 'ACTIVITY_STATEMENT_GENERATED',
+  GAMSTOP_CHECK_PERFORMED = 'GAMSTOP_CHECK_PERFORMED',
+  GAMSTOP_CONFIG_UPDATED = 'GAMSTOP_CONFIG_UPDATED',
+  REALITY_CHECK_CREATED = 'REALITY_CHECK_CREATED',
+  REALITY_CHECK_ACKNOWLEDGED = 'REALITY_CHECK_ACKNOWLEDGED',
+  REALITY_CHECK_INTERVAL_UPDATED = 'REALITY_CHECK_INTERVAL_UPDATED',
+  SESSION_STARTED = 'SESSION_STARTED',
+  SESSION_ENDED = 'SESSION_ENDED',
+
+  // Player Limits actions (GLI-19 §2.5)
+  PLAYER_LIMIT_SET = 'PLAYER_LIMIT_SET',
+  PLAYER_LIMIT_DECREASED = 'PLAYER_LIMIT_DECREASED',
+  PLAYER_LIMIT_INCREASE_REQUESTED = 'PLAYER_LIMIT_INCREASE_REQUESTED',
+  PLAYER_LIMIT_INCREASED = 'PLAYER_LIMIT_INCREASED',
+  PLAYER_LIMIT_REQUEST_CANCELLED = 'PLAYER_LIMIT_REQUEST_CANCELLED',
+  PLAYER_LIMIT_SET_BY_ADMIN = 'PLAYER_LIMIT_SET_BY_ADMIN',
+
+  // Self-Exclusion actions (GLI-19 §2.6)
+  PLAYER_SELF_EXCLUDED = 'PLAYER_SELF_EXCLUDED',
+  SELF_EXCLUSION_REVERSAL_REQUESTED = 'SELF_EXCLUSION_REVERSAL_REQUESTED',
+  SELF_EXCLUSION_REVERSAL_APPROVED = 'SELF_EXCLUSION_REVERSAL_APPROVED',
+  SELF_EXCLUSION_REVERSAL_REJECTED = 'SELF_EXCLUSION_REVERSAL_REJECTED',
+  SELF_EXCLUSION_EXPIRED = 'SELF_EXCLUSION_EXPIRED',
 }
 
 export enum AuditLevel {
@@ -61,10 +86,10 @@ export class AuditLog {
   @Column({ name: 'entity_id' })
   entityId: string;
 
-  @Column({ name: 'player_id', nullable: true })
+  @Column({ type: 'varchar', name: 'player_id', nullable: true })
   playerId: string;
 
-  @Column({ name: 'admin_id', nullable: true })
+  @Column({ type: 'varchar', name: 'admin_id', nullable: true })
   adminId: string;
 
   @Column({ type: 'jsonb', nullable: true, name: 'old_values' })
@@ -79,10 +104,10 @@ export class AuditLog {
   @Column({ type: 'inet', nullable: true, name: 'ip_address' })
   ipAddress: string;
 
-  @Column({ name: 'user_agent', nullable: true })
+  @Column({ type: 'varchar', name: 'user_agent', nullable: true })
   userAgent: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   description: string;
 
   @CreateDateColumn({ name: 'created_at' })

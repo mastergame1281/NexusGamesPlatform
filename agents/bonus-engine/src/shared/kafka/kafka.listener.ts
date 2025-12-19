@@ -1,0 +1,244 @@
+import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { KafkaService, KafkaTopics } from './kafka.service';
+import { BonusService } from '../../modules/bonus/bonus.service';
+import { WageringService } from '../../modules/wagering/wagering.service';
+import { LoyaltyService } from '../../modules/loyalty/loyalty.service';
+import { GamificationService } from '../../modules/gamification/gamification.service';
+
+interface PlayerRegisteredEvent {
+  playerId: string;
+  email: string;
+  tenantId: string;
+  timestamp: string;
+}
+
+interface BetPlacedEvent {
+  playerId: string;
+  roundId: string;
+  betId: string;
+  amount: number;
+  currency: string;
+  gameId?: string;
+  gameCategory?: string;
+  provider?: string;
+  timestamp: string;
+}
+
+interface BetWonEvent {
+  playerId: string;
+  roundId: string;
+  betId: string;
+  winAmount: number;
+  currency: string;
+  timestamp: string;
+}
+
+interface TransactionCompletedEvent {
+  playerId: string;
+  transactionId: string;
+  type: 'DEPOSIT' | 'WITHDRAWAL' | 'BET' | 'WIN' | 'BONUS';
+  amount: number;
+  currency: string;
+  timestamp: string;
+}
+
+@Injectable()
+export class KafkaListener implements OnModuleInit {
+  private readonly logger = new Logger(KafkaListener.name);
+
+  constructor(
+    private readonly kafkaService: KafkaService,
+    private readonly bonusService: BonusService,
+    private readonly wageringService: WageringService,
+    private readonly loyaltyService: LoyaltyService,
+    private readonly gamificationService: GamificationService,
+  ) {}
+
+  async onModuleInit() {
+    this.registerHandlers();
+  }
+
+  private registerHandlers() {
+    // Handle player registration - check for welcome bonuses
+    this.kafkaService.registerHandler(
+      KafkaTopics.PLAYER_REGISTERED,
+      this.handlePlayerRegistered.bind(this),
+    );
+
+    // Handle bet placed - track wagering progress
+    this.kafkaService.registerHandler(
+      KafkaTopics.BET_PLACED,
+      this.handleBetPlaced.bind(this),
+    );
+
+    // Handle bet won - award loyalty points
+    this.kafkaService.registerHandler(
+      KafkaTopics.BET_WON,
+      this.handleBetWon.bind(this),
+    );
+
+    // Handle deposit completed - check for deposit bonuses
+    this.kafkaService.registerHandler(
+      KafkaTopics.TRANSACTION_COMPLETED,
+      this.handleTransactionCompleted.bind(this),
+    );
+  }
+
+  /**
+   * Handle new player registration
+   * - Check for auto-claim welcome bonuses
+   * - Initialize loyalty profile
+   * - Initialize gamification profile
+   */
+  private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
+    this.logger.log(`Processing player registration: ${event.playerId}`);
+
+    try {
+      // Initialize loyalty for new player
+      await this.loyaltyService.getOrCreatePlayerLoyalty(event.playerId);
+
+      // Initialize gamification level
+      await this.gamificationService.getOrCreatePlayerLevel(event.playerId);
+
+      // Check for auto-claim welcome bonuses
+      const welcomeBonuses = await this.bonusService.findAutoclaimBonuses(event.tenantId, 'WELCOME');
+      for (const bonus of welcomeBonuses) {
+        try {
+          await this.bonusService.claimBonus(event.tenantId, {
+            playerId: event.playerId,
+            bonusId: bonus.id,
+          });
+          this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${event.playerId}`);
+        } catch (error) {
+          this.logger.warn(`Failed to auto-claim bonus ${bonus.id}: ${error.message}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error(`Error handling player registration: ${error.message}`);
+    }
+  }
+
+  /**
+   * Handle bet placed
+   * - Track wagering progress for active bonuses
+   * - Award gamification points
+   */
+  private async handleBetPlaced(event: BetPlacedEvent) {
+    this.logger.debug(`Processing bet placed: ${event.betId} for player ${event.playerId}`);
+
+    try {
+      // Get game contribution percentage based on category
+      const contributionPercent = this.getGameContribution(event.gameCategory);
+
+      // Track wagering for active bonuses
+      await this.wageringService.trackWagering({
+        playerId: event.playerId,
+        betAmount: event.amount,
+        gameId: event.gameId,
+        gameCategory: event.gameCategory,
+        contributionPercent,
+      });
+
+      // Award gamification points for betting
+      await this.gamificationService.awardPoints(event.playerId, Math.floor(event.amount * 0.1), 'bet_placed');
+
+    } catch (error) {
+      this.logger.error(`Error handling bet placed: ${error.message}`);
+    }
+  }
+
+  /**
+   * Handle bet won
+   * - Award loyalty points
+   * - Check achievements
+   */
+  private async handleBetWon(event: BetWonEvent) {
+    this.logger.debug(`Processing bet won: ${event.betId} for player ${event.playerId}`);
+
+    try {
+      // Award loyalty points based on win
+      await this.loyaltyService.awardPoints(
+        event.playerId,
+        Math.floor(event.winAmount * 0.05),
+        'bet_win',
+      );
+
+      // Check achievements
+      await this.gamificationService.checkAchievementsByType(event.playerId, 'WIN', {
+        amount: event.winAmount,
+      });
+
+    } catch (error) {
+      this.logger.error(`Error handling bet won: ${error.message}`);
+    }
+  }
+
+  /**
+   * Handle transaction completed
+   * - Check for deposit bonuses
+   * - Award loyalty points for deposits
+   */
+  private async handleTransactionCompleted(event: TransactionCompletedEvent) {
+    if (event.type !== 'DEPOSIT') {
+      return; // Only process deposits
+    }
+
+    this.logger.log(`Processing deposit: ${event.transactionId} for player ${event.playerId}`);
+
+    try {
+      // Award loyalty points for deposit
+      await this.loyaltyService.awardPoints(
+        event.playerId,
+        Math.floor(event.amount * 0.1),
+        'deposit',
+      );
+
+      // Check for auto-claim deposit bonuses (tenantId may not be available in all events)
+      const tenantId = (event as any).tenantId || 'default';
+      const depositBonuses = await this.bonusService.findAutoclaimBonuses(tenantId, 'DEPOSIT');
+      for (const bonus of depositBonuses) {
+        // Check if deposit meets minimum requirement
+        if (bonus.minDeposit && event.amount < bonus.minDeposit) {
+          continue;
+        }
+
+        try {
+          await this.bonusService.claimBonus(tenantId, {
+            playerId: event.playerId,
+            bonusId: bonus.id,
+            depositAmount: event.amount,
+          });
+          this.logger.log(`Auto-claimed deposit bonus ${bonus.id} for player ${event.playerId}`);
+        } catch (error) {
+          this.logger.warn(`Failed to auto-claim deposit bonus ${bonus.id}: ${error.message}`);
+        }
+      }
+
+    } catch (error) {
+      this.logger.error(`Error handling deposit: ${error.message}`);
+    }
+  }
+
+  /**
+   * Get game contribution percentage based on category
+   */
+  private getGameContribution(gameCategory?: string): number {
+    const contributions: Record<string, number> = {
+      'slots': 100,
+      'slot': 100,
+      'table-games': 10,
+      'table_games': 10,
+      'blackjack': 10,
+      'roulette': 20,
+      'poker': 10,
+      'live-casino': 10,
+      'live_casino': 10,
+      'video-poker': 10,
+      'scratch-cards': 100,
+      'lottery': 0,
+      'sports': 0,
+    };
+
+    return contributions[gameCategory?.toLowerCase() || 'slots'] ?? 100;
+  }
+}

@@ -1,16 +1,22 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Transaction, TransactionStatus } from '../entities/transaction.entity';
-import { CreateTransactionDto, UpdateTransactionStatusDto } from '../dto/create-transaction.dto';
+import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
+import { CreateTransactionDto } from '../dto/create-transaction.dto';
 import { FraudService } from '@modules/fraud/services/fraud.service';
 import { RoutingService } from '@modules/routing/services/routing.service';
 import { ProviderService } from '@modules/providers/services/provider.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { IdempotencyService } from './idempotency.service';
+import { TransactionPostProcessor } from './transaction-post-processor.service';
+import { TransactionRefundService } from './transaction-refund.service';
 import Decimal from 'decimal.js';
 
 @Injectable()
 export class TransactionService {
+  private readonly logger = new Logger(TransactionService.name);
+
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
@@ -18,9 +24,21 @@ export class TransactionService {
     private readonly routingService: RoutingService,
     private readonly providerService: ProviderService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly gammatrixClient: GammatrixCoreClient,
+    private readonly idempotencyService: IdempotencyService,
+    private readonly postProcessor: TransactionPostProcessor,
+    private readonly refundService: TransactionRefundService,
   ) {}
 
-  async createTransaction(dto: CreateTransactionDto): Promise<Transaction> {
+  async createTransaction(dto: CreateTransactionDto, idempotencyKey?: string): Promise<Transaction> {
+    // Validate idempotency and check for duplicates
+    const { existing, idempotencyKey: effectiveIdempotencyKey } =
+      await this.idempotencyService.validateOrGetExisting(dto, idempotencyKey);
+
+    if (existing) {
+      return existing;
+    }
+
     // Calculate fees
     const fee = await this.calculateFee(dto.amount, dto.paymentMethod);
     const netAmount = new Decimal(dto.amount).minus(fee).toString();
@@ -39,6 +57,7 @@ export class TransactionService {
       deviceFingerprint: dto.deviceFingerprint,
       metadata: dto.metadata,
       status: TransactionStatus.PENDING,
+      idempotencyKey: effectiveIdempotencyKey,
     });
 
     const saved = await this.transactionRepo.save(transaction);
@@ -48,12 +67,17 @@ export class TransactionService {
     return saved;
   }
 
-  async processTransaction(transactionId: string): Promise<Transaction> {
+  async processTransaction(transactionId: string, tenantId?: string): Promise<Transaction> {
     const transaction = await this.findById(transactionId);
 
     if (transaction.status !== TransactionStatus.PENDING) {
       throw new BadRequestException('Transaction already processed');
     }
+
+    // Get tenant ID from transaction metadata or parameter
+    const effectiveTenantId = tenantId || transaction.metadata?.tenantId || 'default';
+    let cascadeAttempted = false;
+    let providersAttempted = 0;
 
     // Update status to processing
     await this.updateStatus(transactionId, TransactionStatus.PROCESSING);
@@ -65,13 +89,23 @@ export class TransactionService {
       if (!fraudCheck.passed) {
         await this.updateStatus(transactionId, TransactionStatus.FAILED);
         transaction.errorMessage = 'Failed fraud check';
+        transaction.errorCode = 'FRAUD_DETECTED';
         transaction.fraudScore = fraudCheck.score;
         transaction.isFlagged = true;
-        transaction.flaggedReason = fraudCheck.reason;
+        transaction.flaggedReason = fraudCheck.reason || 'Unknown reason';
         await this.transactionRepo.save(transaction);
+
+        // Emit fraud events using post processor
+        await this.postProcessor.emitFraudAlert(transaction, effectiveTenantId, fraudCheck, true);
+        await this.postProcessor.emitFraudFailure(transaction, effectiveTenantId);
 
         this.eventEmitter.emit('transaction.failed', transaction);
         return transaction;
+      }
+
+      // Check if fraud score requires review but passed
+      if (fraudCheck.requiresReview) {
+        await this.postProcessor.emitFraudAlert(transaction, effectiveTenantId, fraudCheck, false);
       }
 
       // Update fraud score
@@ -87,43 +121,72 @@ export class TransactionService {
 
       transaction.providerId = provider.id;
       await this.transactionRepo.save(transaction);
+      providersAttempted = 1;
 
       // 3. Process with provider
       const result = await this.providerService.processPayment(transaction, provider);
 
       if (result.success) {
-        transaction.status = TransactionStatus.SUCCESS;
-        transaction.externalTransactionId = result.externalId;
-        transaction.completedAt = new Date();
+        transaction.externalTransactionId = result.externalId || '';
+
+        // Check if this is a redirect-based payment (e.g., Pay2Local, 3DS)
+        if (result.redirectUrl) {
+          // Payment initiated but requires user action (redirect to complete)
+          transaction.status = TransactionStatus.AUTHORIZED;
+          transaction.metadata = {
+            ...transaction.metadata,
+            redirectUrl: result.redirectUrl,
+            actionType: 'redirect',
+            actionData: result.metadata,
+          };
+          this.logger.log(`Transaction ${transaction.id} requires redirect: ${result.redirectUrl}`);
+        } else {
+          // Immediate completion (no redirect required)
+          transaction.status = TransactionStatus.SUCCESS;
+          transaction.completedAt = new Date();
+        }
       } else {
         // Try cascading to next provider
+        cascadeAttempted = true;
         const cascadeResult = await this.cascadeToNextProvider(transaction);
         if (cascadeResult) {
           transaction.status = TransactionStatus.SUCCESS;
-          transaction.externalTransactionId = cascadeResult.externalId;
+          transaction.externalTransactionId = cascadeResult.externalId || '';
           transaction.completedAt = new Date();
+          providersAttempted = cascadeResult.providersAttempted || providersAttempted + 1;
         } else {
           transaction.status = TransactionStatus.FAILED;
-          transaction.errorCode = result.errorCode;
-          transaction.errorMessage = result.errorMessage;
+          transaction.errorCode = result.errorCode || 'UNKNOWN_ERROR';
+          transaction.errorMessage = result.errorMessage || 'Unknown error occurred';
         }
       }
 
       transaction.processedAt = new Date();
       const updated = await this.transactionRepo.save(transaction);
 
-      this.eventEmitter.emit(
-        transaction.status === TransactionStatus.SUCCESS
-          ? 'transaction.success'
-          : 'transaction.failed',
-        updated
-      );
+      // 4. Post-processing based on result
+      if (transaction.status === TransactionStatus.SUCCESS) {
+        await this.postProcessor.handleSuccess(updated, effectiveTenantId);
+        this.eventEmitter.emit('transaction.success', updated);
+      } else if (transaction.status === TransactionStatus.AUTHORIZED) {
+        // Redirect-based payment - don't credit wallet yet, wait for webhook
+        this.logger.log(`Transaction ${updated.id} authorized, awaiting user redirect completion`);
+        this.eventEmitter.emit('transaction.authorized', updated);
+      } else {
+        await this.postProcessor.handleFailure(updated, effectiveTenantId, cascadeAttempted, providersAttempted);
+        this.eventEmitter.emit('transaction.failed', updated);
+      }
 
       return updated;
     } catch (error) {
+      this.logger.error(`Transaction processing failed: ${error.message}`, error.stack);
+
       await this.updateStatus(transactionId, TransactionStatus.FAILED);
       transaction.errorMessage = error.message;
+      transaction.errorCode = 'PROCESSING_ERROR';
       await this.transactionRepo.save(transaction);
+
+      await this.postProcessor.handleFailure(transaction, effectiveTenantId, cascadeAttempted, providersAttempted);
 
       this.eventEmitter.emit('transaction.failed', transaction);
       throw error;
@@ -165,6 +228,17 @@ export class TransactionService {
     return transaction;
   }
 
+  async findAll(limit = 50, offset = 0): Promise<{ transactions: Transaction[]; total: number }> {
+    const [transactions, total] = await this.transactionRepo.findAndCount({
+      order: { createdAt: 'DESC' },
+      take: limit,
+      skip: offset,
+      relations: ['provider']
+    });
+
+    return { transactions, total };
+  }
+
   async findByUserId(userId: string, limit = 50): Promise<Transaction[]> {
     return this.transactionRepo.find({
       where: { userId },
@@ -200,5 +274,143 @@ export class TransactionService {
     const feeFixed = 0.30;
 
     return new Decimal(amount).times(feePercent).plus(feeFixed);
+  }
+
+  /**
+   * Refund a completed transaction (full or partial)
+   */
+  async refundTransaction(
+    transactionId: string,
+    amount?: number,
+    reason?: string,
+    tenantId?: string,
+  ): Promise<Transaction> {
+    const transaction = await this.findById(transactionId);
+    return this.refundService.refund(transaction, amount, reason, tenantId);
+  }
+
+  /**
+   * Cancel a pending transaction
+   */
+  async cancelTransaction(transactionId: string, reason?: string): Promise<Transaction> {
+    const transaction = await this.findById(transactionId);
+
+    if (transaction.status !== TransactionStatus.PENDING) {
+      throw new BadRequestException('Only pending transactions can be cancelled');
+    }
+
+    const walletId = transaction.metadata?.walletId;
+
+    // If withdrawal with reserved funds, release them
+    if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
+      try {
+        await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+        this.logger.log(`Released reserved funds for cancelled withdrawal: ${transactionId}`);
+      } catch (error) {
+        this.logger.error(`Failed to release funds on cancel: ${error.message}`);
+        // Continue with cancellation even if release fails
+      }
+    }
+
+    transaction.status = TransactionStatus.CANCELLED;
+    transaction.metadata = {
+      ...transaction.metadata,
+      cancelledAt: new Date().toISOString(),
+      cancelReason: reason || 'User requested cancellation',
+    };
+
+    const updated = await this.transactionRepo.save(transaction);
+
+    this.eventEmitter.emit('transaction.cancelled', updated);
+    this.logger.log(`Transaction ${transactionId} cancelled: ${reason || 'No reason provided'}`);
+
+    return updated;
+  }
+
+  /**
+   * Get pending withdrawals for admin approval
+   */
+  async getPendingWithdrawals(limit = 50, offset = 0) {
+    const [data, total] = await this.transactionRepo.findAndCount({
+      where: {
+        type: TransactionType.WITHDRAWAL,
+        status: TransactionStatus.PENDING,
+      },
+      order: { createdAt: 'ASC' },
+      take: limit,
+      skip: offset,
+      relations: ['provider'],
+    });
+
+    return { data, total, limit, offset };
+  }
+
+  /**
+   * Update withdrawal status (approve/reject)
+   */
+  async updateWithdrawalStatus(
+    transactionId: string,
+    status: 'APPROVED' | 'REJECTED',
+    approvedBy: string,
+    reason?: string,
+  ): Promise<Transaction> {
+    const transaction = await this.findById(transactionId);
+
+    if (transaction.type !== TransactionType.WITHDRAWAL) {
+      throw new BadRequestException('Transaction is not a withdrawal');
+    }
+
+    if (transaction.status !== TransactionStatus.PENDING) {
+      throw new BadRequestException('Only pending withdrawals can be approved/rejected');
+    }
+
+    const tenantId = transaction.metadata?.tenantId || 'default';
+    const walletId = transaction.metadata?.walletId;
+
+    if (status === 'APPROVED') {
+      // Process the withdrawal
+      transaction.status = TransactionStatus.PROCESSING;
+      transaction.metadata = {
+        ...transaction.metadata,
+        approvedBy,
+        approvedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+
+      // Trigger actual processing
+      return this.processTransaction(transactionId, tenantId);
+    } else {
+      // Reject the withdrawal - release reserved funds
+      if (walletId) {
+        try {
+          await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+          this.logger.log(`Released reserved funds for rejected withdrawal: ${transactionId}`);
+        } catch (error) {
+          this.logger.error(`Failed to release funds on rejection: ${error.message}`);
+        }
+      }
+
+      transaction.status = TransactionStatus.FAILED;
+      transaction.errorCode = 'REJECTED';
+      transaction.errorMessage = reason || 'Withdrawal rejected by admin';
+      transaction.metadata = {
+        ...transaction.metadata,
+        rejectedBy: approvedBy,
+        rejectedAt: new Date().toISOString(),
+        rejectionReason: reason,
+      };
+
+      const updated = await this.transactionRepo.save(transaction);
+
+      // Emit rejection event
+      if (walletId) {
+        await this.postProcessor.emitWithdrawalRejection(transaction, walletId, tenantId);
+      }
+
+      this.eventEmitter.emit('transaction.rejected', updated);
+      this.logger.log(`Withdrawal ${transactionId} rejected by ${approvedBy}: ${reason || 'No reason'}`);
+
+      return updated;
+    }
   }
 }

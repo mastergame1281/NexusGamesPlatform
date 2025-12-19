@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobby-service
+  namespace: applications
+  labels:
+    app: lobby-service
+    component: backend
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: lobby-service
+  template:
+    metadata:
+      labels:
+        app: lobby-service
+        component: backend
+    spec:
+      containers:
+      - name: lobby-service
+        image: nexusgamesstaging.azurecr.io/lobby-service:staging-latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3003
+          name: http
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: PORT
+          value: "3003"
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: casino-db-secret
+              key: DATABASE_URL
+        - name: DB_SSL
+          valueFrom:
+            secretKeyRef:
+              name: casino-db-secret
+              key: DB_SSL
+        - name: REDIS_URL
+          value: redis://redis.gateway:6379
+        - name: GAME_CATALOG_URL
+          value: http://game-catalog.applications:3001
+        - name: LOG_LEVEL
+          value: info
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 300m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3003
+          initialDelaySeconds: 120
+          periodSeconds: 15
+          timeoutSeconds: 10
+          failureThreshold: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3003
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 12
