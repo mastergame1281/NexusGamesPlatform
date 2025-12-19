@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    app: {{ .Release.Name }}
+data:
+  redisHost: "{{ .Values.config.redisHost }}"
+  redisPort: "{{ .Values.config.redisPort }}"
+  databaseHost: "{{ .Values.database.host }}"
+  databasePort: "{{ .Values.database.port }}"
+  databaseName: "{{ .Values.database.name }}"
+  databaseSslMode: "{{ .Values.database.sslMode }}"

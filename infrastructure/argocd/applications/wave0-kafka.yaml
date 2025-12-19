@@ -12,9 +12,12 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: HEAD
-    path: infrastructure/k8s/base/kafka
+    path: infrastructure/helm/services/kafka
+    helm:
+      valueFiles:
+        - values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: infrastructure

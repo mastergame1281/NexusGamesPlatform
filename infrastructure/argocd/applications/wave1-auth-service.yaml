@@ -7,12 +7,16 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "1"
+    # ArgoCD Image Updater annotations
+    argocd-image-updater.argoproj.io/image-list: app=nexusgamesstagingacr.azurecr.io/auth-service
+    argocd-image-updater.argoproj.io/app.update-strategy: latest
+    argocd-image-updater.argoproj.io/write-back-method: git
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: HEAD
     path: infrastructure/helm/services/auth-service
     helm:

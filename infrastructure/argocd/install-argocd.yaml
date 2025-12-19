@@ -23,11 +23,8 @@ metadata:
 data:
   # Repositories
   repositories: |
-    - url: https://github.com/nexusgames/infrastructure
-      name: nexusgames-infrastructure
-      type: git
-    - url: https://github.com/nexusgames/nexusgames
-      name: nexusgames-app
+    - url: https://github.com/hasansg1980/NexusGamesPlatform.git
+      name: nexusgames-platform
       type: git
 
   # Resource exclusions
