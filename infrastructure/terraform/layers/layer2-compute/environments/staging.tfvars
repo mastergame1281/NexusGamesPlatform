@@ -19,6 +19,10 @@ enable_acr_private_endpoint = false
 
 is_production = false
 
+# Disable features not supported in westus2 or requiring extra permissions
+enable_key_vault_secrets_provider = false
+enable_aks_role_assignments       = false
+
 tags = {
   Environment = "staging"
   CostCenter  = "development"

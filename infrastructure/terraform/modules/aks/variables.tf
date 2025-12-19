@@ -544,3 +544,13 @@ variable "enable_oidc_issuer" {
   type        = bool
   default     = true
 }
+
+# ==============================================================================
+# Role Assignments Configuration
+# ==============================================================================
+
+variable "enable_role_assignments" {
+  description = "Enable AKS role assignments (requires User Access Administrator role on SP)"
+  type        = bool
+  default     = true
+}

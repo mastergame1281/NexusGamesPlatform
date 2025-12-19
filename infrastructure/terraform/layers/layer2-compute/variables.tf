@@ -88,6 +88,18 @@ variable "is_production" {
   default     = false
 }
 
+variable "enable_key_vault_secrets_provider" {
+  description = "Enable Key Vault Secrets Provider extension (not available in all regions)"
+  type        = bool
+  default     = false
+}
+
+variable "enable_aks_role_assignments" {
+  description = "Enable AKS role assignments (requires User Access Administrator)"
+  type        = bool
+  default     = true
+}
+
 variable "tags" {
   description = "Common tags"
   type        = map(string)

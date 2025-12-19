@@ -16,6 +16,8 @@ data "azurerm_subnet" "aks" {
 }
 
 resource "azurerm_role_assignment" "aks_network_contributor" {
+  count = var.enable_role_assignments ? 1 : 0
+
   scope                = data.azurerm_subnet.aks.id
   role_definition_name = "Network Contributor"
   principal_id         = azurerm_kubernetes_cluster.main.identity[0].principal_id
@@ -28,7 +30,7 @@ resource "azurerm_role_assignment" "aks_network_contributor" {
 # ==============================================================================
 
 resource "azurerm_role_assignment" "aks_pod_subnet_network_contributor" {
-  count = var.pod_subnet_id != null ? 1 : 0
+  count = var.enable_role_assignments && var.pod_subnet_id != null ? 1 : 0
 
   scope                = var.pod_subnet_id
   role_definition_name = "Network Contributor"
@@ -56,7 +58,7 @@ resource "azurerm_role_assignment" "aks_pod_subnet_network_contributor" {
 # ==============================================================================
 
 resource "azurerm_role_assignment" "aks_private_dns_zone_contributor" {
-  count = var.enable_private_cluster && var.private_dns_zone_id != null ? 1 : 0
+  count = var.enable_role_assignments && var.enable_private_cluster && var.private_dns_zone_id != null ? 1 : 0
 
   scope                = var.private_dns_zone_id
   role_definition_name = "Private DNS Zone Contributor"
@@ -76,6 +78,8 @@ data "azurerm_resource_group" "node_rg" {
 }
 
 resource "azurerm_role_assignment" "aks_managed_identity_operator" {
+  count = var.enable_role_assignments ? 1 : 0
+
   scope                = data.azurerm_resource_group.node_rg.id
   role_definition_name = "Managed Identity Operator"
   principal_id         = azurerm_kubernetes_cluster.main.identity[0].principal_id
@@ -88,6 +92,8 @@ resource "azurerm_role_assignment" "aks_managed_identity_operator" {
 # ==============================================================================
 
 resource "azurerm_role_assignment" "aks_vm_contributor" {
+  count = var.enable_role_assignments ? 1 : 0
+
   scope                = data.azurerm_resource_group.node_rg.id
   role_definition_name = "Virtual Machine Contributor"
   principal_id         = azurerm_kubernetes_cluster.main.identity[0].principal_id
