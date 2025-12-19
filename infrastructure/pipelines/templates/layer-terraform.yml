@@ -27,7 +27,7 @@ jobs:
         displayName: 'Terraform Init'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'pscore'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
             Set-Location "${{ parameters.layerPath }}"
@@ -37,7 +37,7 @@ jobs:
         displayName: 'Terraform Plan'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'pscore'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
             Set-Location "${{ parameters.layerPath }}"
@@ -47,7 +47,7 @@ jobs:
         displayName: 'Terraform Apply'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'pscore'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
             Set-Location "${{ parameters.layerPath }}"
