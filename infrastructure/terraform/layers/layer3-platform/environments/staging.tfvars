@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer3-platform/environments/staging.tfvars
 environment  = "staging"
-location     = "eastus"
+location     = "westus2"
 project_name = "nexusgames"
 
 # Log Analytics - Cost-optimized

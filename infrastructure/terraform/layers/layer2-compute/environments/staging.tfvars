@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer2-compute/environments/staging.tfvars
 environment  = "staging"
-location     = "eastus"
+location     = "westus2"
 project_name = "nexusgames"
 
 # AKS - Cost-optimized for staging
