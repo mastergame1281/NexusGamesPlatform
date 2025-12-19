@@ -42,6 +42,9 @@ jobs:
           inlineScript: |
             Set-Location "${{ parameters.layerPath }}"
             terraform plan -var-file="environments/${{ parameters.environment }}.tfvars" -out=tfplan
+        env:
+          TF_VAR_postgres_admin_password: $(DATABASE_PASSWORD)
+          TF_VAR_redis_password: $(REDIS_PASSWORD)
 
       - task: AzureCLI@2
         displayName: 'Terraform Apply'
@@ -52,3 +55,6 @@ jobs:
           inlineScript: |
             Set-Location "${{ parameters.layerPath }}"
             terraform apply -auto-approve tfplan
+        env:
+          TF_VAR_postgres_admin_password: $(DATABASE_PASSWORD)
+          TF_VAR_redis_password: $(REDIS_PASSWORD)
