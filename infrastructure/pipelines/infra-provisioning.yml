@@ -1,24 +1,19 @@
 # infrastructure/pipelines/infra-provisioning.yml
 # GitOps-driven infrastructure provisioning pipeline
 
-trigger: none  # Manual only
-
-parameters:
-  - name: environment
-    displayName: 'Target Environment'
-    type: string
-    default: 'staging'
-    values:
-      - staging
-      - prod
+trigger:
+  branches:
+    include:
+      - infra/staging
+      - infra/prod
 
 variables:
   - group: nexusgames-common
   - name: azureSubscription
     value: 'nexusgames-azure-connection'
 
-  # Environment-specific variables based on parameter
-  - ${{ if eq(parameters.environment, 'staging') }}:
+  # Environment detection from branch
+  - ${{ if contains(variables['Build.SourceBranch'], 'infra/staging') }}:
     - name: environment
       value: 'staging'
     - name: aksResourceGroup
@@ -27,7 +22,7 @@ variables:
       value: 'nexusgames-staging-aks'
     - group: nexusgames-staging-secrets
 
-  - ${{ if eq(parameters.environment, 'prod') }}:
+  - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
     - name: environment
       value: 'prod'
     - name: aksResourceGroup
@@ -72,7 +67,7 @@ stages:
   - stage: ProductionApproval
     displayName: 'Production Approval'
     dependsOn: Validate
-    condition: and(succeeded(), eq('${{ parameters.environment }}', 'prod'))
+    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'infra/prod'))
     jobs:
       - deployment: ApproveProduction
         displayName: 'Approve Production Deployment'
@@ -90,7 +85,7 @@ stages:
                       Write-Host "PRODUCTION DEPLOYMENT APPROVED"
                       Write-Host "=========================================="
                       Write-Host ""
-                      Write-Host "Environment: ${{ parameters.environment }}"
+                      Write-Host "Environment: $(environment)"
                       Write-Host "AKS Cluster: $(aksClusterName)"
                       Write-Host "Resource Group: $(aksResourceGroup)"
                       Write-Host ""
@@ -103,9 +98,15 @@ stages:
       - Validate
       - ProductionApproval
     condition: |
-      or(
-        and(eq('${{ parameters.environment }}', 'staging'), succeeded('Validate')),
-        and(eq('${{ parameters.environment }}', 'prod'), succeeded('ProductionApproval'))
+      and(
+        succeeded('Validate'),
+        or(
+          and(
+            contains(variables['Build.SourceBranch'], 'infra/prod'),
+            succeeded('ProductionApproval')
+          ),
+          contains(variables['Build.SourceBranch'], 'infra/staging')
+        )
       )
     jobs:
       - template: templates/layer-terraform.yml
@@ -179,6 +180,6 @@ stages:
                 az aks show --resource-group $(aksResourceGroup) --name $(aksClusterName) --query "{Name:name, State:provisioningState, KubernetesVersion:kubernetesVersion}" -o table
                 Write-Host ""
                 Write-Host "Infrastructure provisioning completed successfully!"
-                Write-Host "Environment: ${{ parameters.environment }}"
+                Write-Host "Environment: $(environment)"
                 Write-Host ""
                 Write-Host "Run gitops-bootstrap pipeline to deploy ArgoCD and applications."
