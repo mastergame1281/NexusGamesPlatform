@@ -62,7 +62,7 @@ stages:
                     $changedFiles = git ls-files
                   } else {
                     Write-Host "No changes detected"
-                    echo "##vso[task.setvariable variable=servicesJson;isOutput=true][]"
+                    echo "##vso[task.setvariable variable=servicesJson;isOutput=true]{}"
                     echo "##vso[task.setvariable variable=buildAll;isOutput=true]false"
                     exit 0
                   }
@@ -118,16 +118,18 @@ stages:
                 }
 
                 # Convert to JSON for matrix strategy
+                # Azure DevOps matrix requires object format: { "key1": { "var": "val" }, "key2": { "var": "val" } }
                 if ($servicesToBuild.Count -eq 0) {
                   Write-Host "No services to build"
-                  $servicesJson = "[]"
+                  $servicesJson = "{}"
                 } else {
-                  $servicesArray = $servicesToBuild | ForEach-Object { @{ serviceName = $_ } }
-                  $servicesJson = $servicesArray | ConvertTo-Json -Compress
-                  if ($servicesArray.Count -eq 1) {
-                    # Single item needs array wrapping
-                    $servicesJson = "[$servicesJson]"
+                  $matrixObject = @{}
+                  foreach ($service in $servicesToBuild) {
+                    # Convert service name to valid matrix key (replace hyphens with underscores)
+                    $matrixKey = $service -replace '-', '_'
+                    $matrixObject[$matrixKey] = @{ serviceName = $service }
                   }
+                  $servicesJson = $matrixObject | ConvertTo-Json -Compress
                 }
 
                 Write-Host "Services JSON: $servicesJson"
@@ -140,7 +142,7 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    condition: and(succeeded(), ne(dependencies.DetectChanges.outputs['DetectServices.detectChanges.servicesJson'], '[]'))
+    condition: and(succeeded(), ne(dependencies.DetectChanges.outputs['DetectServices.detectChanges.servicesJson'], '{}'))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
