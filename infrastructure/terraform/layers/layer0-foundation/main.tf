@@ -33,7 +33,7 @@ module "networking" {
 module "key_vault" {
   source = "../../modules/key-vault"
 
-  name_prefix             = "${var.project_name}-${var.environment}"
+  name_prefix             = "${var.project_name}-${var.environment}2"
   resource_group_name     = azurerm_resource_group.main.name
   location                = azurerm_resource_group.main.location
   enable_private_endpoint = var.enable_private_endpoint

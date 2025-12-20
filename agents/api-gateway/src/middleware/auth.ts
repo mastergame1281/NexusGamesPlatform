@@ -206,7 +206,7 @@ async function validateApiKey(apiKey: string): Promise<boolean> {
       return false;
     }
 
-    const result: ApiKeyValidationResult = await response.json();
+    const result = (await response.json()) as ApiKeyValidationResult;
 
     if (result.valid && result.tenantId) {
       // Cache the validated key

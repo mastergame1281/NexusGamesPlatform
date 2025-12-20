@@ -4,7 +4,7 @@ location     = "eastus"
 project_name = "nexusgames"
 
 # AKS - Production-grade configuration
-aks_kubernetes_version  = "1.28"
+aks_kubernetes_version  = "1.32"
 aks_system_node_count   = 2
 aks_system_node_vm_size = "Standard_D4s_v3"
 aks_user_node_min_count = 2

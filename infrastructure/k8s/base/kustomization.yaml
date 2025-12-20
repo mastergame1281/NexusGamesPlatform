@@ -1,6 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+# NOTE: Application services (agents) are now deployed via ArgoCD + Helm
+# See: infrastructure/argocd/applications/ for service definitions
+# See: infrastructure/helm/nexusgames-service/ for the generic Helm chart
+
 resources:
   # Namespaces and storage
   - namespaces.yaml
@@ -23,51 +27,3 @@ resources:
 
   # Data layer
   - data/postgres-service.yaml
-
-  # Application services
-  - agents/gammatrix-deployment.yaml
-  - agents/gammatrix-service.yaml
-  - agents/gammatrix-core-configmap.yaml
-  - agents/gammatrix-core-serviceaccount.yaml
-  - agents/gammatrix-core-hpa.yaml
-  - agents/gammatrix-core-networkpolicy.yaml
-  - agents/gammatrix-core-pdb.yaml
-  - agents/odds-deployment.yaml
-  - agents/odds-service.yaml
-  - agents/bonus-deployment.yaml
-  - agents/bonus-service.yaml
-  - agents/money-deployment.yaml
-  - agents/money-service.yaml
-  - agents/money-matrix-configmap.yaml
-  - agents/money-matrix-serviceaccount.yaml
-  - agents/money-matrix-hpa.yaml
-  - agents/money-matrix-networkpolicy.yaml
-  - agents/money-matrix-pdb.yaml
-  - agents/partner-deployment.yaml
-  - agents/partner-service.yaml
-  - agents/datahub-deployment.yaml
-  - agents/datahub-service.yaml
-  - agents/compliance-deployment.yaml
-  - agents/compliance-service.yaml
-  - agents/analytics-deployment.yaml
-  - agents/analytics-service.yaml
-  - agents/whitelabel-deployment.yaml
-  - agents/whitelabel-service.yaml
-  - agents/aggregator-integration-deployment.yaml
-  - agents/aggregator-integration-service.yaml
-  # Casino-engine microservices
-  - agents/game-catalog-deployment.yaml
-  - agents/game-catalog-service.yaml
-  - agents/session-service-deployment.yaml
-  - agents/session-service-service.yaml
-  - agents/provider-integration-deployment.yaml
-  - agents/provider-integration-service.yaml
-  - agents/lobby-service-deployment.yaml
-  - agents/lobby-service-service.yaml
-  - agents/free-rounds-deployment.yaml
-  - agents/free-rounds-service.yaml
-  - agents/content-service-deployment.yaml
-  - agents/content-service-service.yaml
-  # Notification gateway
-  - agents/notification-gateway/deployment.yaml
-  - agents/notification-gateway/kong-route.yaml

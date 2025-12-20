@@ -38,8 +38,8 @@ variable "location" {
   type        = string
 
   validation {
-    condition     = contains(["southeastasia", "eastus", "westeurope"], var.location)
-    error_message = "Location must be one of: southeastasia, eastus, westeurope"
+    condition     = contains(["southeastasia", "eastus", "westeurope", "westus2"], var.location)
+    error_message = "Location must be one of: southeastasia, eastus, westeurope, westus2"
   }
 }
 

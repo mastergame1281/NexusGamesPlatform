@@ -27,31 +27,34 @@ jobs:
         displayName: 'Terraform Init'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'bash'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
-            cd ${{ parameters.layerPath }}
-            terraform init \
-              -backend-config="key=${{ parameters.environment }}/${{ parameters.layerName }}.tfstate"
+            Set-Location "${{ parameters.layerPath }}"
+            terraform init -backend-config="key=${{ parameters.environment }}/${{ parameters.layerName }}.tfstate"
 
       - task: AzureCLI@2
         displayName: 'Terraform Plan'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'bash'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
-            cd ${{ parameters.layerPath }}
-            terraform plan \
-              -var-file="environments/${{ parameters.environment }}.tfvars" \
-              -out=tfplan
+            Set-Location "${{ parameters.layerPath }}"
+            terraform plan -var-file="environments/${{ parameters.environment }}.tfvars" -out=tfplan
+        env:
+          TF_VAR_postgres_admin_password: $(DATABASE_PASSWORD)
+          TF_VAR_redis_password: $(REDIS_PASSWORD)
 
       - task: AzureCLI@2
         displayName: 'Terraform Apply'
         inputs:
           azureSubscription: ${{ parameters.azureSubscription }}
-          scriptType: 'bash'
+          scriptType: 'ps'
           scriptLocation: 'inlineScript'
           inlineScript: |
-            cd ${{ parameters.layerPath }}
+            Set-Location "${{ parameters.layerPath }}"
             terraform apply -auto-approve tfplan
+        env:
+          TF_VAR_postgres_admin_password: $(DATABASE_PASSWORD)
+          TF_VAR_redis_password: $(REDIS_PASSWORD)

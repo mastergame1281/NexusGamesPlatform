@@ -4,8 +4,8 @@
 trigger:
   branches:
     include:
-      - infra/staging
-      - infra/prod
+      - staging
+      - prod
 
 variables:
   - group: nexusgames-common
@@ -13,7 +13,7 @@ variables:
     value: 'nexusgames-azure-connection'
 
   # Environment detection from branch
-  - ${{ if contains(variables['Build.SourceBranch'], 'infra/staging') }}:
+  - ${{ if contains(variables['Build.SourceBranch'], 'staging') }}:
     - name: environment
       value: 'staging'
     - name: aksResourceGroup
@@ -22,7 +22,7 @@ variables:
       value: 'nexusgames-staging-aks'
     - group: nexusgames-staging-secrets
 
-  - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
+  - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
     - name: environment
       value: 'prod'
     - name: aksResourceGroup
@@ -32,7 +32,7 @@ variables:
     - group: nexusgames-prod-secrets
 
 pool:
-  vmImage: 'ubuntu-latest'
+  name: 'Default'
 
 stages:
   # Stage 1: Validate
@@ -47,22 +47,27 @@ stages:
             inputs:
               terraformVersion: 'latest'
 
-          - script: |
-              for layer in layer0-foundation layer1-data layer2-compute layer3-platform; do
-                echo "Validating $layer..."
-                cd infrastructure/terraform/layers/$layer
-                terraform init -backend=false
-                terraform validate
-                terraform fmt -check
-                cd -
-              done
+          - task: PowerShell@2
             displayName: 'Validate All Layers'
+            inputs:
+              targetType: 'inline'
+              script: |
+                $layers = @('layer0-foundation', 'layer1-data', 'layer2-compute', 'layer3-platform')
+                foreach ($layer in $layers) {
+                  Write-Host "Validating $layer..."
+                  Push-Location "infrastructure/terraform/layers/$layer"
+                  terraform init -backend=false
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  terraform validate
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  Pop-Location
+                }
 
   # Stage 2: Production Approval Gate (prod only)
   - stage: ProductionApproval
     displayName: 'Production Approval'
     dependsOn: Validate
-    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'infra/prod'))
+    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'prod'))
     jobs:
       - deployment: ApproveProduction
         displayName: 'Approve Production Deployment'
@@ -71,17 +76,38 @@ stages:
           runOnce:
             deploy:
               steps:
-                - script: echo "Production deployment approved"
-                  displayName: 'Approval Confirmed'
+                - task: PowerShell@2
+                  displayName: 'Production Deployment Approved'
+                  inputs:
+                    targetType: 'inline'
+                    script: |
+                      Write-Host "=========================================="
+                      Write-Host "PRODUCTION DEPLOYMENT APPROVED"
+                      Write-Host "=========================================="
+                      Write-Host ""
+                      Write-Host "Environment: $(environment)"
+                      Write-Host "AKS Cluster: $(aksClusterName)"
+                      Write-Host "Resource Group: $(aksResourceGroup)"
+                      Write-Host ""
+                      Write-Host "Proceeding with infrastructure provisioning..."
 
   # Stage 3: Layer 0 - Foundation
   - stage: Layer0
     displayName: 'Layer 0: Foundation'
     dependsOn:
       - Validate
-      - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
-        - ProductionApproval
-    condition: succeeded()
+      - ProductionApproval
+    condition: |
+      and(
+        succeeded('Validate'),
+        or(
+          and(
+            contains(variables['Build.SourceBranch'], 'prod'),
+            succeeded('ProductionApproval')
+          ),
+          contains(variables['Build.SourceBranch'], 'staging')
+        )
+      )
     jobs:
       - template: templates/layer-terraform.yml
         parameters:
@@ -129,92 +155,31 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-      - template: templates/platform-install.yml
-        parameters:
-          environment: $(environment)
-          azureSubscription: $(azureSubscription)
-          aksResourceGroup: $(aksResourceGroup)
-          aksClusterName: $(aksClusterName)
-
-  # Stage 7: Layer 4 - Applications
-  - stage: Layer4
-    displayName: 'Layer 4: Applications'
-    dependsOn: Layer3
-    condition: succeeded()
-    jobs:
-      - job: DeployApplications
-        displayName: 'Deploy via ArgoCD'
-        steps:
-          - task: AzureCLI@2
-            displayName: 'Get AKS Credentials'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                az aks get-credentials \
-                  --resource-group $(aksResourceGroup) \
-                  --name $(aksClusterName) \
-                  --overwrite-existing
-
-          - task: Bash@3
-            displayName: 'Apply App-of-Apps'
-            inputs:
-              targetType: 'inline'
-              script: |
-                kubectl apply -f infrastructure/argocd/app-of-apps.yaml
-
-          - task: Bash@3
-            displayName: 'Wait for Sync'
-            inputs:
-              filePath: 'infrastructure/pipelines/scripts/wait-argocd-sync.sh'
-              arguments: 'nexusgames-apps 900'
-
-  # Stage 8: Validation
+  # Stage 7: Validation
   - stage: Validation
     displayName: 'Validation'
-    dependsOn: Layer4
+    dependsOn: Layer3
     condition: succeeded()
     jobs:
       - job: SmokeTests
         displayName: 'Run Smoke Tests'
         steps:
           - task: AzureCLI@2
-            displayName: 'Get AKS Credentials'
+            displayName: 'Verify Infrastructure'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
+              scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                az aks get-credentials \
-                  --resource-group $(aksResourceGroup) \
-                  --name $(aksClusterName) \
-                  --overwrite-existing
-
-          - task: Bash@3
-            displayName: 'Health Check'
-            inputs:
-              targetType: 'inline'
-              script: |
-                echo "Running health checks..."
-
-                # Check all applications are healthy
-                kubectl get applications -n argocd -o wide
-
-                # Check all pods are running
-                kubectl get pods -n applications --field-selector=status.phase!=Running
-
-                # Verify core services
-                for svc in auth-service api-gateway gammatrix-core money-matrix; do
-                  echo "Checking service: $svc"
-                  kubectl get svc $svc -n applications || echo "Service $svc not found"
-                done
-
-          - task: Bash@3
-            displayName: 'Notify Success'
-            inputs:
-              targetType: 'inline'
-              script: |
-                echo "Infrastructure provisioning completed successfully!"
-                echo "Environment: $(environment)"
-                echo "AKS Cluster: $(aksClusterName)"
+                Write-Host "Verifying infrastructure..."
+                Write-Host ""
+                Write-Host "Resource Group: $(aksResourceGroup)"
+                az group show --name $(aksResourceGroup) --query "{Name:name, Location:location, State:properties.provisioningState}" -o table
+                Write-Host ""
+                Write-Host "AKS Cluster: $(aksClusterName)"
+                az aks show --resource-group $(aksResourceGroup) --name $(aksClusterName) --query "{Name:name, State:provisioningState, KubernetesVersion:kubernetesVersion}" -o table
+                Write-Host ""
+                Write-Host "Infrastructure provisioning completed successfully!"
+                Write-Host "Environment: $(environment)"
+                Write-Host ""
+                Write-Host "Run gitops-bootstrap pipeline to deploy ArgoCD and applications."

@@ -1,4 +1,4 @@
----
+# infrastructure/argocd/applications/gammatrix-prod.yaml
 # GamMatrix Core Production Application
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -8,32 +8,33 @@ metadata:
   labels:
     app: gammatrix-core
     environment: production
-  # Finalizer ensures proper cleanup
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd-image-updater.argoproj.io/image-list: app=nexusgamesprodacr.azurecr.io/gammatrix-core
+    argocd-image-updater.argoproj.io/app.update-strategy: latest
+    argocd-image-updater.argoproj.io/write-back-method: git
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  # Project this application belongs to
-  project: nexusgames
-
-  # Source repository
+  project: default
   source:
-    repoURL: https://github.com/nexusgames/infrastructure
-    targetRevision: main
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: HEAD
     path: infrastructure/helm/nexusgames-service
     helm:
       releaseName: gammatrix-core
       values: |
+        replicaCount: 3
+
         image:
-          repository: ghcr.io/nexusgames/gammatrix-core
+          repository: nexusgamesprodacr.azurecr.io/gammatrix-core
           tag: latest
           pullPolicy: Always
 
-        replicaCount: 3
-
         service:
           type: ClusterIP
-          port: 8001
-          targetPort: 8001
+          port: 3000
+          targetPort: 3000
           metricsPort: 9090
 
         ingress:
@@ -78,13 +79,25 @@ spec:
           - name: AGENT_NAME
             value: gammatrix-core
           - name: API_PORT
-            value: "8001"
+            value: "3000"
 
         envFrom:
           - secretRef:
-              name: postgres-credentials
-          - secretRef:
-              name: redis-credentials
+              name: gammatrix-core-secrets
+
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
 
         monitoring:
           enabled: true
@@ -92,36 +105,27 @@ spec:
             enabled: true
             interval: 30s
 
-  # Destination cluster and namespace
   destination:
     server: https://kubernetes.default.svc
     namespace: nexusgames-prod
-
-  # Sync policy
   syncPolicy:
     automated:
-      prune: true      # Delete resources that are no longer in git
-      selfHeal: true   # Automatically sync when cluster state differs
+      prune: true
+      selfHeal: true
       allowEmpty: false
     syncOptions:
-    - CreateNamespace=false
-    - PrunePropagationPolicy=foreground
-    - PruneLast=true
-    - ApplyOutOfSyncOnly=true
-    - ServerSideApply=true
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
     retry:
       limit: 5
       backoff:
         duration: 5s
         factor: 2
         maxDuration: 3m
-
-  # Health assessment
   ignoreDifferences:
-  - group: apps
-    kind: Deployment
-    jsonPointers:
-    - /spec/replicas  # Ignore replicas as HPA manages this
-
-  # Revision history limit
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
   revisionHistoryLimit: 10
