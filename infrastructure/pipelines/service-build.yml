@@ -182,11 +182,20 @@ stages:
                   exit 0
                 }
 
-                # ACR login
-                Write-Host "Logging into ACR..."
-                az acr login --name $acr
+                # Check Docker is running
+                Write-Host "Checking Docker..."
+                docker version
                 if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##vso[task.logissue type=error]Failed to login to ACR"
+                  Write-Host "##vso[task.logissue type=error]Docker is not running or not accessible"
+                  exit 1
+                }
+
+                # ACR login
+                Write-Host "Logging into ACR: $acr..."
+                $acrLoginResult = az acr login --name $acr 2>&1
+                Write-Host $acrLoginResult
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to login to ACR: $acrLoginResult"
                   exit 1
                 }
 
@@ -195,12 +204,14 @@ stages:
                 $imageTag2 = "${acr}.azurecr.io/${serviceName}:${env}-latest"
 
                 Write-Host "Building image..."
+                Write-Host "Dockerfile: $dockerfilePath"
                 Write-Host "Tags: $imageTag1, $imageTag2"
+                Write-Host "Context: $PWD"
 
                 # Build context is repo root since Dockerfiles use paths like "agents/api-gateway/..."
-                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath .
+                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath . 2>&1
                 if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName"
+                  Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName (exit code: $LASTEXITCODE)"
                   exit 1
                 }
 
