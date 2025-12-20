@@ -194,7 +194,8 @@ stages:
                 Write-Host "Building image..."
                 Write-Host "Tags: $imageTag1, $imageTag2"
 
-                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath "agents/$serviceName"
+                # Build context is repo root since Dockerfiles use paths like "agents/api-gateway/..."
+                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath .
                 if ($LASTEXITCODE -ne 0) {
                   Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName"
                   exit 1
