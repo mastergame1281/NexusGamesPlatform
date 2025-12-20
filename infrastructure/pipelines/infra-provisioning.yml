@@ -1,9 +1,15 @@
 # infrastructure/pipelines/infra-provisioning.yml
 # GitOps-driven infrastructure provisioning pipeline
+# Manual trigger only - run with environment parameter
 
-trigger:
-  branches:
-    include:
+trigger: none
+
+parameters:
+  - name: environment
+    displayName: 'Target Environment'
+    type: string
+    default: 'staging'
+    values:
       - staging
       - prod
 
@@ -11,20 +17,18 @@ variables:
   - group: nexusgames-common
   - name: azureSubscription
     value: 'nexusgames-azure-connection'
+  - name: environment
+    value: ${{ parameters.environment }}
 
-  # Environment detection from branch
-  - ${{ if contains(variables['Build.SourceBranch'], 'staging') }}:
-    - name: environment
-      value: 'staging'
+  # Environment-specific configuration
+  - ${{ if eq(parameters.environment, 'staging') }}:
     - name: aksResourceGroup
       value: 'nexusgames-staging-rg'
     - name: aksClusterName
       value: 'nexusgames-staging-aks'
     - group: nexusgames-staging-secrets
 
-  - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
-    - name: environment
-      value: 'prod'
+  - ${{ if eq(parameters.environment, 'prod') }}:
     - name: aksResourceGroup
       value: 'nexusgames-prod-rg'
     - name: aksClusterName
@@ -67,7 +71,7 @@ stages:
   - stage: ProductionApproval
     displayName: 'Production Approval'
     dependsOn: Validate
-    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'prod'))
+    condition: and(succeeded(), eq('${{ parameters.environment }}', 'prod'))
     jobs:
       - deployment: ApproveProduction
         displayName: 'Approve Production Deployment'
@@ -102,10 +106,10 @@ stages:
         succeeded('Validate'),
         or(
           and(
-            contains(variables['Build.SourceBranch'], 'prod'),
+            eq('${{ parameters.environment }}', 'prod'),
             succeeded('ProductionApproval')
           ),
-          contains(variables['Build.SourceBranch'], 'staging')
+          eq('${{ parameters.environment }}', 'staging')
         )
       )
     jobs:
