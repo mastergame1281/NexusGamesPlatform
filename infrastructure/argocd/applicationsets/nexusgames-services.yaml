@@ -25,69 +25,69 @@ spec:
               elements:
                 - name: api-gateway
                   syncWave: "1"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: auth-service
                   syncWave: "1"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: data-hub
                   syncWave: "2"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: gammatrix-core
                   syncWave: "2"
-                  replicas: 2
-                  cpu: 1000m
-                  memory: 1Gi
+                  replicas: "2"
+                  cpu: "1000m"
+                  memory: "1Gi"
                 - name: money-matrix
                   syncWave: "2"
-                  replicas: 2
-                  cpu: 1000m
-                  memory: 1Gi
+                  replicas: "2"
+                  cpu: "1000m"
+                  memory: "1Gi"
                 - name: bonus-engine
                   syncWave: "3"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: casino-engine
                   syncWave: "3"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: odds-matrix
                   syncWave: "3"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: partner-matrix
                   syncWave: "3"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: white-label-engine
                   syncWave: "3"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: analytics-platform
                   syncWave: "4"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: compliance-engine
                   syncWave: "4"
-                  replicas: 2
-                  cpu: 500m
-                  memory: 512Mi
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
                 - name: notification-gateway
                   syncWave: "4"
-                  replicas: 2
-                  cpu: 250m
-                  memory: 256Mi
+                  replicas: "2"
+                  cpu: "250m"
+                  memory: "256Mi"
   template:
     metadata:
       name: '{{name}}-{{env}}'
