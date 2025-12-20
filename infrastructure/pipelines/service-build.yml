@@ -1,0 +1,221 @@
+# infrastructure/pipelines/service-build.yml
+# Path-based service build pipeline - builds only changed services
+
+trigger:
+  branches:
+    include:
+      - staging
+      - prod
+
+variables:
+  - group: nexusgames-common
+
+  # Environment detection from branch
+  - ${{ if contains(variables['Build.SourceBranch'], 'staging') }}:
+    - name: environment
+      value: 'staging'
+    - name: acrName
+      value: 'nexusgamesstaging'
+    - group: nexusgames-staging-secrets
+
+  - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
+    - name: environment
+      value: 'prod'
+    - name: acrName
+      value: 'nexusgamesprod'
+    - group: nexusgames-prod-secrets
+
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+
+pool:
+  name: 'Default'
+
+stages:
+  # Stage 1: Detect Changed Services
+  - stage: DetectChanges
+    displayName: 'Detect Changed Services'
+    jobs:
+      - job: DetectServices
+        displayName: 'Analyze Changed Paths'
+        steps:
+          - checkout: self
+            fetchDepth: 2
+            displayName: 'Checkout with history'
+
+          - task: PowerShell@2
+            name: detectChanges
+            displayName: 'Detect Changed Services'
+            inputs:
+              targetType: 'inline'
+              script: |
+                Write-Host "Detecting changed services..."
+
+                # Get changed files between HEAD and HEAD~1
+                $changedFiles = git diff --name-only HEAD~1 HEAD
+
+                if (-not $changedFiles) {
+                  Write-Host "No files changed. Checking if this is first commit..."
+                  $commitCount = git rev-list --count HEAD
+                  if ($commitCount -eq 1) {
+                    Write-Host "First commit detected - building all services"
+                    $changedFiles = git ls-files
+                  } else {
+                    Write-Host "No changes detected"
+                    echo "##vso[task.setvariable variable=servicesJson;isOutput=true][]"
+                    echo "##vso[task.setvariable variable=buildAll;isOutput=true]false"
+                    exit 0
+                  }
+                }
+
+                Write-Host "Changed files:"
+                $changedFiles | ForEach-Object { Write-Host "  $_" }
+
+                $servicesToBuild = @()
+                $buildAll = $false
+
+                # Check for shared library changes
+                foreach ($file in $changedFiles) {
+                  if ($file -match "^shared/") {
+                    Write-Host "Shared library change detected - building all services"
+                    $buildAll = $true
+                    break
+                  }
+                }
+
+                # Detect individual service changes
+                if (-not $buildAll) {
+                  foreach ($file in $changedFiles) {
+                    if ($file -match "^agents/([^/]+)/") {
+                      $serviceName = $matches[1]
+                      if ($serviceName -notin $servicesToBuild) {
+                        $servicesToBuild += $serviceName
+                        Write-Host "Service detected: $serviceName"
+                      }
+                    }
+                  }
+                }
+
+                # If buildAll is true, set all services
+                if ($buildAll) {
+                  $servicesToBuild = @(
+                    'api-gateway',
+                    'auth-service',
+                    'data-hub',
+                    'gammatrix-core',
+                    'money-matrix',
+                    'bonus-engine',
+                    'casino-engine',
+                    'odds-matrix',
+                    'partner-matrix',
+                    'white-label-engine',
+                    'analytics-platform',
+                    'compliance-engine',
+                    'notification-gateway'
+                  )
+                  Write-Host "Building all services:"
+                  $servicesToBuild | ForEach-Object { Write-Host "  $_" }
+                }
+
+                # Convert to JSON for matrix strategy
+                if ($servicesToBuild.Count -eq 0) {
+                  Write-Host "No services to build"
+                  $servicesJson = "[]"
+                } else {
+                  $servicesArray = $servicesToBuild | ForEach-Object { @{ serviceName = $_ } }
+                  $servicesJson = $servicesArray | ConvertTo-Json -Compress
+                  if ($servicesArray.Count -eq 1) {
+                    # Single item needs array wrapping
+                    $servicesJson = "[$servicesJson]"
+                  }
+                }
+
+                Write-Host "Services JSON: $servicesJson"
+
+                # Set output variables for next stage
+                echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
+                echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
+
+  # Stage 2: Build & Push Services
+  - stage: BuildAndPush
+    displayName: 'Build & Push Services'
+    dependsOn: DetectChanges
+    condition: and(succeeded(), ne(dependencies.DetectChanges.outputs['DetectServices.detectChanges.servicesJson'], '[]'))
+    jobs:
+      - job: BuildServices
+        displayName: 'Build Service'
+        strategy:
+          maxParallel: 5
+          matrix: $[ dependencies.DetectChanges.outputs['DetectServices.detectChanges.servicesJson'] ]
+        steps:
+          - checkout: self
+            displayName: 'Checkout source'
+
+          - task: AzureCLI@2
+            displayName: 'Build & Push $(serviceName)'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                $serviceName = "$(serviceName)"
+                $env = "$(environment)"
+                $acr = "$(acrName)"
+                $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
+
+                Write-Host "=========================================="
+                Write-Host "Building Service: $serviceName"
+                Write-Host "Environment: $env"
+                Write-Host "ACR: $acr"
+                Write-Host "Short SHA: $shortSha"
+                Write-Host "=========================================="
+
+                # Check if Dockerfile exists
+                $dockerfilePath = "agents/$serviceName/Dockerfile"
+                if (-not (Test-Path $dockerfilePath)) {
+                  Write-Host "##vso[task.logissue type=warning]Dockerfile not found at $dockerfilePath - skipping $serviceName"
+                  exit 0
+                }
+
+                # ACR login
+                Write-Host "Logging into ACR..."
+                az acr login --name $acr
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to login to ACR"
+                  exit 1
+                }
+
+                # Build Docker image
+                $imageTag1 = "${acr}.azurecr.io/${serviceName}:${env}-${shortSha}"
+                $imageTag2 = "${acr}.azurecr.io/${serviceName}:${env}-latest"
+
+                Write-Host "Building image..."
+                Write-Host "Tags: $imageTag1, $imageTag2"
+
+                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath "agents/$serviceName"
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName"
+                  exit 1
+                }
+
+                # Push images
+                Write-Host "Pushing $imageTag1..."
+                docker push $imageTag1
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to push $imageTag1"
+                  exit 1
+                }
+
+                Write-Host "Pushing $imageTag2..."
+                docker push $imageTag2
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to push $imageTag2"
+                  exit 1
+                }
+
+                Write-Host "=========================================="
+                Write-Host "Successfully built and pushed $serviceName"
+                Write-Host "Images:"
+                Write-Host "  - $imageTag1"
+                Write-Host "  - $imageTag2"
+                Write-Host "=========================================="

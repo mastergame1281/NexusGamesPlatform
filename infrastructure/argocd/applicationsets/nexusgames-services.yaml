@@ -96,6 +96,7 @@ spec:
         argocd.argoproj.io/sync-wave: '{{syncWave}}'
         argocd-image-updater.argoproj.io/image-list: 'app={{acr}}.azurecr.io/{{name}}'
         argocd-image-updater.argoproj.io/app.update-strategy: latest
+        argocd-image-updater.argoproj.io/app.allow-tags: 'regexp:^{{env}}-[a-f0-9]+$'
         argocd-image-updater.argoproj.io/write-back-method: git
       finalizers:
         - resources-finalizer.argocd.argoproj.io
