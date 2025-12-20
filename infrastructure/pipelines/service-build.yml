@@ -15,14 +15,14 @@ variables:
     - name: environment
       value: 'staging'
     - name: acrName
-      value: 'nexusgamesstaging'
+      value: 'nexusgamesstagingacr'
     - group: nexusgames-staging-secrets
 
   - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
     - name: environment
       value: 'prod'
     - name: acrName
-      value: 'nexusgamesprod'
+      value: 'nexusgamesprodacr'
     - group: nexusgames-prod-secrets
 
   - name: azureSubscription
