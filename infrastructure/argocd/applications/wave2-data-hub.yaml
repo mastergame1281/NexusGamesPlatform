@@ -16,7 +16,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: staging
+    targetRevision: infra/staging
     path: infrastructure/helm/nexusgames-service
     helm:
       releaseName: data-hub
