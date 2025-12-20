@@ -34,7 +34,7 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'pscore'
+              scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --overwrite-existing
@@ -78,7 +78,7 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'pscore'
+              scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --overwrite-existing
@@ -152,7 +152,7 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'pscore'
+              scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --overwrite-existing

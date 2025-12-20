@@ -63,11 +63,51 @@ stages:
                   Pop-Location
                 }
 
-  # Stage 2: Layer 0 - Foundation
+  # Stage 2: Production Approval Gate (prod only)
+  - stage: ProductionApproval
+    displayName: 'Production Approval'
+    dependsOn: Validate
+    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'infra/prod'))
+    jobs:
+      - deployment: ApproveProduction
+        displayName: 'Approve Production Deployment'
+        environment: 'production-approval'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: PowerShell@2
+                  displayName: 'Production Deployment Approved'
+                  inputs:
+                    targetType: 'inline'
+                    script: |
+                      Write-Host "=========================================="
+                      Write-Host "PRODUCTION DEPLOYMENT APPROVED"
+                      Write-Host "=========================================="
+                      Write-Host ""
+                      Write-Host "Environment: $(environment)"
+                      Write-Host "AKS Cluster: $(aksClusterName)"
+                      Write-Host "Resource Group: $(aksResourceGroup)"
+                      Write-Host ""
+                      Write-Host "Proceeding with infrastructure provisioning..."
+
+  # Stage 3: Layer 0 - Foundation
   - stage: Layer0
     displayName: 'Layer 0: Foundation'
-    dependsOn: Validate
-    condition: succeeded()
+    dependsOn:
+      - Validate
+      - ProductionApproval
+    condition: |
+      and(
+        succeeded('Validate'),
+        or(
+          and(
+            contains(variables['Build.SourceBranch'], 'infra/prod'),
+            succeeded('ProductionApproval')
+          ),
+          contains(variables['Build.SourceBranch'], 'infra/staging')
+        )
+      )
     jobs:
       - template: templates/layer-terraform.yml
         parameters:
@@ -76,7 +116,7 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 3: Layer 1 - Data
+  # Stage 4: Layer 1 - Data
   - stage: Layer1
     displayName: 'Layer 1: Data'
     dependsOn: Layer0
@@ -89,7 +129,7 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 4: Layer 2 - Compute
+  # Stage 5: Layer 2 - Compute
   - stage: Layer2
     displayName: 'Layer 2: Compute'
     dependsOn: Layer1
@@ -102,7 +142,7 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 5: Layer 3 - Platform
+  # Stage 6: Layer 3 - Platform
   - stage: Layer3
     displayName: 'Layer 3: Platform'
     dependsOn: Layer2
@@ -115,7 +155,7 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 6: Validation
+  # Stage 7: Validation
   - stage: Validation
     displayName: 'Validation'
     dependsOn: Layer3
@@ -128,7 +168,7 @@ stages:
             displayName: 'Verify Infrastructure'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'pscore'
+              scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 Write-Host "Verifying infrastructure..."
