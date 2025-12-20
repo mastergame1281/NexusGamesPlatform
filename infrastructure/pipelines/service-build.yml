@@ -159,12 +159,15 @@ stages:
               azureSubscription: $(azureSubscription)
               scriptType: 'ps'
               scriptLocation: 'inlineScript'
+              workingDirectory: '$(Build.SourcesDirectory)'
               inlineScript: |
                 $serviceName = "$(serviceName)"
                 $env = "$(environment)"
                 $acr = "$(acrName)"
                 $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
 
+                Write-Host "=========================================="
+                Write-Host "Working Directory: $PWD"
                 Write-Host "=========================================="
                 Write-Host "Building Service: $serviceName"
                 Write-Host "Environment: $env"
