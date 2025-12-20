@@ -1,0 +1,49 @@
+# infrastructure/argocd/applicationsets/nexusgames-infra.yaml
+# ApplicationSet for infrastructure services (kafka, redis)
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nexusgames-infra
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - env: staging
+                  branch: staging
+                - env: prod
+                  branch: prod
+          - list:
+              elements:
+                - name: kafka
+                  path: infrastructure/helm/services/kafka
+                - name: redis
+                  path: infrastructure/helm/services/redis
+  template:
+    metadata:
+      name: '{{name}}-{{env}}'
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: '{{branch}}'
+        path: '{{path}}'
+        helm:
+          valueFiles:
+            - values.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: infrastructure
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
