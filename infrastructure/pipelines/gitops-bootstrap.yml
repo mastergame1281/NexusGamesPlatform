@@ -146,7 +146,7 @@ stages:
               targetType: 'inline'
               script: |
                 Write-Host "Installing ArgoCD Image Updater..."
-                kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj-labs/argocd-image-updater/stable/manifests/install.yaml
+                kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj-labs/argocd-image-updater/v0.15.2/manifests/install.yaml
 
                 Write-Host "Waiting for Image Updater to be ready..."
                 kubectl wait --for=condition=available deployment/argocd-image-updater -n argocd --timeout=120s
