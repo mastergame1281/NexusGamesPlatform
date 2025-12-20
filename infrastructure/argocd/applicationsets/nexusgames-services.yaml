@@ -13,11 +13,11 @@ spec:
           - list:
               elements:
                 - env: staging
-                  branch: infra/staging
+                  branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
                 - env: prod
-                  branch: infra/prod
+                  branch: prod
                   namespace: nexusgames-prod
                   acr: nexusgamesprodacr
           # Service definitions

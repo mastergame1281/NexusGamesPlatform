@@ -12,9 +12,9 @@ spec:
           - list:
               elements:
                 - env: staging
-                  branch: infra/staging
+                  branch: staging
                 - env: prod
-                  branch: infra/prod
+                  branch: prod
           - list:
               elements:
                 - name: kafka
