@@ -1,0 +1,170 @@
+# infrastructure/argocd/applicationsets/nexusgames-services.yaml
+# ApplicationSet for all NexusGames services across environments
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nexusgames-services
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          # Environment configuration
+          - list:
+              elements:
+                - env: staging
+                  branch: infra/staging
+                  namespace: applications
+                  acr: nexusgamesstagingacr
+                - env: prod
+                  branch: infra/prod
+                  namespace: nexusgames-prod
+                  acr: nexusgamesprodacr
+          # Service definitions
+          - list:
+              elements:
+                - name: api-gateway
+                  syncWave: "1"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: auth-service
+                  syncWave: "1"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: data-hub
+                  syncWave: "2"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: gammatrix-core
+                  syncWave: "2"
+                  replicas: 2
+                  cpu: 1000m
+                  memory: 1Gi
+                - name: money-matrix
+                  syncWave: "2"
+                  replicas: 2
+                  cpu: 1000m
+                  memory: 1Gi
+                - name: bonus-engine
+                  syncWave: "3"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: casino-engine
+                  syncWave: "3"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: odds-matrix
+                  syncWave: "3"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: partner-matrix
+                  syncWave: "3"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: white-label-engine
+                  syncWave: "3"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: analytics-platform
+                  syncWave: "4"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: compliance-engine
+                  syncWave: "4"
+                  replicas: 2
+                  cpu: 500m
+                  memory: 512Mi
+                - name: notification-gateway
+                  syncWave: "4"
+                  replicas: 2
+                  cpu: 250m
+                  memory: 256Mi
+  template:
+    metadata:
+      name: '{{name}}-{{env}}'
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{syncWave}}'
+        argocd-image-updater.argoproj.io/image-list: 'app={{acr}}.azurecr.io/{{name}}'
+        argocd-image-updater.argoproj.io/app.update-strategy: latest
+        argocd-image-updater.argoproj.io/write-back-method: git
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: '{{branch}}'
+        path: infrastructure/helm/nexusgames-service
+        helm:
+          releaseName: '{{name}}'
+          values: |
+            replicaCount: {{replicas}}
+
+            image:
+              repository: {{acr}}.azurecr.io/{{name}}
+              tag: latest
+              pullPolicy: Always
+
+            service:
+              type: ClusterIP
+              port: 3000
+              targetPort: 3000
+
+            resources:
+              limits:
+                cpu: {{cpu}}
+                memory: {{memory}}
+              requests:
+                cpu: 100m
+                memory: 256Mi
+
+            autoscaling:
+              enabled: true
+              minReplicas: {{replicas}}
+              maxReplicas: 10
+              targetCPUUtilizationPercentage: 70
+
+            env:
+              - name: NODE_ENV
+                value: {{env}}
+              - name: AGENT_NAME
+                value: {{name}}
+              - name: API_PORT
+                value: "3000"
+
+            envFrom:
+              - secretRef:
+                  name: {{name}}-secrets
+
+            livenessProbe:
+              httpGet:
+                path: /health
+                port: 3000
+              initialDelaySeconds: 30
+              periodSeconds: 10
+
+            readinessProbe:
+              httpGet:
+                path: /health
+                port: 3000
+              initialDelaySeconds: 10
+              periodSeconds: 5
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
