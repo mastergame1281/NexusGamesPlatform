@@ -4,8 +4,8 @@
 trigger:
   branches:
     include:
-      - infra/staging
-      - infra/prod
+      - staging
+      - prod
 
 variables:
   - group: nexusgames-common
@@ -13,7 +13,7 @@ variables:
     value: 'nexusgames-azure-connection'
 
   # Environment detection from branch
-  - ${{ if contains(variables['Build.SourceBranch'], 'infra/staging') }}:
+  - ${{ if contains(variables['Build.SourceBranch'], 'staging') }}:
     - name: environment
       value: 'staging'
     - name: aksResourceGroup
@@ -22,7 +22,7 @@ variables:
       value: 'nexusgames-staging-aks'
     - group: nexusgames-staging-secrets
 
-  - ${{ if contains(variables['Build.SourceBranch'], 'infra/prod') }}:
+  - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
     - name: environment
       value: 'prod'
     - name: aksResourceGroup
@@ -67,7 +67,7 @@ stages:
   - stage: ProductionApproval
     displayName: 'Production Approval'
     dependsOn: Validate
-    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'infra/prod'))
+    condition: and(succeeded(), contains(variables['Build.SourceBranch'], 'prod'))
     jobs:
       - deployment: ApproveProduction
         displayName: 'Approve Production Deployment'
@@ -102,10 +102,10 @@ stages:
         succeeded('Validate'),
         or(
           and(
-            contains(variables['Build.SourceBranch'], 'infra/prod'),
+            contains(variables['Build.SourceBranch'], 'prod'),
             succeeded('ProductionApproval')
           ),
-          contains(variables['Build.SourceBranch'], 'infra/staging')
+          contains(variables['Build.SourceBranch'], 'staging')
         )
       )
     jobs:
