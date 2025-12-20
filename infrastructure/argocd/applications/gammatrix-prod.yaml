@@ -19,7 +19,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: HEAD
+    targetRevision: prod
     path: infrastructure/helm/nexusgames-service
     helm:
       releaseName: gammatrix-core
