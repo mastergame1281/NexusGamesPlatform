@@ -7,7 +7,6 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "1"
-    # ArgoCD Image Updater annotations
     argocd-image-updater.argoproj.io/image-list: app=nexusgamesstagingacr.azurecr.io/auth-service
     argocd-image-updater.argoproj.io/app.update-strategy: latest
     argocd-image-updater.argoproj.io/write-back-method: git
@@ -18,10 +17,66 @@ spec:
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: HEAD
-    path: infrastructure/helm/services/auth-service
+    path: infrastructure/helm/nexusgames-service
     helm:
-      valueFiles:
-        - values.yaml
+      releaseName: auth-service
+      values: |
+        replicaCount: 2
+
+        image:
+          repository: nexusgamesstagingacr.azurecr.io/auth-service
+          tag: latest
+          pullPolicy: Always
+
+        service:
+          type: ClusterIP
+          port: 3000
+          targetPort: 3000
+
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+
+        autoscaling:
+          enabled: true
+          minReplicas: 2
+          maxReplicas: 10
+          targetCPUUtilizationPercentage: 70
+
+        env:
+          - name: NODE_ENV
+            value: staging
+          - name: AGENT_NAME
+            value: auth-service
+          - name: API_PORT
+            value: "3000"
+          - name: REDIS_HOST
+            value: "redis.infrastructure.svc.cluster.local"
+          - name: REDIS_PORT
+            value: "6379"
+
+        envFrom:
+          - secretRef:
+              name: auth-service-secrets
+
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
   destination:
     server: https://kubernetes.default.svc
     namespace: applications

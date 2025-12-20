@@ -7,17 +7,72 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "3"
+    argocd-image-updater.argoproj.io/image-list: app=nexusgamesstagingacr.azurecr.io/odds-matrix
+    argocd-image-updater.argoproj.io/app.update-strategy: latest
+    argocd-image-updater.argoproj.io/write-back-method: git
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://dev.azure.com/nexusgames-xyz/NexusGamesPlatform/_git/NexusGamesPlatform
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: HEAD
-    path: infrastructure/helm/services/odds-matrix
+    path: infrastructure/helm/nexusgames-service
     helm:
-      valueFiles:
-        - values.yaml
+      releaseName: odds-matrix
+      values: |
+        replicaCount: 2
+
+        image:
+          repository: nexusgamesstagingacr.azurecr.io/odds-matrix
+          tag: latest
+          pullPolicy: Always
+
+        service:
+          type: ClusterIP
+          port: 3000
+          targetPort: 3000
+
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+
+        autoscaling:
+          enabled: true
+          minReplicas: 2
+          maxReplicas: 8
+          targetCPUUtilizationPercentage: 70
+
+        env:
+          - name: NODE_ENV
+            value: staging
+          - name: AGENT_NAME
+            value: odds-matrix
+          - name: API_PORT
+            value: "3000"
+
+        envFrom:
+          - secretRef:
+              name: odds-matrix-secrets
+
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+
   destination:
     server: https://kubernetes.default.svc
     namespace: applications
