@@ -10,18 +10,20 @@ spec:
     - matrix:
         generators:
           # Environment configuration
+          # NOTE: Prod disabled until separate prod AKS cluster is configured
+          # To enable prod: uncomment prod section and add prod cluster to ArgoCD
           - list:
               elements:
                 - env: staging
                   branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
-                  envReplicas: "1"
-                - env: prod
-                  branch: prod
-                  namespace: nexusgames-prod
-                  acr: nexusgamesprodacr
-                  envReplicas: "2"
+                # Prod environment - uncomment when prod cluster is ready
+                # - env: prod
+                #   branch: prod
+                #   namespace: nexusgames-prod
+                #   acr: nexusgamesprodacr
+                #   clusterUrl: https://prod-cluster-url  # Add prod cluster URL
           # Service definitions with database names
           - list:
               elements:

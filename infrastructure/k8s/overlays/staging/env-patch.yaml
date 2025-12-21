@@ -1,6 +1,0 @@
-# Staging environment patches - Infrastructure Only
-# Microservices are managed by ArgoCD ApplicationSet
-# See: infrastructure/argocd/applicationsets/nexusgames-services.yaml
-
-# This file is kept for backward compatibility but microservice patches have been removed
-# ArgoCD ApplicationSet now handles environment configuration for all microservices

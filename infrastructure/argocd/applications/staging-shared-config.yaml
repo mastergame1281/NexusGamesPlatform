@@ -1,7 +1,6 @@
 # infrastructure/argocd/applications/staging-shared-config.yaml
 # Deploys shared infrastructure resources for staging environment
 # - ServiceAccount with Workload Identity
-# - SecretProviderClass for Key Vault
 # - ConfigMaps for shared configuration
 # - ExternalSecrets for secret sync
 apiVersion: argoproj.io/v1alpha1
@@ -18,7 +17,14 @@ spec:
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: staging
-    path: infrastructure/k8s/overlays/staging
+    path: infrastructure/helm/shared-config
+    helm:
+      valueFiles:
+        - values.yaml
+      values: |
+        environment: staging
+        externalSecrets:
+          keyVaultName: nexusgames-staging-kv
   destination:
     server: https://kubernetes.default.svc
     namespace: applications
@@ -28,4 +34,3 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-      - ServerSideApply=true

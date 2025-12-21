@@ -164,6 +164,9 @@ monitoring:
     interval: 30s
     scrapeTimeout: 10s
 
+migration:
+  enabled: false
+
 networkPolicy:
   enabled: true
   policyTypes:
