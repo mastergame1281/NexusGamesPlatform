@@ -175,29 +175,11 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Always run to debug - will skip build job if no services
-    condition: succeeded()
-    variables:
-      servicesJsonFromStage1: $[ stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'] ]
+    # Only run if there are services to build (not empty JSON)
+    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], ''))
     jobs:
-      # Debug job to verify variable propagation
-      - job: DebugVariables
-        displayName: 'Debug: Verify Variables'
-        steps:
-          - script: |
-              echo "=========================================="
-              echo "STAGE 2: Variable Debug"
-              echo "=========================================="
-              echo "servicesJsonFromStage1: $(servicesJsonFromStage1)"
-              echo "Length: ${#servicesJsonFromStage1}"
-              echo "=========================================="
-            displayName: 'Show received variables'
-
       - job: BuildServices
         displayName: 'Build Service'
-        dependsOn: DebugVariables
-        # Skip if no services to build
-        condition: and(succeeded(), ne(variables['servicesJsonFromStage1'], '{}'), ne(variables['servicesJsonFromStage1'], ''))
         strategy:
           maxParallel: 5
           matrix: $[ stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'] ]
