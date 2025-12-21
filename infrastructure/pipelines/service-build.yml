@@ -104,9 +104,27 @@ stages:
                 # Detect individual service changes
                 if (-not $buildAll) {
                   foreach ($file in $changedFiles) {
-                    if ($file -match "^agents/([^/]+)/") {
+                    # Handle casino-engine monorepo sub-services
+                    if ($file -match "^agents/casino-engine/services/([^/]+)/") {
                       $serviceName = $matches[1]
                       if ($serviceName -notin $servicesToBuild) {
+                        $servicesToBuild += $serviceName
+                        Write-Host "Casino-engine sub-service detected: $serviceName"
+                      }
+                    }
+                    # Handle casino-engine root changes (shared, package.json, etc.) - build all sub-services
+                    elseif ($file -match "^agents/casino-engine/(shared|package|turbo)") {
+                      Write-Host "Casino-engine shared change - building all sub-services"
+                      @('aggregator-integration', 'content-service', 'free-rounds', 'game-catalog',
+                        'lobby-service', 'provider-integration', 'session-service') | ForEach-Object {
+                        if ($_ -notin $servicesToBuild) { $servicesToBuild += $_ }
+                      }
+                    }
+                    # Handle regular agents
+                    elseif ($file -match "^agents/([^/]+)/") {
+                      $serviceName = $matches[1]
+                      # Skip casino-engine root (handled above)
+                      if ($serviceName -ne "casino-engine" -and $serviceName -notin $servicesToBuild) {
                         $servicesToBuild += $serviceName
                         Write-Host "Service detected: $serviceName"
                       }
@@ -114,7 +132,7 @@ stages:
                   }
                 }
 
-                # If buildAll is true, set all services
+                # If buildAll is true, set all services (including casino-engine sub-services)
                 if ($buildAll) {
                   $servicesToBuild = @(
                     'api-gateway',
@@ -123,13 +141,20 @@ stages:
                     'gammatrix-core',
                     'money-matrix',
                     'bonus-engine',
-                    'casino-engine',
                     'odds-matrix',
                     'partner-matrix',
                     'white-label-engine',
                     'analytics-platform',
                     'compliance-engine',
-                    'notification-gateway'
+                    'notification-gateway',
+                    # Casino-engine sub-services
+                    'aggregator-integration',
+                    'content-service',
+                    'free-rounds',
+                    'game-catalog',
+                    'lobby-service',
+                    'provider-integration',
+                    'session-service'
                   )
                   Write-Host "Building all services:"
                   $servicesToBuild | ForEach-Object { Write-Host "  $_" }
@@ -229,8 +254,23 @@ stages:
                 Write-Host "Short SHA: $shortSha"
                 Write-Host "=========================================="
 
+                # Casino-engine sub-services list
+                $casinoEngineServices = @('aggregator-integration', 'content-service', 'free-rounds',
+                                          'game-catalog', 'lobby-service', 'provider-integration', 'session-service')
+
+                # Determine Dockerfile path and build context based on service type
+                if ($serviceName -in $casinoEngineServices) {
+                  # Casino-engine sub-service
+                  $dockerfilePath = "agents/casino-engine/services/$serviceName/Dockerfile"
+                  $buildContext = "agents/casino-engine"
+                  Write-Host "Casino-engine sub-service detected: $serviceName"
+                } else {
+                  # Regular service
+                  $dockerfilePath = "agents/$serviceName/Dockerfile"
+                  $buildContext = "."
+                }
+
                 # Check if Dockerfile exists
-                $dockerfilePath = "agents/$serviceName/Dockerfile"
                 if (-not (Test-Path $dockerfilePath)) {
                   Write-Host "##vso[task.logissue type=warning]Dockerfile not found at $dockerfilePath - skipping $serviceName"
                   exit 0
@@ -260,11 +300,11 @@ stages:
                 Write-Host "Building image..."
                 Write-Host "Dockerfile: $dockerfilePath"
                 Write-Host "Tags: $imageTag1, $imageTag2"
-                Write-Host "Context: $PWD"
+                Write-Host "Build Context: $buildContext"
 
-                # Build context is repo root since Dockerfiles use paths like "agents/api-gateway/..."
+                # Build context varies: repo root for regular services, agents/casino-engine for sub-services
                 # Run docker build without stderr redirect to avoid PowerShell NativeCommandError
-                cmd /c "docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath ."
+                cmd /c "docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath $buildContext"
                 if ($LASTEXITCODE -ne 0) {
                   Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName (exit code: $LASTEXITCODE)"
                   exit 1

@@ -59,12 +59,49 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: bonusengine
-                - name: casino-engine
+                # Casino-engine sub-services (microservices architecture)
+                - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: casinoengine
+                  dbName: gamecatalog
+                - name: provider-integration
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: providerintegration
+                - name: lobby-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: lobbyservice
+                - name: session-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: sessionservice
+                - name: free-rounds
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: freerounds
+                - name: content-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: contentservice
+                - name: aggregator-integration
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: aggregatorintegration
                 - name: odds-matrix
                   syncWave: "3"
                   replicas: "2"
