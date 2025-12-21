@@ -158,21 +158,20 @@ stages:
                 Write-Host "buildAll: $buildAll"
                 Write-Host "=========================================="
 
-                # Determine if there are services to build
-                $hasServices = ($servicesJson -ne '{}' -and -not [string]::IsNullOrEmpty($servicesJson))
-
-                if ($hasServices) {
+                # Determine if there are services to build (use explicit string for Azure DevOps)
+                if ($servicesJson -ne '{}' -and -not [string]::IsNullOrEmpty($servicesJson)) {
+                  $hasServicesStr = 'true'
                   Write-Host "##[section]Services will be built in Stage 2"
-                  Write-Host "hasServices: true"
                 } else {
+                  $hasServicesStr = 'false'
                   Write-Host "##[warning]No services to build - Stage 2 will be skipped"
-                  Write-Host "hasServices: false"
                 }
+                Write-Host "hasServices: $hasServicesStr"
 
                 # Set output variables for next stage
                 echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
                 echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
-                echo "##vso[task.setvariable variable=hasServices;isOutput=true]$hasServices"
+                echo "##vso[task.setvariable variable=hasServices;isOutput=true]$hasServicesStr"
 
                 Write-Host "Output variables set successfully"
 
@@ -180,8 +179,8 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Only run if hasServices is True
-    condition: and(succeeded(), eq(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.hasServices'], 'True'))
+    # Only run if hasServices is true (lowercase from PowerShell)
+    condition: and(succeeded(), eq(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.hasServices'], 'true'))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
