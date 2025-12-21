@@ -18,11 +18,10 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: nexusgames-prod
-  # syncPolicy disabled until prod environment is ready
-  # syncPolicy:
-  #   automated:
-  #     prune: true
-  #     selfHeal: true
-  #   syncOptions:
-  #     - CreateNamespace=true
-  #     - ServerSideApply=true
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

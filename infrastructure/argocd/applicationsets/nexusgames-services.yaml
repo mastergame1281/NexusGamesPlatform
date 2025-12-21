@@ -16,11 +16,10 @@ spec:
                   branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
-                # Production disabled until environment is ready
-                # - env: prod
-                #   branch: prod
-                #   namespace: nexusgames-prod
-                #   acr: nexusgamesprodacr
+                - env: prod
+                  branch: prod
+                  namespace: nexusgames-prod
+                  acr: nexusgamesprodacr
           # Service definitions with database names
           - list:
               elements:
