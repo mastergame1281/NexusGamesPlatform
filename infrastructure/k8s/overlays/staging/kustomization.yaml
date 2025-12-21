@@ -5,5 +5,5 @@ kind: Kustomization
 resources:
   - service-account.yaml
   - secrets/external-secrets.yaml
-  - secrets/secret-provider-class.yaml
+  # - secrets/secret-provider-class.yaml  # Requires CSI driver - using ESO instead
   - configmaps/app-config.yaml
