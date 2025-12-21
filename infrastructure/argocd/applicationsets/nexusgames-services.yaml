@@ -142,6 +142,10 @@ spec:
                 value: {{name}}
               - name: API_PORT
                 value: "3000"
+              - name: REDIS_HOST
+                value: redis
+              - name: REDIS_PORT
+                value: "6379"
 
             envFrom:
               - secretRef:
