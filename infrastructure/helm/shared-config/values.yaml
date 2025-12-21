@@ -8,8 +8,9 @@ serviceAccount:
     azure.workload.identity/client-id: ""  # Set via ApplicationSet
 
 # External Secrets configuration
+# Disabled until ClusterSecretStore is configured with Key Vault
 externalSecrets:
-  enabled: true
+  enabled: false
   secretStoreName: azure-keyvault
   keyVaultName: ""  # Set per environment
 
