@@ -126,7 +126,7 @@ spec:
 
             image:
               repository: {{acr}}.azurecr.io/{{name}}
-              tag: latest
+              tag: {{env}}-latest
               pullPolicy: Always
 
             service:

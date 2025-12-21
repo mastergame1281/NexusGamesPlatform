@@ -58,7 +58,7 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
         type: 'postgres',
         host: config.get('DB_HOST', 'localhost'),
         port: config.get('DB_PORT', 5432),
-        username: config.get('DB_USER', 'postgres'),
+        username: config.get('DB_USERNAME') || config.get('DB_USER', 'postgres'),
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_NAME', 'bonus_engine'),
         entities: [
@@ -82,7 +82,9 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
         ],
         synchronize: config.get('NODE_ENV') !== 'production',
         logging: config.get('NODE_ENV') === 'development',
-        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+        ssl: config.get('DB_SSL_MODE') === 'require' || config.get('DB_SSL') === 'true'
+          ? { rejectUnauthorized: false }
+          : false,
       }),
     }),
 
