@@ -179,8 +179,8 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Only run if hasServices is true (lowercase from PowerShell)
-    condition: and(succeeded(), eq(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.hasServices'], 'true'))
+    # Only run if hasServices is true - use 'dependencies' syntax for stage conditions
+    condition: and(succeeded(), eq(dependencies.DetectChanges.outputs['DetectServices.detectChanges.hasServices'], 'true'))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
