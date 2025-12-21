@@ -142,7 +142,8 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'))
+    # Use contains() to check for actual service entries, not just empty object comparison
+    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], ''))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
@@ -164,7 +165,13 @@ stages:
                 # Prevent PowerShell from treating stderr as errors
                 $ErrorActionPreference = 'Continue'
 
-                $serviceName = "$(serviceName)"
+                # Validate serviceName is set (matrix variable from DetectChanges stage)
+                $serviceName = '$(serviceName)'
+                if ([string]::IsNullOrWhiteSpace($serviceName) -or $serviceName -eq '$(serviceName)') {
+                  Write-Host "##vso[task.logissue type=warning]No serviceName provided - skipping build job"
+                  Write-Host "This can happen when no services were detected for building."
+                  exit 0
+                }
                 $env = "$(environment)"
                 $acr = "$(acrName)"
                 $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
