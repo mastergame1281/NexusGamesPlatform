@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
 import { LobbyModule } from './lobby/lobby.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { LobbyModule } from './lobby/lobby.module';
     }),
     HttpModule,
     LobbyModule
-  ]
+  ],
+  controllers: [HealthController]
 })
 export class AppModule {}

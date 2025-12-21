@@ -2,7 +2,7 @@ import { Controller, Get, HttpStatus, HttpCode } from '@nestjs/common';
 import { Public } from '@common/decorators/public.decorator';
 import { HealthService } from './health.service';
 
-@Controller('health')
+@Controller()
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
@@ -10,7 +10,7 @@ export class HealthController {
    * Basic liveness check - is the process running?
    * GET /health
    */
-  @Get()
+  @Get('health')
   @Public()
   @HttpCode(HttpStatus.OK)
   check() {
@@ -22,10 +22,25 @@ export class HealthController {
   }
 
   /**
+   * API versioned health check for Kubernetes probes
+   * GET /api/v1/health
+   */
+  @Get('api/v1/health')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  apiCheck() {
+    return {
+      status: 'ok',
+      service: 'money-matrix',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
    * Detailed health check with all dependencies
    * GET /health/detailed
    */
-  @Get('detailed')
+  @Get('health/detailed')
   @Public()
   @HttpCode(HttpStatus.OK)
   async detailedCheck() {
@@ -36,7 +51,7 @@ export class HealthController {
    * Readiness check - is the service ready to accept traffic?
    * GET /health/ready
    */
-  @Get('ready')
+  @Get('health/ready')
   @Public()
   async ready() {
     const health = await this.healthService.getReadiness();
@@ -47,7 +62,7 @@ export class HealthController {
    * Liveness check - is the process alive?
    * GET /health/live
    */
-  @Get('live')
+  @Get('health/live')
   @Public()
   @HttpCode(HttpStatus.OK)
   live() {
@@ -64,7 +79,7 @@ export class HealthController {
    * Circuit breaker status
    * GET /health/circuits
    */
-  @Get('circuits')
+  @Get('health/circuits')
   @Public()
   @HttpCode(HttpStatus.OK)
   async circuitStatus() {
