@@ -161,6 +161,9 @@ stages:
               scriptLocation: 'inlineScript'
               workingDirectory: '$(Build.SourcesDirectory)'
               inlineScript: |
+                # Prevent PowerShell from treating stderr as errors
+                $ErrorActionPreference = 'Continue'
+
                 $serviceName = "$(serviceName)"
                 $env = "$(environment)"
                 $acr = "$(acrName)"
@@ -209,7 +212,8 @@ stages:
                 Write-Host "Context: $PWD"
 
                 # Build context is repo root since Dockerfiles use paths like "agents/api-gateway/..."
-                docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath . 2>&1
+                # Run docker build without stderr redirect to avoid PowerShell NativeCommandError
+                cmd /c "docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath ."
                 if ($LASTEXITCODE -ne 0) {
                   Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName (exit code: $LASTEXITCODE)"
                   exit 1
