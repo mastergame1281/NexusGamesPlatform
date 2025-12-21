@@ -193,6 +193,10 @@ stages:
 
           - task: AzureCLI@2
             displayName: 'Build & Push $(serviceName)'
+            env:
+              SERVICENAME: $(serviceName)
+              ENVIRONMENT: $(environment)
+              ACRNAME: $(acrName)
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'ps'
@@ -202,22 +206,25 @@ stages:
                 # Prevent PowerShell from treating stderr as errors
                 $ErrorActionPreference = 'Continue'
 
-                # Validate serviceName is set (matrix variable from DetectChanges stage)
-                $serviceName = '$(serviceName)'
-                if ([string]::IsNullOrWhiteSpace($serviceName) -or $serviceName -eq '$(serviceName)') {
+                # Get variables from environment (passed via env: mapping)
+                $serviceName = $env:SERVICENAME
+                $buildEnv = $env:ENVIRONMENT
+                $acr = $env:ACRNAME
+                $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
+
+                Write-Host "serviceName from env: $serviceName"
+
+                if ([string]::IsNullOrWhiteSpace($serviceName)) {
                   Write-Host "##vso[task.logissue type=warning]No serviceName provided - skipping build job"
                   Write-Host "This can happen when no services were detected for building."
                   exit 0
                 }
-                $env = "$(environment)"
-                $acr = "$(acrName)"
-                $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
 
                 Write-Host "=========================================="
                 Write-Host "Working Directory: $PWD"
                 Write-Host "=========================================="
                 Write-Host "Building Service: $serviceName"
-                Write-Host "Environment: $env"
+                Write-Host "Environment: $buildEnv"
                 Write-Host "ACR: $acr"
                 Write-Host "Short SHA: $shortSha"
                 Write-Host "=========================================="
@@ -247,8 +254,8 @@ stages:
                 }
 
                 # Build Docker image
-                $imageTag1 = "${acr}.azurecr.io/${serviceName}:${env}-${shortSha}"
-                $imageTag2 = "${acr}.azurecr.io/${serviceName}:${env}-latest"
+                $imageTag1 = "${acr}.azurecr.io/${serviceName}:${buildEnv}-${shortSha}"
+                $imageTag2 = "${acr}.azurecr.io/${serviceName}:${buildEnv}-latest"
 
                 Write-Host "Building image..."
                 Write-Host "Dockerfile: $dockerfilePath"
