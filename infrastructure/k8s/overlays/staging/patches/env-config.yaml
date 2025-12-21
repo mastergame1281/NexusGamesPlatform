@@ -4,6 +4,32 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: auth-service
+  namespace: applications
+spec:
+  template:
+    spec:
+      containers:
+      - name: auth-service
+        env:
+        - name: NODE_ENV
+          value: staging
+        - name: LOG_LEVEL
+          value: info
+        # Redis configuration (in-cluster Redis)
+        - name: REDIS_HOST
+          value: redis.applications.svc.cluster.local
+        - name: REDIS_PORT
+          value: "6379"
+        - name: REDIS_URL
+          value: redis://redis.applications.svc.cluster.local:6379
+        # Database sync for staging (auto-create tables)
+        - name: DB_SYNCHRONIZE
+          value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: gammatrix-core
   namespace: applications
 spec:

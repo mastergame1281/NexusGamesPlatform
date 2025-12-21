@@ -176,6 +176,20 @@ resource "azurerm_postgresql_flexible_server_configuration" "timezone" {
 }
 
 # -------------------------------------------------------------------------
+# Azure Extensions Configuration
+# -------------------------------------------------------------------------
+# Allow-list PostgreSQL extensions required by microservices
+# uuid-ossp: UUID generation functions (required by TypeORM)
+# pgcrypto: Cryptographic functions (for password hashing, encryption)
+# -------------------------------------------------------------------------
+
+resource "azurerm_postgresql_flexible_server_configuration" "azure_extensions" {
+  name      = "azure.extensions"
+  server_id = azurerm_postgresql_flexible_server.main.id
+  value     = "UUID-OSSP,PGCRYPTO"
+}
+
+# -------------------------------------------------------------------------
 # PostgreSQL Databases
 # -------------------------------------------------------------------------
 # Creates individual databases for each microservice
