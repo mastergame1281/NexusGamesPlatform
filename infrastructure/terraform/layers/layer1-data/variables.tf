@@ -46,22 +46,22 @@ variable "postgres_admin_password" {
 }
 
 variable "postgres_databases" {
-  description = "List of databases to create for all microservices"
+  description = "List of databases to create for all microservices (hyphenated names require quoting in PostgreSQL)"
   type        = list(string)
   default = [
-    "gammatrix",
-    "moneymatrix",
-    "casinoengine",
-    "bonusengine",
-    "datahub",
-    "auth_service",
-    "partner_matrix",
-    "white_label_engine",
-    "odds_matrix",
-    "analytics_platform",
-    "compliance_engine",
-    "notification_gateway",
-    "api_gateway"
+    "gammatrix-core",
+    "money-matrix",
+    "casino-engine",
+    "bonus-engine",
+    "data-hub",
+    "auth-service",
+    "partner-matrix",
+    "white-label-engine",
+    "odds-matrix",
+    "analytics-platform",
+    "compliance-engine",
+    "notification-gateway",
+    "api-gateway"
   ]
 }
 
