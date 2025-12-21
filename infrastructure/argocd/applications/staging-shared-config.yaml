@@ -21,10 +21,8 @@ spec:
     helm:
       valueFiles:
         - values.yaml
-      values: |
-        environment: staging
-        externalSecrets:
-          keyVaultName: nexusgames-staging-kv
+      # Values from values.yaml are sufficient
+      # Override only if needed for environment-specific settings
   destination:
     server: https://kubernetes.default.svc
     namespace: applications
