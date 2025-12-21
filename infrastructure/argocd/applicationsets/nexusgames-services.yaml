@@ -211,15 +211,9 @@ spec:
                 value: {{dbName}}
               - name: DB_DATABASE
                 value: {{dbName}}
-              # DATABASE_URL comes from nexusgames-app-secrets (includes password)
+              # DATABASE_URL and DB_PASSWORD come from nexusgames-shared-secrets via envFrom
               - name: DB_USERNAME
                 value: pgadmin
-              - name: DB_PASSWORD
-                valueFrom:
-                  secretKeyRef:
-                    name: nexusgames-db-credentials
-                    key: password
-                    optional: true
               - name: DB_SSL
                 value: "true"
               - name: DB_SSL_MODE
