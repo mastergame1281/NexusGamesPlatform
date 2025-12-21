@@ -40,7 +40,7 @@ stages:
         displayName: 'Analyze Changed Paths'
         steps:
           - checkout: self
-            fetchDepth: 2
+            fetchDepth: 10
             displayName: 'Checkout with history'
 
           - task: PowerShell@2
@@ -49,25 +49,43 @@ stages:
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Detecting changed services..."
+                Write-Host "=========================================="
+                Write-Host "STAGE 1: Detecting changed services..."
+                Write-Host "=========================================="
+
+                # Debug: Show git state
+                Write-Host "Current HEAD:"
+                git log -1 --oneline
+                Write-Host ""
+                Write-Host "Parent commit (HEAD~1):"
+                git log -1 --oneline HEAD~1 2>$null
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "WARNING: Could not access HEAD~1 - shallow clone may be too shallow"
+                }
+                Write-Host ""
 
                 # Get changed files between HEAD and HEAD~1
-                $changedFiles = git diff --name-only HEAD~1 HEAD
+                $changedFiles = git diff --name-only HEAD~1 HEAD 2>&1
+                $gitExitCode = $LASTEXITCODE
 
-                if (-not $changedFiles) {
-                  Write-Host "No files changed. Checking if this is first commit..."
-                  $commitCount = git rev-list --count HEAD
+                Write-Host "git diff exit code: $gitExitCode"
+                Write-Host "git diff output: $changedFiles"
+
+                if ($gitExitCode -ne 0 -or -not $changedFiles) {
+                  Write-Host "No files changed or git diff failed. Checking if this is first commit..."
+                  $commitCount = git rev-list --count HEAD 2>$null
                   if ($commitCount -eq 1) {
                     Write-Host "First commit detected - building all services"
                     $changedFiles = git ls-files
                   } else {
-                    Write-Host "No changes detected"
+                    Write-Host "##[warning]No changes detected between commits"
                     echo "##vso[task.setvariable variable=servicesJson;isOutput=true]{}"
                     echo "##vso[task.setvariable variable=buildAll;isOutput=true]false"
                     exit 0
                   }
                 }
 
+                Write-Host ""
                 Write-Host "Changed files:"
                 $changedFiles | ForEach-Object { Write-Host "  $_" }
 
@@ -132,21 +150,54 @@ stages:
                   $servicesJson = $matrixObject | ConvertTo-Json -Compress
                 }
 
-                Write-Host "Services JSON: $servicesJson"
+                Write-Host ""
+                Write-Host "=========================================="
+                Write-Host "OUTPUT VARIABLES:"
+                Write-Host "=========================================="
+                Write-Host "servicesJson: $servicesJson"
+                Write-Host "buildAll: $buildAll"
+                Write-Host "=========================================="
+
+                # Validate JSON is not empty before setting
+                if ($servicesJson -eq '{}' -or [string]::IsNullOrEmpty($servicesJson)) {
+                  Write-Host "##[warning]No services to build - Stage 2 will be skipped"
+                } else {
+                  Write-Host "##[section]Services will be built in Stage 2"
+                }
 
                 # Set output variables for next stage
                 echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
                 echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
 
+                Write-Host "Output variables set successfully"
+
   # Stage 2: Build & Push Services
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Use contains() to check for actual service entries, not just empty object comparison
-    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], ''))
+    # Always run to debug - will skip build job if no services
+    condition: succeeded()
+    variables:
+      servicesJsonFromStage1: $[ stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'] ]
     jobs:
+      # Debug job to verify variable propagation
+      - job: DebugVariables
+        displayName: 'Debug: Verify Variables'
+        steps:
+          - script: |
+              echo "=========================================="
+              echo "STAGE 2: Variable Debug"
+              echo "=========================================="
+              echo "servicesJsonFromStage1: $(servicesJsonFromStage1)"
+              echo "Length: ${#servicesJsonFromStage1}"
+              echo "=========================================="
+            displayName: 'Show received variables'
+
       - job: BuildServices
         displayName: 'Build Service'
+        dependsOn: DebugVariables
+        # Skip if no services to build
+        condition: and(succeeded(), ne(variables['servicesJsonFromStage1'], '{}'), ne(variables['servicesJsonFromStage1'], ''))
         strategy:
           maxParallel: 5
           matrix: $[ stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'] ]
