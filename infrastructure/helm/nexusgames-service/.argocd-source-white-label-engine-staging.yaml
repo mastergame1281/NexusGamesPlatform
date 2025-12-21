@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/white-label-engine
     forcestring: true
   - name: image.tag
-    value: staging-941d9e0
+    value: staging-6d4bbd5
     forcestring: true
