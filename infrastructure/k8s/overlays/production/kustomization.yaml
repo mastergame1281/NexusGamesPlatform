@@ -27,76 +27,11 @@ patches:
   # Environment-specific configuration
   - path: patches/env-config.yaml
 
-# Production-grade container images with pinned tags
-# Images are hosted in Azure Container Registry (ACR)
+# Production-grade container images - Infrastructure Only
+# Microservices are managed by ArgoCD ApplicationSet + Helm
+# See: infrastructure/argocd/applicationsets/nexusgames-services.yaml
 images:
-  # Core Platform Services
-  - name: nexusgamesstaging.azurecr.io/gammatrix-core
-    newName: nexusgamesprod.azurecr.io/gammatrix-core
-    newTag: v1.5.2-prod
-  - name: nexusgamesstaging.azurecr.io/auth-service
-    newName: nexusgamesprod.azurecr.io/auth-service
-    newTag: v1.3.1-prod
-
-  # Casino Engine Microservices
-  - name: nexusgamesstaging.azurecr.io/game-catalog
-    newName: nexusgamesprod.azurecr.io/game-catalog
-    newTag: v1.2.0-prod
-  - name: nexusgamesstaging.azurecr.io/session-service
-    newName: nexusgamesprod.azurecr.io/session-service
-    newTag: v1.4.3-prod
-  - name: nexusgamesstaging.azurecr.io/provider-integration
-    newName: nexusgamesprod.azurecr.io/provider-integration
-    newTag: v1.3.2-prod
-  - name: nexusgamesstaging.azurecr.io/lobby-service
-    newName: nexusgamesprod.azurecr.io/lobby-service
-    newTag: v1.2.1-prod
-  - name: nexusgamesstaging.azurecr.io/free-rounds
-    newName: nexusgamesprod.azurecr.io/free-rounds
-    newTag: v1.1.0-prod
-  - name: nexusgamesstaging.azurecr.io/content-service
-    newName: nexusgamesprod.azurecr.io/content-service
-    newTag: v1.2.0-prod
-
-  # Business Logic Services
-  - name: nexusgamesstaging.azurecr.io/odds-matrix
-    newName: nexusgamesprod.azurecr.io/odds-matrix
-    newTag: v1.4.0-prod
-  - name: nexusgamesstaging.azurecr.io/bonus-engine
-    newName: nexusgamesprod.azurecr.io/bonus-engine
-    newTag: v1.3.1-prod
-  - name: nexusgamesstaging.azurecr.io/money-matrix
-    newName: nexusgamesprod.azurecr.io/money-matrix
-    newTag: v1.6.0-prod
-  - name: nexusgamesstaging.azurecr.io/partner-matrix
-    newName: nexusgamesprod.azurecr.io/partner-matrix
-    newTag: v1.2.2-prod
-
-  # Data and Analytics
-  - name: nexusgamesstaging.azurecr.io/data-hub
-    newName: nexusgamesprod.azurecr.io/data-hub
-    newTag: v1.3.0-prod
-  - name: nexusgamesstaging.azurecr.io/compliance-engine
-    newName: nexusgamesprod.azurecr.io/compliance-engine
-    newTag: v1.4.1-prod
-  - name: nexusgamesstaging.azurecr.io/analytics-platform
-    newName: nexusgamesprod.azurecr.io/analytics-platform
-    newTag: v1.2.0-prod
-
-  # White Label
-  - name: nexusgamesstaging.azurecr.io/white-label-engine
-    newName: nexusgamesprod.azurecr.io/white-label-engine
-    newTag: v1.3.0-prod
-
-  # Integration Services
-  - name: nexusgamesstaging.azurecr.io/aggregator-integration
-    newName: nexusgamesprod.azurecr.io/aggregator-integration
-    newTag: v1.2.1-prod
-  - name: nexusgamesstaging.azurecr.io/notification-gateway
-    newName: nexusgamesprod.azurecr.io/notification-gateway
-    newTag: v1.1.0-prod
-
-  # Infrastructure Services
+  # Infrastructure Services only
   - name: kong
     newTag: "3.4.2"
   - name: postgres
@@ -142,39 +77,13 @@ configMapGenerator:
       - KAFKA_BROKERS=kafka-0.kafka-headless.messaging.svc.cluster.local:9092,kafka-1.kafka-headless.messaging.svc.cluster.local:9092,kafka-2.kafka-headless.messaging.svc.cluster.local:9092
       - REDIS_CLUSTER=redis-0.redis-headless.gateway.svc.cluster.local:6379,redis-1.redis-headless.gateway.svc.cluster.local:6379,redis-2.redis-headless.gateway.svc.cluster.local:6379
 
-# Replica overrides for specific resources
+# Replica overrides - Infrastructure Only
+# Microservices are managed by ArgoCD ApplicationSet + Helm
+# See: infrastructure/argocd/applicationsets/nexusgames-services.yaml
 replicas:
-  # Critical services - 3 replicas minimum
+  # Gateway
   - name: kong-gateway
     count: 3
-  - name: gammatrix-core
-    count: 3
-  - name: auth-service
-    count: 3
-  - name: money-matrix
-    count: 3
-  - name: session-service
-    count: 3
-
-  # Standard services - 2 replicas minimum
-  - name: game-catalog
-    count: 2
-  - name: provider-integration
-    count: 2
-  - name: lobby-service
-    count: 2
-  - name: bonus-engine
-    count: 2
-  - name: odds-matrix
-    count: 2
-  - name: partner-matrix
-    count: 2
-  - name: data-hub
-    count: 2
-  - name: compliance-engine
-    count: 2
-  - name: analytics-platform
-    count: 2
 
   # StatefulSets - Cluster mode
   - name: redis
