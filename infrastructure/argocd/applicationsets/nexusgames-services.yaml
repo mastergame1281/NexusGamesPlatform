@@ -59,49 +59,49 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: bonusengine
-                # Casino-engine sub-services (microservices architecture)
+                # Casino-engine sub-services (all share casinoengine database)
                 - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: gamecatalog
+                  dbName: casinoengine
                 - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: providerintegration
+                  dbName: casinoengine
                 - name: lobby-service
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: lobbyservice
+                  dbName: casinoengine
                 - name: session-service
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: sessionservice
+                  dbName: casinoengine
                 - name: free-rounds
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: freerounds
+                  dbName: casinoengine
                 - name: content-service
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: contentservice
+                  dbName: casinoengine
                 - name: aggregator-integration
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: aggregatorintegration
+                  dbName: casinoengine
                 - name: odds-matrix
                   syncWave: "3"
                   replicas: "2"
@@ -206,6 +206,7 @@ spec:
                 value: {{dbName}}
               - name: DB_DATABASE
                 value: {{dbName}}
+              # DATABASE_URL comes from nexusgames-shared-secrets (includes password)
               - name: DB_USERNAME
                 value: pgadmin
               - name: DB_SSL
