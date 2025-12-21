@@ -223,6 +223,8 @@ spec:
                 value: redis.applications.svc.cluster.local
               - name: REDIS_PORT
                 value: "6379"
+              - name: REDIS_URL
+                value: redis://redis.applications.svc.cluster.local:6379
               # Kafka configuration
               - name: KAFKA_BROKERS
                 value: kafka.messaging.svc.cluster.local:9092
