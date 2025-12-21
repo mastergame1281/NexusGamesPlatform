@@ -1,3 +1,4 @@
+# Casino Engine Agent v1.0.1
 # Development Dockerfile for Casino Engine Agent
 FROM node:20-alpine
 

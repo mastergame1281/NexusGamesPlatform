@@ -1,3 +1,7 @@
+/**
+ * Money Matrix - Financial Transaction Engine
+ * @version 1.0.1
+ */
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
