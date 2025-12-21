@@ -184,7 +184,7 @@ variable "postgres_databases" {
     "partnermatrix",
     "bonusengine",
     "datahub",
-    "auth-service"
+    "authservice"
   ]
 }
 
