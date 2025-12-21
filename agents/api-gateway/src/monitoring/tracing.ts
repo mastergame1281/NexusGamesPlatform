@@ -1,7 +1,7 @@
 import { initTracer, JaegerTracer } from 'jaeger-client';
 import { config } from '../config';
 import { logger } from '../utils/logger';
-import opentracing from 'opentracing';
+import * as opentracing from 'opentracing';
 
 let tracer: JaegerTracer;
 

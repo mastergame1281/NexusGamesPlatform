@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/api-gateway",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Nexus Games API Gateway & Management Layer",
   "main": "dist/index.js",
   "scripts": {

@@ -10,8 +10,9 @@ COPY agents/api-gateway/tsconfig.json ./
 # Install ALL dependencies (including devDependencies for TypeScript build)
 RUN npm ci && npm cache clean --force
 
-# Copy source code
+# Copy source code and docs
 COPY agents/api-gateway/src ./src
+COPY agents/api-gateway/docs ./docs
 
 # Build TypeScript
 RUN npm run build
@@ -34,6 +35,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy built application from builder
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+
+# Copy docs folder for OpenAPI spec
+COPY --from=builder --chown=nodejs:nodejs /app/docs ./docs
 
 # Create logs directory
 RUN mkdir -p logs && chown nodejs:nodejs logs
