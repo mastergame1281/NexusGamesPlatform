@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/bonus-engine
     forcestring: true
   - name: image.tag
-    value: staging-3c8e88c
+    value: staging-cc31fb1
     forcestring: true
