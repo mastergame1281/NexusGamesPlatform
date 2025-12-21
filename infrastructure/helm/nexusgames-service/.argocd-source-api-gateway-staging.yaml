@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/api-gateway
     forcestring: true
   - name: image.tag
-    value: staging-latest
+    value: staging-b5052b9
     forcestring: true
