@@ -1,0 +1,31 @@
+# infrastructure/argocd/applications/staging-shared-config.yaml
+# Deploys shared infrastructure resources for staging environment
+# - ServiceAccount with Workload Identity
+# - SecretProviderClass for Key Vault
+# - ConfigMaps for shared configuration
+# - ExternalSecrets for secret sync
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: staging-shared-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"  # Deploy BEFORE services
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: staging
+    path: infrastructure/k8s/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
