@@ -16,10 +16,12 @@ spec:
                   branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
+                  envReplicas: "1"
                 - env: prod
                   branch: prod
                   namespace: nexusgames-prod
                   acr: nexusgamesprodacr
+                  envReplicas: "2"
           # Service definitions with database names
           - list:
               elements:
@@ -159,7 +161,7 @@ spec:
         helm:
           releaseName: '{{name}}'
           values: |
-            replicaCount: {{replicas}}
+            replicaCount: {{envReplicas}}
 
             image:
               repository: {{acr}}.azurecr.io/{{name}}
@@ -180,8 +182,8 @@ spec:
                 memory: 256Mi
 
             autoscaling:
-              enabled: true
-              minReplicas: {{replicas}}
+              enabled: false
+              minReplicas: {{envReplicas}}
               maxReplicas: 10
               targetCPUUtilizationPercentage: 70
 
