@@ -18,10 +18,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: nexusgames-prod
+  # Auto-sync disabled until staging merged to prod
+  # Re-enable after merging: automated: {prune: true, selfHeal: true}
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
