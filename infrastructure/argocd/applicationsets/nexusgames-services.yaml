@@ -18,6 +18,7 @@ spec:
                   branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
+                  envReplicas: "1"
                 # Prod environment - uncomment when prod cluster is ready
                 # - env: prod
                 #   branch: prod
