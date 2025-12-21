@@ -30,7 +30,7 @@ export const authenticate = async (
 ): Promise<void> => {
   try {
     // Skip auth for health checks and metrics
-    if (req.path === '/health' || req.path === '/ready' || req.path === '/metrics') {
+    if (req.path === '/health' || req.path === '/api/v1/health' || req.path === '/ready' || req.path === '/metrics') {
       return next();
     }
 
