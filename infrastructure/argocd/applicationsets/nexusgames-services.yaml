@@ -167,6 +167,8 @@ spec:
                 value: "5432"
               - name: DB_NAME
                 value: {{dbName}}
+              - name: DB_DATABASE
+                value: {{dbName}}
               - name: DB_USERNAME
                 value: pgadmin
               - name: DB_SSL_MODE
