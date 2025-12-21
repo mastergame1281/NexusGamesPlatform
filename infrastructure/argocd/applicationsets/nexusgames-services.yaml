@@ -28,79 +28,79 @@ spec:
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: api-gateway
+                  dbName: apigateway
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: auth-service
+                  dbName: authservice
                 - name: data-hub
                   syncWave: "2"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: data-hub
+                  dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
                   cpu: "1000m"
                   memory: "1Gi"
-                  dbName: gammatrix-core
+                  dbName: gammatrix
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
                   cpu: "1000m"
                   memory: "1Gi"
-                  dbName: money-matrix
+                  dbName: moneymatrix
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: bonus-engine
+                  dbName: bonusengine
                 - name: casino-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: casino-engine
+                  dbName: casinoengine
                 - name: odds-matrix
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: odds-matrix
+                  dbName: oddsmatrix
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: partner-matrix
+                  dbName: partnermatrix
                 - name: white-label-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: white-label-engine
+                  dbName: whitelabelengine
                 - name: analytics-platform
                   syncWave: "4"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: analytics-platform
+                  dbName: analyticsplatform
                 - name: compliance-engine
                   syncWave: "4"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: compliance-engine
+                  dbName: complianceengine
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "2"
                   cpu: "250m"
                   memory: "256Mi"
-                  dbName: notification-gateway
+                  dbName: notificationgateway
   template:
     metadata:
       name: '{{name}}-{{env}}'
