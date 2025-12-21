@@ -6,12 +6,15 @@ Frontend build and deployment pipeline for 4 separate frontend repositories, dep
 
 ## Domain Strategy
 
+**API URL Pattern:** `api.{environment}.nexusgames.xyz`
+
 | Portal | Purpose | Staging URL | Prod URL |
 |--------|---------|-------------|----------|
-| **admin-portal** | Internal NexusGames super-admin | `admin.staging.nexusgames.xyz` | `admin.nexusgames.xyz` |
+| **API Gateway** | Backend API | `api.staging.nexusgames.xyz` | `api.prod.nexusgames.xyz` |
+| **admin-portal** | Internal NexusGames super-admin | `admin.staging.nexusgames.xyz` | `admin.prod.nexusgames.xyz` |
 | **player-portal** | Player-facing (per tenant) | `staging.{tenant-domain}` | `{tenant-domain}` |
 | **partner-portal** | Affiliate dashboard (per tenant) | `affiliate.staging.{tenant-domain}` | `affiliate.{tenant-domain}` |
-| **white-label-portal** | Tenant admin dashboard | `{tenant-id}.staging.nexusgames.xyz` | `{tenant-id}.nexusgames.xyz` |
+| **white-label-portal** | Tenant admin dashboard | `{tenant-id}.staging.nexusgames.xyz` | `{tenant-id}.prod.nexusgames.xyz` |
 
 ### Example: Tenant "mmmbet" with domain `mmmbet.xyz`
 
@@ -19,7 +22,7 @@ Frontend build and deployment pipeline for 4 separate frontend repositories, dep
 |--------|---------|------|
 | Player | `staging.mmmbet.xyz` | `mmmbet.xyz` |
 | Affiliate | `affiliate.staging.mmmbet.xyz` | `affiliate.mmmbet.xyz` |
-| Tenant Admin | `mmmbet.staging.nexusgames.xyz` | `mmmbet.nexusgames.xyz` |
+| Tenant Admin | `mmmbet.staging.nexusgames.xyz` | `mmmbet.prod.nexusgames.xyz` |
 
 ## Architecture
 
@@ -70,14 +73,16 @@ Frontend build and deployment pipeline for 4 separate frontend repositories, dep
 │  │ Ingress Controller (nginx-ingress + cert-manager + Let's Encrypt)      │ │
 │  │                                                                         │ │
 │  │ STAGING:                                                                │ │
+│  │   api.staging.nexusgames.xyz         → api-gateway                     │ │
 │  │   admin.staging.nexusgames.xyz       → admin-portal                    │ │
 │  │   {tenant}.staging.nexusgames.xyz    → white-label-portal              │ │
 │  │   staging.{tenant-domain}            → player-portal                   │ │
 │  │   affiliate.staging.{tenant-domain}  → partner-portal                  │ │
 │  │                                                                         │ │
 │  │ PROD:                                                                   │ │
-│  │   admin.nexusgames.xyz               → admin-portal                    │ │
-│  │   {tenant}.nexusgames.xyz            → white-label-portal              │ │
+│  │   api.prod.nexusgames.xyz            → api-gateway                     │ │
+│  │   admin.prod.nexusgames.xyz          → admin-portal                    │ │
+│  │   {tenant}.prod.nexusgames.xyz       → white-label-portal              │ │
 │  │   {tenant-domain}                    → player-portal                   │ │
 │  │   affiliate.{tenant-domain}          → partner-portal                  │ │
 │  └────────────────────────────────────────────────────────────────────────┘ │
@@ -179,10 +184,10 @@ Two tags per build:
 1. Developer merges staging → prod branch (in frontend repo)
          │
          ▼
-2. Azure DevOps pipeline triggers
+2. Azure DevOps pipeline triggers (frontend-build.yml)
    ┌─────────────────────────────────────────────────────────────────────────┐
    │ Pipeline detects 'prod' branch:                                         │
-   │   • Uses .env.prod (REACT_APP_API_URL=https://api.nexusgames.xyz)       │
+   │   • Uses .env.prod (REACT_APP_API_URL=https://api.prod.nexusgames.xyz)  │
    │   • Pushes to nexusgamesprodacr                                         │
    │   • Tags: prod-{sha}, prod-latest                                       │
    └─────────────────────────────────────────────────────────────────────────┘
@@ -202,12 +207,12 @@ Two tags per build:
 
 ### Same Pipeline, Different Outcomes
 
-The **same `azure-pipelines.yml`** handles both environments:
+The **same `frontend-build.yml`** handles both environments:
 
 | Branch | ACR | Env File | Image Tag | API URL |
 |--------|-----|----------|-----------|---------|
 | `staging` | `nexusgamesstagingacr` | `.env.staging` | `staging-{sha}` | `api.staging.nexusgames.xyz` |
-| `prod` | `nexusgamesprodacr` | `.env.prod` | `prod-{sha}` | `api.nexusgames.xyz` |
+| `prod` | `nexusgamesprodacr` | `.env.prod` | `prod-{sha}` | `api.prod.nexusgames.xyz` |
 
 ### Tenant Domains: Staging vs Prod
 
@@ -262,7 +267,7 @@ domains:
 
 | Path | Purpose |
 |------|---------|
-| `azure-pipelines.yml` | Build pipeline |
+| `frontend-build.yml` | Frontend build pipeline |
 | `Dockerfile` | Multi-stage nginx build |
 | `nginx.conf` | SPA routing configuration |
 | `.env.staging` | Staging environment variables |
@@ -693,7 +698,7 @@ spec:
                 #   branch: prod
                 #   namespace: applications
                 #   acr: nexusgamesprodacr
-                #   envPrefix: ""  # No prefix for prod
+                #   envPrefix: prod.  # prod. prefix for prod environment
                 #   baseDomain: nexusgames.xyz
           # Frontend applications
           - list:
@@ -964,8 +969,9 @@ tenant:
   domain: mmmbet.xyz
 
 # Results in:
-#   Player:    mmmbet.xyz            → player-portal
-#   Affiliate: affiliate.mmmbet.xyz  → partner-portal
+#   Player:    mmmbet.xyz               → player-portal
+#   Affiliate: affiliate.mmmbet.xyz     → partner-portal
+#   Admin:     mmmbet.prod.nexusgames.xyz → white-label-portal
 ```
 
 ### 12. ArgoCD Application for Tenant Domains
@@ -1166,7 +1172,7 @@ server {
 ### 13. Azure Pipeline (each frontend repo)
 
 ```yaml
-# azure-pipelines.yml
+# frontend-build.yml
 # Frontend build pipeline - triggers on staging/prod branch push
 
 trigger:
@@ -1295,6 +1301,8 @@ stages:
 
 ### 14. Environment Files (each frontend repo)
 
+**API URL Pattern:** `api.{environment}.nexusgames.xyz`
+
 **.env.staging**
 ```bash
 REACT_APP_API_URL=https://api.staging.nexusgames.xyz
@@ -1305,9 +1313,9 @@ REACT_APP_SENTRY_DSN=https://xxx@sentry.io/staging
 
 **.env.prod**
 ```bash
-REACT_APP_API_URL=https://api.nexusgames.xyz
+REACT_APP_API_URL=https://api.prod.nexusgames.xyz
 REACT_APP_ENV=production
-REACT_APP_WS_URL=wss://ws.nexusgames.xyz
+REACT_APP_WS_URL=wss://ws.prod.nexusgames.xyz
 REACT_APP_SENTRY_DSN=https://xxx@sentry.io/prod
 ```
 
@@ -1347,8 +1355,8 @@ For each repo:
 1. [ ] Create `Dockerfile` in frontend repo root
 2. [ ] Create `nginx.conf` in frontend repo root
 3. [ ] Create `.env.staging` and `.env.prod`
-4. [ ] Create `azure-pipelines.yml` with correct `appName`
-5. [ ] Create Azure DevOps pipeline pointing to repo
+4. [ ] Create `frontend-build.yml` with correct `appName`
+5. [ ] Create Azure DevOps pipeline pointing to `frontend-build.yml`
 6. [ ] Push to staging branch to trigger first build
 
 ### Phase 4: Verification
@@ -1380,11 +1388,14 @@ For each repo:
 1. [ ] Enable prod environment in `frontend-apps.yaml` ApplicationSet
 2. [ ] Merge staging → prod in each frontend repo
 3. [ ] Verify prod images pushed to `nexusgamesprodacr`
-4. [ ] Configure prod DNS for tenant:
+4. [ ] Configure prod DNS:
+   - `api.prod.nexusgames.xyz` → Ingress IP
+   - `admin.prod.nexusgames.xyz` → Ingress IP
+5. [ ] Configure prod DNS for tenant:
    - `mmmbet.xyz` → Ingress IP
    - `affiliate.mmmbet.xyz` → Ingress IP
-   - `mmmbet.nexusgames.xyz` → Ingress IP
-5. [ ] Test production access
+   - `mmmbet.prod.nexusgames.xyz` → Ingress IP
+6. [ ] Test production access
 
 ---
 
@@ -1394,10 +1405,12 @@ For each repo:
 
 | Domain | Type | Value | Purpose |
 |--------|------|-------|---------|
+| `api.staging.nexusgames.xyz` | A | Cluster Ingress IP | Backend API (staging) |
+| `api.prod.nexusgames.xyz` | A | Cluster Ingress IP | Backend API (prod) |
 | `admin.staging.nexusgames.xyz` | A | Cluster Ingress IP | Internal admin (staging) |
-| `admin.nexusgames.xyz` | A | Cluster Ingress IP | Internal admin (prod) |
+| `admin.prod.nexusgames.xyz` | A | Cluster Ingress IP | Internal admin (prod) |
 | `*.staging.nexusgames.xyz` | A | Cluster Ingress IP | Tenant admin wildcard (staging) |
-| `*.nexusgames.xyz` | A | Cluster Ingress IP | Tenant admin wildcard (prod) |
+| `*.prod.nexusgames.xyz` | A | Cluster Ingress IP | Tenant admin wildcard (prod) |
 
 ### Per-Tenant Custom Domains (example: mmmbet.xyz)
 
