@@ -242,6 +242,10 @@ spec:
               - secretRef:
                   name: nexusgames-shared-secrets
                   optional: true
+              # App-level secrets (DATABASE_URL, PCI keys)
+              - secretRef:
+                  name: nexusgames-app-secrets
+                  optional: true
               # Service-specific secrets (if any)
               - secretRef:
                   name: {{name}}-secrets
