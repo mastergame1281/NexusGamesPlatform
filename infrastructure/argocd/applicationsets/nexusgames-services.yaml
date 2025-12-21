@@ -171,6 +171,8 @@ spec:
                 value: {{dbName}}
               - name: DB_USERNAME
                 value: pgadmin
+              - name: DB_SSL
+                value: "true"
               - name: DB_SSL_MODE
                 value: require
               # Redis configuration
