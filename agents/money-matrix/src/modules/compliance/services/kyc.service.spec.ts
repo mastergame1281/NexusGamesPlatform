@@ -390,7 +390,7 @@ describe('KYCService', () => {
 
       mockKycRepo.findOne.mockResolvedValue(mockVerification);
 
-      const result = await service.isUserVerified(userId, KYCLevel.ENHANCED);
+      const result = await service.isUserVerified(userId, KYCLevel.INTERMEDIATE);
 
       expect(result).toBe(false);
     });
@@ -434,11 +434,11 @@ describe('KYCService', () => {
       expect(result.level).toBe(KYCLevel.BASIC);
     });
 
-    it('should handle ENHANCED level verification', async () => {
-      const userId = 'user-enhanced';
+    it('should handle INTERMEDIATE level verification', async () => {
+      const userId = 'user-intermediate';
       const mockVerification = {
         userId,
-        level: KYCLevel.ENHANCED,
+        level: KYCLevel.INTERMEDIATE,
         status: KYCStatus.NOT_STARTED,
       };
 
@@ -448,17 +448,17 @@ describe('KYCService', () => {
 
       const result = await service.createVerification(
         userId,
-        KYCLevel.ENHANCED,
+        KYCLevel.INTERMEDIATE,
       );
 
-      expect(result.level).toBe(KYCLevel.ENHANCED);
+      expect(result.level).toBe(KYCLevel.INTERMEDIATE);
     });
 
-    it('should handle FULL level verification', async () => {
-      const userId = 'user-full';
+    it('should handle ADVANCED level verification', async () => {
+      const userId = 'user-advanced';
       const mockVerification = {
         userId,
-        level: KYCLevel.FULL,
+        level: KYCLevel.ADVANCED,
         status: KYCStatus.NOT_STARTED,
       };
 
@@ -466,9 +466,9 @@ describe('KYCService', () => {
       mockKycRepo.create.mockReturnValue(mockVerification);
       mockKycRepo.save.mockResolvedValue(mockVerification);
 
-      const result = await service.createVerification(userId, KYCLevel.FULL);
+      const result = await service.createVerification(userId, KYCLevel.ADVANCED);
 
-      expect(result.level).toBe(KYCLevel.FULL);
+      expect(result.level).toBe(KYCLevel.ADVANCED);
     });
   });
 });
