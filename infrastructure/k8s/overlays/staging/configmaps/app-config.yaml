@@ -23,14 +23,26 @@ data:
   FRONTEND_URL: https://staging.nexusgames.xyz
   ADMIN_URL: https://admin.staging.nexusgames.xyz
 
-  # Service URLs
-  GAMMATRIX_URL: http://gammatrix-core.applications.svc.cluster.local:8001
-  GAME_CATALOG_URL: http://game-catalog.applications.svc.cluster.local:8002
-  SESSION_SERVICE_URL: http://session-service.applications.svc.cluster.local:8003
-  BONUS_ENGINE_URL: http://bonus-engine.applications.svc.cluster.local:8004
-  MONEY_MATRIX_URL: http://money-matrix.applications.svc.cluster.local:8005
-  PARTNER_MATRIX_URL: http://partner-matrix.applications.svc.cluster.local:8006
-  AUTH_SERVICE_URL: http://auth-service.applications.svc.cluster.local:8010
+  # Service URLs (All services run on port 3000)
+  API_GATEWAY_URL: http://api-gateway.applications.svc.cluster.local:3000
+  AUTH_SERVICE_URL: http://auth-service.applications.svc.cluster.local:3000
+  GAMMATRIX_URL: http://gammatrix-core.applications.svc.cluster.local:3000
+  MONEY_MATRIX_URL: http://money-matrix.applications.svc.cluster.local:3000
+  BONUS_ENGINE_URL: http://bonus-engine.applications.svc.cluster.local:3000
+  CASINO_ENGINE_URL: http://casino-engine.applications.svc.cluster.local:3000
+  ODDS_MATRIX_URL: http://odds-matrix.applications.svc.cluster.local:3000
+  PARTNER_MATRIX_URL: http://partner-matrix.applications.svc.cluster.local:3000
+  DATA_HUB_URL: http://data-hub.applications.svc.cluster.local:3000
+  WHITE_LABEL_ENGINE_URL: http://white-label-engine.applications.svc.cluster.local:3000
+  ANALYTICS_PLATFORM_URL: http://analytics-platform.applications.svc.cluster.local:3000
+  COMPLIANCE_ENGINE_URL: http://compliance-engine.applications.svc.cluster.local:3000
+  NOTIFICATION_GATEWAY_URL: http://notification-gateway.applications.svc.cluster.local:3000
+
+  # PostgreSQL Host (Azure Flexible Server)
+  DB_HOST: nexusgames-staging-psql.postgres.database.azure.com
+  DB_PORT: "5432"
+  DB_USERNAME: pgadmin
+  DB_SSL_MODE: require
 
   # Redis
   REDIS_HOST: redis.gateway.svc.cluster.local

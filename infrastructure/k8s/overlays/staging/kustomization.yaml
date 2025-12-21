@@ -11,7 +11,9 @@ metadata:
 # Base manifests
 resources:
   - ../../base
+  - service-account.yaml
   - secrets/external-secrets.yaml
+  - secrets/secret-provider-class.yaml
   - configmaps/kong-config.yaml
   - configmaps/app-config.yaml
 

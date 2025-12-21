@@ -44,3 +44,10 @@ variable "enable_private_endpoint" {
   type        = bool
   default     = false
 }
+
+# PostgreSQL variables (for connection string secret)
+variable "postgres_admin_username" {
+  description = "PostgreSQL admin username for connection string"
+  type        = string
+  default     = "pgadmin"
+}

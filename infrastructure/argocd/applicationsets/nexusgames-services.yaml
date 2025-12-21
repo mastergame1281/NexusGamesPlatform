@@ -20,7 +20,7 @@ spec:
                   branch: prod
                   namespace: nexusgames-prod
                   acr: nexusgamesprodacr
-          # Service definitions
+          # Service definitions with database names
           - list:
               elements:
                 - name: api-gateway
@@ -28,66 +28,79 @@ spec:
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: api_gateway
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: auth_service
                 - name: data-hub
                   syncWave: "2"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
                   cpu: "1000m"
                   memory: "1Gi"
+                  dbName: gammatrix
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
                   cpu: "1000m"
                   memory: "1Gi"
+                  dbName: moneymatrix
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: bonusengine
                 - name: casino-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: casinoengine
                 - name: odds-matrix
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: odds_matrix
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: partner_matrix
                 - name: white-label-engine
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: white_label_engine
                 - name: analytics-platform
                   syncWave: "4"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: analytics_platform
                 - name: compliance-engine
                   syncWave: "4"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
+                  dbName: compliance_engine
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "2"
                   cpu: "250m"
                   memory: "256Mi"
+                  dbName: notification_gateway
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -135,6 +148,11 @@ spec:
               maxReplicas: 10
               targetCPUUtilizationPercentage: 70
 
+            # Use shared service account for Workload Identity
+            serviceAccount:
+              create: false
+              name: nexusgames-sa
+
             env:
               - name: NODE_ENV
                 value: {{env}}
@@ -142,14 +160,54 @@ spec:
                 value: {{name}}
               - name: API_PORT
                 value: "3000"
+              # Database configuration
+              - name: DB_HOST
+                value: nexusgames-{{env}}-psql.postgres.database.azure.com
+              - name: DB_PORT
+                value: "5432"
+              - name: DB_NAME
+                value: {{dbName}}
+              - name: DB_USERNAME
+                value: pgadmin
+              - name: DB_SSL_MODE
+                value: require
+              # Redis configuration
               - name: REDIS_HOST
-                value: redis
+                value: redis.applications.svc.cluster.local
               - name: REDIS_PORT
                 value: "6379"
+              # Kafka configuration
+              - name: KAFKA_BROKERS
+                value: kafka.messaging.svc.cluster.local:9092
+              - name: KAFKA_CLIENT_ID
+                value: {{name}}-{{env}}
+              # Inter-service URLs
+              - name: AUTH_SERVICE_URL
+                value: http://auth-service.{{namespace}}.svc.cluster.local:3000
+              - name: GAMMATRIX_URL
+                value: http://gammatrix-core.{{namespace}}.svc.cluster.local:3000
+              - name: MONEY_MATRIX_URL
+                value: http://money-matrix.{{namespace}}.svc.cluster.local:3000
+              - name: BONUS_ENGINE_URL
+                value: http://bonus-engine.{{namespace}}.svc.cluster.local:3000
+              - name: PARTNER_MATRIX_URL
+                value: http://partner-matrix.{{namespace}}.svc.cluster.local:3000
+              - name: DATA_HUB_URL
+                value: http://data-hub.{{namespace}}.svc.cluster.local:3000
 
             envFrom:
+              # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
+              - secretRef:
+                  name: nexusgames-shared-secrets
+                  optional: true
+              # Service-specific secrets (if any)
               - secretRef:
                   name: {{name}}-secrets
+                  optional: true
+              # Shared config from ConfigMap
+              - configMapRef:
+                  name: app-config
+                  optional: true
 
             livenessProbe:
               httpGet:
