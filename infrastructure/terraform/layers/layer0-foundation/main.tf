@@ -43,3 +43,15 @@ module "key_vault" {
   soft_delete_days        = var.is_production ? 90 : 7
   tags                    = local.common_tags
 }
+
+# Current client (pipeline service principal)
+data "azurerm_client_config" "current" {}
+
+# Grant pipeline SP "User Access Administrator" on Key Vault
+# This allows layer2-compute to create role assignments for workload identities
+resource "azurerm_role_assignment" "pipeline_keyvault_admin" {
+  scope                            = module.key_vault.vault_id
+  role_definition_name             = "User Access Administrator"
+  principal_id                     = data.azurerm_client_config.current.object_id
+  skip_service_principal_aad_check = true
+}
