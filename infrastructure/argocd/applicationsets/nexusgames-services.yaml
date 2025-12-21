@@ -158,7 +158,7 @@ spec:
                 value: {{env}}
               - name: AGENT_NAME
                 value: {{name}}
-              - name: API_PORT
+              - name: PORT
                 value: "3000"
               # Database configuration
               - name: DB_HOST
