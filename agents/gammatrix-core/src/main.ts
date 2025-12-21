@@ -1,6 +1,6 @@
 /**
  * GamMatrix Core - Player Account Management Engine
- * @version 1.0.4
+ * @version 1.0.5
  */
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
