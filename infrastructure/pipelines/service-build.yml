@@ -158,16 +158,21 @@ stages:
                 Write-Host "buildAll: $buildAll"
                 Write-Host "=========================================="
 
-                # Validate JSON is not empty before setting
-                if ($servicesJson -eq '{}' -or [string]::IsNullOrEmpty($servicesJson)) {
-                  Write-Host "##[warning]No services to build - Stage 2 will be skipped"
-                } else {
+                # Determine if there are services to build
+                $hasServices = ($servicesJson -ne '{}' -and -not [string]::IsNullOrEmpty($servicesJson))
+
+                if ($hasServices) {
                   Write-Host "##[section]Services will be built in Stage 2"
+                  Write-Host "hasServices: true"
+                } else {
+                  Write-Host "##[warning]No services to build - Stage 2 will be skipped"
+                  Write-Host "hasServices: false"
                 }
 
                 # Set output variables for next stage
                 echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
                 echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
+                echo "##vso[task.setvariable variable=hasServices;isOutput=true]$hasServices"
 
                 Write-Host "Output variables set successfully"
 
@@ -175,8 +180,8 @@ stages:
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Only run if there are services to build (not empty JSON)
-    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], ''))
+    # Only run if hasServices is True
+    condition: and(succeeded(), eq(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.hasServices'], 'True'))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
