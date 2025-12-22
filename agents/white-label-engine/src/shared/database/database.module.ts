@@ -18,11 +18,11 @@ import { UsageRecord } from '../../modules/billing/entities/usage-record.entity'
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
-        host: configService.get<string>('DATABASE_HOST') || configService.get<string>('DB_HOST', 'localhost'),
-        port: configService.get<number>('DATABASE_PORT') || configService.get<number>('DB_PORT', 5432),
-        username: configService.get<string>('DATABASE_USER') || configService.get<string>('DB_USER', 'postgres'),
-        password: configService.get<string>('DATABASE_PASSWORD') || configService.get<string>('DB_PASSWORD', 'postgres'),
-        database: configService.get<string>('DATABASE_NAME') || configService.get<string>('DB_NAME', 'white_label_engine'),
+        host: configService.get<string>('DB_HOST', 'localhost'),
+        port: configService.get<number>('DB_PORT', 5432),
+        username: configService.get<string>('DB_USERNAME', 'pgadmin'),
+        password: configService.get<string>('DB_PASSWORD'),
+        database: configService.get<string>('DB_NAME', 'whitelabelengine'),
         entities: [
           Tenant,
           TenantDomain,

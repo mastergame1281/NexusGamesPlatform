@@ -1,0 +1,20 @@
+# Shared configuration values
+environment: staging
+
+# Service Account for Workload Identity
+serviceAccount:
+  name: nexusgames-sa
+  annotations:
+    azure.workload.identity/client-id: "e2efa7a3-31fa-473a-9c0f-4e691956b692"
+    azure.workload.identity/use: "true"
+
+# External Secrets configuration
+externalSecrets:
+  enabled: true
+  secretStoreName: azure-keyvault
+  keyVaultName: nexusgames-staging2-kv
+
+# App configuration
+appConfig:
+  logLevel: info
+  enableMetrics: true

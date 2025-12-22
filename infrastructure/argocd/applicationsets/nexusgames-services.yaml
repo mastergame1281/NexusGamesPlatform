@@ -10,37 +10,44 @@ spec:
     - matrix:
         generators:
           # Environment configuration
+          # NOTE: Prod disabled until separate prod AKS cluster is configured
+          # To enable prod: uncomment prod section and add prod cluster to ArgoCD
           - list:
               elements:
                 - env: staging
                   branch: staging
                   namespace: applications
                   acr: nexusgamesstagingacr
-                - env: prod
-                  branch: prod
-                  namespace: nexusgames-prod
-                  acr: nexusgamesprodacr
+                  envReplicas: "1"
+                # Prod environment - uncomment when prod cluster is ready
+                # - env: prod
+                #   branch: prod
+                #   namespace: nexusgames-prod
+                #   acr: nexusgamesprodacr
+                #   clusterUrl: https://prod-cluster-url  # Add prod cluster URL
           # Service definitions with database names
           - list:
               elements:
-                - name: api-gateway
-                  syncWave: "1"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: apigateway
+                # REMOVED: api-gateway replaced by Kong Gateway (see infrastructure/argocd/applications/kong-gateway-staging.yaml)
+                # - name: api-gateway
+                #   syncWave: "1"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: apigateway
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: authservice
-                - name: data-hub
-                  syncWave: "2"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: datahub
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: data-hub
+                #   syncWave: "2"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
@@ -59,18 +66,56 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: bonusengine
-                - name: casino-engine
+                # Casino-engine sub-services (all share casinoengine database)
+                - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: casinoengine
-                - name: odds-matrix
+                - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
                   cpu: "500m"
                   memory: "512Mi"
-                  dbName: oddsmatrix
+                  dbName: casinoengine
+                - name: lobby-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: session-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: free-rounds
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: content-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: aggregator-integration
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: odds-matrix
+                #   syncWave: "3"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: oddsmatrix
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "2"
@@ -89,18 +134,20 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: analyticsplatform
-                - name: compliance-engine
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: complianceengine
-                - name: notification-gateway
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "250m"
-                  memory: "256Mi"
-                  dbName: notificationgateway
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: compliance-engine
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: complianceengine
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: notification-gateway
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "250m"
+                #   memory: "256Mi"
+                #   dbName: notificationgateway
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -122,7 +169,7 @@ spec:
         helm:
           releaseName: '{{name}}'
           values: |
-            replicaCount: {{replicas}}
+            replicaCount: {{envReplicas}}
 
             image:
               repository: {{acr}}.azurecr.io/{{name}}
@@ -143,8 +190,8 @@ spec:
                 memory: 256Mi
 
             autoscaling:
-              enabled: true
-              minReplicas: {{replicas}}
+              enabled: false
+              minReplicas: {{envReplicas}}
               maxReplicas: 10
               targetCPUUtilizationPercentage: 70
 
@@ -167,15 +214,30 @@ spec:
                 value: "5432"
               - name: DB_NAME
                 value: {{dbName}}
+              - name: DB_DATABASE
+                value: {{dbName}}
+              # DATABASE_URL and DB_PASSWORD come from nexusgames-shared-secrets via envFrom
               - name: DB_USERNAME
                 value: pgadmin
+              - name: DB_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-shared-secrets
+                    key: DB_PASSWORD
+              - name: DB_SSL
+                value: "true"
               - name: DB_SSL_MODE
                 value: require
+              # Override shared DATABASE_URL with service-specific database
+              - name: DATABASE_URL
+                value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
               # Redis configuration
               - name: REDIS_HOST
                 value: redis.applications.svc.cluster.local
               - name: REDIS_PORT
                 value: "6379"
+              - name: REDIS_URL
+                value: redis://redis.applications.svc.cluster.local:6379
               # Kafka configuration
               - name: KAFKA_BROKERS
                 value: kafka.messaging.svc.cluster.local:9092
@@ -183,22 +245,26 @@ spec:
                 value: {{name}}-{{env}}
               # Inter-service URLs
               - name: AUTH_SERVICE_URL
-                value: http://auth-service.{{namespace}}.svc.cluster.local:3000
+                value: http://auth-service-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: GAMMATRIX_URL
-                value: http://gammatrix-core.{{namespace}}.svc.cluster.local:3000
+                value: http://gammatrix-core-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: MONEY_MATRIX_URL
-                value: http://money-matrix.{{namespace}}.svc.cluster.local:3000
+                value: http://money-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: BONUS_ENGINE_URL
-                value: http://bonus-engine.{{namespace}}.svc.cluster.local:3000
+                value: http://bonus-engine-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: PARTNER_MATRIX_URL
-                value: http://partner-matrix.{{namespace}}.svc.cluster.local:3000
+                value: http://partner-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: DATA_HUB_URL
-                value: http://data-hub.{{namespace}}.svc.cluster.local:3000
+                value: http://data-hub-nexusgames-service.{{namespace}}.svc.cluster.local:3000
 
             envFrom:
               # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
               - secretRef:
                   name: nexusgames-shared-secrets
+                  optional: true
+              # App-level secrets (DATABASE_URL, PCI keys)
+              - secretRef:
+                  name: nexusgames-app-secrets
                   optional: true
               # Service-specific secrets (if any)
               - secretRef:
@@ -211,14 +277,14 @@ spec:
 
             livenessProbe:
               httpGet:
-                path: /health
+                path: /api/v1/health
                 port: 3000
               initialDelaySeconds: 30
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
-                path: /health
+                path: /api/v1/health
                 port: 3000
               initialDelaySeconds: 10
               periodSeconds: 5

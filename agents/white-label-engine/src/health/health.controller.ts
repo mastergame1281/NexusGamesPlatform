@@ -1,11 +1,17 @@
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../common/decorators/public.decorator';
 
-@Controller('health')
+@Controller()
 export class HealthController {
-  @Get()
+  @Get('health')
   @Public()
   check() {
+    return { status: 'ok', timestamp: new Date().toISOString() };
+  }
+
+  @Get('api/v1/health')
+  @Public()
+  apiCheck() {
     return { status: 'ok', timestamp: new Date().toISOString() };
   }
 }

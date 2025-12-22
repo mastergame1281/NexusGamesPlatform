@@ -1,0 +1,83 @@
+{{- if .Values.kong.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nexusgames-ingress.fullname" . }}-kong
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "nexusgames-ingress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-gateway
+  annotations:
+    # SSL/TLS configuration
+    cert-manager.io/cluster-issuer: {{ .Values.kong.certIssuer }}
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # General API settings
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.kong.maxBodySize }}
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: {{ .Values.kong.connectTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-send-timeout: {{ .Values.kong.sendTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ .Values.kong.readTimeout | quote }}
+
+    # Buffering settings (important for large requests)
+    nginx.ingress.kubernetes.io/proxy-buffering: "on"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "8k"
+
+    # Keep-alive
+    nginx.ingress.kubernetes.io/upstream-keepalive-connections: "100"
+    nginx.ingress.kubernetes.io/upstream-keepalive-timeout: "60"
+
+    # CORS (handled by Kong, but backup at NGINX)
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, PATCH, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,X-Tenant-ID"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+
+    # Rate limiting (per IP, Kong has more granular limits)
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.kong.rateLimit.rps | quote }}
+
+    # Header forwarding for Kong, ACME challenge exemption and security headers
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Forwarded-Port $server_port;
+      proxy_set_header X-Real-IP $remote_addr;
+      location ~ /\.well-known/acme-challenge/ {
+        return 200;
+      }
+      more_set_headers "X-Frame-Options: SAMEORIGIN";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-XSS-Protection: 1; mode=block";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+
+    {{- with .Values.kong.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingressClassName }}
+  {{- if .Values.kong.tls.enabled }}
+  tls:
+  {{- range .Values.kong.hosts }}
+  - hosts:
+    - {{ . }}
+    secretName: {{ $.Values.kong.tls.secretName }}
+  {{- end }}
+  {{- end }}
+  rules:
+  {{- range .Values.kong.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      {{- range $.Values.kong.paths }}
+      - path: {{ .path }}
+        pathType: {{ .pathType }}
+        backend:
+          service:
+            name: {{ .serviceName }}
+            port:
+              number: {{ .servicePort }}
+      {{- end }}
+  {{- end }}
+{{- end }}

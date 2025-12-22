@@ -87,14 +87,20 @@ class APIGateway {
   }
 
   private configureRoutes(): void {
-    // Health check
+    // Health check (multiple paths for k8s probes)
+    const healthResponse = () => ({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      version: config.version,
+    });
+
     this.app.get('/health', (req, res) => {
-      res.json({
-        status: 'healthy',
-        timestamp: new Date().toISOString(),
-        uptime: process.uptime(),
-        version: config.version,
-      });
+      res.json(healthResponse());
+    });
+
+    this.app.get('/api/v1/health', (req, res) => {
+      res.json(healthResponse());
     });
 
     // Readiness check

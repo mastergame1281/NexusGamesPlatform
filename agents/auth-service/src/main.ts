@@ -31,9 +31,9 @@ async function bootstrap() {
     ],
   });
 
-  // API prefix (exclude /health from prefix)
+  // API prefix (exclude health endpoints from prefix for k8s probes)
   app.setGlobalPrefix('api/v1', {
-    exclude: ['health'],
+    exclude: ['health', 'api/v1/health'],
   });
 
   // Swagger documentation

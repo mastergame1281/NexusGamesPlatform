@@ -40,7 +40,7 @@ stages:
         displayName: 'Analyze Changed Paths'
         steps:
           - checkout: self
-            fetchDepth: 2
+            fetchDepth: 10
             displayName: 'Checkout with history'
 
           - task: PowerShell@2
@@ -49,25 +49,43 @@ stages:
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Detecting changed services..."
+                Write-Host "=========================================="
+                Write-Host "STAGE 1: Detecting changed services..."
+                Write-Host "=========================================="
+
+                # Debug: Show git state
+                Write-Host "Current HEAD:"
+                git log -1 --oneline
+                Write-Host ""
+                Write-Host "Parent commit (HEAD~1):"
+                git log -1 --oneline HEAD~1 2>$null
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "WARNING: Could not access HEAD~1 - shallow clone may be too shallow"
+                }
+                Write-Host ""
 
                 # Get changed files between HEAD and HEAD~1
-                $changedFiles = git diff --name-only HEAD~1 HEAD
+                $changedFiles = git diff --name-only HEAD~1 HEAD 2>&1
+                $gitExitCode = $LASTEXITCODE
 
-                if (-not $changedFiles) {
-                  Write-Host "No files changed. Checking if this is first commit..."
-                  $commitCount = git rev-list --count HEAD
+                Write-Host "git diff exit code: $gitExitCode"
+                Write-Host "git diff output: $changedFiles"
+
+                if ($gitExitCode -ne 0 -or -not $changedFiles) {
+                  Write-Host "No files changed or git diff failed. Checking if this is first commit..."
+                  $commitCount = git rev-list --count HEAD 2>$null
                   if ($commitCount -eq 1) {
                     Write-Host "First commit detected - building all services"
                     $changedFiles = git ls-files
                   } else {
-                    Write-Host "No changes detected"
+                    Write-Host "##[warning]No changes detected between commits"
                     echo "##vso[task.setvariable variable=servicesJson;isOutput=true]{}"
                     echo "##vso[task.setvariable variable=buildAll;isOutput=true]false"
                     exit 0
                   }
                 }
 
+                Write-Host ""
                 Write-Host "Changed files:"
                 $changedFiles | ForEach-Object { Write-Host "  $_" }
 
@@ -86,9 +104,27 @@ stages:
                 # Detect individual service changes
                 if (-not $buildAll) {
                   foreach ($file in $changedFiles) {
-                    if ($file -match "^agents/([^/]+)/") {
+                    # Handle casino-engine monorepo sub-services
+                    if ($file -match "^agents/casino-engine/services/([^/]+)/") {
                       $serviceName = $matches[1]
                       if ($serviceName -notin $servicesToBuild) {
+                        $servicesToBuild += $serviceName
+                        Write-Host "Casino-engine sub-service detected: $serviceName"
+                      }
+                    }
+                    # Handle casino-engine root changes (shared, package.json, etc.) - build all sub-services
+                    elseif ($file -match "^agents/casino-engine/(shared|package|turbo)") {
+                      Write-Host "Casino-engine shared change - building all sub-services"
+                      @('aggregator-integration', 'content-service', 'free-rounds', 'game-catalog',
+                        'lobby-service', 'provider-integration', 'session-service') | ForEach-Object {
+                        if ($_ -notin $servicesToBuild) { $servicesToBuild += $_ }
+                      }
+                    }
+                    # Handle regular agents
+                    elseif ($file -match "^agents/([^/]+)/") {
+                      $serviceName = $matches[1]
+                      # Skip casino-engine root (handled above)
+                      if ($serviceName -ne "casino-engine" -and $serviceName -notin $servicesToBuild) {
                         $servicesToBuild += $serviceName
                         Write-Host "Service detected: $serviceName"
                       }
@@ -96,7 +132,7 @@ stages:
                   }
                 }
 
-                # If buildAll is true, set all services
+                # If buildAll is true, set all services (including casino-engine sub-services)
                 if ($buildAll) {
                   $servicesToBuild = @(
                     'api-gateway',
@@ -105,13 +141,20 @@ stages:
                     'gammatrix-core',
                     'money-matrix',
                     'bonus-engine',
-                    'casino-engine',
                     'odds-matrix',
                     'partner-matrix',
                     'white-label-engine',
                     'analytics-platform',
                     'compliance-engine',
-                    'notification-gateway'
+                    'notification-gateway',
+                    # Casino-engine sub-services
+                    'aggregator-integration',
+                    'content-service',
+                    'free-rounds',
+                    'game-catalog',
+                    'lobby-service',
+                    'provider-integration',
+                    'session-service'
                   )
                   Write-Host "Building all services:"
                   $servicesToBuild | ForEach-Object { Write-Host "  $_" }
@@ -132,18 +175,37 @@ stages:
                   $servicesJson = $matrixObject | ConvertTo-Json -Compress
                 }
 
-                Write-Host "Services JSON: $servicesJson"
+                Write-Host ""
+                Write-Host "=========================================="
+                Write-Host "OUTPUT VARIABLES:"
+                Write-Host "=========================================="
+                Write-Host "servicesJson: $servicesJson"
+                Write-Host "buildAll: $buildAll"
+                Write-Host "=========================================="
+
+                # Determine if there are services to build (use explicit string for Azure DevOps)
+                if ($servicesJson -ne '{}' -and -not [string]::IsNullOrEmpty($servicesJson)) {
+                  $hasServicesStr = 'true'
+                  Write-Host "##[section]Services will be built in Stage 2"
+                } else {
+                  $hasServicesStr = 'false'
+                  Write-Host "##[warning]No services to build - Stage 2 will be skipped"
+                }
+                Write-Host "hasServices: $hasServicesStr"
 
                 # Set output variables for next stage
                 echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
                 echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
+                echo "##vso[task.setvariable variable=hasServices;isOutput=true]$hasServicesStr"
+
+                Write-Host "Output variables set successfully"
 
   # Stage 2: Build & Push Services
   - stage: BuildAndPush
     displayName: 'Build & Push Services'
     dependsOn: DetectChanges
-    # Use contains() to check for actual service entries, not just empty object comparison
-    condition: and(succeeded(), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], '{}'), ne(stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'], ''))
+    # Only run if hasServices is true - use 'dependencies' syntax for stage conditions
+    condition: and(succeeded(), eq(dependencies.DetectChanges.outputs['DetectServices.detectChanges.hasServices'], 'true'))
     jobs:
       - job: BuildServices
         displayName: 'Build Service'
@@ -156,6 +218,10 @@ stages:
 
           - task: AzureCLI@2
             displayName: 'Build & Push $(serviceName)'
+            env:
+              SERVICENAME: $(serviceName)
+              ENVIRONMENT: $(environment)
+              ACRNAME: $(acrName)
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'ps'
@@ -165,28 +231,46 @@ stages:
                 # Prevent PowerShell from treating stderr as errors
                 $ErrorActionPreference = 'Continue'
 
-                # Validate serviceName is set (matrix variable from DetectChanges stage)
-                $serviceName = '$(serviceName)'
-                if ([string]::IsNullOrWhiteSpace($serviceName) -or $serviceName -eq '$(serviceName)') {
+                # Get variables from environment (passed via env: mapping)
+                $serviceName = $env:SERVICENAME
+                $buildEnv = $env:ENVIRONMENT
+                $acr = $env:ACRNAME
+                $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
+
+                Write-Host "serviceName from env: $serviceName"
+
+                if ([string]::IsNullOrWhiteSpace($serviceName)) {
                   Write-Host "##vso[task.logissue type=warning]No serviceName provided - skipping build job"
                   Write-Host "This can happen when no services were detected for building."
                   exit 0
                 }
-                $env = "$(environment)"
-                $acr = "$(acrName)"
-                $shortSha = "$(Build.SourceVersion)".Substring(0, 7)
 
                 Write-Host "=========================================="
                 Write-Host "Working Directory: $PWD"
                 Write-Host "=========================================="
                 Write-Host "Building Service: $serviceName"
-                Write-Host "Environment: $env"
+                Write-Host "Environment: $buildEnv"
                 Write-Host "ACR: $acr"
                 Write-Host "Short SHA: $shortSha"
                 Write-Host "=========================================="
 
+                # Casino-engine sub-services list
+                $casinoEngineServices = @('aggregator-integration', 'content-service', 'free-rounds',
+                                          'game-catalog', 'lobby-service', 'provider-integration', 'session-service')
+
+                # Determine Dockerfile path and build context based on service type
+                if ($serviceName -in $casinoEngineServices) {
+                  # Casino-engine sub-service
+                  $dockerfilePath = "agents/casino-engine/services/$serviceName/Dockerfile"
+                  $buildContext = "agents/casino-engine"
+                  Write-Host "Casino-engine sub-service detected: $serviceName"
+                } else {
+                  # Regular service
+                  $dockerfilePath = "agents/$serviceName/Dockerfile"
+                  $buildContext = "."
+                }
+
                 # Check if Dockerfile exists
-                $dockerfilePath = "agents/$serviceName/Dockerfile"
                 if (-not (Test-Path $dockerfilePath)) {
                   Write-Host "##vso[task.logissue type=warning]Dockerfile not found at $dockerfilePath - skipping $serviceName"
                   exit 0
@@ -210,17 +294,17 @@ stages:
                 }
 
                 # Build Docker image
-                $imageTag1 = "${acr}.azurecr.io/${serviceName}:${env}-${shortSha}"
-                $imageTag2 = "${acr}.azurecr.io/${serviceName}:${env}-latest"
+                $imageTag1 = "${acr}.azurecr.io/${serviceName}:${buildEnv}-${shortSha}"
+                $imageTag2 = "${acr}.azurecr.io/${serviceName}:${buildEnv}-latest"
 
                 Write-Host "Building image..."
                 Write-Host "Dockerfile: $dockerfilePath"
                 Write-Host "Tags: $imageTag1, $imageTag2"
-                Write-Host "Context: $PWD"
+                Write-Host "Build Context: $buildContext"
 
-                # Build context is repo root since Dockerfiles use paths like "agents/api-gateway/..."
+                # Build context varies: repo root for regular services, agents/casino-engine for sub-services
                 # Run docker build without stderr redirect to avoid PowerShell NativeCommandError
-                cmd /c "docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath ."
+                cmd /c "docker build -t $imageTag1 -t $imageTag2 -f $dockerfilePath $buildContext"
                 if ($LASTEXITCODE -ne 0) {
                   Write-Host "##vso[task.logissue type=error]Docker build failed for $serviceName (exit code: $LASTEXITCODE)"
                   exit 1
