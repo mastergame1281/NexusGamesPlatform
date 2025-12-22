@@ -20,6 +20,8 @@ spec:
     metadata:
       name: 'tenant-{{path.basename}}-{{path[4]}}'  # e.g., tenant-mmmbet-staging
       namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
     spec:
       project: default
       source:
