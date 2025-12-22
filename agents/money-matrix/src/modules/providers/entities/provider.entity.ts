@@ -38,6 +38,9 @@ export class PaymentProvider extends BaseEntity {
   })
   status: ProviderStatus;
 
+  @Column({ name: 'is_active', default: true })
+  isActive: boolean;
+
   @Column({ type: 'jsonb' })
   config: {
     apiKey?: string;
