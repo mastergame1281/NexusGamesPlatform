@@ -18,7 +18,7 @@ spec:
           - path: infrastructure/helm/tenant-domains/tenants/prod/*.yaml
   template:
     metadata:
-      name: 'tenant-{{path.basenameNormalized}}-{{path[4]}}'  # e.g., tenant-mmmbet-staging
+      name: 'tenant-{{tenant.id}}-{{environment}}'  # e.g., tenant-mmmbet-staging
       namespace: argocd
       finalizers:
         - resources-finalizer.argocd.argoproj.io
@@ -26,11 +26,11 @@ spec:
       project: default
       source:
         repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-        targetRevision: '{{path[4]}}'  # staging or prod from path
+        targetRevision: '{{environment}}'  # staging or prod from file content
         path: infrastructure/helm/tenant-domains
         helm:
           valueFiles:
-            - tenants/{{path[4]}}/{{path.filename}}
+            - '{{path}}'
       destination:
         server: https://kubernetes.default.svc
         namespace: applications
