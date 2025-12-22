@@ -658,3 +658,26 @@ declarativeConfig:
       methods:
         - GET
       strip_path: false
+
+  # ============================================================================
+  # GLOBAL PLUGINS
+  # ============================================================================
+  plugins:
+    # Rate limiting
+    - name: rate-limiting
+      config:
+        minute: 1000
+        hour: 10000
+        policy: local
+
+    # Request correlation ID
+    - name: correlation-id
+      config:
+        header_name: X-Request-ID
+        generator: uuid
+        echo_downstream: false
+
+    # Prometheus metrics
+    - name: prometheus
+      config:
+        per_consumer: false
