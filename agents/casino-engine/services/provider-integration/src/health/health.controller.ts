@@ -3,11 +3,11 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AdapterService } from '../adapter/adapter.service';
 
 @ApiTags('health')
-@Controller('health')
+@Controller()
 export class HealthController {
   constructor(private adapterService: AdapterService) {}
 
-  @Get()
+  @Get('health')
   @ApiOperation({ summary: 'Service health check' })
   async healthCheck() {
     return {
@@ -16,7 +16,16 @@ export class HealthController {
     };
   }
 
-  @Get('providers')
+  @Get('api/v1/health')
+  @ApiOperation({ summary: 'API versioned health check for K8s probes' })
+  async apiHealthCheck() {
+    return {
+      status: 'healthy',
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  @Get('health/providers')
   @ApiOperation({ summary: 'Provider health status' })
   async providerHealth() {
     const healthStatus = await this.adapterService.healthCheckAll();

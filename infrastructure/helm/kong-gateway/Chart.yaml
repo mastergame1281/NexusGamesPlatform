@@ -1,0 +1,15 @@
+apiVersion: v2
+name: kong-gateway
+description: Kong API Gateway with declarative routing for NexusGames Platform
+type: application
+version: 1.0.0
+appVersion: "3.4"
+
+maintainers:
+  - name: NexusGames Platform Team
+    email: platform@nexusgames.com
+
+dependencies:
+  - name: kong
+    version: "2.38.0"
+    repository: https://charts.konghq.com

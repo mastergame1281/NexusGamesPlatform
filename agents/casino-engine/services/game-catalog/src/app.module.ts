@@ -6,8 +6,10 @@ import { ProviderModule } from './provider/provider.module';
 import { CategoryModule } from './category/category.module';
 import { SearchModule } from './search/search.module';
 import { RecommendationModule } from './recommendation/recommendation.module';
+import { HealthController } from './health.controller';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRoot({

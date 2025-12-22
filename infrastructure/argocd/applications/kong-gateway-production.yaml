@@ -1,0 +1,52 @@
+# ArgoCD Application for Kong Gateway Production Deployment
+# Automates deployment of Kong API Gateway to the production environment
+# using Helm chart with production-specific values and manual sync policy
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kong-gateway-production
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/name: kong-gateway
+    app.kubernetes.io/component: api-gateway
+    environment: production
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: main
+    path: infrastructure/helm/kong-gateway
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-production.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+
+  syncPolicy:
+    # Manual sync for production - require approval for deployments
+    automated:
+      prune: false
+      selfHeal: false
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  ignoreDifferences:
+    - group: ""
+      kind: ConfigMap
+      name: kong-declarative-config
+      jsonPointers:
+        - /data

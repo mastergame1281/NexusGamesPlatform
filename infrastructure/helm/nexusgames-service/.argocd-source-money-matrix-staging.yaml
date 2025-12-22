@@ -1,0 +1,8 @@
+helm:
+  parameters:
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/money-matrix
+    forcestring: true
+  - name: image.tag
+    value: staging-58995b1
+    forcestring: true

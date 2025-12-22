@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CampaignModule } from './campaign/campaign.module';
 import { AllocationModule } from './allocation/allocation.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { AllocationModule } from './allocation/allocation.module';
     ScheduleModule.forRoot(),
     CampaignModule,
     AllocationModule
-  ]
+  ],
+  controllers: [HealthController]
 })
 export class AppModule {}

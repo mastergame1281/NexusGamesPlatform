@@ -124,7 +124,7 @@ stages:
   - stage: Layer1
     displayName: 'Layer 1: Data'
     dependsOn: Layer0
-    condition: succeeded()
+    condition: succeeded('Layer0')
     jobs:
       - template: templates/layer-terraform.yml
         parameters:
@@ -137,7 +137,7 @@ stages:
   - stage: Layer2
     displayName: 'Layer 2: Compute'
     dependsOn: Layer1
-    condition: succeeded()
+    condition: succeeded('Layer1')
     jobs:
       - template: templates/layer-terraform.yml
         parameters:
@@ -150,7 +150,7 @@ stages:
   - stage: Layer3
     displayName: 'Layer 3: Platform'
     dependsOn: Layer2
-    condition: succeeded()
+    condition: succeeded('Layer2')
     jobs:
       - template: templates/layer-terraform.yml
         parameters:
@@ -163,7 +163,7 @@ stages:
   - stage: Validation
     displayName: 'Validation'
     dependsOn: Layer3
-    condition: succeeded()
+    condition: succeeded('Layer3')
     jobs:
       - job: SmokeTests
         displayName: 'Run Smoke Tests'

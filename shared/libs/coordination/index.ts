@@ -1,5 +1,6 @@
 /**
  * Agent Coordination Library
+ * @version 1.0.1
  *
  * Provides tools for coordinating multiple development agents,
  * managing dependencies, validating contracts, and monitoring progress.

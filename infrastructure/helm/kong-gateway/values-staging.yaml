@@ -1,0 +1,31 @@
+kong:
+  image:
+    tag: "2.8"  # Downgrade to 2.8 LTS for stable regex support
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  replicaCount: 2
+
+declarativeConfig:
+  plugins:
+    - name: rate-limiting
+      config:
+        minute: 5000
+        hour: 100000
+        policy: local
+
+    - name: correlation-id
+      config:
+        header_name: X-Request-ID
+        generator: uuid
+        echo_downstream: true
+
+    - name: prometheus
+      config:
+        per_consumer: false

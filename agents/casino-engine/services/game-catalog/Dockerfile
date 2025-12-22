@@ -21,3 +21,4 @@ COPY --from=builder /app/services/game-catalog/package.json ./
 EXPOSE 3001
 
 CMD ["node", "dist/main"]
+# Build trigger v1.0.1

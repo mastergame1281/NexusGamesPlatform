@@ -30,8 +30,10 @@ async function bootstrap() {
     ],
   });
 
-  // Set global prefix
-  app.setGlobalPrefix('v1/api');
+  // Set global prefix (exclude health for k8s probes)
+  app.setGlobalPrefix('v1/api', {
+    exclude: ['health', 'api/v1/health'],
+  });
 
   const port = process.env.PORT || 3006;
   await app.listen(port);

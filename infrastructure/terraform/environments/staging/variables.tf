@@ -183,7 +183,8 @@ variable "postgres_databases" {
     "moneymatrix",
     "partnermatrix",
     "bonusengine",
-    "datahub"
+    "datahub",
+    "authservice"
   ]
 }
 

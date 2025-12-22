@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AssetModule } from './asset/asset.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { AssetModule } from './asset/asset.module';
       autoLoadEntities: true
     }),
     AssetModule
-  ]
+  ],
+  controllers: [HealthController]
 })
 export class AppModule {}

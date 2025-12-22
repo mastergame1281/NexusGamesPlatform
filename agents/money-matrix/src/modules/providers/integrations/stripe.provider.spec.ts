@@ -6,13 +6,13 @@ import { PaymentProvider } from '../entities/provider.entity';
 describe('StripeProvider', () => {
   let provider: StripeProvider;
 
-  const mockPaymentProvider: PaymentProvider = {
+  const mockPaymentProvider = {
     id: 'provider-stripe-1',
     code: 'stripe',
     name: 'Stripe',
-    type: 'card',
-    isActive: true,
-  } as PaymentProvider;
+    type: 'card_processor',
+    status: 'active',
+  } as unknown as PaymentProvider;
 
   const mockDepositTransaction: Partial<Transaction> = {
     id: 'txn-deposit-001',

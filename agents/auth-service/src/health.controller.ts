@@ -14,4 +14,15 @@ export class HealthController {
       service: 'auth-service',
     };
   }
+
+  @Get('api/v1/health')
+  @Public()
+  @ApiExcludeEndpoint()
+  apiHealthCheck() {
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      service: 'auth-service',
+    };
+  }
 }
