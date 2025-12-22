@@ -16,7 +16,7 @@ spec:
   project: default
 
   source:
-    repoURL: https://github.com/nexusgames/NexusGamesPlatform.git
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: main
     path: infrastructure/helm/kong-gateway
     helm:
