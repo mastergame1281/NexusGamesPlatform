@@ -227,6 +227,9 @@ spec:
                 value: "true"
               - name: DB_SSL_MODE
                 value: require
+              # Override shared DATABASE_URL with service-specific database
+              - name: DATABASE_URL
+                value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
               # Redis configuration
               - name: REDIS_HOST
                 value: redis.applications.svc.cluster.local
