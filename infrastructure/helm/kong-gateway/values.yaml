@@ -555,3 +555,106 @@ declarativeConfig:
       methods:
         - GET
       strip_path: false
+
+    # ==========================================================================
+    # AFFILIATOR PORTAL ROUTES (~37 endpoints)
+    # ==========================================================================
+
+    # Affiliate Authentication
+    - name: affiliate-auth
+      service: partner-matrix
+      paths:
+        - /partner/auth/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Dashboard & Analytics
+    - name: affiliate-dashboard
+      service: partner-matrix
+      paths:
+        - /partner/partners/dashboard/.*
+      methods:
+        - GET
+      strip_path: false
+
+    - name: affiliate-analytics
+      service: partner-matrix
+      paths:
+        - /partner/analytics/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Commissions
+    - name: affiliate-commissions
+      service: partner-matrix
+      paths:
+        - /partner/commissions(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Payouts
+    - name: affiliate-payouts
+      service: partner-matrix
+      paths:
+        - /partner/payouts(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Reports
+    - name: affiliate-reports
+      service: partner-matrix
+      paths:
+        - /partner/reports/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Fraud Detection
+    - name: affiliate-fraud
+      service: partner-matrix
+      paths:
+        - /partner/fraud/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Marketing
+    - name: affiliate-marketing
+      service: partner-matrix
+      paths:
+        - /partner/marketing/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Campaigns
+    - name: affiliate-campaigns
+      service: partner-matrix
+      paths:
+        - /partner/campaigns(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Affiliate Tenants
+    - name: affiliate-tenants
+      service: white-label-engine
+      paths:
+        - /partner/tenants/.*
+      methods:
+        - GET
+      strip_path: false
