@@ -44,6 +44,7 @@ spec:
                   memory: "128Mi"
                   ingressEnabled: "true"
                   port: "8080"  # nginx
+                  healthPath: "/health"  # nginx health endpoint
                 # White-label portal - wildcard: *.[staging.]nexusgames.xyz
                 - name: white-label-portal
                   type: wildcard
@@ -53,6 +54,7 @@ spec:
                   memory: "256Mi"
                   ingressEnabled: "true"
                   port: "3000"  # Next.js
+                  healthPath: "/api/health"  # Next.js API route
                 # Player portal - tenant custom domains (ingress managed separately)
                 - name: player-portal
                   type: tenant-domain
@@ -62,6 +64,7 @@ spec:
                   memory: "256Mi"
                   ingressEnabled: "false"
                   port: "3000"  # Next.js
+                  healthPath: "/api/health"  # Next.js API route
                 # Partner portal - tenant custom domains (ingress managed separately)
                 - name: partner-portal
                   type: tenant-domain
@@ -71,6 +74,7 @@ spec:
                   memory: "128Mi"
                   ingressEnabled: "false"
                   port: "8080"  # nginx
+                  healthPath: "/health"  # nginx health endpoint
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -131,17 +135,17 @@ spec:
               maxReplicas: 10
               targetCPUUtilizationPercentage: 70
 
-            # Health probes - use app-specific port
+            # Health probes - use app-specific port and path
             livenessProbe:
               httpGet:
-                path: /health
+                path: {{healthPath}}
                 port: {{port}}
               initialDelaySeconds: 10
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
-                path: /health
+                path: {{healthPath}}
                 port: {{port}}
               initialDelaySeconds: 5
               periodSeconds: 5
