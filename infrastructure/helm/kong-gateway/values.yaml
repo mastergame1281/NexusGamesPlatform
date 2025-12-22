@@ -90,10 +90,10 @@ kong:
         - name: admin-auth-login
           service: auth-service
           paths:
-            - /auth/api/v1/auth/admin/login
+            - /auth
           methods:
             - POST
-          strip_path: false
+          strip_path: true
 
         - name: admin-auth-api
           service: auth-service
