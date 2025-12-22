@@ -40,12 +40,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: authservice
-                - name: data-hub
-                  syncWave: "2"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: datahub
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: data-hub
+                #   syncWave: "2"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
@@ -107,12 +108,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: casinoengine
-                - name: odds-matrix
-                  syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: oddsmatrix
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: odds-matrix
+                #   syncWave: "3"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: oddsmatrix
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "2"
@@ -131,18 +133,20 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: analyticsplatform
-                - name: compliance-engine
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: complianceengine
-                - name: notification-gateway
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "250m"
-                  memory: "256Mi"
-                  dbName: notificationgateway
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: compliance-engine
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: complianceengine
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: notification-gateway
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "250m"
+                #   memory: "256Mi"
+                #   dbName: notificationgateway
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -214,6 +218,11 @@ spec:
               # DATABASE_URL and DB_PASSWORD come from nexusgames-shared-secrets via envFrom
               - name: DB_USERNAME
                 value: pgadmin
+              - name: DB_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-shared-secrets
+                    key: DB_PASSWORD
               - name: DB_SSL
                 value: "true"
               - name: DB_SSL_MODE
