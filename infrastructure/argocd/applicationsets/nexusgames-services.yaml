@@ -244,17 +244,17 @@ spec:
                 value: {{name}}-{{env}}
               # Inter-service URLs
               - name: AUTH_SERVICE_URL
-                value: http://auth-service.{{namespace}}.svc.cluster.local:3000
+                value: http://auth-service-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: GAMMATRIX_URL
-                value: http://gammatrix-core.{{namespace}}.svc.cluster.local:3000
+                value: http://gammatrix-core-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: MONEY_MATRIX_URL
-                value: http://money-matrix.{{namespace}}.svc.cluster.local:3000
+                value: http://money-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: BONUS_ENGINE_URL
-                value: http://bonus-engine.{{namespace}}.svc.cluster.local:3000
+                value: http://bonus-engine-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: PARTNER_MATRIX_URL
-                value: http://partner-matrix.{{namespace}}.svc.cluster.local:3000
+                value: http://partner-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: DATA_HUB_URL
-                value: http://data-hub.{{namespace}}.svc.cluster.local:3000
+                value: http://data-hub-nexusgames-service.{{namespace}}.svc.cluster.local:3000
 
             envFrom:
               # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
