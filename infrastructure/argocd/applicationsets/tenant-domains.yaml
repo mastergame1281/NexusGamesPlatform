@@ -30,7 +30,7 @@ spec:
         path: infrastructure/helm/tenant-domains
         helm:
           valueFiles:
-            - '{{path}}'
+            - 'tenants/{{environment}}/{{tenant.id}}.yaml'
       destination:
         server: https://kubernetes.default.svc
         namespace: applications
