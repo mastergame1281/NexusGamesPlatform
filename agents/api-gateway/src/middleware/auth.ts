@@ -21,6 +21,25 @@ declare global {
 }
 
 /**
+ * Public paths that don't require authentication
+ */
+const publicPaths = [
+  '/health',
+  '/api/v1/health',
+  '/ready',
+  '/metrics',
+  '/api/v1/auth/login',
+  '/api/v1/auth/admin/login',
+  '/api/v1/auth/register',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/verify-email',
+  '/api/v1/auth/forgot-password',
+  '/api/v1/auth/reset-password',
+  '/api/v1/auth/affiliate/login',
+  '/api/v1/auth/partner/login',
+];
+
+/**
  * JWT Authentication Middleware
  */
 export const authenticate = async (
@@ -29,8 +48,8 @@ export const authenticate = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    // Skip auth for health checks and metrics
-    if (req.path === '/health' || req.path === '/api/v1/health' || req.path === '/ready' || req.path === '/metrics') {
+    // Skip auth for public paths
+    if (publicPaths.includes(req.path)) {
       return next();
     }
 
