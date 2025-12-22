@@ -72,3 +72,74 @@ kong:
     periodSeconds: 10
     successThreshold: 1
     failureThreshold: 3
+
+# ============================================================================
+# Kong Declarative Configuration
+# ============================================================================
+declarativeConfig:
+  _format_version: "3.0"
+
+  # Backend microservices
+  services:
+    - name: auth-service
+      url: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: gammatrix-core
+      url: http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 60000
+      write_timeout: 60000
+
+    - name: bonus-engine
+      url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: money-matrix
+      url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 10000
+      read_timeout: 60000
+      write_timeout: 60000
+
+    - name: partner-matrix
+      url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: white-label-engine
+      url: http://white-label-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: aggregator-integration
+      url: http://aggregator-integration-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: compliance-engine
+      url: http://compliance-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: notification-gateway
+      url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
