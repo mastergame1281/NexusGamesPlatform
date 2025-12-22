@@ -6,20 +6,38 @@
 
 ## Overview
 
-Design for a dedicated Kong Gateway Helm chart to manage API routing for the NexusGames admin portal and other frontends. Kong will run in DB-less mode with declarative configuration, managed via GitOps (ArgoCD).
+Design for a dedicated Kong Gateway Helm chart to manage API routing for all NexusGames frontends (Admin Portal, Player Portal, and Affiliator Portal). Kong will run in DB-less mode with declarative configuration, managed via GitOps (ArgoCD).
+
+**Endpoints Coverage:**
+- Admin Portal: ~103 endpoints
+- Player Portal: ~76 endpoints
+- Affiliator Portal: ~37 endpoints
+- **Total: ~216 endpoints**
 
 ## Architecture
 
 ### Traffic Flow
 
 ```
-Admin Portal Frontend (browser)
+Frontend Applications (browser)
+├── Admin Portal (admin.nexusgames.xyz)
+├── Player Portal (play.nexusgames.xyz)
+└── Affiliator Portal (affiliates.nexusgames.xyz)
     ↓
 NGINX Ingress Controller (api.staging.nexusgames.xyz)
     ↓ SSL termination, CORS
 Kong Gateway Proxy Service (kong-gateway-kong-proxy:8000)
-    ↓ Route matching, rate limiting, metrics
-Backend Microservices (auth-service, gammatrix-core, bonus-engine, etc.)
+    ↓ Route matching, rate limiting, metrics, request correlation
+Backend Microservices
+├── auth-service (player/admin/affiliate auth)
+├── gammatrix-core (players, wallets, transactions, betting)
+├── bonus-engine (bonuses, loyalty, gamification)
+├── money-matrix (payments, withdrawals)
+├── partner-matrix (affiliates, commissions, fraud)
+├── white-label-engine (tenants, domains)
+├── aggregator-integration (games, providers, launch)
+├── compliance-engine (KYC, AML, RG)
+└── notification-gateway (notifications, websockets)
 ```
 
 ### Key Decisions
@@ -168,9 +186,20 @@ declarativeConfig:
       connect_timeout: 5000
       read_timeout: 30000
       write_timeout: 30000
+
+    - name: notification-gateway
+      url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
 ```
 
-## Route Mapping (Admin Portal)
+## Route Mappings (All Frontends)
+
+This section defines all routes for Admin Portal, Player Portal, and Affiliator Portal.
+
+### Admin Portal Routes (~103 endpoints)
 
 Routes organized by backend service, covering 103 admin portal endpoints:
 
@@ -315,6 +344,272 @@ Routes organized by backend service, covering 103 admin portal endpoints:
       service: bonus-engine
       paths: [/campaigns(/.*)?]
       methods: [GET, POST, PUT, DELETE]
+      strip_path: false
+```
+
+### Player Portal Routes (~76 endpoints)
+
+Routes for player-facing portal covering authentication, games, wallet, bonuses, and transactions:
+
+```yaml
+  routes:
+    # ========================================
+    # Player Authentication (5 endpoints)
+    # ========================================
+    - name: player-auth-login
+      service: auth-service
+      paths: [/api/v1/auth/login]
+      methods: [POST]
+      strip_path: false
+
+    - name: player-auth-register
+      service: auth-service
+      paths: [/api/v1/auth/register]
+      methods: [POST]
+      strip_path: false
+
+    - name: player-auth-api
+      service: auth-service
+      paths: [/api/v1/auth/.*]
+      methods: [GET, POST, PUT, DELETE]
+      strip_path: false
+
+    # ========================================
+    # Player Profile (3 endpoints)
+    # ========================================
+    - name: player-profile
+      service: gammatrix-core
+      paths: [/api/v1/players/.*]
+      methods: [GET, PUT, POST]
+      strip_path: false
+
+    # ========================================
+    # Wallet Operations (6 endpoints)
+    # ========================================
+    - name: player-wallet
+      service: gammatrix-core
+      paths: [/api/v1/wallet]
+      methods: [GET]
+      strip_path: false
+
+    - name: player-wallets
+      service: gammatrix-core
+      paths: [/api/v1/wallets/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Transactions & Betting (6 endpoints)
+    # ========================================
+    - name: player-transactions
+      service: gammatrix-core
+      paths: [/api/v1/transactions/.*]
+      methods: [GET]
+      strip_path: false
+
+    - name: player-betting
+      service: gammatrix-core
+      paths: [/api/v1/betting/.*]
+      methods: [GET]
+      strip_path: false
+
+    # ========================================
+    # Game Catalog (8 endpoints)
+    # ========================================
+    - name: casino-games
+      service: aggregator-integration
+      paths: [/casino/games(/.*)?]
+      methods: [GET]
+      strip_path: false
+
+    - name: casino-providers
+      service: aggregator-integration
+      paths: [/casino/providers(/.*)?]
+      methods: [GET]
+      strip_path: false
+
+    - name: casino-categories
+      service: aggregator-integration
+      paths: [/casino/categories(/.*)?]
+      methods: [GET]
+      strip_path: false
+
+    - name: casino-recommendations
+      service: aggregator-integration
+      paths: [/casino/recommendations/.*]
+      methods: [GET]
+      strip_path: false
+
+    # ========================================
+    # Game Launch (1 endpoint)
+    # ========================================
+    - name: game-launch
+      service: aggregator-integration
+      paths: [/v1/api/launch/.*]
+      methods: [POST]
+      strip_path: false
+
+    # ========================================
+    # Payments (10 endpoints)
+    # ========================================
+    - name: player-payments
+      service: money-matrix
+      paths: [/money/api/v1/payments/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Bonuses (9 endpoints)
+    # ========================================
+    - name: player-bonuses
+      service: bonus-engine
+      paths: [/bonus(/.*)?]
+      methods: [GET, POST, PUT, DELETE]
+      strip_path: false
+
+    # ========================================
+    # Gamification (5 endpoints)
+    # ========================================
+    - name: player-gamification
+      service: bonus-engine
+      paths: [/bonus/gamification/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Loyalty (3 endpoints)
+    # ========================================
+    - name: player-loyalty
+      service: bonus-engine
+      paths: [/bonus/loyalty/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Notifications (4 endpoints)
+    # ========================================
+    - name: player-notifications
+      service: notification-gateway
+      paths: [/notifications/.*]
+      methods: [GET, PATCH, DELETE]
+      strip_path: false
+
+    # ========================================
+    # Referrals (4 endpoints)
+    # ========================================
+    - name: player-referrals
+      service: gammatrix-core
+      paths: [/api/v1/referral/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Health & Tenant (5 endpoints)
+    # ========================================
+    - name: player-health
+      service: gammatrix-core
+      paths: [/api/v1/health/.*]
+      methods: [GET]
+      strip_path: false
+
+    - name: player-tenant
+      service: white-label-engine
+      paths: [/tenants/.*]
+      methods: [GET]
+      strip_path: false
+```
+
+### Affiliator Portal Routes (~37 endpoints)
+
+Routes for affiliate/partner portal covering commissions, analytics, and fraud detection:
+
+```yaml
+  routes:
+    # ========================================
+    # Affiliate Authentication (5 endpoints)
+    # ========================================
+    - name: affiliate-auth
+      service: partner-matrix
+      paths: [/partner/auth/.*]
+      methods: [GET, POST, PUT, DELETE]
+      strip_path: false
+
+    # ========================================
+    # Dashboard & Analytics (6 endpoints)
+    # ========================================
+    - name: affiliate-dashboard
+      service: partner-matrix
+      paths: [/partner/partners/dashboard/.*]
+      methods: [GET]
+      strip_path: false
+
+    - name: affiliate-analytics
+      service: partner-matrix
+      paths: [/partner/analytics/.*]
+      methods: [GET]
+      strip_path: false
+
+    # ========================================
+    # Commissions (4 endpoints)
+    # ========================================
+    - name: affiliate-commissions
+      service: partner-matrix
+      paths: [/partner/commissions(/.*)?]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Payouts (4 endpoints)
+    # ========================================
+    - name: affiliate-payouts
+      service: partner-matrix
+      paths: [/partner/payouts(/.*)?]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Reports (3 endpoints)
+    # ========================================
+    - name: affiliate-reports
+      service: partner-matrix
+      paths: [/partner/reports/.*]
+      methods: [GET]
+      strip_path: false
+
+    # ========================================
+    # Fraud Detection (5 endpoints)
+    # ========================================
+    - name: affiliate-fraud
+      service: partner-matrix
+      paths: [/partner/fraud/.*]
+      methods: [GET, POST, PUT]
+      strip_path: false
+
+    # ========================================
+    # Marketing (3 endpoints)
+    # ========================================
+    - name: affiliate-marketing
+      service: partner-matrix
+      paths: [/partner/marketing/.*]
+      methods: [GET, POST]
+      strip_path: false
+
+    # ========================================
+    # Campaigns (5 endpoints - planned)
+    # ========================================
+    - name: affiliate-campaigns
+      service: partner-matrix
+      paths: [/partner/campaigns(/.*)?]
+      methods: [GET, POST, PUT]
+      strip_path: false
+
+    # ========================================
+    # Affiliate Tenants (2 endpoints)
+    # ========================================
+    - name: affiliate-tenants
+      service: white-label-engine
+      paths: [/partner/tenants/.*]
+      methods: [GET]
       strip_path: false
 ```
 
@@ -522,10 +817,20 @@ kubectl logs -n applications deployment/kong-gateway-kong --tail=50
 # Should show: route matched, service: auth-service, upstream: auth-service-nexusgames-service:3000
 ```
 
-5. **End-to-end test from admin portal:**
+5. **End-to-end test from all portals:**
+
+   **Admin Portal:**
    - Point frontend to `https://api.staging.nexusgames.xyz`
    - Login via admin portal UI
    - Verify all 103 endpoints work
+
+   **Player Portal:**
+   - Test game launch, wallet operations, bonuses
+   - Verify all 76 endpoints work
+
+   **Affiliator Portal:**
+   - Test dashboard, commissions, reports
+   - Verify all 37 endpoints work
 
 ## Monitoring
 
@@ -610,25 +915,33 @@ kubectl delete svc api-gateway-nexusgames-service -n applications
 ## Success Criteria
 
 - [ ] Kong deployed via ArgoCD successfully
-- [ ] All 103 admin portal endpoints route correctly
+- [ ] All 216 endpoints route correctly across all frontends:
+  - [ ] Admin Portal: 103 endpoints working
+  - [ ] Player Portal: 76 endpoints working
+  - [ ] Affiliator Portal: 37 endpoints working
 - [ ] No 404 errors on known routes
-- [ ] Rate limiting works as configured
+- [ ] Rate limiting works as configured per environment
 - [ ] Prometheus metrics exposed and scraped
-- [ ] Request tracing with X-Request-ID works
-- [ ] Config changes via git trigger ArgoCD sync
+- [ ] Request tracing with X-Request-ID works across all services
+- [ ] Config changes via git trigger ArgoCD sync automatically
 - [ ] Zero downtime when updating routes
-- [ ] Admin portal frontend works end-to-end
+- [ ] All three frontends work end-to-end:
+  - [ ] Admin portal: Full CRUD operations on all resources
+  - [ ] Player portal: Game launch, payments, bonuses functional
+  - [ ] Affiliator portal: Dashboard, commissions, reports accessible
 
 ## Future Enhancements
 
-1. **Per-route plugins**: Add route-specific rate limits for heavy endpoints
-2. **Redis for rate limiting**: Use distributed rate limiting in production
-3. **Request/response transformers**: Add headers, modify payloads if needed
-4. **IP restrictions**: Whitelist/blacklist IPs for admin endpoints
-5. **GraphQL routes**: Add routing for GraphQL federation if needed
-6. **Multiple frontends**: Add routes for player portal, affiliate portal
-7. **Canary routing**: Route percentage of traffic to new service versions
-8. **Circuit breaker**: Add resilience plugin for failing upstream services
+1. **Per-route plugins**: Add route-specific rate limits for heavy endpoints (e.g., game launch, payment processing)
+2. **Redis for rate limiting**: Use distributed rate limiting in production with Redis cluster
+3. **Request/response transformers**: Add headers, modify payloads if needed for legacy compatibility
+4. **IP restrictions**: Whitelist/blacklist IPs for admin endpoints and fraud prevention
+5. **GraphQL routes**: Add routing for GraphQL federation if implementing unified GraphQL API
+6. **WebSocket routing**: Add WebSocket support for real-time notifications and live updates
+7. **Canary routing**: Route percentage of traffic to new service versions for gradual rollouts
+8. **Circuit breaker**: Add resilience plugin for failing upstream services to prevent cascading failures
+9. **API versioning**: Support multiple API versions simultaneously (v1, v2) with version-specific routing
+10. **Geographic routing**: Route requests to region-specific backends based on client location
 
 ## References
 
@@ -636,4 +949,6 @@ kubectl delete svc api-gateway-nexusgames-service -n applications
 - [Kong DB-less Mode](https://docs.konghq.com/gateway/latest/production/deployment-topologies/db-less-and-declarative-config/)
 - [Kong Declarative Config Format](https://docs.konghq.com/gateway/latest/production/deployment-topologies/db-less-and-declarative-config/#the-declarative-configuration-format)
 - [Admin Portal Backend Endpoints](G:\nexdev\NexusGamesFrontend\nexus-admin-portal\docs\BACKEND_ENDPOINTS.md)
+- [Player Portal API Endpoints](G:\nexdev\NexusGamesFrontend\nexus-player-portal\docs\API_ENDPOINTS.md)
+- [Affiliator Portal Backend Endpoints](G:\nexdev\NexusGamesFrontend\nexus-affiliator-portal\docs\BACKEND_ENDPOINTS.md)
 - [Platform Architecture Overview](G:\nexdev\NexusGamesPlatform\docs\architecture\OVERVIEW.md)
