@@ -1,11 +1,44 @@
+# Default values for kong-gateway
+# This file contains default values that can be overridden in environment-specific files
+
 nameOverride: ""
 fullnameOverride: ""
 
+# ============================================================================
+# Kong Chart Configuration (passed to dependency)
+# ============================================================================
 kong:
+  # DB-less mode configuration
+  env:
+    database: "off"
+    declarative_config: /kong_dbless/kong.yaml
+    nginx_worker_processes: "2"
+
+  # Kong image
   image:
     repository: kong
     tag: "3.4"
-  replicaCount: 2
+    pullPolicy: IfNotPresent
+
+  # Proxy service (handles incoming traffic)
+  proxy:
+    enabled: true
+    type: ClusterIP
+    http:
+      enabled: true
+      servicePort: 8000
+      containerPort: 8000
+
+  # Admin API service (internal use only)
+  admin:
+    enabled: true
+    type: ClusterIP
+    http:
+      enabled: true
+      servicePort: 8001
+      containerPort: 8001
+
+  # Resource limits
   resources:
     limits:
       cpu: 1000m
@@ -14,11 +47,636 @@ kong:
       cpu: 500m
       memory: 512Mi
 
+  # High availability
+  replicaCount: 2
+
+  # Health checks
+  readinessProbe:
+    httpGet:
+      path: /status
+      port: 8001
+      scheme: HTTP
+    initialDelaySeconds: 5
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 3
+
+  livenessProbe:
+    httpGet:
+      path: /status
+      port: 8001
+      scheme: HTTP
+    initialDelaySeconds: 30
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 3
+
+# ============================================================================
+# Kong Declarative Configuration
+# ============================================================================
 declarativeConfig:
   _format_version: "3.0"
-  services: []
-  routes: []
+
+  # Backend microservices
+  services:
+    - name: auth-service
+      url: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: gammatrix-core
+      url: http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 60000
+      write_timeout: 60000
+
+    - name: bonus-engine
+      url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: money-matrix
+      url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 10000
+      read_timeout: 60000
+      write_timeout: 60000
+
+    - name: partner-matrix
+      url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: white-label-engine
+      url: http://white-label-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: aggregator-integration
+      url: http://aggregator-integration-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: compliance-engine
+      url: http://compliance-engine-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+    - name: notification-gateway
+      url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+      retries: 3
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+
+  # ============================================================================
+  # Routes Configuration
+  # ============================================================================
+  routes:
+    # ==========================================================================
+    # ADMIN PORTAL ROUTES (~103 endpoints)
+    # ==========================================================================
+
+    # Auth Service (4 endpoints)
+    - name: admin-auth-login
+      service: auth-service
+      paths:
+        - /auth/api/v1/auth/admin/login
+      methods:
+        - POST
+      strip_path: false
+
+    - name: admin-auth-api
+      service: auth-service
+      paths:
+        - /api/v1/auth/admin/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Gammatrix Core - Players, Wallets, Admin
+    - name: admin-players
+      service: gammatrix-core
+      paths:
+        - /api/v1/players(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-wallets
+      service: gammatrix-core
+      paths:
+        - /api/v1/wallets/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-admin-api
+      service: gammatrix-core
+      paths:
+        - /api/v1/admin/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-transactions
+      service: gammatrix-core
+      paths:
+        - /api/v1/transactions(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Bonus Engine
+    - name: admin-bonus-api
+      service: bonus-engine
+      paths:
+        - /bonus/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Money Matrix
+    - name: admin-money-payments
+      service: money-matrix
+      paths:
+        - /money/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-withdrawals
+      service: money-matrix
+      paths:
+        - /api/v1/withdrawals/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Partner Matrix
+    - name: admin-partners
+      service: partner-matrix
+      paths:
+        - /partners(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-commissions
+      service: partner-matrix
+      paths:
+        - /commissions/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+      strip_path: false
+
+    - name: admin-reports
+      service: partner-matrix
+      paths:
+        - /reports/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # White Label Engine
+    - name: admin-tenants
+      service: white-label-engine
+      paths:
+        - /whitelabel/api/v1/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Aggregator Integration
+    - name: admin-games
+      service: aggregator-integration
+      paths:
+        - /games(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    - name: admin-providers
+      service: aggregator-integration
+      paths:
+        - /providers(/.*)?
+      methods:
+        - GET
+      strip_path: false
+
+    - name: admin-aggregator-api
+      service: aggregator-integration
+      paths:
+        - /aggregator/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Compliance Engine
+    - name: admin-compliance-kyc
+      service: compliance-engine
+      paths:
+        - /gammatrix/api/v1/compliance/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    - name: admin-compliance-api
+      service: compliance-engine
+      paths:
+        - /compliance/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Campaigns
+    - name: admin-campaigns
+      service: bonus-engine
+      paths:
+        - /campaigns(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # ==========================================================================
+    # PLAYER PORTAL ROUTES (~76 endpoints)
+    # ==========================================================================
+
+    # Player Authentication
+    - name: player-auth-login
+      service: auth-service
+      paths:
+        - /api/v1/auth/login
+      methods:
+        - POST
+      strip_path: false
+
+    - name: player-auth-register
+      service: auth-service
+      paths:
+        - /api/v1/auth/register
+      methods:
+        - POST
+      strip_path: false
+
+    - name: player-auth-api
+      service: auth-service
+      paths:
+        - /api/v1/auth/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Player Profile
+    - name: player-profile
+      service: gammatrix-core
+      paths:
+        - /api/v1/players/.*
+      methods:
+        - GET
+        - PUT
+        - POST
+      strip_path: false
+
+    # Wallet Operations
+    - name: player-wallet
+      service: gammatrix-core
+      paths:
+        - /api/v1/wallet
+      methods:
+        - GET
+      strip_path: false
+
+    - name: player-wallets
+      service: gammatrix-core
+      paths:
+        - /api/v1/wallets/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Transactions & Betting
+    - name: player-transactions
+      service: gammatrix-core
+      paths:
+        - /api/v1/transactions/.*
+      methods:
+        - GET
+      strip_path: false
+
+    - name: player-betting
+      service: gammatrix-core
+      paths:
+        - /api/v1/betting/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Game Catalog
+    - name: casino-games
+      service: aggregator-integration
+      paths:
+        - /casino/games(/.*)?
+      methods:
+        - GET
+      strip_path: false
+
+    - name: casino-providers
+      service: aggregator-integration
+      paths:
+        - /casino/providers(/.*)?
+      methods:
+        - GET
+      strip_path: false
+
+    - name: casino-categories
+      service: aggregator-integration
+      paths:
+        - /casino/categories(/.*)?
+      methods:
+        - GET
+      strip_path: false
+
+    - name: casino-recommendations
+      service: aggregator-integration
+      paths:
+        - /casino/recommendations/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Game Launch
+    - name: game-launch
+      service: aggregator-integration
+      paths:
+        - /v1/api/launch/.*
+      methods:
+        - POST
+      strip_path: false
+
+    # Payments
+    - name: player-payments
+      service: money-matrix
+      paths:
+        - /money/api/v1/payments/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Bonuses
+    - name: player-bonuses
+      service: bonus-engine
+      paths:
+        - /bonus(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Gamification
+    - name: player-gamification
+      service: bonus-engine
+      paths:
+        - /bonus/gamification/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Loyalty
+    - name: player-loyalty
+      service: bonus-engine
+      paths:
+        - /bonus/loyalty/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Notifications
+    - name: player-notifications
+      service: notification-gateway
+      paths:
+        - /notifications/.*
+      methods:
+        - GET
+        - PATCH
+        - DELETE
+      strip_path: false
+
+    # Referrals
+    - name: player-referrals
+      service: gammatrix-core
+      paths:
+        - /api/v1/referral/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Health & Tenant
+    - name: player-health
+      service: gammatrix-core
+      paths:
+        - /api/v1/health/.*
+      methods:
+        - GET
+      strip_path: false
+
+    - name: player-tenant
+      service: white-label-engine
+      paths:
+        - /tenants/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # ==========================================================================
+    # AFFILIATOR PORTAL ROUTES (~37 endpoints)
+    # ==========================================================================
+
+    # Affiliate Authentication
+    - name: affiliate-auth
+      service: partner-matrix
+      paths:
+        - /partner/auth/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Dashboard & Analytics
+    - name: affiliate-dashboard
+      service: partner-matrix
+      paths:
+        - /partner/partners/dashboard/.*
+      methods:
+        - GET
+      strip_path: false
+
+    - name: affiliate-analytics
+      service: partner-matrix
+      paths:
+        - /partner/analytics/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Commissions
+    - name: affiliate-commissions
+      service: partner-matrix
+      paths:
+        - /partner/commissions(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Payouts
+    - name: affiliate-payouts
+      service: partner-matrix
+      paths:
+        - /partner/payouts(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Reports
+    - name: affiliate-reports
+      service: partner-matrix
+      paths:
+        - /partner/reports/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # Fraud Detection
+    - name: affiliate-fraud
+      service: partner-matrix
+      paths:
+        - /partner/fraud/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Marketing
+    - name: affiliate-marketing
+      service: partner-matrix
+      paths:
+        - /partner/marketing/.*
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Campaigns
+    - name: affiliate-campaigns
+      service: partner-matrix
+      paths:
+        - /partner/campaigns(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Affiliate Tenants
+    - name: affiliate-tenants
+      service: white-label-engine
+      paths:
+        - /partner/tenants/.*
+      methods:
+        - GET
+      strip_path: false
+
+  # ============================================================================
+  # GLOBAL PLUGINS
+  # ============================================================================
   plugins:
+    # Rate limiting
     - name: rate-limiting
+      config:
+        hour: 1000
+        policy: local
+
+    # Request correlation ID
     - name: correlation-id
+      config:
+        header_name: X-Correlation-ID
+        generator: uuid
+        echo_downstream: false
+
+    # Prometheus metrics
     - name: prometheus
+      config:
+        per_consumer: false
