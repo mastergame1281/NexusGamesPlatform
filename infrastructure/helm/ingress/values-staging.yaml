@@ -90,8 +90,8 @@ kong:
   paths:
     - path: /
       pathType: Prefix
-      serviceName: api-gateway-nexusgames-service
-      servicePort: 3000
+      serviceName: kong-gateway-kong-proxy
+      servicePort: 8000
 
   maxBodySize: "50m"
   connectTimeout: "10"
