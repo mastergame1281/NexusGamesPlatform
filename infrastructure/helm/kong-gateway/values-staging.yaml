@@ -1,6 +1,6 @@
 kong:
   image:
-    tag: "3.4"
+    tag: "3.8"  # Upgraded for path_handling v1 default
 
   resources:
     limits:
