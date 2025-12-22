@@ -1,0 +1,38 @@
+# ApplicationSet that creates an ArgoCD app per tenant per environment
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tenant-domains
+  namespace: argocd
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        revision: staging
+        directories:
+          - path: infrastructure/helm/tenant-domains/tenants/staging/*
+    - git:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        revision: prod
+        directories:
+          - path: infrastructure/helm/tenant-domains/tenants/prod/*
+  template:
+    metadata:
+      name: 'tenant-{{path.basename}}-{{path[4]}}'  # e.g., tenant-mmmbet-staging
+      namespace: argocd
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: '{{path[4]}}'  # staging or prod from path
+        path: infrastructure/helm/tenant-domains
+        helm:
+          valueFiles:
+            - tenants/{{path[4]}}/{{path.basename}}.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: applications
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
