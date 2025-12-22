@@ -19,8 +19,8 @@ callbacks:
   paths:
     - path: /v1/api/seamless
       pathType: Prefix
-      serviceName: gammatrix-core
-      servicePort: 3001
+      serviceName: gammatrix-core-nexusgames-service
+      servicePort: 3000
 
   # Relaxed settings for staging
   maxBodySize: "10m"
@@ -54,8 +54,8 @@ webhooks:
   paths:
     - path: /api/v1/webhooks
       pathType: Prefix
-      serviceName: money-matrix
-      servicePort: 3003
+      serviceName: money-matrix-nexusgames-service
+      servicePort: 3000
 
   maxBodySize: "10m"
   connectTimeout: "10"
