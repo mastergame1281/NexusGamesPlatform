@@ -547,7 +547,7 @@ export class AdminService {
     qb.andWhere('t.status = :status', { status: status.toLowerCase() });
 
     if (query.playerId) {
-      qb.andWhere('w.playerId = :playerId', { playerId: query.playerId });
+      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
     }
 
     if (query.minAmount) {
@@ -559,15 +559,15 @@ export class AdminService {
     }
 
     if (query.startDate) {
-      qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(query.startDate) });
+      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
     }
 
     if (query.endDate) {
-      qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
+      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
     }
 
     const [data, total] = await qb
-      .orderBy('t.createdAt', 'ASC') // oldest first for processing
+      .orderBy('t.created_at', 'ASC') // oldest first for processing
       .skip(query.offset || 0)
       .take(query.limit || 100)
       .getManyAndCount();
