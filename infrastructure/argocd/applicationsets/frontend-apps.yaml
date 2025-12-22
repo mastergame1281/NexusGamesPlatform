@@ -95,7 +95,7 @@ spec:
             # For 'wildcard' type: *.[staging.]nexusgames.xyz
             # For 'tenant-domain' type: ingress disabled here, managed by tenant-domains chart
             ingress:
-              enabled: {{ if eq "{{type}}" "tenant-domain" }}false{{ else }}true{{ end }}
+              enabled: {{if eq type "tenant-domain"}}false{{else}}true{{end}}
               className: nginx
               host: {{subdomain}}.{{envPrefix}}{{baseDomain}}
               tlsSecretName: {{name}}-{{env}}-tls
