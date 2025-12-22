@@ -10,10 +10,10 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: nexusgames
+  project: default
 
   source:
-    repoURL: https://github.com/nexusgames/NexusGamesPlatform.git
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: staging
     path: infrastructure/helm/ingress
     helm:
