@@ -19,7 +19,7 @@ callbacks:
   paths:
     - path: /v1/api/seamless
       pathType: Prefix
-      serviceName: gammatrix-core-nexusgames-service
+      serviceName: aggregator-integration-nexusgames-service
       servicePort: 3000
 
   # Relaxed settings for staging
