@@ -46,7 +46,7 @@ declarativeConfig:
     - name: rate-limiting
       config:
         minute: 1000
-        hour: 10000
+        hour: 1000
         policy: redis
         redis_host: redis-service.applications.svc.cluster.local
         redis_port: 6379
