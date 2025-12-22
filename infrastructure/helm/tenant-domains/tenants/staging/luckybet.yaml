@@ -1,0 +1,15 @@
+# Staging configuration for luckybet tenant
+environment: staging
+
+tenant:
+  id: luckybet
+  domain: luckybet.io
+
+# Service names (match frontend-app deployment names)
+services:
+  playerPortal: player-portal-frontend-app
+  partnerPortal: partner-portal-frontend-app
+
+# Results in:
+#   Player:    staging.luckybet.io    → player-portal-frontend-app
+#   Affiliate: affiliate.staging.luckybet.io → partner-portal-frontend-app
