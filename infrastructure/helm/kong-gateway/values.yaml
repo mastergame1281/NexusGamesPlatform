@@ -143,3 +143,215 @@ declarativeConfig:
       connect_timeout: 5000
       read_timeout: 30000
       write_timeout: 30000
+
+  # ============================================================================
+  # Routes Configuration
+  # ============================================================================
+  routes:
+    # ==========================================================================
+    # ADMIN PORTAL ROUTES (~103 endpoints)
+    # ==========================================================================
+
+    # Auth Service (4 endpoints)
+    - name: admin-auth-login
+      service: auth-service
+      paths:
+        - /auth/api/v1/auth/admin/login
+      methods:
+        - POST
+      strip_path: false
+
+    - name: admin-auth-api
+      service: auth-service
+      paths:
+        - /api/v1/auth/admin/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Gammatrix Core - Players, Wallets, Admin
+    - name: admin-players
+      service: gammatrix-core
+      paths:
+        - /api/v1/players(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-wallets
+      service: gammatrix-core
+      paths:
+        - /api/v1/wallets/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-admin-api
+      service: gammatrix-core
+      paths:
+        - /api/v1/admin/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-transactions
+      service: gammatrix-core
+      paths:
+        - /api/v1/transactions(/.*)?
+      methods:
+        - GET
+        - POST
+      strip_path: false
+
+    # Bonus Engine
+    - name: admin-bonus-api
+      service: bonus-engine
+      paths:
+        - /bonus/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Money Matrix
+    - name: admin-money-payments
+      service: money-matrix
+      paths:
+        - /money/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-withdrawals
+      service: money-matrix
+      paths:
+        - /api/v1/withdrawals/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Partner Matrix
+    - name: admin-partners
+      service: partner-matrix
+      paths:
+        - /partners(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    - name: admin-commissions
+      service: partner-matrix
+      paths:
+        - /commissions/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+      strip_path: false
+
+    - name: admin-reports
+      service: partner-matrix
+      paths:
+        - /reports/.*
+      methods:
+        - GET
+      strip_path: false
+
+    # White Label Engine
+    - name: admin-tenants
+      service: white-label-engine
+      paths:
+        - /whitelabel/api/v1/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Aggregator Integration
+    - name: admin-games
+      service: aggregator-integration
+      paths:
+        - /games(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    - name: admin-providers
+      service: aggregator-integration
+      paths:
+        - /providers(/.*)?
+      methods:
+        - GET
+      strip_path: false
+
+    - name: admin-aggregator-api
+      service: aggregator-integration
+      paths:
+        - /aggregator/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
+
+    # Compliance Engine
+    - name: admin-compliance-kyc
+      service: compliance-engine
+      paths:
+        - /gammatrix/api/v1/compliance/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    - name: admin-compliance-api
+      service: compliance-engine
+      paths:
+        - /compliance/.*
+      methods:
+        - GET
+        - POST
+        - PUT
+      strip_path: false
+
+    # Campaigns
+    - name: admin-campaigns
+      service: bonus-engine
+      paths:
+        - /campaigns(/.*)?
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      strip_path: false
