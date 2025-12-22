@@ -96,14 +96,14 @@ Examples:
 Domain: webhook.staging.nexusgames.xyz
         webhook.prod.nexusgames.xyz
 
-Pattern: /v1/api/paymentprovider/*
+Pattern: /api/v1/webhooks/*
 
 Destination: money-matrix service (Port 3003)
 
 Examples:
-  POST /v1/api/paymentprovider/stripe/webhook
-  POST /v1/api/paymentprovider/paypal/webhook
-  POST /v1/api/paymentprovider/skrill/webhook
+  POST /api/v1/webhooks/stripe
+  POST /api/v1/webhooks/paypal
+  POST /api/v1/webhooks/pay2local
 ```
 
 **Why Direct?**
@@ -158,7 +158,7 @@ NGINX Ingress Controller serves as the **single entry point** for all platform t
 
 2. **Traffic Routing**
    - Host-based routing (callback.*, webhook.*, api.*)
-   - Path-based routing (/v1/api/seamless/*, /v1/api/paymentprovider/*)
+   - Path-based routing (/v1/api/seamless/*, /api/v1/webhooks/*)
    - Direct service routing (bypassing Kong)
 
 3. **Load Balancing**
@@ -249,7 +249,7 @@ spec:
   - host: webhook.staging.nexusgames.xyz
     http:
       paths:
-      - path: /v1/api/paymentprovider
+      - path: /api/v1/webhooks
         pathType: Prefix
         backend:
           service:
@@ -259,7 +259,7 @@ spec:
   - host: webhook.prod.nexusgames.xyz
     http:
       paths:
-      - path: /v1/api/paymentprovider
+      - path: /api/v1/webhooks
         pathType: Prefix
         backend:
           service:
@@ -421,7 +421,7 @@ Throughput: 10,000+ callbacks/minute during peak
 2. Player completes payment on Stripe
    └─> Stripe sends webhook
 
-3. Stripe → webhook.prod.nexusgames.xyz/v1/api/paymentprovider/stripe/webhook
+3. Stripe → webhook.prod.nexusgames.xyz/api/v1/webhooks/stripe
    └─> NGINX Ingress (SSL termination + IP whitelist)
        └─> money-matrix:3003 (DIRECT - no Kong)
            └─> Validate signature, process deposit
@@ -777,7 +777,7 @@ kubectl get ingress payment-webhooks-ingress -n applications -o yaml | grep whit
 kubectl get configmap -n ingress-nginx nginx-configuration -o yaml
 
 # Test webhook endpoint
-curl -v https://webhook.staging.nexusgames.xyz/v1/api/paymentprovider/test
+curl -v https://webhook.staging.nexusgames.xyz/api/v1/webhooks/stripe
 ```
 
 **Resolution:**

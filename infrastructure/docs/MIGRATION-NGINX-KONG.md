@@ -307,17 +307,18 @@ curl -X POST https://callback.staging.nexusgames.xyz/v1/api/seamless/balance \
 
 ```bash
 # Test SSL certificate
-curl -I https://webhook.staging.nexusgames.xyz/v1/api/paymentprovider/health
+curl -I https://webhook.staging.nexusgames.xyz/api/v1/health
 
-# Test webhook endpoint
-curl -X POST https://webhook.staging.nexusgames.xyz/v1/api/paymentprovider/test \
+# Test webhook endpoint (simulating Stripe webhook)
+curl -X POST https://webhook.staging.nexusgames.xyz/api/v1/webhooks/stripe \
   -H "Content-Type: application/json" \
-  -d '{"provider": "test", "event": "test"}'
+  -H "Stripe-Signature: test_signature" \
+  -d '{"type": "test.event", "data": {}}'
 
 # Expected: Response from money-matrix
 
 # Test IP whitelisting (should be disabled in staging)
-curl -I https://webhook.staging.nexusgames.xyz/v1/api/paymentprovider/health
+curl -I https://webhook.staging.nexusgames.xyz/api/v1/webhooks/paypal
 
 # Expected: 200 OK (no IP blocking in staging)
 ```
@@ -447,7 +448,7 @@ https://api.staging.nexusgames.xyz/payments/webhook/stripe
 
 New URL:
 ```
-https://webhook.staging.nexusgames.xyz/v1/api/paymentprovider/stripe/webhook
+https://webhook.staging.nexusgames.xyz/api/v1/webhooks/stripe
 ```
 
 **Update each provider:**
@@ -646,7 +647,7 @@ kubectl get certificate -n applications -w
 
 # Test endpoints
 curl -I https://callback.prod.nexusgames.xyz/v1/api/seamless/health
-curl -I https://webhook.prod.nexusgames.xyz/v1/api/paymentprovider/health
+curl -I https://webhook.prod.nexusgames.xyz/api/v1/health
 curl -I https://api-new.prod.nexusgames.xyz/health
 ```
 
@@ -710,10 +711,10 @@ Update remaining game providers (90%):
 
 Update all payment providers:
 
-1. Stripe → `webhook.prod.nexusgames.xyz/v1/api/paymentprovider/stripe/webhook`
-2. PayPal → `webhook.prod.nexusgames.xyz/v1/api/paymentprovider/paypal/webhook`
-3. Skrill → `webhook.prod.nexusgames.xyz/v1/api/paymentprovider/skrill/webhook`
-4. Neteller → `webhook.prod.nexusgames.xyz/v1/api/paymentprovider/neteller/webhook`
+1. Stripe → `webhook.prod.nexusgames.xyz/api/v1/webhooks/stripe`
+2. PayPal → `webhook.prod.nexusgames.xyz/api/v1/webhooks/paypal`
+3. Skrill → `webhook.prod.nexusgames.xyz/api/v1/webhooks/skrill`
+4. Pay2Local → `webhook.prod.nexusgames.xyz/api/v1/webhooks/pay2local`
 
 ### Step 7.3: Update Main API Domain
 
@@ -766,7 +767,7 @@ curl -w "\nTime: %{time_total}s\n" -o /dev/null -s https://callback.prod.nexusga
 
 # Payment provider health
 echo "Payment Provider Webhook Health:"
-curl -w "\nTime: %{time_total}s\n" -o /dev/null -s https://webhook.prod.nexusgames.xyz/v1/api/paymentprovider/health
+curl -w "\nTime: %{time_total}s\n" -o /dev/null -s https://webhook.prod.nexusgames.xyz/api/v1/health
 
 echo "=== Check Complete ==="
 ```

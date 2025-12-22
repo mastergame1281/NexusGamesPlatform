@@ -57,7 +57,7 @@ webhooks:
     secretName: webhook-prod-tls
 
   paths:
-    - path: /v1/api/paymentprovider
+    - path: /api/v1/webhooks
       pathType: Prefix
       serviceName: money-matrix
       servicePort: 3003
