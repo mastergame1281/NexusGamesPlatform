@@ -1,0 +1,64 @@
+# Production environment overrides for kong-gateway
+# Configures Kong Gateway for production deployment with:
+# - High availability setup (3 replicas)
+# - Enhanced resource allocation
+# - Production-grade rate limiting with Redis
+# - Request correlation without debug output
+# - Pod anti-affinity for distribution across nodes
+
+# Kong deployment overrides
+kong:
+  # Stable production image
+  image:
+    tag: "3.4"
+
+  # Production-grade resources
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+    requests:
+      cpu: 1000m
+      memory: 1Gi
+
+  # High availability with 3 replicas
+  replicaCount: 3
+
+  # Pod anti-affinity for better distribution
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                    - kong
+            topologyKey: kubernetes.io/hostname
+
+# Declarative config overrides
+declarativeConfig:
+  # Production plugins
+  plugins:
+    # Stricter rate limits with Redis backing for distributed enforcement
+    - name: rate-limiting
+      config:
+        minute: 1000
+        hour: 10000
+        policy: redis
+        redis_host: redis-service.applications.svc.cluster.local
+        redis_port: 6379
+
+    # Request correlation without echo for production safety
+    - name: correlation-id
+      config:
+        header_name: X-Request-ID
+        generator: uuid
+        echo_downstream: false
+
+    # Prometheus metrics
+    - name: prometheus
+      config:
+        per_consumer: false
