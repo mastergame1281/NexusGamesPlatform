@@ -1,0 +1,44 @@
+# Staging environment overrides for kong-gateway
+# This file provides staging-specific configurations including reduced resource
+# allocations, higher rate limits for testing, and staging service URLs.
+
+# Kong deployment overrides
+kong:
+  # Use stable image version
+  image:
+    tag: "3.4"
+
+  # Relaxed resources for staging
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  # 2 replicas for HA
+  replicaCount: 2
+
+# Declarative config overrides
+declarativeConfig:
+  # Override plugins for staging
+  plugins:
+    # Higher rate limits for testing
+    - name: rate-limiting
+      config:
+        minute: 5000
+        hour: 100000
+        policy: local
+
+    # Echo request ID in response for debugging
+    - name: correlation-id
+      config:
+        header_name: X-Request-ID
+        generator: uuid
+        echo_downstream: true
+
+    # Prometheus metrics
+    - name: prometheus
+      config:
+        per_consumer: false
