@@ -8,11 +8,15 @@ metadata:
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/name: kong-gateway
+    app.kubernetes.io/component: api-gateway
+    environment: staging
 spec:
-  project: default
+  project: nexusgames
 
   source:
-    repoURL: https://github.com/<your-org>/NexusGamesPlatform.git
+    repoURL: https://github.com/nexusgames/NexusGamesPlatform.git
     targetRevision: staging
     path: infrastructure/helm/kong-gateway
     helm:
