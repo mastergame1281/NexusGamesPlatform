@@ -1,0 +1,74 @@
+# Default values for kong-gateway
+# This file contains default values that can be overridden in environment-specific files
+
+nameOverride: ""
+fullnameOverride: ""
+
+# ============================================================================
+# Kong Chart Configuration (passed to dependency)
+# ============================================================================
+kong:
+  # DB-less mode configuration
+  env:
+    database: "off"
+    declarative_config: /kong_dbless/kong.yaml
+    nginx_worker_processes: "2"
+
+  # Kong image
+  image:
+    repository: kong
+    tag: "3.4"
+    pullPolicy: IfNotPresent
+
+  # Proxy service (handles incoming traffic)
+  proxy:
+    enabled: true
+    type: ClusterIP
+    http:
+      enabled: true
+      servicePort: 8000
+      containerPort: 8000
+
+  # Admin API service (internal use only)
+  admin:
+    enabled: true
+    type: ClusterIP
+    http:
+      enabled: true
+      servicePort: 8001
+      containerPort: 8001
+
+  # Resource limits
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+
+  # High availability
+  replicaCount: 2
+
+  # Health checks
+  readinessProbe:
+    httpGet:
+      path: /status
+      port: 8001
+      scheme: HTTP
+    initialDelaySeconds: 5
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 3
+
+  livenessProbe:
+    httpGet:
+      path: /status
+      port: 8001
+      scheme: HTTP
+    initialDelaySeconds: 30
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 3
