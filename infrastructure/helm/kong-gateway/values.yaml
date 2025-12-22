@@ -16,7 +16,7 @@ kong:
   env:
     database: "off"
     nginx_worker_processes: "2"
-    router_flavor: "traditional"  # Enable path_handling v1 for regex route matching
+    router_flavor: "expressions"  # Use expressions router for proper regex matching
 
   # Declarative configuration for DB-less mode
   dblessConfig:
