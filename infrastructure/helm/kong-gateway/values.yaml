@@ -16,7 +16,6 @@ kong:
   env:
     database: "off"
     nginx_worker_processes: "2"
-    router_flavor: "expressions"  # Use expressions router for proper regex matching
 
   # Declarative configuration for DB-less mode
   dblessConfig:
@@ -575,7 +574,7 @@ kong:
   # Kong image
   image:
     repository: kong
-    tag: "3.4"
+    tag: "3.8"  # Upgraded from 3.4 for path_handling v1 default
     pullPolicy: IfNotPresent
 
   # Proxy service (handles incoming traffic)
