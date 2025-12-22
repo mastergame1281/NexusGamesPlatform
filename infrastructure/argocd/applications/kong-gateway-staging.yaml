@@ -13,7 +13,7 @@ metadata:
     app.kubernetes.io/component: api-gateway
     environment: staging
 spec:
-  project: nexusgames
+  project: default
 
   source:
     repoURL: https://github.com/nexusgames/NexusGamesPlatform.git
