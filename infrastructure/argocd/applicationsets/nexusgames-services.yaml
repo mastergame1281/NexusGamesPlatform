@@ -28,12 +28,13 @@ spec:
           # Service definitions with database names
           - list:
               elements:
-                - name: api-gateway
-                  syncWave: "1"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: apigateway
+                # REMOVED: api-gateway replaced by Kong Gateway (see infrastructure/argocd/applications/kong-gateway-staging.yaml)
+                # - name: api-gateway
+                #   syncWave: "1"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: apigateway
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
