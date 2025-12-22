@@ -1,0 +1,10 @@
+# Production configuration for mmmbet tenant
+environment: prod
+
+tenant:
+  id: mmmbet
+  domain: mmmbet.xyz
+
+# Results in:
+#   Player:    mmmbet.xyz               → player-portal
+#   Affiliate: affiliate.mmmbet.xyz     → partner-portal

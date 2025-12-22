@@ -1,0 +1,10 @@
+# Staging configuration for mmmbet tenant
+environment: staging
+
+tenant:
+  id: mmmbet
+  domain: mmmbet.xyz
+
+# Results in:
+#   Player:    staging.mmmbet.xyz    → player-portal
+#   Affiliate: affiliate.staging.mmmbet.xyz → partner-portal
