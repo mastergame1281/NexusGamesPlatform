@@ -214,18 +214,13 @@ kong:
         - name: admin-tenants
           service: white-label-engine
           paths:
-            - /whitelabel/api/v1/.*
+            - /whitelabel
           methods:
             - GET
             - POST
             - PUT
             - DELETE
-          strip_path: false
-          plugins:
-            - name: request-transformer
-              config:
-                replace:
-                  uri: "/(api/v1/.*)"
+          strip_path: true
 
         - name: admin-games
           service: aggregator-integration
