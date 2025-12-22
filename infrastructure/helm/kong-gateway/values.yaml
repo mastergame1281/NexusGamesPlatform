@@ -20,7 +20,7 @@ kong:
   # Declarative configuration for DB-less mode
   dblessConfig:
     config: |
-      _format_version: "3.0"
+      _format_version: "3.7"  # Use 3.7 for path_handling v1 default
 
       services:
         - name: auth-service
