@@ -94,7 +94,6 @@ kong:
           methods:
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: admin-auth-api
           service: auth-service
@@ -106,7 +105,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-players
           service: gammatrix-core
@@ -118,7 +116,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-wallets
           service: gammatrix-core
@@ -130,7 +127,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-admin-api
           service: gammatrix-core
@@ -142,7 +138,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-transactions
           service: gammatrix-core
@@ -152,7 +147,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: admin-bonus-api
           service: bonus-engine
@@ -164,7 +158,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-money-payments
           service: money-matrix
@@ -176,7 +169,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-withdrawals
           service: money-matrix
@@ -187,7 +179,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: admin-partners
           service: partner-matrix
@@ -199,7 +190,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-commissions
           service: partner-matrix
@@ -212,7 +202,6 @@ kong:
             - PATCH
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-reports
           service: partner-matrix
@@ -221,7 +210,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: admin-tenants
           service: white-label-engine
@@ -233,7 +221,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-games
           service: aggregator-integration
@@ -244,7 +231,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: admin-providers
           service: aggregator-integration
@@ -253,7 +239,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: admin-aggregator-api
           service: aggregator-integration
@@ -265,7 +250,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: admin-compliance-kyc
           service: compliance-engine
@@ -276,7 +260,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: admin-compliance-api
           service: compliance-engine
@@ -287,7 +270,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: admin-campaigns
           service: bonus-engine
@@ -299,7 +281,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: player-auth-login
           service: auth-service
@@ -308,7 +289,6 @@ kong:
           methods:
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-auth-register
           service: auth-service
@@ -317,7 +297,6 @@ kong:
           methods:
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-auth-api
           service: auth-service
@@ -329,7 +308,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: player-profile
           service: gammatrix-core
@@ -340,7 +318,6 @@ kong:
             - PUT
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-wallet
           service: gammatrix-core
@@ -349,7 +326,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: player-wallets
           service: gammatrix-core
@@ -359,7 +335,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-transactions
           service: gammatrix-core
@@ -368,7 +343,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: player-betting
           service: gammatrix-core
@@ -377,7 +351,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: casino-games
           service: aggregator-integration
@@ -386,7 +359,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: casino-providers
           service: aggregator-integration
@@ -395,7 +367,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: casino-categories
           service: aggregator-integration
@@ -404,7 +375,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: casino-recommendations
           service: aggregator-integration
@@ -413,7 +383,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: game-launch
           service: aggregator-integration
@@ -422,7 +391,6 @@ kong:
           methods:
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-payments
           service: money-matrix
@@ -432,7 +400,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-bonuses
           service: bonus-engine
@@ -444,7 +411,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: player-gamification
           service: bonus-engine
@@ -454,7 +420,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-loyalty
           service: bonus-engine
@@ -464,7 +429,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-notifications
           service: notification-gateway
@@ -475,7 +439,6 @@ kong:
             - PATCH
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: player-referrals
           service: gammatrix-core
@@ -485,7 +448,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: player-health
           service: gammatrix-core
@@ -494,7 +456,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: player-tenant
           service: white-label-engine
@@ -503,7 +464,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-auth
           service: partner-matrix
@@ -515,7 +475,6 @@ kong:
             - PUT
             - DELETE
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-dashboard
           service: partner-matrix
@@ -524,7 +483,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-analytics
           service: partner-matrix
@@ -533,7 +491,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-commissions
           service: partner-matrix
@@ -543,7 +500,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-payouts
           service: partner-matrix
@@ -553,7 +509,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-reports
           service: partner-matrix
@@ -562,7 +517,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-fraud
           service: partner-matrix
@@ -573,7 +527,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-marketing
           service: partner-matrix
@@ -583,7 +536,6 @@ kong:
             - GET
             - POST
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-campaigns
           service: partner-matrix
@@ -594,7 +546,6 @@ kong:
             - POST
             - PUT
           strip_path: false
-          path_handling: v1
 
         - name: affiliate-tenants
           service: white-label-engine
@@ -603,7 +554,6 @@ kong:
           methods:
             - GET
           strip_path: false
-          path_handling: v1
 
       plugins:
         - name: rate-limiting
@@ -624,7 +574,7 @@ kong:
   # Kong image
   image:
     repository: kong
-    tag: "3.8"  # Upgraded from 3.4 for path_handling v1 default
+    tag: "2.8"  # Downgraded to 2.8 LTS for stable regex support
     pullPolicy: IfNotPresent
 
   # Proxy service (handles incoming traffic)

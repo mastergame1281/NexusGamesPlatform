@@ -1,6 +1,6 @@
 kong:
   image:
-    tag: "3.8"  # Upgraded for path_handling v1 default
+    tag: "2.8"  # Downgrade to 2.8 LTS for stable regex support
 
   resources:
     limits:
