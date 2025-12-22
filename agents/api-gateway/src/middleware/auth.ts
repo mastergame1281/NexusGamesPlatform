@@ -22,21 +22,22 @@ declare global {
 
 /**
  * Public paths that don't require authentication
+ * Note: These paths are matched AFTER the /api prefix is stripped by Express router
  */
 const publicPaths = [
   '/health',
   '/api/v1/health',
   '/ready',
   '/metrics',
-  '/api/v1/auth/login',
-  '/api/v1/auth/admin/login',
-  '/api/v1/auth/register',
-  '/api/v1/auth/refresh',
-  '/api/v1/auth/verify-email',
-  '/api/v1/auth/forgot-password',
-  '/api/v1/auth/reset-password',
-  '/api/v1/auth/affiliate/login',
-  '/api/v1/auth/partner/login',
+  '/v1/auth/login',
+  '/v1/auth/admin/login',
+  '/v1/auth/register',
+  '/v1/auth/refresh',
+  '/v1/auth/verify-email',
+  '/v1/auth/forgot-password',
+  '/v1/auth/reset-password',
+  '/v1/auth/affiliate/login',
+  '/v1/auth/partner/login',
 ];
 
 /**
