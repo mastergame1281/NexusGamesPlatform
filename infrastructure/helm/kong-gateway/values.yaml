@@ -221,6 +221,11 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: "/(api/v1/.*)"
 
         - name: admin-games
           service: aggregator-integration
