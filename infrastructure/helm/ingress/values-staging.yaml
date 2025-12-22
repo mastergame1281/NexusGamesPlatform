@@ -78,7 +78,7 @@ webhooks:
 # ============================================================================
 kong:
   enabled: true
-  certIssuer: letsencrypt-staging
+  certIssuer: letsencrypt-prod
 
   hosts:
     - api.staging.nexusgames.xyz
