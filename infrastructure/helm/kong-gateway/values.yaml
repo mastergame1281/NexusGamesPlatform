@@ -666,14 +666,13 @@ declarativeConfig:
     # Rate limiting
     - name: rate-limiting
       config:
-        minute: 1000
-        hour: 10000
+        hour: 1000
         policy: local
 
     # Request correlation ID
     - name: correlation-id
       config:
-        header_name: X-Request-ID
+        header_name: X-Correlation-ID
         generator: uuid
         echo_downstream: false
 
