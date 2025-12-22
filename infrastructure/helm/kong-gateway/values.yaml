@@ -8,6 +8,10 @@ fullnameOverride: ""
 # Kong Chart Configuration (passed to dependency)
 # ============================================================================
 kong:
+  # Disable Kong Ingress Controller (using declarative config instead)
+  ingressController:
+    enabled: false
+
   # DB-less mode configuration
   env:
     database: "off"
