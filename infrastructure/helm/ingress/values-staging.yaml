@@ -1,0 +1,107 @@
+# Staging environment overrides for nexusgames-ingress
+
+namespace: applications
+
+# ============================================================================
+# Staging: Game Callback Ingress
+# ============================================================================
+callbacks:
+  enabled: true
+  certIssuer: letsencrypt-staging  # Use staging cert for testing
+
+  hosts:
+    - callback.staging.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: callback-staging-tls
+
+  paths:
+    - path: /v1/api/seamless
+      pathType: Prefix
+      serviceName: gammatrix-core
+      servicePort: 3001
+
+  # Relaxed settings for staging
+  maxBodySize: "10m"
+  connectTimeout: "5"
+  sendTimeout: "15"  # Slightly higher for debugging
+  readTimeout: "15"
+
+  rateLimit:
+    rps: 1000  # Higher limit for testing
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    nginx.ingress.kubernetes.io/server-snippet: |
+      # Add staging-specific logging
+      access_log /var/log/nginx/callback-staging.log combined;
+
+# ============================================================================
+# Staging: Payment Webhook Ingress
+# ============================================================================
+webhooks:
+  enabled: true
+  certIssuer: letsencrypt-staging
+
+  hosts:
+    - webhook.staging.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: webhook-staging-tls
+
+  paths:
+    - path: /v1/api/paymentprovider
+      pathType: Prefix
+      serviceName: money-matrix
+      servicePort: 3003
+
+  maxBodySize: "10m"
+  connectTimeout: "10"
+  sendTimeout: "30"
+  readTimeout: "30"
+
+  rateLimit:
+    rps: 200  # Higher for testing
+
+  # IP Whitelisting - More relaxed for staging (sandbox IPs)
+  ipWhitelist:
+    enabled: false  # Disabled for easier testing in staging
+    cidrs: []
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+
+# ============================================================================
+# Staging: Kong API Gateway Ingress
+# ============================================================================
+kong:
+  enabled: true
+  certIssuer: letsencrypt-staging
+
+  hosts:
+    - api.staging.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: api-staging-tls
+
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: kong-proxy
+      servicePort: 8000
+
+  maxBodySize: "50m"
+  connectTimeout: "10"
+  sendTimeout: "60"
+  readTimeout: "60"
+
+  rateLimit:
+    rps: 500  # Higher for testing
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    # Enable CORS for all origins in staging
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"

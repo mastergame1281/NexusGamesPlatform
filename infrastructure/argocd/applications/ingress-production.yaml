@@ -1,0 +1,61 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexusgames-ingress-production
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: nexusgames-ingress
+    app.kubernetes.io/component: networking
+    environment: production
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: nexusgames
+
+  source:
+    repoURL: https://github.com/nexusgames/NexusGamesPlatform.git
+    targetRevision: main
+    path: infrastructure/helm/ingress
+    helm:
+      valueFiles:
+        - values-production.yaml
+      parameters:
+        - name: namespace
+          value: applications
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+
+  syncPolicy:
+    # Manual sync for production (require approval)
+    automated:
+      prune: false
+      selfHeal: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Ignore differences in certain fields
+  ignoreDifferences:
+    - group: networking.k8s.io
+      kind: Ingress
+      jsonPointers:
+        - /status
+        - /metadata/annotations/kubectl.kubernetes.io~1last-applied-configuration
+
+  # Health check configuration
+  revisionHistoryLimit: 10
+
+  # Notification configuration
+  notifications:
+    - name: on-sync-succeeded
+      trigger: on-sync-succeeded
+      enabled: true

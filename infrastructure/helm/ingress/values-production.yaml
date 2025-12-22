@@ -1,0 +1,164 @@
+# Production environment overrides for nexusgames-ingress
+
+namespace: applications
+
+# ============================================================================
+# Production: Game Callback Ingress
+# ============================================================================
+callbacks:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - callback.prod.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: callback-prod-tls
+
+  paths:
+    - path: /v1/api/seamless
+      pathType: Prefix
+      serviceName: gammatrix-core
+      servicePort: 3001
+
+  # Optimized for performance
+  maxBodySize: "10m"
+  connectTimeout: "5"
+  sendTimeout: "10"
+  readTimeout: "10"
+
+  rateLimit:
+    rps: 500  # Production limit
+
+  annotations:
+    # Production-specific settings
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
+    nginx.ingress.kubernetes.io/server-snippet: |
+      # Production logging with request ID
+      access_log /var/log/nginx/callback-prod.log combined;
+      # Add security headers
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+# ============================================================================
+# Production: Payment Webhook Ingress
+# ============================================================================
+webhooks:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - webhook.prod.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: webhook-prod-tls
+
+  paths:
+    - path: /v1/api/paymentprovider
+      pathType: Prefix
+      serviceName: money-matrix
+      servicePort: 3003
+
+  maxBodySize: "10m"
+  connectTimeout: "10"
+  sendTimeout: "30"
+  readTimeout: "30"
+
+  rateLimit:
+    rps: 100  # Conservative production limit
+
+  # IP Whitelisting - STRICT in production
+  ipWhitelist:
+    enabled: true
+    cidrs:
+      # Stripe Production IPs (US)
+      - "54.187.174.169/32"
+      - "54.187.205.235/32"
+      - "54.187.216.72/32"
+      - "54.241.31.99/32"
+      - "54.241.31.102/32"
+      - "54.241.34.107/32"
+
+      # Stripe Production IPs (EU)
+      - "185.166.104.0/22"
+      - "185.166.108.0/22"
+
+      # PayPal Production IPs
+      - "64.4.244.0/24"
+      - "64.4.245.0/24"
+      - "66.211.168.0/22"
+      - "173.0.80.0/20"
+      - "216.113.160.0/19"
+
+      # Skrill Production IPs
+      - "91.220.202.0/24"
+      - "92.51.139.0/24"
+      - "195.228.237.0/24"
+
+      # Neteller Production IPs
+      - "185.71.64.0/22"
+
+      # CoinPayments IPs (if using crypto)
+      - "104.24.0.0/20"
+      - "172.64.0.0/13"
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/server-snippet: |
+      # Production logging
+      access_log /var/log/nginx/webhook-prod.log combined;
+      # HSTS
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+
+# ============================================================================
+# Production: Kong API Gateway Ingress
+# ============================================================================
+kong:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - api.prod.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: api-prod-tls
+
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: kong-proxy
+      servicePort: 8000
+
+  maxBodySize: "50m"
+  connectTimeout: "10"
+  sendTimeout: "60"
+  readTimeout: "60"
+
+  rateLimit:
+    rps: 200  # Production rate limit
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
+
+    # Specific CORS origins for production
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://play.nexusgames.xyz,https://admin.nexusgames.xyz"
+
+    nginx.ingress.kubernetes.io/server-snippet: |
+      # Production access logging
+      access_log /var/log/nginx/api-prod.log combined;
+      # Security headers
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+      add_header X-Frame-Options "SAMEORIGIN" always;
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header X-XSS-Protection "1; mode=block" always;
+      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+      # Remove server header for security
+      more_clear_headers Server;
