@@ -230,6 +230,8 @@ spec:
                 value: require
               - name: DB_SYNC
                 value: "true"  # Auto-sync schema in non-prod
+              - name: DB_SYNCHRONIZE
+                value: "true"  # For auth-service compatibility
               # Override shared DATABASE_URL with service-specific database
               - name: DATABASE_URL
                 value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
