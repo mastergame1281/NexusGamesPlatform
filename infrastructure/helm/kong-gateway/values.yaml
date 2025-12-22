@@ -86,6 +86,13 @@ kong:
           read_timeout: 30000
           write_timeout: 30000
 
+        - name: game-catalog
+          url: http://game-catalog-nexusgames-service.applications.svc.cluster.local:3000
+          retries: 3
+          connect_timeout: 5000
+          read_timeout: 30000
+          write_timeout: 30000
+
       routes:
         - name: admin-auth-login
           service: auth-service
@@ -223,7 +230,7 @@ kong:
           strip_path: true
 
         - name: admin-games
-          service: aggregator-integration
+          service: game-catalog
           paths:
             - /games(/.*)?
           methods:
@@ -233,7 +240,7 @@ kong:
           strip_path: false
 
         - name: admin-providers
-          service: aggregator-integration
+          service: game-catalog
           paths:
             - /providers(/.*)?
           methods:
@@ -353,7 +360,7 @@ kong:
           strip_path: false
 
         - name: casino-games
-          service: aggregator-integration
+          service: game-catalog
           paths:
             - /casino/games(/.*)?
           methods:
@@ -361,7 +368,7 @@ kong:
           strip_path: false
 
         - name: casino-providers
-          service: aggregator-integration
+          service: game-catalog
           paths:
             - /casino/providers(/.*)?
           methods:
