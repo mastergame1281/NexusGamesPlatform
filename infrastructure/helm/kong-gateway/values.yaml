@@ -605,28 +605,6 @@ kong:
           strip_path: false
 
       plugins:
-        - name: pre-function
-          config:
-            access:
-              - |
-                local jwt = require "resty.jwt"
-                local jwt_secret = "VfoLaLnUyZkOxAxQHiN4kcjxXs2b8lrgYab60Xd4j0lQgZNi4IJXMyNwodhQmMWA"
-
-                local auth_header = kong.request.get_header("Authorization")
-                if auth_header then
-                  local token = auth_header:match("Bearer%s+(.+)")
-                  if token then
-                    local jwt_obj = jwt:verify(jwt_secret, token)
-                    if jwt_obj and jwt_obj.verified then
-                      local claims = jwt_obj.payload
-                      kong.service.request.set_header("X-Consumer-Custom-ID", claims.sub)
-                      kong.service.request.set_header("X-Consumer-Username", claims.email or claims.username)
-                      kong.service.request.set_header("X-Tenant-Id", claims.tenantId)
-                      kong.service.request.set_header("X-User-Roles", table.concat(claims.roles or {}, ","))
-                    end
-                  end
-                end
-
         - name: rate-limiting
           config:
             hour: 1000
