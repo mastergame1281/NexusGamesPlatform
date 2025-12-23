@@ -250,6 +250,84 @@ kong:
             - GET
           strip_path: false
 
+        # Batch operations - more specific route to handle before general admin route
+        - name: admin-tenant-batch
+          service: white-label-engine
+          paths:
+            - /whitelabel/api/v1/admin/tenants/batch/(.*)
+          methods:
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/batch/$(uri_captures[1])
+
+        # Static webhook events endpoint - must come before dynamic webhooks
+        - name: admin-tenant-webhooks-static
+          service: white-label-engine
+          paths:
+            - /whitelabel/api/v1/admin/tenants/webhooks/(.*)
+          methods:
+            - GET
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/webhooks/$(uri_captures[1])
+
+        # Domain management - handle tenant domain operations
+        - name: admin-tenant-domains
+          service: white-label-engine
+          paths:
+            - /whitelabel/api/v1/admin/tenants/(.*)/domains(.*)
+          methods:
+            - GET
+            - POST
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/$(uri_captures[1])/domains$(uri_captures[2])
+
+        # Dynamic webhook management - handle tenant-specific webhooks
+        - name: admin-tenant-webhooks-dynamic
+          service: white-label-engine
+          paths:
+            - /whitelabel/api/v1/admin/tenants/(.*)/webhooks(.*)
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/$(uri_captures[1])/webhooks$(uri_captures[2])
+
+        # API key management
+        - name: admin-api-keys
+          service: white-label-engine
+          paths:
+            - /whitelabel/api/v1/admin/api-keys(.*)
+          methods:
+            - GET
+            - POST
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/api-keys$(uri_captures[1])
+
+        # General admin routes - must come after more specific routes above
         - name: admin-tenants
           service: white-label-engine
           paths:
