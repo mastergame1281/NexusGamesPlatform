@@ -111,7 +111,7 @@ kong:
             - POST
             - PUT
             - DELETE
-          strip_path: true
+          strip_path: false
 
         - name: admin-roles
           service: auth-service
