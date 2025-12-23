@@ -9,29 +9,3 @@ helm:
   - name: ingress.enabled
     value: "false"
     forcestring: true
-  valuesObject:
-    env:
-      - name: NODE_ENV
-        value: staging
-      - name: POD_NAME
-        valueFrom:
-          fieldRef:
-            fieldPath: metadata.name
-      - name: POD_NAMESPACE
-        valueFrom:
-          fieldRef:
-            fieldPath: metadata.namespace
-      - name: POD_IP
-        valueFrom:
-          fieldRef:
-            fieldPath: status.podIP
-      - name: GSC_OPERATOR_CODE
-        value: H9L1
-      - name: GSC_SECRET_KEY
-        value: EZDnpzv9pmui6sWmuukpjJ
-      - name: GSC_CALLBACK_URL
-        value: https://staging.gsimw.com/
-      - name: GSC_ENVIRONMENT
-        value: staging
-      - name: GSC_DEFAULT_CURRENCY
-        value: IDR
