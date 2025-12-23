@@ -34,6 +34,53 @@ helm:
         valueFrom:
           fieldRef:
             fieldPath: status.podIP
+      - name: AGENT_NAME
+        value: aggregator-integration
+      - name: PORT
+        value: "3000"
+      - name: DB_HOST
+        value: nexusgames-staging-psql.postgres.database.azure.com
+      - name: DB_PORT
+        value: "5432"
+      - name: DB_NAME
+        value: casinoengine
+      - name: DB_DATABASE
+        value: casinoengine
+      - name: DB_USERNAME
+        value: pgadmin
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            key: DB_PASSWORD
+            name: nexusgames-shared-secrets
+      - name: DB_SSL
+        value: "true"
+      - name: DB_SSL_MODE
+        value: require
+      - name: DATABASE_URL
+        value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
+      - name: REDIS_HOST
+        value: redis.applications.svc.cluster.local
+      - name: REDIS_PORT
+        value: "6379"
+      - name: REDIS_URL
+        value: redis://redis.applications.svc.cluster.local:6379
+      - name: KAFKA_BROKERS
+        value: kafka.messaging.svc.cluster.local:9092
+      - name: KAFKA_CLIENT_ID
+        value: aggregator-integration-staging
+      - name: AUTH_SERVICE_URL
+        value: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000
+      - name: GAMMATRIX_URL
+        value: http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000
+      - name: MONEY_MATRIX_URL
+        value: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      - name: BONUS_ENGINE_URL
+        value: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000
+      - name: PARTNER_MATRIX_URL
+        value: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000
+      - name: DATA_HUB_URL
+        value: http://data-hub-nexusgames-service.applications.svc.cluster.local:3000
       - name: GSC_OPERATOR_CODE
         value: H9L1
       - name: GSC_SECRET_KEY
