@@ -4,7 +4,7 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/bonus-engine
     forcestring: true
   - name: image.tag
-    value: staging-6d4bbd5
+    value: staging-0777c31
     forcestring: true
   # Disable ingress - Kong handles routing
   - name: ingress.enabled
