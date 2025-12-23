@@ -176,7 +176,6 @@ spec:
               tag: {{env}}-latest
               pullPolicy: Always
 
-            # Ingress disabled - Kong Gateway handles all routing
             ingress:
               enabled: false
 
