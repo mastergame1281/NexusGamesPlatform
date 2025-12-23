@@ -10,7 +10,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
 
 @ApiTags('bonus')
-@Controller()
+@Controller('bonus')
 @ApiBearerAuth()
 @ApiHeader({ name: 'Authorization', description: 'JWT Bearer token with tenantId claim' })
 export class BonusController {
