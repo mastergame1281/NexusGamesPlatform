@@ -45,7 +45,7 @@ service:
   annotations: {}
 
 ingress:
-  enabled: true
+  enabled: false  # Disabled - Kong Gateway handles all routing
   className: nginx
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
