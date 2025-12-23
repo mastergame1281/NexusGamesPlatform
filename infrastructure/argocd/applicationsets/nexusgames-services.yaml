@@ -266,6 +266,12 @@ spec:
               # Kong Gateway trust configuration (for services with JWT guards)
               - name: KONG_INTERNAL_IPS
                 value: "172.16.0.0/12,10.0.0.0/8"
+              # Internal API Key for service-to-service auth (auth-service validation)
+              - name: AUTH_SERVICE_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-shared-secrets
+                    key: INTERNAL_API_KEY
               # GSC Aggregator configuration (only used by aggregator-integration service)
               - name: GSC_OPERATOR_CODE
                 value: H9L1

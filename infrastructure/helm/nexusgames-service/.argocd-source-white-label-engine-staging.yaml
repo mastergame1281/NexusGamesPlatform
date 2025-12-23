@@ -9,9 +9,3 @@ helm:
   - name: ingress.enabled
     value: "false"
     forcestring: true
-  - name: env[0].name
-    value: AUTH_SERVICE_API_KEY
-    forcestring: true
-  - name: env[0].value
-    value: ABqb9xECEsY2bkLHmZ9JKFJU0LXDgFpE
-    forcestring: true
