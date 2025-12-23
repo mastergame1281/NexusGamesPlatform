@@ -6,3 +6,34 @@ helm:
   - name: image.tag
     value: staging-509fd0e
     forcestring: true
+  # GSC Aggregator Configuration
+  - name: env[4].name
+    value: GSC_OPERATOR_CODE
+    forcestring: true
+  - name: env[4].value
+    value: H9L1
+    forcestring: true
+  - name: env[5].name
+    value: GSC_SECRET_KEY
+    forcestring: true
+  - name: env[5].value
+    value: EZDnpzv9pmui6sWmuukpjJ
+    forcestring: true
+  - name: env[6].name
+    value: GSC_CALLBACK_URL
+    forcestring: true
+  - name: env[6].value
+    value: https://staging.gsimw.com/
+    forcestring: true
+  - name: env[7].name
+    value: GSC_ENVIRONMENT
+    forcestring: true
+  - name: env[7].value
+    value: staging
+    forcestring: true
+  - name: env[8].name
+    value: GSC_DEFAULT_CURRENCY
+    forcestring: true
+  - name: env[8].value
+    value: IDR
+    forcestring: true
