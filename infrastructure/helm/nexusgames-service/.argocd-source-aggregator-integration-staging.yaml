@@ -6,6 +6,10 @@ helm:
   - name: image.tag
     value: staging-509fd0e
     forcestring: true
+  # Disable ingress - Kong handles routing
+  - name: ingress.enabled
+    value: "false"
+    forcestring: true
   # GSC Aggregator Configuration
   - name: env[4].name
     value: GSC_OPERATOR_CODE
