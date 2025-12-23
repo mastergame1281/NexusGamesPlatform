@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 
+// Trigger CI/CD pipeline
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
