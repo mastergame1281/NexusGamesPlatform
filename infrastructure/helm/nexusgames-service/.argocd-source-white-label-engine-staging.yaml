@@ -4,9 +4,8 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/white-label-engine
     forcestring: true
   - name: image.tag
-    value: staging-9744c8b
+    value: staging-9db2e83
     forcestring: true
-  # Disable ingress - Kong handles routing
   - name: ingress.enabled
     value: "false"
     forcestring: true
