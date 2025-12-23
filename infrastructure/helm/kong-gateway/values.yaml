@@ -250,6 +250,20 @@ kong:
                 replace:
                   uri: /api/v1/provider-health$(uri_captures[1])
 
+        - name: admin-approval-queue
+          service: money-matrix
+          paths:
+            - /money/api/v1/approval-queue(.*)
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/approval-queue$(uri_captures[1])
+
         - name: admin-partners
           service: partner-matrix
           paths:
