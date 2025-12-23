@@ -9,3 +9,7 @@ helm:
   - name: ingress.enabled
     value: "false"
     forcestring: true
+  valuesObject:
+    env:
+      - name: AUTH_SERVICE_API_KEY
+        value: ABqb9xECEsY2bkLHmZ9JKFJU0LXDgFpE
