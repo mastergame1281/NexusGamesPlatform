@@ -10,6 +10,7 @@ import { ApiTags, ApiOperation, ApiSecurity, ApiProperty } from '@nestjs/swagger
 import { IsString, IsNotEmpty } from 'class-validator';
 import { TokenService, IntrospectionResult } from './token.service';
 import { ServiceAuthGuard } from '../../common/guards/service-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 
 class IntrospectTokenDto {
   @ApiProperty({ description: 'JWT token to introspect' })
@@ -38,6 +39,7 @@ class RefreshTokenDto {
  */
 @ApiTags('Internal - Token')
 @Controller('internal/tokens')
+@Public()
 @UseGuards(ServiceAuthGuard)
 @ApiSecurity('internal-api-key')
 export class TokenController {

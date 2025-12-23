@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiSecurity } from '@nestjs/swagger';
 import { InternalApiKeyGuard } from './guards/internal-api-key.guard';
 import { SkipTenantValidation } from '../../common/decorators/skip-tenant-validation.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import {
   TokenIntrospectDto,
   TokenIntrospectResponseDto,
@@ -24,6 +25,7 @@ import { UserType, UserStatus } from '../identity/entities/user.entity';
 @ApiTags('Internal API')
 @ApiSecurity('internal-api-key')
 @Controller('internal')
+@Public()
 @SkipTenantValidation()
 @UseGuards(InternalApiKeyGuard)
 export class InternalController {
