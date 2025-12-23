@@ -4,14 +4,8 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/white-label-engine
     forcestring: true
   - name: image.tag
-    value: staging-9db2e83
+    value: staging-f4abcef
     forcestring: true
   - name: ingress.enabled
     value: "false"
     forcestring: true
-  valuesObject:
-    autoscaling:
-      minReplicas: 1
-    env:
-      - name: KONG_INTERNAL_IPS
-        value: "172.16.0.0/12,10.0.0.0/8"
