@@ -6,6 +6,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 
 // Guards
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 
 // Modules
@@ -82,7 +83,12 @@ import { HealthController } from './health.controller';
   ],
   controllers: [HealthController],
   providers: [
-    // Global Tenant Validation Guard
+    // Global JWT Authentication Guard (must run first to populate request.user)
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    // Global Tenant Validation Guard (runs after JWT auth, requires request.user)
     {
       provide: APP_GUARD,
       useClass: TenantValidationGuard,
