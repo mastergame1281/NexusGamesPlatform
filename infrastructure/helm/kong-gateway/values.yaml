@@ -253,7 +253,7 @@ kong:
         - name: admin-tenants
           service: white-label-engine
           paths:
-            - /whitelabel/(.*)
+            - /whitelabel/api/v1/admin/(.*)
           methods:
             - GET
             - POST
