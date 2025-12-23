@@ -20,34 +20,35 @@ export class GscSyncStatus {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ name: 'product_code' })
   productCode: number;
 
-  @Column({ length: 255, nullable: true })
+  @Column({ name: 'product_name', length: 255, nullable: true })
   productName: string;
 
-  @Column({ default: 0 })
+  @Column({ name: 'games_total', default: 0 })
   gamesTotal: number;
 
-  @Column({ default: 0 })
+  @Column({ name: 'games_active', default: 0 })
   gamesActive: number;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ name: 'last_sync_at', type: 'timestamp', nullable: true })
   lastSyncAt: Date | null;
 
   @Column({
+    name: 'sync_status',
     type: 'enum',
     enum: SyncStatus,
     default: SyncStatus.PENDING
   })
   syncStatus: SyncStatus;
 
-  @Column('text', { nullable: true })
+  @Column({ name: 'error_message', type: 'text', nullable: true })
   errorMessage: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 }
