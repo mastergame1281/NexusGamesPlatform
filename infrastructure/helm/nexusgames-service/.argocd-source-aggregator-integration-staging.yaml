@@ -4,13 +4,11 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/aggregator-integration
     forcestring: true
   - name: image.tag
-    value: staging-509fd0e
+    value: staging-f111758
     forcestring: true
-  # Disable ingress - Kong handles routing
   - name: ingress.enabled
     value: "false"
     forcestring: true
-  # GSC Aggregator Configuration
   - name: env[4].name
     value: GSC_OPERATOR_CODE
     forcestring: true
