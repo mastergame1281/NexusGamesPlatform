@@ -8,6 +8,12 @@ helm:
     forcestring: true
   - name: ingress.enabled
     value: "false"
+  - name: service.targetPort
+    value: "3000"
+  - name: livenessProbe.httpGet.port
+    value: "3000"
+  - name: readinessProbe.httpGet.port
+    value: "3000"
   valuesObject:
     autoscaling:
       minReplicas: 1
