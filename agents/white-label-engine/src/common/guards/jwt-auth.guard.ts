@@ -52,7 +52,17 @@ export class JwtAuthGuard implements CanActivate {
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {
-      this.logger.warn('No authorization token provided');
+      // Enhanced logging for debugging intermittent auth issues
+      const hasAuthHeader = Object.keys(request.headers).some(
+        key => key.toLowerCase() === 'authorization'
+      );
+      this.logger.warn({
+        message: 'No authorization token provided',
+        hasAuthHeader,
+        headerKeys: Object.keys(request.headers).join(','),
+        path: request.path,
+        method: request.method,
+      });
       throw new UnauthorizedException('No authorization token provided');
     }
 
@@ -104,8 +114,21 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractTokenFromHeader(request: Request): string | undefined {
-    const [type, token] = request.headers.authorization?.split(' ') ?? [];
-    return type === 'Bearer' ? token : undefined;
+    // Defensive header access - case-insensitive search to avoid timing issues
+    const authHeader = Object.entries(request.headers)
+      .find(([key]) => key.toLowerCase() === 'authorization')?.[1] as string;
+
+    if (!authHeader) {
+      return undefined;
+    }
+
+    // Validate Bearer format
+    if (!authHeader.startsWith('Bearer ')) {
+      this.logger.debug(`Invalid auth header format: ${authHeader.substring(0, 20)}...`);
+      return undefined;
+    }
+
+    return authHeader.substring(7);
   }
 
   private extractUserFromKongHeaders(request: Request): JwtPayload {
