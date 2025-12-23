@@ -12,8 +12,12 @@ helm:
     value: "3000"
   - name: livenessProbe.httpGet.port
     value: "3000"
+  - name: livenessProbe.httpGet.path
+    value: "/"
   - name: readinessProbe.httpGet.port
     value: "3000"
+  - name: readinessProbe.httpGet.path
+    value: "/"
   valuesObject:
     autoscaling:
       minReplicas: 1
