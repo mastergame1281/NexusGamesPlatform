@@ -253,13 +253,13 @@ kong:
         - name: admin-tenants
           service: white-label-engine
           paths:
-            - /whitelabel
+            - /admin/tenants
           methods:
             - GET
             - POST
             - PUT
             - DELETE
-          strip_path: true
+          strip_path: false
 
         - name: admin-games
           service: game-catalog
