@@ -382,6 +382,20 @@ data:
           - GET
         strip_path: false
 
+      - name: casino-games
+        service: game-catalog
+        paths:
+          - /casino/games(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /games$(uri_captures[1])
+
       - name: casino-providers
         service: game-catalog
         paths:
