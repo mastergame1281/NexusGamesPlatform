@@ -176,6 +176,9 @@ spec:
               tag: {{env}}-latest
               pullPolicy: Always
 
+            ingress:
+              enabled: false
+
             service:
               type: ClusterIP
               port: 3000
