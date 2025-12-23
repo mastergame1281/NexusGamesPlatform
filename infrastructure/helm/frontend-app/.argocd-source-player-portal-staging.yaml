@@ -6,3 +6,6 @@ helm:
   - name: image.tag
     value: staging-9864223
     forcestring: true
+  valuesObject:
+    autoscaling:
+      minReplicas: 1
