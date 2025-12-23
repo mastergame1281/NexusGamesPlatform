@@ -765,6 +765,40 @@ kong:
           strip_path: false
 
       plugins:
+        - name: cors
+          config:
+            origins:
+              - "https://staging.mmmbet.xyz"
+              - "https://affiliate.staging.mmmbet.xyz"
+              - "http://localhost:3000"
+              - "http://localhost:3001"
+            methods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            headers:
+              - Accept
+              - Accept-Version
+              - Content-Length
+              - Content-MD5
+              - Content-Type
+              - Date
+              - X-Auth-Token
+              - Authorization
+              - X-Request-ID
+              - X-Correlation-ID
+              - X-Tenant-ID
+            exposed_headers:
+              - X-Auth-Token
+              - X-Request-ID
+              - X-Correlation-ID
+            credentials: true
+            max_age: 3600
+            preflight_continue: false
+
         - name: rate-limiting
           config:
             hour: 1000
