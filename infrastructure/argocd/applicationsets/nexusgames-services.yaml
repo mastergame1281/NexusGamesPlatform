@@ -263,6 +263,17 @@ spec:
                 value: http://partner-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: DATA_HUB_URL
                 value: http://data-hub-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              # GSC Aggregator configuration (only used by aggregator-integration service)
+              - name: GSC_OPERATOR_CODE
+                value: H9L1
+              - name: GSC_SECRET_KEY
+                value: EZDnpzv9pmui6sWmuukpjJ
+              - name: GSC_CALLBACK_URL
+                value: https://{{env}}.gsimw.com
+              - name: GSC_ENVIRONMENT
+                value: {{env}}
+              - name: GSC_DEFAULT_CURRENCY
+                value: IDR
 
             envFrom:
               # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
