@@ -4,20 +4,26 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/player-portal
     forcestring: true
   - name: image.tag
-    value: staging-latest
+    value: staging-9864223
     forcestring: true
   - name: ingress.enabled
     value: "false"
+    forcestring: false
   - name: service.targetPort
     value: "3000"
+    forcestring: false
   - name: livenessProbe.httpGet.port
     value: "3000"
+    forcestring: false
   - name: livenessProbe.httpGet.path
-    value: "/"
+    value: /
+    forcestring: false
   - name: readinessProbe.httpGet.port
     value: "3000"
+    forcestring: false
   - name: readinessProbe.httpGet.path
-    value: "/"
-  valuesObject:
-    autoscaling:
-      minReplicas: 1
+    value: /
+    forcestring: false
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/player-portal
+    forcestring: true
