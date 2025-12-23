@@ -1,9 +1,0 @@
-{
-  "name": "Turnover Commission 1.5%",
-  "description": "Commission based on total bets",
-  "dealType": "TURNOVER",
-  "turnoverPercentage": 1.50,
-  "currency": "USD",
-  "calculationPeriod": "MONTHLY",
-  "validFrom": "2025-01-01T00:00:00.000Z"
-}

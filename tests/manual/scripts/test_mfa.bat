@@ -1,2 +1,0 @@
-@echo off
-curl -s -X POST "http://localhost:3001/api/v1/auth/mfa/enroll" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkMTE2NzI0Mi1iOGY2LTQ0Y2ItOGZlMy1mNjk2ODM1NzhkOWIiLCJlbWFpbCI6InBsYXllcjFAdGVzdC5jb20iLCJ0eXBlIjoicGxheWVyIiwidGVuYW50SWQiOiJ0ZW5hbnQtMDAxIiwicm9sZXMiOlsicGxheWVyIl0sImlhdCI6MTc2NTk5OTk0OCwiZXhwIjoxNzY2MDAwODQ4fQ.THAbjiFw0RegSCKHK9-oGxI777rr39Jen6ZRk86R9Yg"
