@@ -10,6 +10,9 @@ helm:
     value: "false"
     forcestring: true
   valuesObject:
+    image:
+      repository: nexusgamesstagingacr.azurecr.io/aggregator-integration
+      tag: staging-f111758
     autoscaling:
       minReplicas: 1
     resources:
