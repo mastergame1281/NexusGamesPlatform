@@ -10,13 +10,6 @@ metadata:
   annotations:
     # SSL/TLS configuration
     cert-manager.io/cluster-issuer: {{ .Values.callbacks.certIssuer }}
-
-    # ACME challenge exemption
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      location ~ /\.well-known/acme-challenge/ {
-        return 200;
-      }
-
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 

@@ -144,9 +144,10 @@ adminPortalMmmbet:
 
 # ============================================================================
 # Staging: Affiliator Portal Ingress (mmmbet) - Using Existing partner-portal-frontend-app
+# DISABLED: Handled by mmmbet-domains ingress from tenant-domains chart
 # ============================================================================
 affiliatorPortalMmmbet:
-  enabled: true
+  enabled: false
   certIssuer: letsencrypt-prod
 
   hosts:
@@ -179,9 +180,10 @@ affiliatorPortalMmmbet:
 
 # ============================================================================
 # Staging: Player Portal Ingress (mmmbet) - Using Existing player-portal-frontend-app
+# DISABLED: Handled by mmmbet-domains ingress from tenant-domains chart
 # ============================================================================
 playerPortalMmmbet:
-  enabled: true
+  enabled: false
   certIssuer: letsencrypt-prod
 
   hosts:
