@@ -19,10 +19,8 @@ spec:
           value: nexusgamesstaging.azurecr.io/affiliator-portal
         - name: image.tag
           value: latest
-        - name: ingress.host
-          value: affiliate.mmmbet.xyz
-        - name: ingress.tlsSecretName
-          value: affiliate-mmmbet-xyz-tls
+        - name: ingress.enabled
+          value: "false"
 
   destination:
     server: https://kubernetes.default.svc
