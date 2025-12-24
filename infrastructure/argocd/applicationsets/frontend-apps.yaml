@@ -45,16 +45,6 @@ spec:
                   ingressEnabled: "true"
                   port: "8080"  # nginx
                   healthPath: "/health"  # nginx health endpoint
-                # White-label portal - wildcard: *.[staging.]nexusgames.xyz
-                - name: white-label-portal
-                  type: wildcard
-                  subdomain: "*"  # Wildcard for tenant subdomains
-                  replicas: "3"
-                  cpu: "300m"
-                  memory: "256Mi"
-                  ingressEnabled: "true"
-                  port: "3000"  # Next.js
-                  healthPath: "/api/health"  # Next.js API route
                 # Player portal - tenant custom domains (ingress managed separately)
                 - name: player-portal
                   type: tenant-domain
