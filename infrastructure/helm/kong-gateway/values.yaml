@@ -761,10 +761,15 @@ kong:
         - name: player-tenant
           service: white-label-engine
           paths:
-            - /tenants/.*
+            - /tenants/(.*)
           methods:
             - GET
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/$(uri_captures[1])
 
         - name: affiliate-auth
           service: partner-matrix
@@ -851,10 +856,15 @@ kong:
         - name: affiliate-tenants
           service: white-label-engine
           paths:
-            - /partner/tenants/.*
+            - /partner/tenants/(.*)
           methods:
             - GET
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/tenants/$(uri_captures[1])
 
       plugins:
         - name: cors
