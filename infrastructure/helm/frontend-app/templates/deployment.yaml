@@ -46,7 +46,7 @@ spec:
           volumeMounts:
             {{- toYaml .Values.extraVolumeMounts | nindent 12 }}
       volumes:
-        {{- toYaml .Values.extraVolumes | nindent 8 }}
+        {{- tpl (toYaml .Values.extraVolumes) . | nindent 8 }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
