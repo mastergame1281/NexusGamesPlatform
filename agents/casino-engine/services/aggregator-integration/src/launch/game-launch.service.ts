@@ -114,7 +114,7 @@ export class GameLaunchService {
     } else {
       // Fetch player from GamMatrix Core
       try {
-        const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+        const gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
         const headers: any = {};
         if (options.authToken) {
           headers['Authorization'] = options.authToken;
@@ -300,7 +300,7 @@ export class GameLaunchService {
       player = await this.playerService.findById(playerId);
     } else {
       try {
-        const gammatrixUrl = this.configService.get('GAMMATRIX_CORE_URL', 'http://gammatrix-core.applications.svc.cluster.local:8001');
+        const gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
         const headers: any = {};
         if (options.authToken) {
           headers['Authorization'] = options.authToken;
