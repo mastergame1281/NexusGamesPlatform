@@ -92,16 +92,16 @@ export class PaymentMethodService {
       .createQueryBuilder('pm')
       .leftJoinAndSelect('pm.provider', 'provider');
 
-    // Base active filter
+    // Base active filter - use actual DB column names (snake_case)
     if (options.isActive !== false) {
-      queryBuilder.where('pm.isActive = :isActive', { isActive: true });
+      queryBuilder.where('pm.is_active = :isActive', { isActive: true });
     }
 
     if (!options.includeInactive) {
       queryBuilder.andWhere('pm.status = :status', {
         status: PaymentMethodStatus.ACTIVE,
       });
-      queryBuilder.andWhere('(provider.isActive = :providerActive OR provider.id IS NULL)', {
+      queryBuilder.andWhere('(provider.is_active = :providerActive OR provider.id IS NULL)', {
         providerActive: true,
       });
     }
