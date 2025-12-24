@@ -604,11 +604,16 @@ kong:
         - name: player-payments
           service: money-matrix
           paths:
-            - /money/api/v1/payments/.*
+            - /money/(api/v1/payments/.*)
           methods:
             - GET
             - POST
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /$(uri_captures[1])
 
         - name: player-bonuses
           service: bonus-engine
