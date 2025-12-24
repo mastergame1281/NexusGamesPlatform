@@ -780,6 +780,7 @@ kong:
             - POST
             - PUT
             - DELETE
+            - OPTIONS
           strip_path: false
 
         - name: affiliate-dashboard
