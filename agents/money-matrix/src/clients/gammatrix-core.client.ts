@@ -71,8 +71,8 @@ export class GammatrixCoreClient implements OnModuleInit {
 
   onModuleInit() {
     this.baseUrl = this.configService.get<string>(
-      'GAMMATRIX_CORE_URL',
-      'http://gammatrix-core.applications:8001',
+      'GAMMATRIX_URL',
+      'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000',
     );
     this.internalApiKey = this.configService.get<string>('INTERNAL_API_KEY', '');
     this.logger.log(`GammatrixCoreClient initialized: ${this.baseUrl}`);
