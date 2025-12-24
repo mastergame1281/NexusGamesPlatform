@@ -422,11 +422,16 @@ export class AdminService {
   // ============================================
 
   async getReports(query: ReportsQueryDto) {
-    const startDate = new Date(query.startDate);
-    const endDate = new Date(query.endDate);
+    // Default to last 7 days if dates not provided
+    const now = new Date();
+    const endDate = query.endDate ? new Date(query.endDate) : now;
+    const startDate = query.startDate
+      ? new Date(query.startDate)
+      : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const currency = query.currency || 'USD';
+    const reportType = query.type || ReportType.REVENUE;
 
-    switch (query.type) {
+    switch (reportType) {
       case ReportType.REVENUE:
         return this.getRevenueReport(startDate, endDate, currency, query.groupBy);
       case ReportType.REGISTRATIONS:
@@ -436,7 +441,7 @@ export class AdminService {
       case ReportType.WITHDRAWALS:
         return this.getWithdrawalsReport(startDate, endDate, currency, query.groupBy);
       default:
-        return { type: query.type, message: 'Report type not implemented' };
+        return { type: reportType, message: 'Report type not implemented' };
     }
   }
 

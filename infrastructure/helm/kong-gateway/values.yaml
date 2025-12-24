@@ -166,6 +166,22 @@ kong:
             - POST
           strip_path: false
 
+        - name: admin-bonus-templates
+          service: bonus-engine
+          paths:
+            - /bonus-templates(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus/templates$(uri_captures[1])
+
         - name: admin-bonus-api
           service: bonus-engine
           paths:
@@ -310,6 +326,77 @@ kong:
           methods:
             - GET
           strip_path: false
+
+        # Admin tenants routes - routes to white-label-engine before general admin route
+        - name: admin-api-tenants
+          service: white-label-engine
+          paths:
+            - /api/v1/admin/tenants(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/admin/tenants$(uri_captures[1])
+
+        # Admin bonus-templates routes - routes to bonus-engine
+        - name: admin-api-bonus-templates
+          service: bonus-engine
+          paths:
+            - /api/v1/admin/bonus-templates(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus/templates$(uri_captures[1])
+
+        # Admin bonuses routes - routes to bonus-engine
+        - name: admin-api-bonuses
+          service: bonus-engine
+          paths:
+            - /api/v1/admin/bonuses(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus$(uri_captures[1])
+
+        # Admin campaigns routes - routes to bonus-engine
+        - name: admin-api-campaigns
+          service: bonus-engine
+          paths:
+            - /api/v1/admin/campaigns(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/campaigns$(uri_captures[1])
+
+        # Admin reports routes - routes to gammatrix-core (already handled by admin-admin-api)
+        # Note: Reports endpoint requires 'type' parameter - now made optional
 
         # Batch operations - more specific route to handle before general admin route
         - name: admin-tenant-batch
