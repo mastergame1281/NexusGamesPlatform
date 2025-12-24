@@ -1,0 +1,10 @@
+{
+  "email": "testplayer@test.com",
+  "password": "TestPass123!",
+  "firstName": "Test",
+  "lastName": "Player",
+  "dateOfBirth": "1990-01-01",
+  "country": "US",
+  "currency": "USD",
+  "acceptedTerms": true
+}

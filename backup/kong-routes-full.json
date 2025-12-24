@@ -1,0 +1,1673 @@
+{
+    "next": null,
+    "data": [
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "e6915722-bba2-53ac-b543-12247930162d",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-games",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "31a5613a-a1b6-57f1-8be6-6ef6aa81af99"
+            },
+            "paths": [
+                "/games(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "9d3854fc-915e-51c3-94b2-bb7f94b46bb4",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "game-launch",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "507db524-79e8-5541-af5e-a11bf74f92b9"
+            },
+            "paths": [
+                "/v1/api/launch/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "7101cf7c-cf38-5fcc-aa8e-38f94388d90c",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-providers",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "31a5613a-a1b6-57f1-8be6-6ef6aa81af99"
+            },
+            "paths": [
+                "/providers(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "cfea7eff-48e0-5b36-a041-a7ac22249c3d",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-payments",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "6caa3043-e6aa-5036-98f1-b6e59333dd13"
+            },
+            "paths": [
+                "/money/api/v1/payments/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "3fd2f8fd-2911-5a2e-80ce-f52171c0bfa9",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-aggregator-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "507db524-79e8-5541-af5e-a11bf74f92b9"
+            },
+            "paths": [
+                "/aggregator/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "7ef74cad-1010-5367-bc7f-94f3a45e97ff",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-tenants",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "f45653d0-0738-53d7-9228-f59c21b0bf1e"
+            },
+            "paths": [
+                "/partner/tenants/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "fdd7363b-5dfd-5333-b28e-163da749cf29",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-compliance-kyc",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "c66dfb26-5b67-5900-a3dc-4aca66d8a44f"
+            },
+            "paths": [
+                "/gammatrix/api/v1/compliance/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "75522e24-52d0-524b-8ef8-25beb4c65a0c",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-gamification",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "ad21107d-93fd-5162-b01d-d5b989c34c10"
+            },
+            "paths": [
+                "/bonus/gamification/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "27d499d3-9913-514b-8a95-2d8fdc8937ab",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-compliance-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "c66dfb26-5b67-5900-a3dc-4aca66d8a44f"
+            },
+            "paths": [
+                "/compliance/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "f0922f73-70c6-537e-adf1-ab629b6a3543",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-loyalty",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "ad21107d-93fd-5162-b01d-d5b989c34c10"
+            },
+            "paths": [
+                "/bonus/loyalty/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "14d852db-250d-5919-bc5a-b99d185fb8f3",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-campaigns",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "ad21107d-93fd-5162-b01d-d5b989c34c10"
+            },
+            "paths": [
+                "/campaigns(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "91e04949-3c26-56ae-b621-456e04a1557a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-auth-login",
+            "snis": null,
+            "tags": null,
+            "strip_path": true,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "65386085-491f-5350-93f9-60f08d9dfd6c"
+            },
+            "paths": [
+                "/auth"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "3ef345d3-e6b4-5ae3-afe3-785b54e85bdf",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-auth-login",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "65386085-491f-5350-93f9-60f08d9dfd6c"
+            },
+            "paths": [
+                "/api/v1/auth/login"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "6d47eb99-e9b8-5a29-8222-558de47d7a92",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-referrals",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/referral/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "2c68b35e-f697-599a-b156-df2acddcf969",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-auth-register",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "65386085-491f-5350-93f9-60f08d9dfd6c"
+            },
+            "paths": [
+                "/api/v1/auth/register"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "15021f3e-ed29-59cb-9446-6fad50e0b3b2",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "casino-recommendations",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "507db524-79e8-5541-af5e-a11bf74f92b9"
+            },
+            "paths": [
+                "/casino/recommendations/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "65d043f6-6f9b-52bf-b3d4-137ee6c6796c",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-bonus-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "ad21107d-93fd-5162-b01d-d5b989c34c10"
+            },
+            "paths": [
+                "/bonus/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "96d8b37d-001a-5139-b9df-73bfe618041a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-health",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/health/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "30d54473-cd18-536c-aac8-b8268f16fa21",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-auth-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "65386085-491f-5350-93f9-60f08d9dfd6c"
+            },
+            "paths": [
+                "/api/v1/auth/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "e14bbf17-87cc-5c8b-a8f6-e2f388e4053a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-partners",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partners(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "0a259cc6-b6e9-5873-ba71-1b0dc0003865",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-admin-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/admin/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "f2de1d50-a5ef-5ac0-b203-249455088ca8",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-tenant",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "f45653d0-0738-53d7-9228-f59c21b0bf1e"
+            },
+            "paths": [
+                "/tenants/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "4d194b66-3fe9-51bf-98ff-e8a9110beb8b",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-profile",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "PUT",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/players/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "66aa4782-4147-5f94-9b9e-ffaaf5a36f7a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-money-payments",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "6caa3043-e6aa-5036-98f1-b6e59333dd13"
+            },
+            "paths": [
+                "/money/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "26c30179-7a20-5f13-9f0e-991cb897eb9f",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-bonuses",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "ad21107d-93fd-5162-b01d-d5b989c34c10"
+            },
+            "paths": [
+                "/bonus(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "dfdbb64b-7c98-5de4-b7fb-250288cf7cea",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-auth",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/auth/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "2a5baaa5-8880-5339-a0aa-11b0ae7d4f4c",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-wallet",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/wallet"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "995ba96b-72d5-5b0d-adaf-116689e5b761",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "casino-categories",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "507db524-79e8-5541-af5e-a11bf74f92b9"
+            },
+            "paths": [
+                "/casino/categories(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "3024c143-b5a2-5b87-a071-56357b1996a2",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-players",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/players(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "a4175661-143d-5448-b0e8-dd33202e738e",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-dashboard",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/partners/dashboard/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "62d70f5f-2afd-5902-a28b-7067997f4e53",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-wallets",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/wallets/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "52baf378-14d6-5cc2-bfdd-8440fd49198b",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-transactions",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/transactions(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "3484a971-b623-5d82-9e26-503be084a94f",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-withdrawals",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "6caa3043-e6aa-5036-98f1-b6e59333dd13"
+            },
+            "paths": [
+                "/api/v1/withdrawals/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "478e914c-d58b-5909-a293-74cc940b9a4f",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-analytics",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/analytics/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "d12f2e6c-6d92-509f-b8b7-4d1136752c47",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-transactions",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/transactions/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "752c0bdd-4096-52dd-9bd7-f91b801b4c37",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "casino-providers",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "31a5613a-a1b6-57f1-8be6-6ef6aa81af99"
+            },
+            "paths": [
+                "/casino/providers(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "6ad9b5e9-f963-5b5e-a65d-1060657b4162",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-wallets",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/wallets/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "07f2ddd9-4785-5a7c-91ba-e44d8834798a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-commissions",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/commissions(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "b735c943-aa69-5b4a-91e4-52668e971838",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-commissions",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/commissions/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "e8104433-088a-594b-b54d-e3330d53cc6a",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-auth-api",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "65386085-491f-5350-93f9-60f08d9dfd6c"
+            },
+            "paths": [
+                "/api/v1/auth/admin/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "d6ec72e7-f8c7-502b-b25e-82fd1f9b056d",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "casino-games",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "31a5613a-a1b6-57f1-8be6-6ef6aa81af99"
+            },
+            "paths": [
+                "/casino/games(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "e680703f-9d2f-5ca5-8505-fd1c37e996db",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-payouts",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/payouts(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "359650eb-e2de-5919-b2de-14a2c6ecd4c4",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-reports",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/reports/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "1ff72eae-0e1e-514f-aeb3-b5159a119a63",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-notifications",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "PATCH",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "425753a2-e31d-5209-8afd-261a7df05c57"
+            },
+            "paths": [
+                "/notifications/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "ff31350e-1b18-5f88-aebc-c0f9fc0020e2",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "player-betting",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "4af7bf22-c362-553a-9e9e-15ad00e5f585"
+            },
+            "paths": [
+                "/api/v1/betting/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "6e87093c-e556-5714-ba37-f32a280efb70",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-reports",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/reports/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "7b6b876d-2d78-56fc-ab71-7b6954467423",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "admin-tenants",
+            "snis": null,
+            "tags": null,
+            "strip_path": true,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "f45653d0-0738-53d7-9228-f59c21b0bf1e"
+            },
+            "paths": [
+                "/whitelabel"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "75f10c52-6bf4-59a7-a730-c1b6b4ef214b",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-campaigns",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/campaigns(/.*)?"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "03d84c8a-405c-5314-a8a7-2f056733273d",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-marketing",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/marketing/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        },
+        {
+            "protocols": [
+                "http",
+                "https"
+            ],
+            "id": "608f1522-9038-5e66-b883-f8a531d37fe6",
+            "regex_priority": 0,
+            "hosts": null,
+            "name": "affiliate-fraud",
+            "snis": null,
+            "tags": null,
+            "strip_path": false,
+            "updated_at": 1766443038,
+            "headers": null,
+            "destinations": null,
+            "path_handling": "v0",
+            "methods": [
+                "GET",
+                "POST",
+                "PUT"
+            ],
+            "sources": null,
+            "request_buffering": true,
+            "response_buffering": true,
+            "service": {
+                "id": "54709195-5824-579c-8114-55ee1ba314e2"
+            },
+            "paths": [
+                "/partner/fraud/.*"
+            ],
+            "created_at": 1766443038,
+            "https_redirect_status_code": 426,
+            "preserve_host": false
+        }
+    ]
+}

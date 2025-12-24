@@ -1,0 +1,142 @@
+apiVersion: v1
+data:
+  kong.yml: "_format_version: \"2.1\"\r\n\r\nservices:\r\n  - name: auth-service\r\n
+    \   url: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: gammatrix-core\r\n    url: http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 60000\r\n    write_timeout:
+    60000\r\n\r\n  - name: bonus-engine\r\n    url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: money-matrix\r\n    url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 10000\r\n    read_timeout: 60000\r\n    write_timeout:
+    60000\r\n\r\n  - name: partner-matrix\r\n    url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: white-label-engine\r\n    url: http://white-label-engine-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: aggregator-integration\r\n    url: http://aggregator-integration-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: compliance-engine\r\n    url: http://compliance-engine-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: notification-gateway\r\n    url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\n  - name: game-catalog\r\n    url: http://game-catalog-nexusgames-service.applications.svc.cluster.local:3000\r\n
+    \   retries: 3\r\n    connect_timeout: 5000\r\n    read_timeout: 30000\r\n    write_timeout:
+    30000\r\n\r\nroutes:\r\n  - name: admin-auth-login\r\n    service: auth-service\r\n
+    \   paths:\r\n      - /auth\r\n    methods:\r\n      - POST\r\n    strip_path:
+    true\r\n\r\n  - name: admin-auth-api\r\n    service: auth-service\r\n    paths:\r\n
+    \     - /api/v1/auth/admin/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n
+    \     - PUT\r\n      - DELETE\r\n    strip_path: false\r\n\r\n  - name: admin-players\r\n
+    \   service: gammatrix-core\r\n    paths:\r\n      - /api/v1/players(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: admin-wallets\r\n    service: gammatrix-core\r\n
+    \   paths:\r\n      - /api/v1/wallets/.*\r\n    methods:\r\n      - GET\r\n      -
+    POST\r\n      - PUT\r\n      - DELETE\r\n    strip_path: false\r\n\r\n  - name:
+    admin-admin-api\r\n    service: gammatrix-core\r\n    paths:\r\n      - /api/v1/admin/.*\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: admin-transactions\r\n    service: gammatrix-core\r\n
+    \   paths:\r\n      - /api/v1/transactions(/.*)?\r\n    methods:\r\n      - GET\r\n
+    \     - POST\r\n    strip_path: false\r\n\r\n  - name: admin-bonus-api\r\n    service:
+    bonus-engine\r\n    paths:\r\n      - /bonus/.*\r\n    methods:\r\n      - GET\r\n
+    \     - POST\r\n      - PUT\r\n      - DELETE\r\n    strip_path: false\r\n\r\n
+    \ - name: admin-money-payments\r\n    service: money-matrix\r\n    paths:\r\n
+    \     - /money/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n
+    \     - DELETE\r\n    strip_path: false\r\n\r\n  - name: admin-withdrawals\r\n
+    \   service: money-matrix\r\n    paths:\r\n      - /api/v1/withdrawals/.*\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n    strip_path:
+    false\r\n\r\n  - name: admin-partners\r\n    service: partner-matrix\r\n    paths:\r\n
+    \     - /partners(/.*)?\r\n    methods:\r\n      - GET\r\n      - POST\r\n      -
+    PUT\r\n      - DELETE\r\n    strip_path: false\r\n\r\n  - name: admin-commissions\r\n
+    \   service: partner-matrix\r\n    paths:\r\n      - /commissions/.*\r\n    methods:\r\n
+    \     - GET\r\n      - POST\r\n      - PUT\r\n      - PATCH\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: admin-reports\r\n    service: partner-matrix\r\n
+    \   paths:\r\n      - /reports/.*\r\n    methods:\r\n      - GET\r\n    strip_path:
+    false\r\n\r\n  - name: admin-tenants\r\n    service: white-label-engine\r\n    paths:\r\n
+    \     - /whitelabel\r\n    methods:\r\n      - GET\r\n      - POST\r\n      -
+    PUT\r\n      - DELETE\r\n    strip_path: true\r\n\r\n  - name: admin-games\r\n
+    \   service: game-catalog\r\n    paths:\r\n      - /games(/.*)?\r\n    methods:\r\n
+    \     - GET\r\n      - POST\r\n      - PUT\r\n    strip_path: false\r\n\r\n  -
+    name: admin-providers\r\n    service: game-catalog\r\n    paths:\r\n      - /providers(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: admin-aggregator-api\r\n
+    \   service: aggregator-integration\r\n    paths:\r\n      - /aggregator/.*\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: admin-compliance-kyc\r\n    service: compliance-engine\r\n
+    \   paths:\r\n      - /gammatrix/api/v1/compliance/.*\r\n    methods:\r\n      -
+    GET\r\n      - POST\r\n      - PUT\r\n    strip_path: false\r\n\r\n  - name: admin-compliance-api\r\n
+    \   service: compliance-engine\r\n    paths:\r\n      - /compliance/.*\r\n    methods:\r\n
+    \     - GET\r\n      - POST\r\n      - PUT\r\n    strip_path: false\r\n\r\n  -
+    name: admin-campaigns\r\n    service: bonus-engine\r\n    paths:\r\n      - /campaigns(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: player-auth-login\r\n    service: auth-service\r\n
+    \   paths:\r\n      - /api/v1/auth/login\r\n    methods:\r\n      - POST\r\n    strip_path:
+    false\r\n\r\n  - name: player-auth-register\r\n    service: auth-service\r\n    paths:\r\n
+    \     - /api/v1/auth/register\r\n    methods:\r\n      - POST\r\n    strip_path:
+    false\r\n\r\n  - name: player-auth-api\r\n    service: auth-service\r\n    paths:\r\n
+    \     - /api/v1/auth/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n      -
+    PUT\r\n      - DELETE\r\n    strip_path: false\r\n\r\n  - name: player-profile\r\n
+    \   service: gammatrix-core\r\n    paths:\r\n      - /api/v1/players/.*\r\n    methods:\r\n
+    \     - GET\r\n      - PUT\r\n      - POST\r\n    strip_path: false\r\n\r\n  -
+    name: player-wallet\r\n    service: gammatrix-core\r\n    paths:\r\n      - /api/v1/wallet\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: player-wallets\r\n
+    \   service: gammatrix-core\r\n    paths:\r\n      - /api/v1/wallets/.*\r\n    methods:\r\n
+    \     - GET\r\n      - POST\r\n    strip_path: false\r\n\r\n  - name: player-transactions\r\n
+    \   service: gammatrix-core\r\n    paths:\r\n      - /api/v1/transactions/.*\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: player-betting\r\n
+    \   service: gammatrix-core\r\n    paths:\r\n      - /api/v1/betting/.*\r\n    methods:\r\n
+    \     - GET\r\n    strip_path: false\r\n\r\n  - name: casino-games\r\n    service:
+    game-catalog\r\n    paths:\r\n      - /casino/games(/.*)?\r\n    methods:\r\n
+    \     - GET\r\n    strip_path: false\r\n\r\n  - name: casino-providers\r\n    service:
+    game-catalog\r\n    paths:\r\n      - /casino/providers(/.*)?\r\n    methods:\r\n
+    \     - GET\r\n    strip_path: false\r\n\r\n  - name: casino-categories\r\n    service:
+    aggregator-integration\r\n    paths:\r\n      - /casino/categories(/.*)?\r\n    methods:\r\n
+    \     - GET\r\n    strip_path: false\r\n\r\n  - name: casino-recommendations\r\n
+    \   service: aggregator-integration\r\n    paths:\r\n      - /casino/recommendations/.*\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: game-launch\r\n
+    \   service: aggregator-integration\r\n    paths:\r\n      - /v1/api/launch/.*\r\n
+    \   methods:\r\n      - POST\r\n    strip_path: false\r\n\r\n  - name: player-payments\r\n
+    \   service: money-matrix\r\n    paths:\r\n      - /money/api/v1/payments/.*\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n    strip_path: false\r\n\r\n  -
+    name: player-bonuses\r\n    service: bonus-engine\r\n    paths:\r\n      - /bonus(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n      - DELETE\r\n
+    \   strip_path: false\r\n\r\n  - name: player-gamification\r\n    service: bonus-engine\r\n
+    \   paths:\r\n      - /bonus/gamification/.*\r\n    methods:\r\n      - GET\r\n
+    \     - POST\r\n    strip_path: false\r\n\r\n  - name: player-loyalty\r\n    service:
+    bonus-engine\r\n    paths:\r\n      - /bonus/loyalty/.*\r\n    methods:\r\n      -
+    GET\r\n      - POST\r\n    strip_path: false\r\n\r\n  - name: player-notifications\r\n
+    \   service: notification-gateway\r\n    paths:\r\n      - /notifications/.*\r\n
+    \   methods:\r\n      - GET\r\n      - PATCH\r\n      - DELETE\r\n    strip_path:
+    false\r\n\r\n  - name: player-referrals\r\n    service: gammatrix-core\r\n    paths:\r\n
+    \     - /api/v1/referral/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n
+    \   strip_path: false\r\n\r\n  - name: player-health\r\n    service: gammatrix-core\r\n
+    \   paths:\r\n      - /api/v1/health/.*\r\n    methods:\r\n      - GET\r\n    strip_path:
+    false\r\n\r\n  - name: player-tenant\r\n    service: white-label-engine\r\n    paths:\r\n
+    \     - /tenants/.*\r\n    methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n
+    \ - name: affiliate-auth\r\n    service: partner-matrix\r\n    paths:\r\n      -
+    /partner/auth/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n
+    \     - DELETE\r\n    strip_path: false\r\n\r\n  - name: affiliate-dashboard\r\n
+    \   service: partner-matrix\r\n    paths:\r\n      - /partner/partners/dashboard/.*\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: affiliate-analytics\r\n
+    \   service: partner-matrix\r\n    paths:\r\n      - /partner/analytics/.*\r\n
+    \   methods:\r\n      - GET\r\n    strip_path: false\r\n\r\n  - name: affiliate-commissions\r\n
+    \   service: partner-matrix\r\n    paths:\r\n      - /partner/commissions(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n    strip_path: false\r\n\r\n  -
+    name: affiliate-payouts\r\n    service: partner-matrix\r\n    paths:\r\n      -
+    /partner/payouts(/.*)?\r\n    methods:\r\n      - GET\r\n      - POST\r\n    strip_path:
+    false\r\n\r\n  - name: affiliate-reports\r\n    service: partner-matrix\r\n    paths:\r\n
+    \     - /partner/reports/.*\r\n    methods:\r\n      - GET\r\n    strip_path:
+    false\r\n\r\n  - name: affiliate-fraud\r\n    service: partner-matrix\r\n    paths:\r\n
+    \     - /partner/fraud/.*\r\n    methods:\r\n      - GET\r\n      - POST\r\n      -
+    PUT\r\n    strip_path: false\r\n\r\n  - name: affiliate-marketing\r\n    service:
+    partner-matrix\r\n    paths:\r\n      - /partner/marketing/.*\r\n    methods:\r\n
+    \     - GET\r\n      - POST\r\n    strip_path: false\r\n\r\n  - name: affiliate-campaigns\r\n
+    \   service: partner-matrix\r\n    paths:\r\n      - /partner/campaigns(/.*)?\r\n
+    \   methods:\r\n      - GET\r\n      - POST\r\n      - PUT\r\n    strip_path:
+    false\r\n\r\n  - name: affiliate-tenants\r\n    service: white-label-engine\r\n
+    \   paths:\r\n      - /partner/tenants/.*\r\n    methods:\r\n      - GET\r\n    strip_path:
+    false\r\n\r\nplugins:\r\n  - name: rate-limiting\r\n    config:\r\n      hour:
+    1000\r\n      policy: local\r\n\r\n  - name: correlation-id\r\n    config:\r\n
+    \     header_name: X-Correlation-ID\r\n      generator: uuid\r\n      echo_downstream:
+    false\r\n\r\n  - name: prometheus\r\n    config:\r\n      per_consumer: false\r\n"
+kind: ConfigMap
+metadata:
+  name: kong-gateway-staging-kong-custom-dbless-config
+  namespace: applications

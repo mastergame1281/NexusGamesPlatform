@@ -1,0 +1,94 @@
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/kyc/webhooks/jumio, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/kyc/webhooks/onfido, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/kyc/webhooks/shufti-pro, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/kyc/webhooks/mock, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/kyc/webhooks/generic, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RedisService] [39m[32mRedis client connected[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:19 PM [32m    LOG[39m [38;5;3m[RedisService] [39m[32mRedis client ready[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:20 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +107ms[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:20 PM [32m    LOG[39m [38;5;3m[Bootstrap] [39m[32mAuth Service running on port 3000[39m
+[32m[Nest] 1  - [39m12/22/2025, 9:58:20 PM [32m    LOG[39m [38;5;3m[Bootstrap] [39m[32mSwagger docs available at http://localhost:3000/api/docs[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationScheduler] [39m[32mRunning hourly sync check...[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mChecking User/Player sync status...[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mSync OK: 0 records synchronized[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:07 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:07 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: a48391c2-c89b-4cf8-905e-ebbde4572c0e[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:07 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:07 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: eeddb241-3ae8-413b-98a0-35a201cf3df8[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:07 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:08 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRevoked refresh token[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:07:08 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRefreshed access token for user 177e9ee6-d26f-457f-905f-7b5d86416cd3[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:01 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:01 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 5e0cb36e-b74c-46d2-8176-e6a8aa27aa35[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:01 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:01 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 7004e8ee-bbe3-42b2-94ee-9615fcf20c22[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:01 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:02 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRevoked refresh token[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:02 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRefreshed access token for user 177e9ee6-d26f-457f-905f-7b5d86416cd3[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:39 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:39 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 9ca69df2-e3ce-4a75-87af-53489749a98c[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:39 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:39 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: ed28677e-be85-419c-bc16-0f14239fb84e[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:39 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:40 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRevoked refresh token[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:13:40 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRefreshed access token for user 177e9ee6-d26f-457f-905f-7b5d86416cd3[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 55d71186-f442-4458-97fd-bc6f588fb3ef[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 8291042e-cf3d-4407-a41a-9a9008c6bef7[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRevoked refresh token[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:14:50 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mRefreshed access token for user 177e9ee6-d26f-457f-905f-7b5d86416cd3[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:17:22 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:17:22 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: d2044835-60f8-4d45-b05b-49d6a340f987[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:17:22 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:17:22 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 4cb4e17b-4146-454b-b221-b0356b7003bd[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:17:22 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[95m[Nest] 1  - [39m12/22/2025, 10:23:40 PM [95m  DEBUG[39m [38;5;3m[InternalApiKeyGuard] [39m[95mInternal API key validated successfully[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:41:48 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:41:48 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: eeddb241-3ae8-413b-98a0-35a201cf3df8[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:41:48 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:41:48 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 61cc515c-aec1-4564-ba17-de49718b98ba[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:41:48 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:46:50 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:46:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 7004e8ee-bbe3-42b2-94ee-9615fcf20c22[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:46:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:46:50 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 81e8e262-3acb-4108-8b82-aab2c2fb340f[39m
+[32m[Nest] 1  - [39m12/22/2025, 10:46:50 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationScheduler] [39m[32mRunning hourly sync check...[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mChecking User/Player sync status...[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:00:00 PM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mSync OK: 0 records synchronized[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:07:04 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:07:04 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: ed28677e-be85-419c-bc16-0f14239fb84e[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:07:04 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:07:04 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 5483ac25-3285-4cd3-8825-2567c0540305[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:07:04 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:18:28 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:18:28 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 8291042e-cf3d-4407-a41a-9a9008c6bef7[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:18:28 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:18:28 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: c8ce8fd4-8771-4b4e-a5cd-e88671b69957[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:18:28 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:21:17 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:21:17 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 4cb4e17b-4146-454b-b221-b0356b7003bd[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:21:17 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:21:17 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 95ee1431-3357-4f45-aeb6-0163c476abbb[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:21:17 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:27:55 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:27:55 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 61cc515c-aec1-4564-ba17-de49718b98ba[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:27:55 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:27:55 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 17a1154a-2794-4d3f-baa1-e4a50a553e0b[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:27:55 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:29:49 PM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:29:49 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 81e8e262-3acb-4108-8b82-aab2c2fb340f[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:29:49 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:29:49 PM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: b96b7548-42a9-4801-b854-75faff505588[39m
+[32m[Nest] 1  - [39m12/22/2025, 11:29:49 PM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
+[33m[Nest] 1  - [39m12/22/2025, 11:53:14 PM [33m   WARN[39m [38;5;3m[IdentityService] [39m[33mFailed login attempt for superadmin@nexusgames.com: attempt 1/5[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:00 AM [32m    LOG[39m [38;5;3m[ReconciliationScheduler] [39m[32mRunning hourly sync check...[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:00 AM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mChecking User/Player sync status...[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:00 AM [32m    LOG[39m [38;5;3m[ReconciliationService] [39m[32mSync OK: 0 records synchronized[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:30 AM [32m    LOG[39m [38;5;3m[TokenService] [39m[32mIssued tokens for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (admin)[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:31 AM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession terminated: 5483ac25-3285-4cd3-8825-2567c0540305[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:31 AM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mTerminated 1 oldest sessions for user 177e9ee6-d26f-457f-905f-7b5d86416cd3 (limit: 5)[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:31 AM [32m    LOG[39m [38;5;3m[SessionService] [39m[32mSession created for user 177e9ee6-d26f-457f-905f-7b5d86416cd3: 1d10b83c-ccd6-474c-83e8-6ecbb85c9abc[39m
+[32m[Nest] 1  - [39m12/23/2025, 12:00:31 AM [32m    LOG[39m [38;5;3m[IdentityService] [39m[32mAdmin logged in: superadmin@nexusgames.com[39m
