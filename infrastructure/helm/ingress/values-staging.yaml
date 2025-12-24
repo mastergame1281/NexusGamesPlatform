@@ -107,9 +107,9 @@ kong:
     nginx.ingress.kubernetes.io/cors-allow-origin: "*"
 
 # ============================================================================
-# Staging: Admin Portal Ingress (mmmbet)
+# Staging: Admin Portal Ingress (mmmbet) - Using Existing admin-portal-frontend-app
 # ============================================================================
-adminPortal:
+adminPortalMmmbet:
   enabled: true
   certIssuer: letsencrypt-prod
 
@@ -123,7 +123,7 @@ adminPortal:
   paths:
     - path: /
       pathType: Prefix
-      serviceName: admin-portal-mmmbet
+      serviceName: admin-portal-frontend-app
       servicePort: 80
 
   maxBodySize: "10m"
@@ -138,9 +138,9 @@ adminPortal:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
 
 # ============================================================================
-# Staging: Affiliator Portal Ingress (mmmbet)
+# Staging: Affiliator Portal Ingress (mmmbet) - Using Existing partner-portal-frontend-app
 # ============================================================================
-affiliatorPortal:
+affiliatorPortalMmmbet:
   enabled: true
   certIssuer: letsencrypt-prod
 
@@ -154,7 +154,7 @@ affiliatorPortal:
   paths:
     - path: /
       pathType: Prefix
-      serviceName: affiliator-portal-mmmbet
+      serviceName: partner-portal-frontend-app
       servicePort: 80
 
   maxBodySize: "10m"
@@ -168,6 +168,37 @@ affiliatorPortal:
   annotations:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
     # Enable WebSocket for real-time updates
-    nginx.ingress.kubernetes.io/websocket-services: "affiliator-portal-mmmbet"
+    nginx.ingress.kubernetes.io/websocket-services: "partner-portal-frontend-app"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+
+# ============================================================================
+# Staging: Player Portal Ingress (mmmbet) - Using Existing player-portal-frontend-app
+# ============================================================================
+playerPortalMmmbet:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - staging.mmmbet.xyz
+
+  tls:
+    enabled: true
+    secretName: player-mmmbet-staging-tls
+
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: player-portal-frontend-app
+      servicePort: 80
+
+  maxBodySize: "10m"
+  connectTimeout: "5"
+  sendTimeout: "30"
+  readTimeout: "30"
+
+  rateLimit:
+    rps: 200
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
