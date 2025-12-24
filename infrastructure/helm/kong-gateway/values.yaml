@@ -774,7 +774,7 @@ kong:
         - name: affiliate-auth
           service: partner-matrix
           paths:
-            - /partner/auth/.*
+            - /partner/auth/(.*)
           methods:
             - GET
             - POST
@@ -782,77 +782,122 @@ kong:
             - DELETE
             - OPTIONS
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /auth/$(uri_captures[1])
 
         - name: affiliate-dashboard
           service: partner-matrix
           paths:
-            - /partner/partners/dashboard/.*
+            - /partner/partners/dashboard/(.*)
           methods:
             - GET
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /partners/dashboard/$(uri_captures[1])
 
         - name: affiliate-analytics
           service: partner-matrix
           paths:
-            - /partner/analytics/.*
+            - /partner/analytics/(.*)
           methods:
             - GET
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /analytics/$(uri_captures[1])
 
         - name: affiliate-commissions
           service: partner-matrix
           paths:
-            - /partner/commissions(/.*)?
+            - /partner/commissions/(.*)
           methods:
             - GET
             - POST
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /commissions/$(uri_captures[1])
 
         - name: affiliate-payouts
           service: partner-matrix
           paths:
-            - /partner/payouts(/.*)?
+            - /partner/payouts/(.*)
           methods:
             - GET
             - POST
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /payouts/$(uri_captures[1])
 
         - name: affiliate-reports
           service: partner-matrix
           paths:
-            - /partner/reports/.*
+            - /partner/reports/(.*)
           methods:
             - GET
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /reports/$(uri_captures[1])
 
         - name: affiliate-fraud
           service: partner-matrix
           paths:
-            - /partner/fraud/.*
+            - /partner/fraud/(.*)
           methods:
             - GET
             - POST
             - PUT
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /fraud/$(uri_captures[1])
 
         - name: affiliate-marketing
           service: partner-matrix
           paths:
-            - /partner/marketing/.*
+            - /partner/marketing/(.*)
           methods:
             - GET
             - POST
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /marketing/$(uri_captures[1])
 
         - name: affiliate-campaigns
           service: partner-matrix
           paths:
-            - /partner/campaigns(/.*)?
+            - /partner/campaigns/(.*)
           methods:
             - GET
             - POST
             - PUT
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /campaigns/$(uri_captures[1])
 
         - name: affiliate-tenants
           service: white-label-engine
