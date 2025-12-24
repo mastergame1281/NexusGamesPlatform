@@ -9,18 +9,20 @@ spec:
   project: default
 
   source:
-    repoURL: https://github.com/nexusgames/nexusgames-platform
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
     targetRevision: staging
-    path: infrastructure/helm/frontend-app
+    path: infrastructure/helm/affiliator-app
     helm:
       releaseName: affiliator-portal-mmmbet
-      valuesFiles:
-        - values-affiliator-mmmbet-staging.yaml
       parameters:
         - name: image.repository
-          value: nexusgames-staging.azurecr.io/affiliator-portal
+          value: nexusgamesstaging.azurecr.io/affiliator-portal
         - name: image.tag
           value: latest
+        - name: ingress.host
+          value: affiliate.mmmbet.xyz
+        - name: ingress.tlsSecretName
+          value: affiliate-mmmbet-xyz-tls
 
   destination:
     server: https://kubernetes.default.svc
