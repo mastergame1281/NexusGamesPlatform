@@ -105,3 +105,69 @@ kong:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
     # Enable CORS for all origins in staging
     nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+
+# ============================================================================
+# Staging: Admin Portal Ingress (mmmbet)
+# ============================================================================
+adminPortal:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - mmmbet.admin.staging.nexusgames.xyz
+
+  tls:
+    enabled: true
+    secretName: admin-mmmbet-staging-tls
+
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: admin-portal-mmmbet
+      servicePort: 80
+
+  maxBodySize: "10m"
+  connectTimeout: "5"
+  sendTimeout: "30"
+  readTimeout: "30"
+
+  rateLimit:
+    rps: 200
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+
+# ============================================================================
+# Staging: Affiliator Portal Ingress (mmmbet)
+# ============================================================================
+affiliatorPortal:
+  enabled: true
+  certIssuer: letsencrypt-prod
+
+  hosts:
+    - affiliate.mmmbet.xyz
+
+  tls:
+    enabled: true
+    secretName: affiliator-mmmbet-staging-tls
+
+  paths:
+    - path: /
+      pathType: Prefix
+      serviceName: affiliator-portal-mmmbet
+      servicePort: 80
+
+  maxBodySize: "10m"
+  connectTimeout: "5"
+  sendTimeout: "30"
+  readTimeout: "30"
+
+  rateLimit:
+    rps: 200
+
+  annotations:
+    nginx.ingress.kubernetes.io/enable-access-log: "true"
+    # Enable WebSocket for real-time updates
+    nginx.ingress.kubernetes.io/websocket-services: "affiliator-portal-mmmbet"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"

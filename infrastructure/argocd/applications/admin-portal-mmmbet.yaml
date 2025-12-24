@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: admin-portal-mmmbet
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/nexusgames/nexusgames-platform
+    targetRevision: staging
+    path: infrastructure/helm/frontend-app
+    helm:
+      releaseName: admin-portal-mmmbet
+      valuesFiles:
+        - values-admin-mmmbet-staging.yaml
+      parameters:
+        - name: image.repository
+          value: nexusgames-staging.azurecr.io/admin-portal
+        - name: image.tag
+          value: latest
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      syncOptions:
+        - CreateNamespace=true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  revisionHistoryLimit: 10

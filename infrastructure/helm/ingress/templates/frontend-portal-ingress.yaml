@@ -1,0 +1,129 @@
+{{- if .Values.adminPortal.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nexusgames-ingress.fullname" . }}-admin-portal
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "nexusgames-ingress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: admin-portal
+  annotations:
+    # SSL/TLS configuration
+    cert-manager.io/cluster-issuer: {{ .Values.adminPortal.certIssuer }}
+
+    # ACME challenge exemption
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      location ~ /\.well-known/acme-challenge/ {
+        return 200;
+      }
+
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # Performance settings
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.adminPortal.maxBodySize }}
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: {{ .Values.adminPortal.connectTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-send-timeout: {{ .Values.adminPortal.sendTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ .Values.adminPortal.readTimeout | quote }}
+
+    # Keep-alive
+    nginx.ingress.kubernetes.io/upstream-keepalive-connections: "100"
+    nginx.ingress.kubernetes.io/upstream-keepalive-timeout: "60"
+
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.adminPortal.rateLimit.rps | quote }}
+
+    {{- with .Values.adminPortal.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingressClassName }}
+  {{- if .Values.adminPortal.tls.enabled }}
+  tls:
+  {{- range .Values.adminPortal.hosts }}
+  - hosts:
+    - {{ . }}
+    secretName: {{ $.Values.adminPortal.tls.secretName }}
+  {{- end }}
+  {{- end }}
+  rules:
+  {{- range .Values.adminPortal.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      {{- range $.Values.adminPortal.paths }}
+      - path: {{ .path }}
+        pathType: {{ .pathType }}
+        backend:
+          service:
+            name: {{ .serviceName }}
+            port:
+              number: {{ .servicePort }}
+      {{- end }}
+  {{- end }}
+{{- end }}
+---
+{{- if .Values.affiliatorPortal.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nexusgames-ingress.fullname" . }}-affiliator-portal
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "nexusgames-ingress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: affiliator-portal
+  annotations:
+    # SSL/TLS configuration
+    cert-manager.io/cluster-issuer: {{ .Values.affiliatorPortal.certIssuer }}
+
+    # ACME challenge exemption
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      location ~ /\.well-known/acme-challenge/ {
+        return 200;
+      }
+
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # Performance settings
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.affiliatorPortal.maxBodySize }}
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: {{ .Values.affiliatorPortal.connectTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-send-timeout: {{ .Values.affiliatorPortal.sendTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ .Values.affiliatorPortal.readTimeout | quote }}
+
+    # Keep-alive
+    nginx.ingress.kubernetes.io/upstream-keepalive-connections: "100"
+    nginx.ingress.kubernetes.io/upstream-keepalive-timeout: "60"
+
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.affiliatorPortal.rateLimit.rps | quote }}
+
+    {{- with .Values.affiliatorPortal.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingressClassName }}
+  {{- if .Values.affiliatorPortal.tls.enabled }}
+  tls:
+  {{- range .Values.affiliatorPortal.hosts }}
+  - hosts:
+    - {{ . }}
+    secretName: {{ $.Values.affiliatorPortal.tls.secretName }}
+  {{- end }}
+  {{- end }}
+  rules:
+  {{- range .Values.affiliatorPortal.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      {{- range $.Values.affiliatorPortal.paths }}
+      - path: {{ .path }}
+        pathType: {{ .pathType }}
+        backend:
+          service:
+            name: {{ .serviceName }}
+            port:
+              number: {{ .servicePort }}
+      {{- end }}
+  {{- end }}
+{{- end }}
