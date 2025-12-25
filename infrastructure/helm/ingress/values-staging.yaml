@@ -103,9 +103,9 @@ kong:
 
   annotations:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
-    # Enable CORS for all mmmbet portals with credentials
+    # Enable CORS for all origins
     nginx.ingress.kubernetes.io/enable-cors: "true"
-    nginx.ingress.kubernetes.io/cors-allow-origin: "https://staging.mmmbet.xyz, https://affiliate.staging.mmmbet.xyz, https://mmmbet.admin.staging.nexusgames.xyz"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
     nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
     nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, PATCH, OPTIONS"
     nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,X-Tenant-ID,X-Request-ID,X-Correlation-ID,X-Auth-Token,X-Player-Id"
