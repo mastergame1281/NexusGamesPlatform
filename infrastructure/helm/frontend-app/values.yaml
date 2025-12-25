@@ -54,8 +54,7 @@ tenantConfig:
   # Tenant slug to UUID mapping
   tenants:
     mmmbet: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
-    sports-bet-365: "cacdb512-a72b-4df6-8111-ef533339c91c"
-    casinoroyale: "4f4817f1-51ff-44f7-89ce-1a89c6cd40b4"
+   
 
   # Custom domain to tenant mapping
   customDomains:
