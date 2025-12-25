@@ -916,11 +916,7 @@ kong:
         - name: cors
           config:
             origins:
-              - "https://staging.mmmbet.xyz"
-              - "https://affiliate.staging.mmmbet.xyz"
-              - "https://admin.staging.nexusgames.xyz"
-              - "http://localhost:3000"
-              - "http://localhost:3001"
+              - "*"
             methods:
               - GET
               - POST
