@@ -18,7 +18,7 @@ import { PlayerLimitsModule } from '@modules/player-limits/player-limits.module'
           options: {
             client: {
               clientId: configService.get<string>('KAFKA_CLIENT_ID', 'money-matrix'),
-              brokers: [configService.get<string>('KAFKA_BROKER', 'localhost:9092')],
+              brokers: configService.get<string>('KAFKA_BROKERS', 'localhost:9092').split(','),
               connectionTimeout: 10000,
               retry: {
                 initialRetryTime: 100,

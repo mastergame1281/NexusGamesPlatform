@@ -11,81 +11,80 @@ export class GscTransaction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 255 })
+  @Column({ name: 'gsc_transaction_id', length: 255 })
   @Index()
   gscTransactionId: string;
 
-  @Column({ length: 255 })
+  @Column({ name: 'wager_code', length: 255 })
   @Index()
   wagerCode: string;
 
-  @Column({ length: 50, nullable: true })
+  @Column({ name: 'wager_status', length: 50, nullable: true })
   wagerStatus: string;
 
-  @Column({ length: 255, nullable: true })
+  @Column({ name: 'round_id', length: 255, nullable: true })
   roundId: string;
 
   @Column({ length: 50 })
   action: string;
 
-  @Column('uuid')
+  @Column({ name: 'player_id', type: 'uuid' })
   @Index()
   playerId: string;
 
-  @Column({ length: 50 })
+  @Column({ name: 'member_account', length: 50 })
   memberAccount: string;
 
   @Column('decimal', { precision: 18, scale: 4 })
   amount: number;
 
-  @Column('decimal', { precision: 18, scale: 4, default: 0 })
+  @Column({ name: 'bet_amount', type: 'decimal', precision: 18, scale: 4, default: 0 })
   betAmount: number;
 
-  @Column('decimal', { precision: 18, scale: 4, default: 0 })
+  @Column({ name: 'valid_bet_amount', type: 'decimal', precision: 18, scale: 4, default: 0 })
   validBetAmount: number;
 
-  @Column('decimal', { precision: 18, scale: 4, default: 0 })
+  @Column({ name: 'prize_amount', type: 'decimal', precision: 18, scale: 4, default: 0 })
   prizeAmount: number;
 
-  @Column('decimal', { precision: 18, scale: 4, default: 0 })
+  @Column({ name: 'tip_amount', type: 'decimal', precision: 18, scale: 4, default: 0 })
   tipAmount: number;
 
   @Column({ length: 10 })
   currency: string;
 
-  @Column()
+  @Column({ name: 'product_code' })
   productCode: number;
 
-  @Column({ length: 255, nullable: true, default: 'UNKNOWN' })
+  @Column({ name: 'game_code', length: 255, nullable: true, default: 'UNKNOWN' })
   gameCode: string;
 
-  @Column({ length: 50, nullable: true, default: 'SLOT' })
+  @Column({ name: 'game_type', length: 50, nullable: true, default: 'SLOT' })
   gameType: string;
 
-  @Column({ length: 50, nullable: true, default: 'NORMAL' })
+  @Column({ name: 'wager_type', length: 50, nullable: true, default: 'NORMAL' })
   wagerType: string;
 
-  @Column({ length: 50, nullable: true })
+  @Column({ name: 'channel_code', length: 50, nullable: true })
   channelCode: string;
 
   @Column('jsonb', { nullable: true })
   payload: Record<string, any>;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ name: 'settled_at', type: 'timestamp', nullable: true })
   @Index()
   settledAt: Date | null;
 
-  @Column('uuid', { nullable: true })
+  @Column({ name: 'internal_transaction_id', type: 'uuid', nullable: true })
   internalTransactionId: string | null;
 
   @Column({ default: false })
-  @Index()
   reconciled: boolean;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ name: 'reconciled_at', type: 'timestamp', nullable: true })
   reconciledAt: Date | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ name: 'created_at' })
   @Index()
   createdAt: Date;
 }

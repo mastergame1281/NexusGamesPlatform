@@ -108,7 +108,9 @@ export class AdminService {
     filters: AdminListFilters,
     requestorRole: string,
     requestorTenantId: string,
-  ): Promise<Omit<User, 'passwordHash'>[]> {
+    page: number = 1,
+    limit: number = 50,
+  ): Promise<{ data: Omit<User, 'passwordHash'>[]; total: number; page: number; limit: number }> {
     // Tenant admins can only see their own tenant
     if (requestorRole !== 'SUPER_ADMIN' && requestorRole !== 'super_admin') {
       filters.tenantId = requestorTenantId;
@@ -116,10 +118,20 @@ export class AdminService {
 
     const users = await this.findAdminUsers(filters);
 
-    return users.map(user => {
-      const { passwordHash, ...userWithoutPassword } = user;
-      return userWithoutPassword as Omit<User, 'passwordHash'>;
-    });
+    // Calculate pagination
+    const total = users.length;
+    const offset = (page - 1) * limit;
+    const paginatedUsers = users.slice(offset, offset + limit);
+
+    return {
+      data: paginatedUsers.map(user => {
+        const { passwordHash, ...userWithoutPassword } = user;
+        return userWithoutPassword as Omit<User, 'passwordHash'>;
+      }),
+      total,
+      page,
+      limit,
+    };
   }
 
   /**

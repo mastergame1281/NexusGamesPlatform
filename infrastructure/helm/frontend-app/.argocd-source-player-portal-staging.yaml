@@ -1,0 +1,29 @@
+helm:
+  parameters:
+  - name: image.repository
+    value: nexusgamesstagingacr.azurecr.io/player-portal
+    forcestring: true
+  - name: image.tag
+    value: staging-269d304
+    forcestring: true
+  - name: ingress.enabled
+    value: "false"
+    forcestring: false
+  - name: service.targetPort
+    value: "3000"
+    forcestring: false
+  - name: livenessProbe.httpGet.port
+    value: "3000"
+    forcestring: false
+  - name: livenessProbe.httpGet.path
+    value: /
+    forcestring: false
+  - name: readinessProbe.httpGet.port
+    value: "3000"
+    forcestring: false
+  - name: readinessProbe.httpGet.path
+    value: /
+    forcestring: false
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/player-portal
+    forcestring: true

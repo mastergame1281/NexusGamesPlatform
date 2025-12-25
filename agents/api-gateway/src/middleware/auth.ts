@@ -21,6 +21,26 @@ declare global {
 }
 
 /**
+ * Public paths that don't require authentication
+ * Note: These paths are matched AFTER the /api prefix is stripped by Express router
+ */
+const publicPaths = [
+  '/health',
+  '/api/v1/health',
+  '/ready',
+  '/metrics',
+  '/v1/auth/login',
+  '/v1/auth/admin/login',
+  '/v1/auth/register',
+  '/v1/auth/refresh',
+  '/v1/auth/verify-email',
+  '/v1/auth/forgot-password',
+  '/v1/auth/reset-password',
+  '/v1/auth/affiliate/login',
+  '/v1/auth/partner/login',
+];
+
+/**
  * JWT Authentication Middleware
  */
 export const authenticate = async (
@@ -29,8 +49,8 @@ export const authenticate = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    // Skip auth for health checks and metrics
-    if (req.path === '/health' || req.path === '/ready' || req.path === '/metrics') {
+    // Skip auth for public paths
+    if (publicPaths.includes(req.path)) {
       return next();
     }
 
@@ -206,7 +226,7 @@ async function validateApiKey(apiKey: string): Promise<boolean> {
       return false;
     }
 
-    const result: ApiKeyValidationResult = await response.json();
+    const result = (await response.json()) as ApiKeyValidationResult;
 
     if (result.valid && result.tenantId) {
       // Cache the validated key

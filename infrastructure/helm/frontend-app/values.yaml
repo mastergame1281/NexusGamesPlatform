@@ -1,0 +1,131 @@
+# Default values for frontend-app
+replicaCount: 1
+
+image:
+  repository: nexusgames/frontend
+  pullPolicy: Always
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: false
+  name: "nexusgames-sa"
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101  # nginx user
+  fsGroup: 101
+
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+  host: app.nexusgames.com
+  tlsSecretName: frontend-tls
+
+# White-label custom domains (for white-label-ui only)
+customDomains: []
+  # - host: mmmbet.xyz
+  #   tlsSecretName: mmmbet-xyz-tls
+
+# Tenant configuration
+# This replaces hardcoded tenant mappings in the frontend code
+tenantConfig:
+  # Tenant slug to UUID mapping
+  tenants:
+    mmmbet: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+   
+
+  # Custom domain to tenant mapping
+  customDomains:
+    mmmbet.xyz:
+      tenantId: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+      slug: "mmmbet"
+      name: "MMMBet Casino"
+    www.mmmbet.xyz:
+      tenantId: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+      slug: "mmmbet"
+      name: "MMMBet Casino"
+    staging.mmmbet.xyz:
+      tenantId: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+      slug: "mmmbet"
+      name: "MMMBet Casino"
+    goldplay.net:
+      tenantId: "4f4817f1-51ff-44f7-89ce-1a89c6cd40b4"
+      slug: "casinoroyale"
+      name: "GoldPlay Casino"
+    www.goldplay.net:
+      tenantId: "4f4817f1-51ff-44f7-89ce-1a89c6cd40b4"
+      slug: "casinoroyale"
+      name: "GoldPlay Casino"
+
+resources:
+  limits:
+    cpu: 200m
+    memory: 128Mi
+  requests:
+    cpu: 50m
+    memory: 64Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Nginx container needs writable dirs for temp files
+extraVolumes:
+  - name: nginx-cache
+    emptyDir: {}
+  - name: nginx-run
+    emptyDir: {}
+  - name: tenant-config
+    configMap:
+      name: "{{ include \"frontend-app.fullname\" . }}-tenant-config"
+
+extraVolumeMounts:
+  - name: nginx-cache
+    mountPath: /var/cache/nginx
+  - name: nginx-run
+    mountPath: /var/run
+  - name: tenant-config
+    mountPath: /app/config
+    readOnly: true
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 5

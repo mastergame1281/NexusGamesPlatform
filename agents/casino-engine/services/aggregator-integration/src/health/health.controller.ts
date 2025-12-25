@@ -2,12 +2,12 @@ import { Controller, Get } from '@nestjs/common';
 import { AggregatorService } from '../aggregator/aggregator.service';
 import { Public } from '../common/decorators/public.decorator';
 
-@Controller('health')
+@Controller()
 @Public()
 export class HealthController {
   constructor(private aggregatorService: AggregatorService) {}
 
-  @Get()
+  @Get('health')
   async check() {
     return {
       status: 'ok',
@@ -16,7 +16,16 @@ export class HealthController {
     };
   }
 
-  @Get('aggregators')
+  @Get('api/v1/health')
+  async apiCheck() {
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      service: 'aggregator-integration'
+    };
+  }
+
+  @Get('health/aggregators')
   async checkAggregators() {
     const health = await this.aggregatorService.healthCheckAll();
     const circuits = this.aggregatorService.getCircuitStates();

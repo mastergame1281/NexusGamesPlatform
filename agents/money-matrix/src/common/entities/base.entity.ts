@@ -13,6 +13,6 @@ export abstract class BaseEntity {
   @Column({ name: 'deleted_at', nullable: true })
   deletedAt?: Date;
 
-  @Column({ default: true })
+  @Column({ name: 'is_active', default: true })
   isActive: boolean;
 }

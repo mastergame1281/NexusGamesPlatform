@@ -74,7 +74,7 @@ export class Transaction extends BaseEntity {
   @Column({ type: 'decimal', precision: 18, scale: 8, default: 0 })
   fee: string;
 
-  @Column({ type: 'decimal', precision: 18, scale: 8 })
+  @Column({ name: 'net_amount', type: 'decimal', precision: 18, scale: 8 })
   netAmount: string;
 
   @Column({ name: 'payment_method' })

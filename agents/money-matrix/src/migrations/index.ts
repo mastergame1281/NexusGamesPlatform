@@ -6,6 +6,7 @@ import { AddNewModules1733840000000 } from './1733840000000-AddNewModules';
 import { AddTenantPaymentProviders1733926800000 } from './1733926800000-AddTenantPaymentProviders';
 import { AddAMLTables1734174000000 } from './1734174000000-AddAMLTables';
 import { CreatePCIAccessLogsTable1734200000000 } from './1734200000000-CreatePCIAccessLogsTable';
+import { AddCircuitBreakerStates1734821000000 } from './1734821000000-AddCircuitBreakerStates';
 
 export const migrations = [
   InitialSchema1732531200000,
@@ -16,4 +17,5 @@ export const migrations = [
   AddTenantPaymentProviders1733926800000,
   AddAMLTables1734174000000,
   CreatePCIAccessLogsTable1734200000000,
+  AddCircuitBreakerStates1734821000000,
 ];

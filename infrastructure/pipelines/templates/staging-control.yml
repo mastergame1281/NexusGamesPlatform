@@ -1,0 +1,416 @@
+# Staging Environment Control Template - Start/Stop AKS Cluster for Cost Optimization
+parameters:
+  - name: action
+    type: string
+    values:
+      - start
+      - stop
+  - name: azureSubscription
+    type: string
+  - name: resourceGroup
+    type: string
+    default: 'nexusgames-staging-rg'
+  - name: clusterName
+    type: string
+    default: 'nexusgames-staging-aks'
+  - name: waitForCompletion
+    type: boolean
+    default: true
+  - name: verifyHealthAfterStart
+    type: boolean
+    default: true
+
+steps:
+  - task: AzureCLI@2
+    displayName: 'Check Cluster Status'
+    inputs:
+      azureSubscription: ${{ parameters.azureSubscription }}
+      scriptType: 'bash'
+      scriptLocation: 'inlineScript'
+      inlineScript: |
+        echo "Checking current cluster status..."
+
+        # Get cluster power state
+        power_state=$(az aks show \
+          --name ${{ parameters.clusterName }} \
+          --resource-group ${{ parameters.resourceGroup }} \
+          --query 'powerState.code' -o tsv 2>/dev/null)
+
+        if [ $? -ne 0 ]; then
+          echo "##vso[task.logissue type=error]Failed to get cluster status"
+          echo "Cluster ${{ parameters.clusterName }} may not exist in resource group ${{ parameters.resourceGroup }}"
+          exit 1
+        fi
+
+        echo "Current power state: $power_state"
+        echo "##vso[task.setvariable variable=currentPowerState]$power_state"
+
+        # Get cluster details
+        echo ""
+        echo "Cluster Details:"
+        az aks show \
+          --name ${{ parameters.clusterName }} \
+          --resource-group ${{ parameters.resourceGroup }} \
+          --query '{name:name, location:location, kubernetesVersion:kubernetesVersion, nodeResourceGroup:nodeResourceGroup, provisioningState:provisioningState}' \
+          -o table
+
+  - ${{ if eq(parameters.action, 'stop') }}:
+    - task: Bash@3
+      displayName: 'Pre-Stop Validation'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Validating cluster can be stopped..."
+
+          # Check if already stopped
+          if [ "$(currentPowerState)" = "Stopped" ]; then
+            echo "##vso[task.logissue type=warning]Cluster is already stopped"
+            echo "##vso[task.complete result=SucceededWithIssues;]Cluster already stopped"
+            exit 0
+          fi
+
+          echo "Cluster is running and can be stopped"
+
+    - task: AzureCLI@2
+      displayName: 'Get Running Workloads'
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Retrieving running workloads before stop..."
+
+          # Get AKS credentials
+          az aks get-credentials \
+            --name ${{ parameters.clusterName }} \
+            --resource-group ${{ parameters.resourceGroup }} \
+            --overwrite-existing \
+            --admin
+
+          # List all deployments
+          echo ""
+          echo "Current Deployments:"
+          kubectl get deployments --all-namespaces -o wide || true
+
+          # List all pods
+          echo ""
+          echo "Current Pods:"
+          kubectl get pods --all-namespaces -o wide || true
+
+          # Save workload state
+          kubectl get all --all-namespaces -o yaml > workload-state-before-stop.yaml || true
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Pre-Stop Workload State'
+      condition: succeeded()
+      inputs:
+        targetPath: 'workload-state-before-stop.yaml'
+        artifact: 'workload-state-before-stop-$(Build.BuildId)'
+        publishLocation: 'pipeline'
+
+    - task: AzureCLI@2
+      displayName: 'Stop AKS Cluster'
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Stopping AKS cluster ${{ parameters.clusterName }}..."
+          echo "This will deallocate all cluster nodes to save costs"
+
+          ${{ if eq(parameters.waitForCompletion, false) }}:
+            # Non-blocking stop
+            az aks stop \
+              --name ${{ parameters.clusterName }} \
+              --resource-group ${{ parameters.resourceGroup }} \
+              --no-wait
+
+            echo "Stop command issued (non-blocking)"
+            echo "##vso[task.logissue type=warning]Stop is running asynchronously"
+          ${{ else }}:
+            # Blocking stop - wait for completion
+            az aks stop \
+              --name ${{ parameters.clusterName }} \
+              --resource-group ${{ parameters.resourceGroup }}
+
+            if [ $? -ne 0 ]; then
+              echo "##vso[task.logissue type=error]Failed to stop cluster"
+              exit 1
+            fi
+
+            echo "Cluster stopped successfully"
+
+    - task: AzureCLI@2
+      displayName: 'Verify Cluster Stopped'
+      condition: eq('${{ parameters.waitForCompletion }}', true)
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Verifying cluster is stopped..."
+
+          power_state=$(az aks show \
+            --name ${{ parameters.clusterName }} \
+            --resource-group ${{ parameters.resourceGroup }} \
+            --query 'powerState.code' -o tsv)
+
+          echo "Current power state: $power_state"
+
+          if [ "$power_state" = "Stopped" ]; then
+            echo "Cluster successfully stopped"
+            echo "All nodes have been deallocated"
+          else
+            echo "##vso[task.logissue type=warning]Cluster state is $power_state (expected: Stopped)"
+          fi
+
+    - task: Bash@3
+      displayName: 'Log Stop Event'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Logging stop event..."
+
+          cat > cluster-stop-log.json <<EOF
+          {
+            "action": "stop",
+            "cluster": "${{ parameters.clusterName }}",
+            "resource_group": "${{ parameters.resourceGroup }}",
+            "stopped_at": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+            "stopped_by": "$(Build.RequestedFor)",
+            "build_id": "$(Build.BuildId)",
+            "reason": "Scheduled cost optimization"
+          }
+          EOF
+
+          cat cluster-stop-log.json
+
+  - ${{ if eq(parameters.action, 'start') }}:
+    - task: Bash@3
+      displayName: 'Pre-Start Validation'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Validating cluster can be started..."
+
+          # Check if already running
+          if [ "$(currentPowerState)" = "Running" ]; then
+            echo "##vso[task.logissue type=warning]Cluster is already running"
+            echo "##vso[task.complete result=SucceededWithIssues;]Cluster already running"
+            exit 0
+          fi
+
+          echo "Cluster is stopped and can be started"
+
+    - task: AzureCLI@2
+      displayName: 'Start AKS Cluster'
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Starting AKS cluster ${{ parameters.clusterName }}..."
+          echo "This will allocate cluster nodes"
+
+          az aks start \
+            --name ${{ parameters.clusterName }} \
+            --resource-group ${{ parameters.resourceGroup }}
+
+          if [ $? -ne 0 ]; then
+            echo "##vso[task.logissue type=error]Failed to start cluster"
+            exit 1
+          fi
+
+          echo "Cluster start command completed"
+
+    - task: AzureCLI@2
+      displayName: 'Verify Cluster Running'
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Verifying cluster is running..."
+
+          power_state=$(az aks show \
+            --name ${{ parameters.clusterName }} \
+            --resource-group ${{ parameters.resourceGroup }} \
+            --query 'powerState.code' -o tsv)
+
+          echo "Current power state: $power_state"
+
+          if [ "$power_state" = "Running" ]; then
+            echo "Cluster successfully started"
+          else
+            echo "##vso[task.logissue type=error]Cluster state is $power_state (expected: Running)"
+            exit 1
+          fi
+
+    - task: AzureCLI@2
+      displayName: 'Wait for Nodes Ready'
+      inputs:
+        azureSubscription: ${{ parameters.azureSubscription }}
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Waiting for cluster nodes to be ready..."
+
+          # Get AKS credentials
+          az aks get-credentials \
+            --name ${{ parameters.clusterName }} \
+            --resource-group ${{ parameters.resourceGroup }} \
+            --overwrite-existing \
+            --admin
+
+          # Wait for nodes
+          echo "Checking node status..."
+          kubectl get nodes
+
+          # Wait up to 10 minutes for all nodes to be ready
+          timeout=600
+          elapsed=0
+          interval=15
+
+          while [ $elapsed -lt $timeout ]; do
+            not_ready=$(kubectl get nodes --no-headers 2>/dev/null | grep -v " Ready " | wc -l)
+
+            if [ "$not_ready" -eq 0 ]; then
+              echo "All nodes are ready"
+              break
+            fi
+
+            echo "Waiting for $not_ready node(s) to be ready..."
+            sleep $interval
+            elapsed=$((elapsed + interval))
+          done
+
+          if [ $elapsed -ge $timeout ]; then
+            echo "##vso[task.logissue type=warning]Timeout waiting for nodes to be ready"
+          fi
+
+          # Show final node status
+          echo ""
+          echo "Final Node Status:"
+          kubectl get nodes -o wide
+
+    - ${{ if eq(parameters.verifyHealthAfterStart, true) }}:
+      - task: AzureCLI@2
+        displayName: 'Verify Cluster Health'
+        inputs:
+          azureSubscription: ${{ parameters.azureSubscription }}
+          scriptType: 'bash'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            echo "Verifying cluster health after start..."
+
+            # Get cluster credentials
+            az aks get-credentials \
+              --name ${{ parameters.clusterName }} \
+              --resource-group ${{ parameters.resourceGroup }} \
+              --overwrite-existing \
+              --admin
+
+            # Check cluster info
+            echo "Cluster Info:"
+            kubectl cluster-info
+
+            # Check system pods
+            echo ""
+            echo "System Pods Status:"
+            kubectl get pods -n kube-system -o wide
+
+            # Check for any pods not running
+            not_running=$(kubectl get pods --all-namespaces --field-selector=status.phase!=Running --no-headers 2>/dev/null | wc -l)
+
+            if [ "$not_running" -gt 0 ]; then
+              echo "##vso[task.logissue type=warning]Found $not_running pod(s) not in Running state"
+              kubectl get pods --all-namespaces --field-selector=status.phase!=Running
+            else
+              echo "All pods are running"
+            fi
+
+            # Check critical services
+            echo ""
+            echo "Services Status:"
+            kubectl get services --all-namespaces
+
+      - task: AzureCLI@2
+        displayName: 'Test Cluster Connectivity'
+        inputs:
+          azureSubscription: ${{ parameters.azureSubscription }}
+          scriptType: 'bash'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            echo "Testing cluster connectivity..."
+
+            # Get credentials
+            az aks get-credentials \
+              --name ${{ parameters.clusterName }} \
+              --resource-group ${{ parameters.resourceGroup }} \
+              --overwrite-existing \
+              --admin
+
+            # Run a simple test pod
+            echo "Running connectivity test..."
+            kubectl run connectivity-test \
+              --image=busybox:latest \
+              --restart=Never \
+              --rm \
+              -i \
+              --timeout=60s \
+              -- echo "Cluster connectivity OK" || true
+
+            echo "Connectivity test complete"
+
+    - task: Bash@3
+      displayName: 'Log Start Event'
+      inputs:
+        targetType: 'inline'
+        script: |
+          echo "Logging start event..."
+
+          cat > cluster-start-log.json <<EOF
+          {
+            "action": "start",
+            "cluster": "${{ parameters.clusterName }}",
+            "resource_group": "${{ parameters.resourceGroup }}",
+            "started_at": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+            "started_by": "$(Build.RequestedFor)",
+            "build_id": "$(Build.BuildId)"
+          }
+          EOF
+
+          cat cluster-start-log.json
+
+  - task: Bash@3
+    displayName: 'Generate Summary Report'
+    condition: always()
+    inputs:
+      targetType: 'inline'
+      script: |
+        echo "Generating operation summary..."
+
+        cat > staging-control-summary.json <<EOF
+        {
+          "operation": "${{ parameters.action }}",
+          "cluster_name": "${{ parameters.clusterName }}",
+          "resource_group": "${{ parameters.resourceGroup }}",
+          "timestamp": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+          "initiated_by": "$(Build.RequestedFor)",
+          "build_id": "$(Build.BuildId)",
+          "build_number": "$(Build.BuildNumber)",
+          "status": "completed"
+        }
+        EOF
+
+        echo ""
+        echo "Operation Summary:"
+        cat staging-control-summary.json | jq '.'
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Operation Summary'
+    condition: always()
+    inputs:
+      targetPath: 'staging-control-summary.json'
+      artifact: 'staging-control-summary-$(Build.BuildId)'
+      publishLocation: 'pipeline'

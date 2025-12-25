@@ -16,7 +16,7 @@ const logger = pino({
 const config = {
   port: parseInt(process.env.PORT || '3007'),
   jwtSecret: process.env.JWT_SECRET || 'your-jwt-secret',
-  kafkaBroker: process.env.KAFKA_BROKER || 'localhost:9092',
+  kafkaBroker: process.env.KAFKA_BROKERS || 'localhost:9092',
   kafkaGroupId: process.env.KAFKA_GROUP_ID || 'notification-gateway',
   corsOrigin: process.env.CORS_ORIGIN?.split(',') || '*',
   db: {

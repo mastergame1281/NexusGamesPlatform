@@ -1,0 +1,34 @@
+{{- if .Values.ingress.enabled }}
+# Primary domain certificate
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "affiliator-app.fullname" . }}-tls
+  labels:
+    {{- include "affiliator-app.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.ingress.tlsSecretName }}
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - {{ .Values.ingress.host }}
+---
+{{- range .Values.customDomains }}
+# Custom domain certificate: {{ .host }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .host | replace "." "-" }}-tls
+  labels:
+    {{- include "affiliator-app.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ .tlsSecretName }}
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - {{ .host }}
+---
+{{- end }}
+{{- end }}

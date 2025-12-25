@@ -1,0 +1,155 @@
+# infrastructure/argocd/applicationsets/frontend-apps.yaml
+# ApplicationSet for NexusGames frontend applications
+#
+# Domain Strategy:
+#   admin-portal:       admin.[staging.]nexusgames.xyz (fixed)
+#   white-label-portal: {tenant}.[staging.]nexusgames.xyz (wildcard)
+#   player-portal:      [staging.]{tenant-domain} (per-tenant, managed separately)
+#   partner-portal:     affiliate.[staging.]{tenant-domain} (per-tenant, managed separately)
+#
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nexusgames-frontend
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          # Environment configuration
+          - list:
+              elements:
+                - env: staging
+                  branch: staging
+                  namespace: applications
+                  acr: nexusgamesstagingacr
+                  envPrefix: staging.  # Used in domain: staging.nexusgames.xyz
+                  baseDomain: nexusgames.xyz
+                # Prod environment - uncomment when prod cluster is ready
+                # - env: prod
+                #   branch: prod
+                #   namespace: applications
+                #   acr: nexusgamesprodacr
+                #   envPrefix: prod.  # prod. prefix for prod environment
+                #   baseDomain: nexusgames.xyz
+          # Frontend applications
+          - list:
+              elements:
+                # Admin portal - fixed domain: admin.[staging.]nexusgames.xyz
+                - name: admin-portal
+                  type: fixed
+                  subdomain: admin
+                  replicas: "2"
+                  cpu: "200m"
+                  memory: "128Mi"
+                  ingressEnabled: "true"
+                  port: "8080"  # nginx
+                  healthPath: "/health"  # nginx health endpoint
+                # Player portal - tenant custom domains (ingress managed separately)
+                - name: player-portal
+                  type: tenant-domain
+                  subdomain: ""  # No subdomain, uses tenant domains
+                  replicas: "3"
+                  cpu: "300m"
+                  memory: "256Mi"
+                  ingressEnabled: "false"
+                  port: "3000"  # Next.js
+                  healthPath: "/api/health"  # Next.js API route
+                # Partner portal - tenant custom domains (ingress managed separately)
+                - name: partner-portal
+                  type: tenant-domain
+                  subdomain: ""  # No subdomain, uses affiliate.{tenant-domain}
+                  replicas: "2"
+                  cpu: "200m"
+                  memory: "128Mi"
+                  ingressEnabled: "false"
+                  port: "8080"  # nginx
+                  healthPath: "/health"  # nginx health endpoint
+  template:
+    metadata:
+      name: '{{name}}-{{env}}'
+      namespace: argocd
+      annotations:
+        argocd-image-updater.argoproj.io/image-list: 'app={{acr}}.azurecr.io/{{name}}'
+        argocd-image-updater.argoproj.io/app.update-strategy: latest
+        argocd-image-updater.argoproj.io/app.allow-tags: 'regexp:^{{env}}-[a-f0-9]+$'
+        argocd-image-updater.argoproj.io/write-back-method: git
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: '{{branch}}'
+        path: infrastructure/helm/frontend-app
+        helm:
+          releaseName: '{{name}}'
+          values: |
+            replicaCount: {{replicas}}
+
+            image:
+              repository: {{acr}}.azurecr.io/{{name}}
+              tag: {{env}}-latest
+              pullPolicy: Always
+
+            # Service configuration - use app-specific port
+            service:
+              type: ClusterIP
+              port: 80
+              targetPort: {{port}}
+
+            # Ingress configuration
+            # For 'fixed' type: admin.[staging.]nexusgames.xyz
+            # For 'wildcard' type: *.[staging.]nexusgames.xyz
+            # For 'tenant-domain' type: ingress disabled here, managed by tenant-domains chart
+            ingress:
+              enabled: {{ingressEnabled}}
+              className: nginx
+              host: {{subdomain}}.{{envPrefix}}{{baseDomain}}
+              tlsSecretName: {{name}}-{{env}}-tls
+              annotations:
+                cert-manager.io/cluster-issuer: letsencrypt-prod
+                nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+            resources:
+              limits:
+                cpu: {{cpu}}
+                memory: {{memory}}
+              requests:
+                cpu: 50m
+                memory: 64Mi
+
+            autoscaling:
+              enabled: true
+              minReplicas: {{replicas}}
+              maxReplicas: 10
+              targetCPUUtilizationPercentage: 70
+
+            # Health probes - use app-specific port and path
+            livenessProbe:
+              httpGet:
+                path: {{healthPath}}
+                port: {{port}}
+              initialDelaySeconds: 10
+              periodSeconds: 10
+
+            readinessProbe:
+              httpGet:
+                path: {{healthPath}}
+                port: {{port}}
+              initialDelaySeconds: 5
+              periodSeconds: 5
+
+            serviceAccount:
+              create: false
+              name: nexusgames-sa
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

@@ -1,0 +1,67 @@
+kong:
+  image:
+    tag: "2.8"  # Downgrade to 2.8 LTS for stable regex support
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  replicaCount: 2
+
+declarativeConfig:
+  plugins:
+    - name: cors
+      config:
+        origins:
+          - "https://staging.mmmbet.xyz"
+          - "https://affiliate.staging.mmmbet.xyz"
+          - "https://admin.staging.nexusgames.xyz"
+          - "http://localhost:3000"
+          - "http://localhost:3001"
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        headers:
+          - Accept
+          - Accept-Version
+          - Content-Length
+          - Content-MD5
+          - Content-Type
+          - Date
+          - X-Auth-Token
+          - Authorization
+          - X-Request-ID
+          - X-Correlation-ID
+          - X-Tenant-ID
+          - X-Player-Id
+        exposed_headers:
+          - X-Auth-Token
+          - X-Request-ID
+          - X-Correlation-ID
+        credentials: true
+        max_age: 3600
+        preflight_continue: false
+
+    - name: rate-limiting
+      config:
+        minute: 5000
+        hour: 100000
+        policy: local
+
+    - name: correlation-id
+      config:
+        header_name: X-Request-ID
+        generator: uuid
+        echo_downstream: true
+
+    - name: prometheus
+      config:
+        per_consumer: false

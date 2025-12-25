@@ -1,0 +1,82 @@
+# Temporary manual deployment for mmmbet tenant domains
+# Player portal certificate
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mmmbet-player-staging-tls
+  namespace: applications
+  labels:
+    tenant: mmmbet
+    environment: staging
+spec:
+  secretName: mmmbet-player-staging-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - staging.mmmbet.xyz
+---
+# Affiliate portal certificate
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mmmbet-affiliate-staging-tls
+  namespace: applications
+  labels:
+    tenant: mmmbet
+    environment: staging
+spec:
+  secretName: mmmbet-affiliate-staging-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - affiliate.staging.mmmbet.xyz
+---
+# Tenant domains ingress
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mmmbet-domains
+  namespace: applications
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+  labels:
+    tenant: mmmbet
+    environment: staging
+spec:
+  ingressClassName: nginx
+  tls:
+    # Player portal TLS
+    - hosts:
+        - staging.mmmbet.xyz
+      secretName: mmmbet-player-staging-tls
+    # Affiliate portal TLS
+    - hosts:
+        - affiliate.staging.mmmbet.xyz
+      secretName: mmmbet-affiliate-staging-tls
+  rules:
+    # Player portal: staging.mmmbet.xyz
+    - host: staging.mmmbet.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: player-portal-frontend-app
+                port:
+                  number: 80
+    # Affiliate portal: affiliate.staging.mmmbet.xyz
+    - host: affiliate.staging.mmmbet.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: partner-portal-frontend-app
+                port:
+                  number: 80

@@ -46,19 +46,19 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   private messageHandlers: Map<string, ((message: any) => Promise<void>)[]> = new Map();
 
   constructor(private config: ConfigService) {
-    // Enable Kafka if KAFKA_BROKER is set
-    const broker = this.config.get('KAFKA_BROKER');
+    // Enable Kafka if KAFKA_BROKERS is set
+    const broker = this.config.get('KAFKA_BROKERS');
     this.enabled = !!broker;
   }
 
   async onModuleInit() {
     if (!this.enabled) {
-      this.logger.warn('Kafka is disabled (KAFKA_BROKER not configured)');
+      this.logger.warn('Kafka is disabled (KAFKA_BROKERS not configured)');
       return;
     }
 
     try {
-      const broker = this.config.get('KAFKA_BROKER', 'kafka.messaging:9092');
+      const broker = this.config.get('KAFKA_BROKERS', 'kafka.messaging.svc.cluster.local:9092');
       const brokers = broker.split(',');
 
       this.kafka = new Kafka({

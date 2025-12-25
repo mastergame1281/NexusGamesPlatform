@@ -1,0 +1,15 @@
+# Production configuration for mmmbet tenant
+environment: prod
+
+tenant:
+  id: mmmbet
+  domain: mmmbet.xyz
+
+# Service names (match frontend-app deployment names)
+services:
+  playerPortal: player-portal-frontend-app
+  partnerPortal: partner-portal-frontend-app
+
+# Results in:
+#   Player:    mmmbet.xyz    → player-portal-frontend-app
+#   Affiliate: affiliate.mmmbet.xyz → partner-portal-frontend-app

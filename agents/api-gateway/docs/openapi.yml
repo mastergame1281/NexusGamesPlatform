@@ -1,173 +1,100 @@
 openapi: 3.0.3
 info:
   title: Nexus Games API Gateway
-  description: Enterprise API Gateway for Nexus Games Platform
+  description: Enterprise API Gateway for the Nexus Games Platform
   version: 1.0.0
   contact:
-    name: Nexus Games API Team
-    email: api@nexusgames.com
-  license:
-    name: MIT
+    name: Nexus Games Team
+    email: support@nexusgames.io
 
 servers:
-  - url: http://localhost:3000
-    description: Development server
-  - url: http://localhost:8000
-    description: Kong Gateway (Development)
-  - url: https://api.nexusgames.com
-    description: Production server
-
-tags:
-  - name: Health
-    description: Health check endpoints
-  - name: Proxy
-    description: Service proxy endpoints
-  - name: Admin
-    description: Administrative endpoints
+  - url: /api/v1
+    description: API v1
 
 paths:
   /health:
     get:
       summary: Health check
-      tags: [Health]
+      description: Returns the health status of the API Gateway
+      operationId: healthCheck
+      tags:
+        - System
       responses:
         '200':
           description: Service is healthy
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  timestamp:
+                    type: string
+                    format: date-time
 
-  /ready:
-    get:
-      summary: Readiness check
-      tags: [Health]
+  /auth/login:
+    post:
+      summary: User login
+      description: Authenticate a user and return JWT tokens
+      operationId: login
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
       responses:
         '200':
-          description: Service is ready
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReadyResponse'
-        '503':
-          description: Service not ready
-
-  /metrics:
-    get:
-      summary: Prometheus metrics
-      tags: [Health]
-      responses:
-        '200':
-          description: Metrics in Prometheus format
-          content:
-            text/plain:
-              schema:
-                type: string
-
-  /api/version:
-    get:
-      summary: Get API version
-      tags: [Proxy]
-      security:
-        - bearerAuth: []
-        - apiKey: []
-      responses:
-        '200':
-          description: API version information
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VersionResponse'
-
-  /api/proxy/{serviceName}/{path}:
-    all:
-      summary: Proxy request to downstream service
-      tags: [Proxy]
-      security:
-        - bearerAuth: []
-        - apiKey: []
-      parameters:
-        - name: serviceName
-          in: path
-          required: true
-          schema:
-            type: string
-          description: Name of the downstream service
-        - name: path
-          in: path
-          required: true
-          schema:
-            type: string
-          description: Path to forward to the service
-      responses:
-        '200':
-          description: Successful proxy response
-        '404':
-          description: Service not found
-        '502':
-          description: Bad gateway
-
-  /api/admin/services:
-    get:
-      summary: List all Kong services
-      tags: [Admin]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: List of services
+          description: Login successful
           content:
             application/json:
               schema:
                 type: object
-        '403':
-          description: Forbidden - Admin role required
+                properties:
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+        '401':
+          description: Invalid credentials
 
+  /auth/refresh:
     post:
-      summary: Create a new Kong service
-      tags: [Admin]
-      security:
-        - bearerAuth: []
+      summary: Refresh token
+      description: Get a new access token using refresh token
+      operationId: refreshToken
+      tags:
+        - Authentication
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/KongService'
-      responses:
-        '201':
-          description: Service created
-        '403':
-          description: Forbidden - Admin role required
-
-  /api/admin/routes:
-    get:
-      summary: List all Kong routes
-      tags: [Admin]
-      security:
-        - bearerAuth: []
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
       responses:
         '200':
-          description: List of routes
-        '403':
-          description: Forbidden - Admin role required
-
-    post:
-      summary: Create a new Kong route
-      tags: [Admin]
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/KongRoute'
-      responses:
-        '201':
-          description: Route created
-        '403':
-          description: Forbidden - Admin role required
+          description: Token refreshed
+        '401':
+          description: Invalid refresh token
 
 components:
   securitySchemes:
@@ -175,95 +102,8 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    apiKey:
-      type: apiKey
-      in: header
-      name: X-API-Key
 
   schemas:
-    HealthResponse:
-      type: object
-      properties:
-        status:
-          type: string
-          example: healthy
-        timestamp:
-          type: string
-          format: date-time
-        uptime:
-          type: number
-        version:
-          type: string
-
-    ReadyResponse:
-      type: object
-      properties:
-        ready:
-          type: boolean
-        checks:
-          type: object
-          properties:
-            redis:
-              type: boolean
-            serviceRegistry:
-              type: boolean
-        timestamp:
-          type: string
-          format: date-time
-
-    VersionResponse:
-      type: object
-      properties:
-        version:
-          type: string
-        name:
-          type: string
-        timestamp:
-          type: string
-          format: date-time
-
-    KongService:
-      type: object
-      required:
-        - name
-        - url
-      properties:
-        name:
-          type: string
-        url:
-          type: string
-          format: uri
-        retries:
-          type: integer
-        connect_timeout:
-          type: integer
-        write_timeout:
-          type: integer
-        read_timeout:
-          type: integer
-
-    KongRoute:
-      type: object
-      required:
-        - name
-        - service
-        - paths
-      properties:
-        name:
-          type: string
-        service:
-          type: string
-        paths:
-          type: array
-          items:
-            type: string
-        methods:
-          type: array
-          items:
-            type: string
-        strip_path:
-          type: boolean
-
     Error:
       type: object
       properties:
@@ -271,6 +111,14 @@ components:
           type: string
         message:
           type: string
-        timestamp:
-          type: string
-          format: date-time
+        statusCode:
+          type: integer
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: System
+    description: System and health endpoints
+  - name: Authentication
+    description: Authentication endpoints

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: affiliator-app
+description: Helm chart for NexusGames Affiliator Portal
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

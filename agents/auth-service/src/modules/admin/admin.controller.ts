@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -19,7 +20,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Admin Management')
-@Controller('admin')
+@Controller('auth/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class AdminController {
@@ -56,15 +57,21 @@ export class AdminController {
   @ApiOperation({ summary: 'List admin users' })
   @ApiQuery({ name: 'tenantId', required: false, description: 'Filter by tenant (super_admin only)' })
   @ApiQuery({ name: 'status', required: false, enum: ['active', 'inactive', 'suspended'] })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   async listAdmins(
     @Query('tenantId') tenantId: string,
     @Query('status') status: string,
-    @CurrentUser() user: any,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @CurrentUser() user?: any,
   ) {
     return this.adminService.listAdmins(
       { tenantId, status: status as any },
       this.extractRole(user),
       user.tenantId || 'default',
+      page ? Number(page) : 1,
+      limit ? Number(limit) : 50,
     );
   }
 
@@ -90,8 +97,28 @@ export class AdminController {
    */
   @Put('users/:id')
   @Roles('super_admin', 'tenant_admin')
-  @ApiOperation({ summary: 'Update admin user' })
+  @ApiOperation({ summary: 'Update admin user (full update)' })
   async updateAdmin(
+    @Param('id') adminId: string,
+    @Body() dto: UpdateAdminDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.adminService.updateAdmin(
+      adminId,
+      dto,
+      user.sub,
+      this.extractRole(user),
+      user.tenantId || 'default',
+    );
+  }
+
+  /**
+   * Patch admin user
+   */
+  @Patch('users/:id')
+  @Roles('super_admin', 'tenant_admin')
+  @ApiOperation({ summary: 'Update admin user (partial update)' })
+  async patchAdmin(
     @Param('id') adminId: string,
     @Body() dto: UpdateAdminDto,
     @CurrentUser() user: any,

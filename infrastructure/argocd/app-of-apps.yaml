@@ -1,0 +1,25 @@
+# infrastructure/argocd/app-of-apps.yaml
+# Root Application that manages all other applications using App-of-Apps pattern
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexusgames-apps
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: staging
+    path: infrastructure/argocd/applications
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true

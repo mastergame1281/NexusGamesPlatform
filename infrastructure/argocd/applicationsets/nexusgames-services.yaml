@@ -1,0 +1,326 @@
+# infrastructure/argocd/applicationsets/nexusgames-services.yaml
+# ApplicationSet for all NexusGames services across environments
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nexusgames-services
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          # Environment configuration
+          # NOTE: Prod disabled until separate prod AKS cluster is configured
+          # To enable prod: uncomment prod section and add prod cluster to ArgoCD
+          - list:
+              elements:
+                - env: staging
+                  branch: staging
+                  namespace: applications
+                  acr: nexusgamesstagingacr
+                  envReplicas: "1"
+                # Prod environment - uncomment when prod cluster is ready
+                # - env: prod
+                #   branch: prod
+                #   namespace: nexusgames-prod
+                #   acr: nexusgamesprodacr
+                #   clusterUrl: https://prod-cluster-url  # Add prod cluster URL
+          # Service definitions with database names
+          - list:
+              elements:
+                # REMOVED: api-gateway replaced by Kong Gateway (see infrastructure/argocd/applications/kong-gateway-staging.yaml)
+                # - name: api-gateway
+                #   syncWave: "1"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: apigateway
+                - name: auth-service
+                  syncWave: "1"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: authservice
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: data-hub
+                #   syncWave: "2"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: datahub
+                - name: gammatrix-core
+                  syncWave: "2"
+                  replicas: "2"
+                  cpu: "1000m"
+                  memory: "1Gi"
+                  dbName: gammatrix
+                - name: money-matrix
+                  syncWave: "2"
+                  replicas: "2"
+                  cpu: "1000m"
+                  memory: "1Gi"
+                  dbName: moneymatrix
+                - name: bonus-engine
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: bonusengine
+                # Casino-engine sub-services (all share casinoengine database)
+                - name: game-catalog
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: provider-integration
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: lobby-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: session-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: free-rounds
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: content-service
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                - name: aggregator-integration
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: casinoengine
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: odds-matrix
+                #   syncWave: "3"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: oddsmatrix
+                - name: partner-matrix
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: partnermatrix
+                - name: white-label-engine
+                  syncWave: "3"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: whitelabelengine
+                - name: analytics-platform
+                  syncWave: "4"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: analyticsplatform
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: compliance-engine
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: complianceengine
+                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # - name: notification-gateway
+                #   syncWave: "4"
+                #   replicas: "2"
+                #   cpu: "250m"
+                #   memory: "256Mi"
+                #   dbName: notificationgateway
+  template:
+    metadata:
+      name: '{{name}}-{{env}}'
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{syncWave}}'
+        argocd-image-updater.argoproj.io/image-list: 'app={{acr}}.azurecr.io/{{name}}'
+        argocd-image-updater.argoproj.io/app.update-strategy: latest
+        argocd-image-updater.argoproj.io/app.allow-tags: 'regexp:^{{env}}-[a-f0-9]+$'
+        argocd-image-updater.argoproj.io/write-back-method: git
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: '{{branch}}'
+        path: infrastructure/helm/nexusgames-service
+        helm:
+          releaseName: '{{name}}'
+          values: |
+            replicaCount: {{envReplicas}}
+
+            image:
+              repository: {{acr}}.azurecr.io/{{name}}
+              tag: {{env}}-latest
+              pullPolicy: Always
+
+            ingress:
+              enabled: false
+
+            service:
+              type: ClusterIP
+              port: 3000
+              targetPort: 3000
+
+            resources:
+              limits:
+                cpu: {{cpu}}
+                memory: {{memory}}
+              requests:
+                cpu: 100m
+                memory: 256Mi
+
+            autoscaling:
+              enabled: false
+              minReplicas: {{envReplicas}}
+              maxReplicas: 10
+              targetCPUUtilizationPercentage: 70
+
+            # Use shared service account for Workload Identity
+            serviceAccount:
+              create: false
+              name: nexusgames-sa
+
+            env:
+              - name: NODE_ENV
+                value: {{env}}
+              - name: AGENT_NAME
+                value: {{name}}
+              - name: PORT
+                value: "3000"
+              # Database configuration
+              - name: DB_HOST
+                value: nexusgames-{{env}}-psql.postgres.database.azure.com
+              - name: DB_PORT
+                value: "5432"
+              - name: DB_NAME
+                value: {{dbName}}
+              - name: DB_DATABASE
+                value: {{dbName}}
+              # DATABASE_URL and DB_PASSWORD come from nexusgames-shared-secrets via envFrom
+              - name: DB_USERNAME
+                value: pgadmin
+              - name: DB_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-shared-secrets
+                    key: DB_PASSWORD
+              - name: DB_SSL
+                value: "true"
+              - name: DB_SSL_MODE
+                value: require
+              - name: DB_SYNC
+                value: "false"  # Disabled - use migrations instead
+              - name: DB_SYNCHRONIZE
+                value: "false"  # Disabled - use migrations instead
+              # Override shared DATABASE_URL with service-specific database
+              - name: DATABASE_URL
+                value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
+              # Redis configuration
+              - name: REDIS_HOST
+                value: redis.applications.svc.cluster.local
+              - name: REDIS_PORT
+                value: "6379"
+              - name: REDIS_URL
+                value: redis://redis.applications.svc.cluster.local:6379
+              # Kafka configuration
+              - name: KAFKA_BROKERS
+                value: kafka.messaging.svc.cluster.local:9092
+              - name: KAFKA_CLIENT_ID
+                value: {{name}}-{{env}}
+              # Inter-service URLs
+              - name: AUTH_SERVICE_URL
+                value: http://auth-service-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              - name: GAMMATRIX_URL
+                value: http://gammatrix-core-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              - name: MONEY_MATRIX_URL
+                value: http://money-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              - name: BONUS_ENGINE_URL
+                value: http://bonus-engine-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              - name: PARTNER_MATRIX_URL
+                value: http://partner-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              - name: DATA_HUB_URL
+                value: http://data-hub-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+              # Kong Gateway trust configuration (for services with JWT guards)
+              - name: KONG_INTERNAL_IPS
+                value: "172.16.0.0/12,10.0.0.0/8"
+              # Internal API Key for service-to-service auth (auth-service validation)
+              - name: AUTH_SERVICE_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-shared-secrets
+                    key: INTERNAL_API_KEY
+              # GSC Aggregator configuration (only used by aggregator-integration service)
+              - name: GSC_OPERATOR_CODE
+                value: H9L1
+              - name: GSC_SECRET_KEY
+                value: EZDnpzv9pmui6sWmuukpjJ
+              - name: GSC_CALLBACK_URL
+                value: https://{{env}}.gsimw.com
+              - name: GSC_ENVIRONMENT
+                value: {{env}}
+              - name: GSC_DEFAULT_CURRENCY
+                value: IDR
+
+            envFrom:
+              # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
+              - secretRef:
+                  name: nexusgames-shared-secrets
+                  optional: true
+              # App-level secrets (DATABASE_URL, PCI keys)
+              - secretRef:
+                  name: nexusgames-app-secrets
+                  optional: true
+              # Service-specific secrets (if any)
+              - secretRef:
+                  name: {{name}}-secrets
+                  optional: true
+              # Shared config from ConfigMap
+              - configMapRef:
+                  name: app-config
+                  optional: true
+
+            livenessProbe:
+              httpGet:
+                path: /api/v1/health
+                port: 3000
+              initialDelaySeconds: 30
+              periodSeconds: 10
+
+            readinessProbe:
+              httpGet:
+                path: /api/v1/health
+                port: 3000
+              initialDelaySeconds: 10
+              periodSeconds: 5
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

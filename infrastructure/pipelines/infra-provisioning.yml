@@ -1,0 +1,189 @@
+# infrastructure/pipelines/infra-provisioning.yml
+# GitOps-driven infrastructure provisioning pipeline
+# Manual trigger only - run with environment parameter
+
+trigger: none
+
+parameters:
+  - name: environment
+    displayName: 'Target Environment'
+    type: string
+    default: 'staging'
+    values:
+      - staging
+      - prod
+
+variables:
+  - group: nexusgames-common
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+  - name: environment
+    value: ${{ parameters.environment }}
+
+  # Environment-specific configuration
+  - ${{ if eq(parameters.environment, 'staging') }}:
+    - name: aksResourceGroup
+      value: 'nexusgames-staging-rg'
+    - name: aksClusterName
+      value: 'nexusgames-staging-aks'
+    - group: nexusgames-staging-secrets
+
+  - ${{ if eq(parameters.environment, 'prod') }}:
+    - name: aksResourceGroup
+      value: 'nexusgames-prod-rg'
+    - name: aksClusterName
+      value: 'nexusgames-prod-aks'
+    - group: nexusgames-prod-secrets
+
+pool:
+  name: 'Default'
+
+stages:
+  # Stage 1: Validate
+  - stage: Validate
+    displayName: 'Validate Terraform'
+    jobs:
+      - job: ValidateTerraform
+        displayName: 'Validate All Layers'
+        steps:
+          - task: TerraformInstaller@1
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: 'latest'
+
+          - task: PowerShell@2
+            displayName: 'Validate All Layers'
+            inputs:
+              targetType: 'inline'
+              script: |
+                $layers = @('layer0-foundation', 'layer1-data', 'layer2-compute', 'layer3-platform')
+                foreach ($layer in $layers) {
+                  Write-Host "Validating $layer..."
+                  Push-Location "infrastructure/terraform/layers/$layer"
+                  terraform init -backend=false
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  terraform validate
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  Pop-Location
+                }
+
+  # Stage 2: Production Approval Gate (prod only)
+  - stage: ProductionApproval
+    displayName: 'Production Approval'
+    dependsOn: Validate
+    condition: and(succeeded(), eq('${{ parameters.environment }}', 'prod'))
+    jobs:
+      - deployment: ApproveProduction
+        displayName: 'Approve Production Deployment'
+        environment: 'production-approval'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: PowerShell@2
+                  displayName: 'Production Deployment Approved'
+                  inputs:
+                    targetType: 'inline'
+                    script: |
+                      Write-Host "=========================================="
+                      Write-Host "PRODUCTION DEPLOYMENT APPROVED"
+                      Write-Host "=========================================="
+                      Write-Host ""
+                      Write-Host "Environment: $(environment)"
+                      Write-Host "AKS Cluster: $(aksClusterName)"
+                      Write-Host "Resource Group: $(aksResourceGroup)"
+                      Write-Host ""
+                      Write-Host "Proceeding with infrastructure provisioning..."
+
+  # Stage 3: Layer 0 - Foundation
+  - stage: Layer0
+    displayName: 'Layer 0: Foundation'
+    dependsOn:
+      - Validate
+      - ProductionApproval
+    condition: |
+      and(
+        succeeded('Validate'),
+        or(
+          and(
+            eq('${{ parameters.environment }}', 'prod'),
+            succeeded('ProductionApproval')
+          ),
+          eq('${{ parameters.environment }}', 'staging')
+        )
+      )
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer0-foundation'
+          layerPath: 'infrastructure/terraform/layers/layer0-foundation'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 4: Layer 1 - Data
+  - stage: Layer1
+    displayName: 'Layer 1: Data'
+    dependsOn: Layer0
+    condition: succeeded('Layer0')
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer1-data'
+          layerPath: 'infrastructure/terraform/layers/layer1-data'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 5: Layer 2 - Compute
+  - stage: Layer2
+    displayName: 'Layer 2: Compute'
+    dependsOn: Layer1
+    condition: succeeded('Layer1')
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer2-compute'
+          layerPath: 'infrastructure/terraform/layers/layer2-compute'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 6: Layer 3 - Platform
+  - stage: Layer3
+    displayName: 'Layer 3: Platform'
+    dependsOn: Layer2
+    condition: succeeded('Layer2')
+    jobs:
+      - template: templates/layer-terraform.yml
+        parameters:
+          layerName: 'layer3-platform'
+          layerPath: 'infrastructure/terraform/layers/layer3-platform'
+          environment: $(environment)
+          azureSubscription: $(azureSubscription)
+
+  # Stage 7: Validation
+  - stage: Validation
+    displayName: 'Validation'
+    dependsOn: Layer3
+    condition: succeeded('Layer3')
+    jobs:
+      - job: SmokeTests
+        displayName: 'Run Smoke Tests'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Verify Infrastructure'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                Write-Host "Verifying infrastructure..."
+                Write-Host ""
+                Write-Host "Resource Group: $(aksResourceGroup)"
+                az group show --name $(aksResourceGroup) --query "{Name:name, Location:location, State:properties.provisioningState}" -o table
+                Write-Host ""
+                Write-Host "AKS Cluster: $(aksClusterName)"
+                az aks show --resource-group $(aksResourceGroup) --name $(aksClusterName) --query "{Name:name, State:provisioningState, KubernetesVersion:kubernetesVersion}" -o table
+                Write-Host ""
+                Write-Host "Infrastructure provisioning completed successfully!"
+                Write-Host "Environment: $(environment)"
+                Write-Host ""
+                Write-Host "Run gitops-bootstrap pipeline to deploy ArgoCD and applications."

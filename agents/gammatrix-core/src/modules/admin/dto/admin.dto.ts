@@ -320,17 +320,20 @@ export enum ReportType {
 }
 
 export class ReportsQueryDto {
-  @ApiProperty({ enum: ReportType })
+  @ApiPropertyOptional({ enum: ReportType, description: 'Report type (defaults to REVENUE if not specified)' })
+  @IsOptional()
   @IsEnum(ReportType)
-  type: ReportType;
+  type?: ReportType;
 
-  @ApiProperty({ description: 'Start date (ISO 8601)' })
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601)' })
+  @IsOptional()
   @IsDateString()
-  startDate: string;
+  startDate?: string;
 
-  @ApiProperty({ description: 'End date (ISO 8601)' })
+  @ApiPropertyOptional({ description: 'End date (ISO 8601)' })
+  @IsOptional()
   @IsDateString()
-  endDate: string;
+  endDate?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

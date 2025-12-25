@@ -4,12 +4,12 @@ import { HealthService } from './health.service';
 import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('Health')
-@Controller('health')
+@Controller()
 @Public()
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
-  @Get()
+  @Get('health')
   @ApiOperation({ summary: 'Health check endpoint' })
   @ApiResponse({
     status: 200,
@@ -36,7 +36,14 @@ export class HealthController {
     return this.healthService.check();
   }
 
-  @Get('ready')
+  @Get('api/v1/health')
+  @ApiOperation({ summary: 'API versioned health check for K8s probes' })
+  @ApiResponse({ status: 200, description: 'Service is healthy' })
+  async apiCheck() {
+    return this.healthService.check();
+  }
+
+  @Get('health/ready')
   @ApiOperation({ summary: 'Readiness check endpoint' })
   @ApiResponse({
     status: 200,
@@ -53,7 +60,7 @@ export class HealthController {
     return this.healthService.ready();
   }
 
-  @Get('live')
+  @Get('health/live')
   @ApiOperation({ summary: 'Liveness check endpoint' })
   @ApiResponse({
     status: 200,

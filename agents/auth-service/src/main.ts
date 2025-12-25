@@ -3,6 +3,7 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
+// Trigger CI/CD build
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
@@ -31,9 +32,9 @@ async function bootstrap() {
     ],
   });
 
-  // API prefix (exclude /health from prefix)
+  // API prefix (exclude health endpoints from prefix for k8s probes)
   app.setGlobalPrefix('api/v1', {
-    exclude: ['health'],
+    exclude: ['health', 'api/v1/health'],
   });
 
   // Swagger documentation

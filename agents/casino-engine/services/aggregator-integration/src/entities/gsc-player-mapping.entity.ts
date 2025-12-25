@@ -14,14 +14,14 @@ export class GscPlayerMapping {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column('uuid')
+  @Column({ name: 'player_id', type: 'uuid' })
   @Index()
   playerId: string;
 
-  @Column({ length: 50 })
+  @Column({ name: 'member_account', length: 50 })
   @Index()
   memberAccount: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

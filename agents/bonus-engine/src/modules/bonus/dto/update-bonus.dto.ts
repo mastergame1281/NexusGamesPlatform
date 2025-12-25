@@ -1,4 +1,5 @@
 import { IsEnum, IsString, IsNumber, IsOptional, IsBoolean, IsDateString, IsObject, Min, Max } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { BonusType, BonusStatus } from '../entities/bonus.entity';
 
 export class UpdateBonusDto {
@@ -10,10 +11,12 @@ export class UpdateBonusDto {
   @IsOptional()
   description?: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? value.toUpperCase() : value)
   @IsEnum(BonusType)
   @IsOptional()
   type?: BonusType;
 
+  @Transform(({ value }) => typeof value === 'string' ? value.toUpperCase() : value)
   @IsEnum(BonusStatus)
   @IsOptional()
   status?: BonusStatus;

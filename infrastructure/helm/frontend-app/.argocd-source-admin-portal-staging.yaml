@@ -1,0 +1,8 @@
+helm:
+  parameters:
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/admin-portal
+    forcestring: true
+  - name: image.tag
+    value: staging-f01a52a
+    forcestring: true

@@ -20,6 +20,7 @@ import { TenantResolverMiddleware } from './middleware/tenant-resolver.middlewar
 // Auth Components
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
 import { AuthServiceClient } from './clients/auth-service.client';
 import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
@@ -87,6 +88,10 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
     // Global Tenant Validation Guard
     {

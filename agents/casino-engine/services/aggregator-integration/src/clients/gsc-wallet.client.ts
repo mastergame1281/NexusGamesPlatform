@@ -34,8 +34,8 @@ export class GscWalletClient {
     private readonly configService: ConfigService,
   ) {
     this.gammatrixCoreUrl = this.configService.get(
-      'GAMMATRIX_CORE_URL',
-      'http://gammatrix-core.applications.svc.cluster.local:8001',
+      'GAMMATRIX_URL',
+      'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000',
     );
     this.internalApiKey = this.configService.get(
       'INTERNAL_API_KEY',

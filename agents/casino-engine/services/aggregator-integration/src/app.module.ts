@@ -15,6 +15,7 @@ import { HealthModule } from './health/health.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { SessionModule } from './session/session.module';
 import { KafkaModule } from './kafka/kafka.module';
+import { GamesModule } from './games/games.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AuthServiceClient } from './clients/auth-service.client';
@@ -60,7 +61,8 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     LaunchModule,
     ReconciliationModule,
     HealthModule,
-    CatalogModule
+    CatalogModule,
+    GamesModule
   ],
   providers: [
     AuthServiceClient,

@@ -1,0 +1,139 @@
+# Example Terraform Variables
+# Copy this file to staging.tfvars or production.tfvars and customize
+
+# ==========================================
+# Required Variables
+# ==========================================
+
+environment = "staging"  # or "production"
+
+# ==========================================
+# Optional Variables (uncomment to override defaults)
+# ==========================================
+
+# Resource Group
+# resource_group_name = "nexusgames-staging-custom-rg"
+
+# Location (defaults: staging=eastus, production=southeastasia)
+# location = "eastus"
+
+# Additional Tags
+# tags = {
+#   team        = "platform-engineering"
+#   cost_center = "engineering"
+#   project     = "nexusgames-v2"
+# }
+
+# ==========================================
+# Network Configuration
+# ==========================================
+
+# Virtual Network Address Space
+# vnet_address_space = ["10.1.0.0/16"]
+
+# DDoS Protection (recommended for production)
+# enable_ddos_protection = true
+
+# Network Watcher
+# enable_network_watcher = true
+
+# ==========================================
+# AKS Configuration
+# ==========================================
+
+# Cluster Name
+# aks_cluster_name = "nexusgames-staging-aks"
+
+# Kubernetes Version
+# aks_kubernetes_version = "1.29"
+
+# Node Configuration
+# aks_node_count = 3
+# aks_min_count  = 2
+# aks_max_count  = 10
+# aks_vm_size    = "Standard_D4s_v3"
+
+# Auto-scaling
+# aks_enable_auto_scaling = true
+
+# Network Configuration
+# aks_network_plugin = "azure"
+# aks_network_policy = "azure"
+
+# Azure Policy for AKS
+# aks_enable_azure_policy = true
+
+# ==========================================
+# PostgreSQL Configuration
+# ==========================================
+
+# Admin Username
+# postgres_admin_username = "pgadmin"
+
+# PostgreSQL Version
+# postgres_version = "16"
+
+# SKU and Storage
+# postgres_sku_name  = "GP_Standard_D4s_v3"
+# postgres_storage_mb = 131072  # 128 GB
+
+# Backup Configuration
+# postgres_backup_retention_days = 7
+
+# ==========================================
+# Redis Cache Configuration
+# ==========================================
+
+# Redis Configuration
+# redis_sku_name = "Standard"
+# redis_capacity = 1
+
+# ==========================================
+# Security Configuration
+# ==========================================
+
+# Key Vault
+# enable_key_vault = true
+# key_vault_sku    = "standard"
+
+# Purge Protection (recommended for production)
+# enable_purge_protection = false
+
+# Allowed IP Ranges for NSG
+# allowed_ip_ranges = [
+#   "203.0.113.0/24",  # Office network
+#   "198.51.100.0/24"  # VPN network
+# ]
+
+# ==========================================
+# Monitoring Configuration
+# ==========================================
+
+# Log Analytics
+# enable_log_analytics        = true
+# log_analytics_retention_days = 30
+
+# Application Insights
+# enable_application_insights = true
+
+# ==========================================
+# Container Registry Configuration
+# ==========================================
+
+# ACR Configuration
+# acr_sku          = "Premium"
+# acr_admin_enabled = false
+
+# ==========================================
+# Cost Management
+# ==========================================
+
+# Budget Configuration
+# enable_cost_anomaly_alerts = true
+# monthly_budget_amount      = 10000
+
+# Budget Notification Emails
+# budget_notification_emails = [
+#   "devops@nexusgames.io",
+#   "finance@nexusgames.io"
+# ]

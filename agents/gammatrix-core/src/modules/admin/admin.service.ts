@@ -422,11 +422,16 @@ export class AdminService {
   // ============================================
 
   async getReports(query: ReportsQueryDto) {
-    const startDate = new Date(query.startDate);
-    const endDate = new Date(query.endDate);
+    // Default to last 7 days if dates not provided
+    const now = new Date();
+    const endDate = query.endDate ? new Date(query.endDate) : now;
+    const startDate = query.startDate
+      ? new Date(query.startDate)
+      : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const currency = query.currency || 'USD';
+    const reportType = query.type || ReportType.REVENUE;
 
-    switch (query.type) {
+    switch (reportType) {
       case ReportType.REVENUE:
         return this.getRevenueReport(startDate, endDate, currency, query.groupBy);
       case ReportType.REGISTRATIONS:
@@ -436,7 +441,7 @@ export class AdminService {
       case ReportType.WITHDRAWALS:
         return this.getWithdrawalsReport(startDate, endDate, currency, query.groupBy);
       default:
-        return { type: query.type, message: 'Report type not implemented' };
+        return { type: reportType, message: 'Report type not implemented' };
     }
   }
 
@@ -547,7 +552,7 @@ export class AdminService {
     qb.andWhere('t.status = :status', { status: status.toLowerCase() });
 
     if (query.playerId) {
-      qb.andWhere('w.playerId = :playerId', { playerId: query.playerId });
+      qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
     }
 
     if (query.minAmount) {
@@ -559,15 +564,15 @@ export class AdminService {
     }
 
     if (query.startDate) {
-      qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(query.startDate) });
+      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
     }
 
     if (query.endDate) {
-      qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
+      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
     }
 
     const [data, total] = await qb
-      .orderBy('t.createdAt', 'ASC') // oldest first for processing
+      .orderBy('t.created_at', 'ASC') // oldest first for processing
       .skip(query.offset || 0)
       .take(query.limit || 100)
       .getManyAndCount();

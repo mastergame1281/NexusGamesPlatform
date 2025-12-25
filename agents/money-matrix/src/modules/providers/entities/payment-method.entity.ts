@@ -56,6 +56,9 @@ export class PaymentMethod extends BaseEntity {
   })
   status: PaymentMethodStatus;
 
+  @Column({ name: 'is_active', default: true })
+  isActive: boolean;
+
   @Column({ type: 'simple-array', name: 'supported_currencies' })
   supportedCurrencies: string[];
 

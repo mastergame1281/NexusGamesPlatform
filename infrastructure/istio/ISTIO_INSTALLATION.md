@@ -98,7 +98,7 @@ The production profile includes:
 
 | Component | CPU Request | Memory Request | Replicas |
 |-----------|-------------|----------------|----------|
-| Istiod | 500m | 2Gi | 2 |
+| Istiod | 500m | 512Mi | 2 |
 | Ingress Gateway | 100m | 128Mi | 2 |
 | Egress Gateway | 100m | 128Mi | 2 |
 | Sidecar Proxy | 100m | 128Mi | Per pod |
