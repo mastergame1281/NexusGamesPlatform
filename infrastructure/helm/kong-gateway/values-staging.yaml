@@ -16,12 +16,9 @@ declarativeConfig:
   plugins:
     - name: cors
       config:
+        # Allow all origins for staging (credentials disabled to allow wildcard)
         origins:
-          - "https://staging.mmmbet.xyz"
-          - "https://affiliate.staging.mmmbet.xyz"
-          - "https://admin.staging.nexusgames.xyz"
-          - "http://localhost:3000"
-          - "http://localhost:3001"
+          - "*"
         methods:
           - GET
           - POST
@@ -46,7 +43,7 @@ declarativeConfig:
           - X-Auth-Token
           - X-Request-ID
           - X-Correlation-ID
-        credentials: true
+        credentials: false
         max_age: 3600
         preflight_continue: false
 
