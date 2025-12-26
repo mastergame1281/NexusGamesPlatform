@@ -42,6 +42,7 @@ export interface LoginResponse extends AuthTokens {
     companyName: string;
     type: string;
     status: string;
+    tenantId: string;
   };
 }
 
@@ -99,6 +100,7 @@ export class AuthService {
           companyName: affiliate.companyName,
           type: affiliate.type,
           status: affiliate.status,
+          tenantId: affiliate.tenantId,
         },
       };
     } catch (error) {
@@ -130,6 +132,7 @@ export class AuthService {
               companyName: affiliate.companyName,
               type: affiliate.type,
               status: affiliate.status,
+              tenantId: affiliate.tenantId,
             },
           };
         } catch (syncError) {

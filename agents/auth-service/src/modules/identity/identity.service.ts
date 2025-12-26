@@ -242,6 +242,35 @@ export class IdentityService {
     // ADMIN users don't need domain records - they're auth-service only
   }
 
+  /**
+   * Fetch affiliate details from partner-matrix
+   */
+  private async getAffiliateDetails(userId: string, tenantId: string) {
+    const headers = { 'X-Internal-Api-Key': this.internalApiKey };
+
+    try {
+      const response = await firstValueFrom(
+        this.httpService.get(
+          `${this.partnerMatrixUrl}/api/v1/internal/affiliates/${userId}?tenantId=${tenantId}`,
+          { headers, timeout: 5000 },
+        ),
+      );
+
+      return {
+        id: response.data.id,
+        code: response.data.code,
+        companyName: response.data.companyName,
+        type: response.data.type,
+        status: response.data.status,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to fetch affiliate details from partner-matrix: ${error.message}`,
+      );
+      throw error;
+    }
+  }
+
   private mapUserType(type: string): UserType {
     switch (type.toUpperCase()) {
       case 'AFFILIATE': return UserType.AFFILIATE;
@@ -364,8 +393,42 @@ export class IdentityService {
       ip,
     );
 
-    this.logger.log(`User logged in: ${dto.email}`);
+    this.logger.log(`User logged in: ${dto.email} (type: ${user.type})`);
 
+    // If user is an affiliate, fetch affiliate details and return affiliate object
+    if (user.type === UserType.AFFILIATE) {
+      try {
+        const affiliateDetails = await this.getAffiliateDetails(user.id, user.tenantId);
+
+        return {
+          ...tokens,
+          affiliate: {
+            id: affiliateDetails.id,
+            code: affiliateDetails.code,
+            companyName: affiliateDetails.companyName,
+            type: affiliateDetails.type,
+            status: affiliateDetails.status,
+            tenantId: user.tenantId, // Include tenantId from user record
+          },
+        };
+      } catch (error) {
+        this.logger.error(`Failed to fetch affiliate details for ${user.id}: ${error.message}`);
+        // Fallback to basic user info if affiliate fetch fails
+        return {
+          ...tokens,
+          affiliate: {
+            id: user.id,
+            code: 'N/A',
+            companyName: user.username,
+            type: 'AFFILIATE',
+            status: user.status,
+            tenantId: user.tenantId,
+          },
+        };
+      }
+    }
+
+    // For non-affiliate users (players), return user object
     return {
       ...tokens,
       user: {
