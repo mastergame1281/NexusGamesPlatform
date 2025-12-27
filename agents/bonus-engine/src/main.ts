@@ -7,6 +7,9 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Set global prefix for all routes
+  app.setGlobalPrefix('api/v1');
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -62,3 +65,4 @@ async function bootstrap() {
 }
 
 bootstrap();
+// Force rebuild Sat, Dec 27, 2025  3:45:20 PM - Fix loyalty tiers access

@@ -182,10 +182,15 @@ kong:
                 replace:
                   uri: /api/v1/bonus/templates$(uri_captures[1])
 
+        # Specific bonus routes (loyalty, gamification) are handled by player routes below
+        # This catches general bonus admin operations - EXCLUDING player-specific paths
         - name: admin-bonus-api
           service: bonus-engine
           paths:
-            - /bonus/.*
+            - /bonus$
+            - /bonus/templates/.*
+            - /bonus/available.*
+            - /bonus/claim.*
           methods:
             - GET
             - POST
@@ -702,6 +707,30 @@ kong:
                 replace:
                   uri: /$(uri_captures[1])
 
+        # More specific routes must come first!
+        - name: player-loyalty
+          service: bonus-engine
+          paths:
+            - /bonus/loyalty/(.*)
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/loyalty/$(uri_captures[1])
+
+        - name: player-gamification
+          service: bonus-engine
+          paths:
+            - /bonus/gamification/.*
+          methods:
+            - GET
+            - POST
+          strip_path: false
+
         - name: player-bonuses
           service: bonus-engine
           paths:
@@ -713,33 +742,20 @@ kong:
             - DELETE
           strip_path: false
 
-        - name: player-gamification
-          service: bonus-engine
-          paths:
-            - /bonus/gamification/.*
-          methods:
-            - GET
-            - POST
-          strip_path: false
-
-        - name: player-loyalty
-          service: bonus-engine
-          paths:
-            - /bonus/loyalty/.*
-          methods:
-            - GET
-            - POST
-          strip_path: false
-
         - name: player-notifications
-          service: notification-gateway
+          service: bonus-engine
           paths:
-            - /notifications/.*
+            - /notifications/(.*)
           methods:
             - GET
             - PATCH
             - DELETE
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/notifications/$(uri_captures[1])
 
         - name: player-referrals
           service: gammatrix-core
@@ -915,8 +931,14 @@ kong:
       plugins:
         - name: cors
           config:
+            # Allow specific domains with credentials support
             origins:
-              - "*"
+              - "https://affiliate.staging.mmmbet.xyz"
+              - "https://staging.mmmbet.xyz"
+              - "https://mmmbet.admin.staging.nexusgames.xyz"
+              - "http://localhost:5173"
+              - "http://localhost:3000"
+              - "http://localhost:8080"
             methods:
               - GET
               - POST
@@ -936,6 +958,7 @@ kong:
               - X-Request-ID
               - X-Correlation-ID
               - X-Tenant-ID
+              - X-Player-Id
             exposed_headers:
               - X-Auth-Token
               - X-Request-ID

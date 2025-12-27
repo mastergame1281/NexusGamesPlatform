@@ -16,12 +16,14 @@ declarativeConfig:
   plugins:
     - name: cors
       config:
+        # Allow specific domains for staging with credentials support
         origins:
-          - "https://staging.mmmbet.xyz"
           - "https://affiliate.staging.mmmbet.xyz"
-          - "https://admin.staging.nexusgames.xyz"
+          - "https://staging.mmmbet.xyz"
+          - "https://mmmbet.admin.staging.nexusgames.xyz"
+          - "http://localhost:5173"
           - "http://localhost:3000"
-          - "http://localhost:3001"
+          - "http://localhost:8080"
         methods:
           - GET
           - POST

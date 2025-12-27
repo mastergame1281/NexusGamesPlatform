@@ -22,7 +22,6 @@ export class LoyaltyController {
   }
 
   @Get('tiers')
-  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Get all loyalty tiers' })
   @ApiResponse({ status: 200, description: 'Tiers retrieved' })
   async getAllTiers() {

@@ -40,7 +40,7 @@ export class Bonus {
   @Column({ type: 'enum', enum: BonusType })
   type: BonusType;
 
-  @Column({ type: 'enum', enum: BonusStatus, default: BonusStatus.DRAFT })
+  @Column({ type: 'enum', enum: BonusStatus, default: BonusStatus.ACTIVE })
   status: BonusStatus;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })

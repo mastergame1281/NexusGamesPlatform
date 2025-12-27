@@ -39,10 +39,18 @@ export interface AuthLoginResponse {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
-  user: {
+  user?: {
     id: string;
     email: string;
     type: string;
+  };
+  affiliate?: {
+    id: string;
+    code: string;
+    companyName: string;
+    type: string;
+    status: string;
+    tenantId: string;
   };
 }
 

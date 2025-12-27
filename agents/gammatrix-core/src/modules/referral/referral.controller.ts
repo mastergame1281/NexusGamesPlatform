@@ -4,7 +4,7 @@ import { ReferralService } from './referral.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @ApiTags('referral')
-@Controller('api/v1/referral')
+@Controller('referral')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class ReferralController {

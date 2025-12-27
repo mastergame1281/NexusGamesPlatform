@@ -63,6 +63,30 @@ ingress:
 
 customDomains: []
 
+# Environment configuration for Vite/Next.js features - Staging
+# IMPORTANT: These VITE_* variables must be set at Docker build time via CI/CD
+# They are compiled into the bundle and cannot be changed at runtime
+env:
+  # Feature flags for UI redesigns - ENABLED for staging testing
+  VITE_ENABLE_REDESIGN_DASHBOARD: "true"
+  VITE_ENABLE_REDESIGN_COMMISSIONS: "false"
+  VITE_ENABLE_REDESIGN_ANALYTICS: "false"
+  VITE_ENABLE_REDESIGN_MARKETING: "false"
+  VITE_ENABLE_REDESIGN_PAYMENTS: "false"
+
+  # Feature toggles
+  VITE_ENABLE_WEBSOCKET: "true"
+  VITE_ENABLE_ANALYTICS: "true"
+  VITE_ENABLE_CAMPAIGNS: "true"
+  VITE_ENABLE_FRAUD_ALERTS: "true"
+  VITE_ENABLE_MULTI_LANGUAGE: "true"
+
+  # API Configuration for staging
+  VITE_API_BASE_URL: "https://api.staging.nexusgames.xyz"
+  VITE_WS_URL: "wss://api.staging.nexusgames.xyz"
+  VITE_TRACKING_BASE_URL: "https://mmmbet.xyz"
+  VITE_TOKEN_STORAGE: "localStorage"
+
 resources:
   limits:
     cpu: 1000m

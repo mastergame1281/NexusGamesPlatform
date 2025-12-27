@@ -78,6 +78,7 @@ export class InternalController {
       companyName: affiliate.companyName,
       type: affiliate.type,
       status: affiliate.status,
+      tenantId: affiliate.tenantId,
       tierLevel: affiliate.tierLevel,
       parent: affiliate.parent,
     };
