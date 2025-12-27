@@ -183,13 +183,12 @@ kong:
                   uri: /api/v1/bonus/templates$(uri_captures[1])
 
         # Specific bonus routes (loyalty, gamification) are handled by player routes below
-        # This catches general bonus admin operations
+        # This catches general bonus admin operations - EXCLUDING player-specific paths
         - name: admin-bonus-api
           service: bonus-engine
           paths:
             - /bonus$
             - /bonus/templates/.*
-            - /bonus/player/.*
             - /bonus/available.*
             - /bonus/claim.*
           methods:
