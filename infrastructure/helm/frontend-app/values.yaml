@@ -54,7 +54,7 @@ tenantConfig:
   # Tenant slug to UUID mapping
   tenants:
     mmmbet: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
-   
+
 
   # Custom domain to tenant mapping
   customDomains:
@@ -78,6 +78,34 @@ tenantConfig:
       tenantId: "4f4817f1-51ff-44f7-89ce-1a89c6cd40b4"
       slug: "casinoroyale"
       name: "GoldPlay Casino"
+    # MMBet Admin Portal domains
+    mmmbet.admin.staging.nexusgames.xyz:
+      tenantId: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+      slug: "mmmbet"
+      name: "MMMBet Casino"
+    # MMBet Affiliate Portal domains
+    affiliate.staging.mmmbet.xyz:
+      tenantId: "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+      slug: "mmmbet"
+      name: "MMMBet Casino"
+
+# Environment configuration for Vite features
+# Note: VITE_* variables must be set at Docker build time, not runtime
+# These values should be passed to the build pipeline via CI/CD
+env:
+  # Feature flags for UI redesigns
+  VITE_ENABLE_REDESIGN_DASHBOARD: "false"
+  VITE_ENABLE_REDESIGN_COMMISSIONS: "false"
+  VITE_ENABLE_REDESIGN_ANALYTICS: "false"
+  VITE_ENABLE_REDESIGN_MARKETING: "false"
+  VITE_ENABLE_REDESIGN_PAYMENTS: "false"
+
+  # Feature toggles
+  VITE_ENABLE_WEBSOCKET: "true"
+  VITE_ENABLE_ANALYTICS: "true"
+  VITE_ENABLE_CAMPAIGNS: "true"
+  VITE_ENABLE_FRAUD_ALERTS: "true"
+  VITE_ENABLE_MULTI_LANGUAGE: "true"
 
 resources:
   limits:
