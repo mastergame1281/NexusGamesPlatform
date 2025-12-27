@@ -1,78 +1,8 @@
 helm:
-  valueFiles:
-    - $values/infrastructure/helm/nexusgames-service/.argocd-source-notification-gateway-staging.yaml
-  values: |
-    replicaCount: 1
-
-    image:
-      repository: nexusgamesstagingacr.azurecr.io/notification-gateway
-      tag: staging-latest
-      pullPolicy: Always
-
-    service:
-      port: 3007
-      targetPort: 3007
-
-    resources:
-      limits:
-        cpu: 200m
-        memory: 256Mi
-      requests:
-        cpu: 100m
-        memory: 128Mi
-
-    livenessProbe:
-      httpGet:
-        path: /health
-        port: 3007
-      initialDelaySeconds: 30
-      periodSeconds: 10
-
-    readinessProbe:
-      httpGet:
-        path: /health
-        port: 3007
-      initialDelaySeconds: 10
-      periodSeconds: 5
-
-    startupProbe:
-      httpGet:
-        path: /health
-        port: 3007
-      initialDelaySeconds: 0
-      periodSeconds: 10
-      failureThreshold: 30
-
-    env:
-      - name: NODE_ENV
-        value: staging
-      - name: PORT
-        value: "3007"
-      - name: LOG_LEVEL
-        value: info
-      - name: DB_HOST
-        value: nexusgames-staging-psql.postgres.database.azure.com
-      - name: DB_PORT
-        value: "5432"
-      - name: DB_NAME
-        value: notifications
-      - name: DB_USER
-        value: pgadmin
-      - name: DB_PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: nexusgames-shared-secrets
-            key: DB_PASSWORD
-      - name: DB_SSL
-        value: "true"
-      - name: KAFKA_BROKERS
-        value: kafka.messaging.svc.cluster.local:9092
-      - name: KAFKA_GROUP_ID
-        value: notification-gateway-staging
-      - name: JWT_SECRET
-        valueFrom:
-          secretKeyRef:
-            name: nexusgames-shared-secrets
-            key: JWT_SECRET
-      - name: CORS_ORIGIN
-        value: https://player.staging.nexusgames.xyz,https://admin.staging.nexusgames.xyz,https://affiliate.staging.nexusgames.xyz
+  parameters:
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/notification-gateway
+    forcestring: true
+  - name: image.tag
+    value: staging-f7cd89d
+    forcestring: true
