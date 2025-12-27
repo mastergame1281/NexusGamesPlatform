@@ -2,9 +2,19 @@ helm:
   valueFiles:
     - $values/infrastructure/helm/nexusgames-service/.argocd-source-notification-gateway-staging.yaml
   values: |
+    replicaCount: 1
+
     service:
       port: 3007
       targetPort: 3007
+
+    resources:
+      limits:
+        cpu: 200m
+        memory: 256Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
 
     livenessProbe:
       httpGet:
