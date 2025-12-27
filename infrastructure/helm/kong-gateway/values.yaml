@@ -702,26 +702,7 @@ kong:
                 replace:
                   uri: /$(uri_captures[1])
 
-        - name: player-bonuses
-          service: bonus-engine
-          paths:
-            - /bonus(/.*)?
-          methods:
-            - GET
-            - POST
-            - PUT
-            - DELETE
-          strip_path: false
-
-        - name: player-gamification
-          service: bonus-engine
-          paths:
-            - /bonus/gamification/.*
-          methods:
-            - GET
-            - POST
-          strip_path: false
-
+        # More specific routes must come first!
         - name: player-loyalty
           service: bonus-engine
           paths:
@@ -735,6 +716,26 @@ kong:
               config:
                 replace:
                   uri: /api/v1/loyalty/$(uri_captures[1])
+
+        - name: player-gamification
+          service: bonus-engine
+          paths:
+            - /bonus/gamification/.*
+          methods:
+            - GET
+            - POST
+          strip_path: false
+
+        - name: player-bonuses
+          service: bonus-engine
+          paths:
+            - /bonus(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
 
         - name: player-notifications
           service: bonus-engine
