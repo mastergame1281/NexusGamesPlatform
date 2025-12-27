@@ -167,6 +167,8 @@ spec:
         path: infrastructure/helm/nexusgames-service
         helm:
           releaseName: '{{name}}'
+          valueFiles:
+            - $values/infrastructure/helm/nexusgames-service/.argocd-source-{{name}}-{{env}}.yaml
           values: |
             replicaCount: {{envReplicas}}
 
