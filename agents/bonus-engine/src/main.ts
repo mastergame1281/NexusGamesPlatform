@@ -65,4 +65,4 @@ async function bootstrap() {
 }
 
 bootstrap();
-// Force rebuild Sat, Dec 27, 2025  3:28:58 PM
+// Force rebuild Sat, Dec 27, 2025  3:45:20 PM - Fix loyalty tiers access
