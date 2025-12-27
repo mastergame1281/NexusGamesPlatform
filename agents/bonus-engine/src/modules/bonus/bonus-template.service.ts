@@ -208,7 +208,7 @@ export class BonusTemplateService implements OnModuleInit {
       name: overrides.name || template.name,
       description: overrides.description || template.description,
       type: template.bonusType,
-      status: overrides.status || BonusStatus.DRAFT,
+      status: overrides.status || BonusStatus.ACTIVE,
       percentage: config.percentage,
       amount: config.amount,
       minDeposit: config.minDeposit,

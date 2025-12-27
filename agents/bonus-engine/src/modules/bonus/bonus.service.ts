@@ -58,7 +58,7 @@ export class BonusService {
     const bonus = this.bonusRepo.create({
       ...dto,
       tenantId,
-      status: dto.status || BonusStatus.DRAFT,
+      status: dto.status || BonusStatus.ACTIVE,
     });
 
     await this.bonusRepo.save(bonus);
