@@ -27,3 +27,6 @@ helm:
   - name: env[2].value
     value: "3007"
     forcestring: true
+  - name: env[7].name
+    value: "DB_USER"
+    forcestring: true
