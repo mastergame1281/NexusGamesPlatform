@@ -729,10 +729,10 @@ kong:
           methods:
             - GET
             - POST
-          strip_path: false
+          strip_path: true
 
         - name: player-notifications
-          service: notification-gateway
+          service: bonus-engine
           paths:
             - /notifications/.*
           methods:

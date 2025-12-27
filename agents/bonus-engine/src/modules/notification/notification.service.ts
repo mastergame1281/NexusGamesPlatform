@@ -243,4 +243,24 @@ export class NotificationService {
 
     return result;
   }
+
+  async getPlayerNotifications(playerId: string) {
+    return this.logRepo.find({
+      where: { playerId },
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
+  }
+
+  async markAsRead(notificationId: string): Promise<void> {
+    const notification = await this.logRepo.findOne({ where: { id: notificationId } });
+    if (!notification) return;
+    notification.isRead = true;
+    notification.readAt = new Date();
+    await this.logRepo.save(notification);
+  }
+
+  async deleteNotification(notificationId: string): Promise<void> {
+    await this.logRepo.delete({ id: notificationId });
+  }
 }
