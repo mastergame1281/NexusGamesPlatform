@@ -31,19 +31,19 @@ helm:
     value: "DB_USER"
     forcestring: true
   - name: livenessProbe.httpGet.port
-    value: "3007"
+    value: "http"
     forcestring: true
   - name: livenessProbe.httpGet.path
     value: "/health"
     forcestring: true
   - name: readinessProbe.httpGet.port
-    value: "3007"
+    value: "http"
     forcestring: true
   - name: readinessProbe.httpGet.path
     value: "/health"
     forcestring: true
   - name: startupProbe.httpGet.port
-    value: "3007"
+    value: "http"
     forcestring: true
   - name: startupProbe.httpGet.path
     value: "/health"
