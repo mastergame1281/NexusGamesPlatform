@@ -739,12 +739,17 @@ kong:
         - name: player-notifications
           service: bonus-engine
           paths:
-            - /notifications/.*
+            - /notifications/(.*)
           methods:
             - GET
             - PATCH
             - DELETE
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/notifications/$(uri_captures[1])
 
         - name: player-referrals
           service: gammatrix-core
