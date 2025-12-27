@@ -1,9 +1,12 @@
 import { Controller, Get, Param, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
+import { ReportService } from './report.service';
+import { MemberSearchDto } from './dto/member-search.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto } from './dto/performance-report.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string; type?: string; };
@@ -12,10 +15,12 @@ interface AuthenticatedRequest extends Request {
 @ApiTags('reports')
 @Controller('reports')
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 export class ReportingController {
   constructor(
     private readonly reportingService: ReportingService,
     private readonly dashboardService: DashboardService,
+    private readonly reportService: ReportService,
   ) {}
 
   private getTenantId(req: AuthenticatedRequest): string {
@@ -103,5 +108,66 @@ export class ReportingController {
     const tenantId = this.getTenantId(req);
     this.verifyAffiliateAccess(req, affiliateId);
     return this.reportingService.getPerformanceMetrics(tenantId, affiliateId, period);
+  }
+
+  // New Member Search and Performance Report endpoints
+
+  @Get(':affiliateId/members')
+  @ApiOperation({ summary: 'Search affiliate members' })
+  searchMembers(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: MemberSearchDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.searchMembers(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/performance-stats')
+  @ApiOperation({ summary: 'Get performance statistics' })
+  getPerformanceStats(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: PerformanceQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getPerformanceStats(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/clicks')
+  @ApiOperation({ summary: 'Get clicks report' })
+  getClicksReport(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: ClicksReportQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getClicksReport(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/commission-report')
+  @ApiOperation({ summary: 'Get commission report' })
+  getCommissionReportDetails(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: CommissionQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getCommissionReport(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/dashboard-stats')
+  @ApiOperation({ summary: 'Get dashboard stats' })
+  getDashboardStats(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getDashboardStats(tenantId, affiliateId);
   }
 }

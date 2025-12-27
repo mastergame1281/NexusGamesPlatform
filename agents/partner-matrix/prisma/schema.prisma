@@ -92,7 +92,18 @@ model Affiliate {
   parent          Affiliate?      @relation("AffiliateHierarchy", fields: [parentId], references: [id])
   children        Affiliate[]     @relation("AffiliateHierarchy")
 
-  companyName     String          @map("company_name")
+  // New registration fields (3-step form)
+  username        String?         // Unique per tenant, 5-20 alphanumeric
+  firstName       String?         @map("first_name")
+  lastName        String?         @map("last_name")
+  dateOfBirth     DateTime?       @map("date_of_birth")
+  phoneCode       String?         @map("phone_code")  // e.g., "+880"
+  otherContactType String?        @map("other_contact_type")  // whatsapp|telegram|line|wechat
+  otherContactCode String?        @map("other_contact_code")
+  otherContact    String?         @map("other_contact")
+
+  // Legacy fields (kept for backward compatibility)
+  companyName     String?         @map("company_name")  // Now optional
   contactEmail    String          @map("contact_email")
   contactPhone    String?         @map("contact_phone")
   website         String?
@@ -104,6 +115,8 @@ model Affiliate {
   // Authentication
   passwordHash    String?         @map("password_hash")
   apiKey          String?         @unique @map("api_key")
+  passwordResetToken   String?    @map("password_reset_token")
+  passwordResetExpires DateTime?  @map("password_reset_expires")
 
   // Settings
   defaultCurrency String          @default("USD") @map("default_currency")
@@ -134,9 +147,11 @@ model Affiliate {
   affiliateLinks  AffiliateLink[]
 
   @@unique([tenantId, code])  // Unique affiliate code per tenant
+  @@unique([tenantId, username])  // Unique username per tenant
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, parentId])
+  @@index([tenantId, contactEmail])
   @@map("affiliates")
 }
 

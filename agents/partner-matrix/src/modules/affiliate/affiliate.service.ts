@@ -363,4 +363,50 @@ export class AffiliateService {
       where: { contactEmail: email },
     });
   }
+
+  /**
+   * Update social media links for an affiliate
+   */
+  async updateSocialMedia(tenantId: string, id: string, socialMedia: {
+    facebook?: string;
+    twitter?: string;
+    instagram?: string;
+    linkedin?: string;
+    youtube?: string;
+    tiktok?: string;
+  }) {
+    await this.findOne(tenantId, id);
+
+    const affiliate = await this.prisma.affiliate.findUnique({ where: { id } });
+    const metadata = affiliate?.metadata as Record<string, any> || {};
+    metadata.socialMedia = socialMedia;
+
+    return this.prisma.affiliate.update({
+      where: { id },
+      data: { metadata },
+      select: { id: true, metadata: true },
+    });
+  }
+
+  /**
+   * Get earnings summary by currency for an affiliate
+   */
+  async getEarnings(tenantId: string, id: string, period: string, startDate?: string, endDate?: string) {
+    await this.findOne(tenantId, id);
+
+    const commissions = await this.prisma.commission.groupBy({
+      by: ['currency'],
+      where: { affiliateId: id, tenantId },
+      _sum: { commissionAmount: true, grossRevenue: true },
+    });
+
+    return {
+      period,
+      currencies: commissions.map(c => ({
+        currency: c.currency,
+        earnings: c._sum.commissionAmount || 0,
+        totalRevenue: c._sum.grossRevenue || 0,
+      })),
+    };
+  }
 }

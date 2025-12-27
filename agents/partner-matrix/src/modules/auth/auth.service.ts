@@ -7,13 +7,42 @@ import { Affiliate, AffiliateStatus, AffiliateType } from '@prisma/client';
 import { nanoid } from 'nanoid';
 
 export interface RegisterInput {
-  email: string;
+  // Step 1: Account Information
+  username: string;
   password: string;
-  companyName: string;
-  contactPhone?: string;
-  website?: string;
+  currency: string;
+
+  // Step 2: Personal Information
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phoneCode: string;
+  phone: string;
+  email: string;
+
+  // Step 3: Additional Contact (Optional)
+  otherContactType?: string;
+  otherContactCode?: string;
+  otherContact?: string;
   referralCode?: string;
+
+  // Legacy fields (optional for backward compatibility)
+  companyName?: string;
+  website?: string;
+
   tenantId: string;  // Required for tenant-scoped registration
+}
+
+export interface ForgotPasswordInput {
+  username: string;
+  email: string;
+  tenantId: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  newPassword: string;
+  tenantId: string;
 }
 
 export interface RegisterResponse {
@@ -84,6 +113,37 @@ export class AuthService {
     return affiliate;
   }
 
+  /**
+   * Validate affiliate by username (NEW - BREAKING CHANGE from email)
+   */
+  async validateAffiliateByUsername(username: string, password: string, tenantId: string): Promise<Affiliate | null> {
+    // Find affiliate by username AND tenant (case-insensitive username)
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: {
+        tenantId,
+        username: { equals: username, mode: 'insensitive' },
+      },
+    });
+
+    if (!affiliate || !affiliate.passwordHash) {
+      this.logger.warn(`Login failed: affiliate not found for username ${username} in tenant ${tenantId}`);
+      return null;
+    }
+
+    const isValid = await bcrypt.compare(password, affiliate.passwordHash);
+    if (!isValid) {
+      this.logger.warn(`Login failed: invalid password for username ${username} in tenant ${tenantId}`);
+      return null;
+    }
+
+    if (affiliate.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Account is not active. Please contact support.');
+    }
+
+    this.logger.log(`Affiliate ${affiliate.id} validated successfully via username for tenant ${tenantId}`);
+    return affiliate;
+  }
+
   async login(affiliate: Affiliate, password: string): Promise<LoginResponse> {
     const tenantId = affiliate.tenantId || 'default';
     try {
@@ -97,7 +157,7 @@ export class AuthService {
         affiliate: {
           id: affiliate.id,
           code: affiliate.code,
-          companyName: affiliate.companyName,
+          companyName: affiliate.companyName ?? '',
           type: affiliate.type,
           status: affiliate.status,
           tenantId: affiliate.tenantId,
@@ -129,7 +189,7 @@ export class AuthService {
             affiliate: {
               id: affiliate.id,
               code: affiliate.code,
-              companyName: affiliate.companyName,
+              companyName: affiliate.companyName ?? '',
               type: affiliate.type,
               status: affiliate.status,
               tenantId: affiliate.tenantId,
@@ -241,26 +301,78 @@ export class AuthService {
   }
 
   async register(input: RegisterInput): Promise<RegisterResponse> {
-    const { email, password, companyName, contactPhone, website, referralCode, tenantId } = input;
+    const {
+      // Step 1: Account Information
+      username,
+      password,
+      currency,
+      // Step 2: Personal Information
+      firstName,
+      lastName,
+      dateOfBirth,
+      phoneCode,
+      phone,
+      email,
+      // Step 3: Additional Contact (Optional)
+      otherContactType,
+      otherContactCode,
+      otherContact,
+      referralCode,
+      // Legacy fields
+      companyName,
+      website,
+      tenantId,
+    } = input;
 
     // Tenant is required for registration
     if (!tenantId) {
       throw new BadRequestException('Tenant context required for registration');
     }
 
+    // Validate age (must be 18+)
+    const birthDate = new Date(dateOfBirth);
+    const today = new Date();
+    const age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    if (age < 18 || (age === 18 && monthDiff < 0)) {
+      throw new BadRequestException({
+        success: false,
+        error: 'AGE_RESTRICTION',
+        message: 'You must be at least 18 years old to register.',
+        details: [{ field: 'dateOfBirth', issue: 'Age must be 18 or older' }],
+      });
+    }
+
+    // Check username uniqueness within tenant (case-insensitive)
+    const existingByUsername = await this.prisma.affiliate.findFirst({
+      where: {
+        tenantId,
+        username: { equals: username, mode: 'insensitive' },
+      },
+    });
+
+    if (existingByUsername) {
+      throw new ConflictException({
+        success: false,
+        error: 'USERNAME_EXISTS',
+        message: 'This username is already taken.',
+        details: [{ field: 'username', issue: `Username ${username} is already registered` }],
+      });
+    }
+
     // Check email uniqueness within tenant (case-insensitive)
-    const existingAffiliate = await this.prisma.affiliate.findFirst({
+    const existingByEmail = await this.prisma.affiliate.findFirst({
       where: {
         tenantId,
         contactEmail: { equals: email, mode: 'insensitive' },
       },
     });
 
-    if (existingAffiliate) {
+    if (existingByEmail) {
       throw new ConflictException({
         success: false,
         error: 'EMAIL_EXISTS',
-        message: 'An account with this email already exists in this tenant.',
+        message: 'An account with this email already exists.',
         details: [{ field: 'email', issue: `Email ${email} is already registered` }],
       });
     }
@@ -279,7 +391,7 @@ export class AuthService {
         throw new NotFoundException({
           success: false,
           error: 'INVALID_REFERRAL_CODE',
-          message: 'The referral code provided does not exist in this tenant.',
+          message: 'The referral code provided does not exist.',
           details: [{ field: 'referralCode', issue: `Code ${referralCode} not found` }],
         });
       }
@@ -303,13 +415,15 @@ export class AuthService {
       await this.authServiceClient.syncUser({
         id: affiliateId,
         email: email.toLowerCase(),
-        username: email.toLowerCase(),
+        username: username.toLowerCase(), // Use username now
         passwordHash,
         type: 'affiliate',
         status: 'active',
-        tenantId,  // Use provided tenantId
+        tenantId,
         metadata: {
           affiliateCode,
+          firstName,
+          lastName,
           companyName,
         },
       });
@@ -319,24 +433,39 @@ export class AuthService {
       throw new BadRequestException('Registration failed. Please try again.');
     }
 
+    // Combine phone code and phone number for storage
+    const fullPhone = `${phoneCode}${phone}`;
+
     // Create affiliate record in partner-matrix with tenantId
     const affiliate = await this.prisma.affiliate.create({
       data: {
         id: affiliateId,
-        tenantId,  // Bind to tenant
+        tenantId,
         code: affiliateCode,
         type: AffiliateType.AFFILIATE,
         ...(parentAffiliate && { parent: { connect: { id: parentAffiliate.id } } }),
-        companyName,
+        // New registration fields
+        username: username.toLowerCase(),
+        firstName,
+        lastName,
+        dateOfBirth: birthDate,
+        phoneCode,
+        // Legacy fields mapping
+        companyName: companyName || `${firstName} ${lastName}`,
         contactEmail: email.toLowerCase(),
-        contactPhone: contactPhone || null,
+        contactPhone: fullPhone,
         website: website || null,
+        // Additional contact
+        otherContactType: otherContactType || null,
+        otherContactCode: otherContactCode || null,
+        otherContact: otherContact || null,
+        // Status & settings
         status: AffiliateStatus.ACTIVE,
         tierLevel: 1,
         kycStatus: 'PENDING',
         passwordHash,
         apiKey,
-        defaultCurrency: 'USD',
+        defaultCurrency: currency,
         timezone: 'UTC',
         language: 'en',
         metadata: {},
@@ -351,11 +480,18 @@ export class AuthService {
         entityType: 'AFFILIATE',
         entityId: affiliate.id,
         action: 'REGISTER',
-        newState: { email, companyName, referralCode: referralCode || null, tenantId },
+        newState: {
+          username,
+          email,
+          firstName,
+          lastName,
+          referralCode: referralCode || null,
+          tenantId,
+        },
       },
     });
 
-    this.logger.log(`New affiliate registered: ${affiliate.code} (${email}) in tenant ${tenantId}`);
+    this.logger.log(`New affiliate registered: ${affiliate.code} (${username}) in tenant ${tenantId}`);
 
     return {
       success: true,
@@ -364,7 +500,7 @@ export class AuthService {
         affiliateId: affiliate.id,
         code: affiliate.code,
         email: affiliate.contactEmail,
-        companyName: affiliate.companyName,
+        companyName: affiliate.companyName || `${firstName} ${lastName}`,
         status: affiliate.status,
         createdAt: affiliate.createdAt,
       },
@@ -401,5 +537,142 @@ export class AuthService {
     return `${prefix}${Date.now().toString(36).toUpperCase()}`;
   }
 
+  /**
+   * Initiate forgot password flow
+   * Validates username and email match, then generates reset token
+   */
+  async forgotPassword(input: ForgotPasswordInput): Promise<{ success: boolean; message: string }> {
+    const { username, email, tenantId } = input;
+
+    if (!tenantId) {
+      throw new BadRequestException('Tenant context required');
+    }
+
+    // Find affiliate by username AND email AND tenant
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: {
+        tenantId,
+        username: { equals: username, mode: 'insensitive' },
+        contactEmail: { equals: email, mode: 'insensitive' },
+      },
+    });
+
+    if (!affiliate) {
+      // For security, don't reveal if account exists or not
+      this.logger.warn(`Forgot password: no match for username ${username} / email ${email} in tenant ${tenantId}`);
+      return {
+        success: true,
+        message: 'If an account with this username and email exists, you will receive a password reset link.',
+      };
+    }
+
+    // Generate reset token
+    const resetToken = nanoid(32);
+    const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiry
+
+    // Store token in database
+    await this.prisma.affiliate.update({
+      where: { id: affiliate.id },
+      data: {
+        passwordResetToken: resetToken,
+        passwordResetExpires: resetExpires,
+      },
+    });
+
+    // TODO: Send email with reset link
+    // await this.emailService.sendPasswordResetEmail(email, resetToken);
+    this.logger.log(`Password reset token generated for affiliate ${affiliate.id} (${username})`);
+
+    // Log the action
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        entityType: 'AFFILIATE',
+        entityId: affiliate.id,
+        action: 'PASSWORD_RESET_REQUESTED',
+        newState: { username, email },
+      },
+    });
+
+    return {
+      success: true,
+      message: 'If an account with this username and email exists, you will receive a password reset link.',
+    };
+  }
+
+  /**
+   * Reset password using token
+   */
+  async resetPassword(input: ResetPasswordInput): Promise<{ success: boolean; message: string }> {
+    const { token, newPassword, tenantId } = input;
+
+    if (!tenantId) {
+      throw new BadRequestException('Tenant context required');
+    }
+
+    // Find affiliate by reset token and tenant
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: {
+        tenantId,
+        passwordResetToken: token,
+        passwordResetExpires: { gt: new Date() }, // Token must not be expired
+      },
+    });
+
+    if (!affiliate) {
+      throw new BadRequestException({
+        success: false,
+        error: 'INVALID_TOKEN',
+        message: 'Invalid or expired password reset token.',
+      });
+    }
+
+    // Hash new password
+    const saltRounds = 12;
+    const passwordHash = await bcrypt.hash(newPassword, saltRounds);
+
+    // Update password and clear reset token
+    await this.prisma.affiliate.update({
+      where: { id: affiliate.id },
+      data: {
+        passwordHash,
+        passwordResetToken: null,
+        passwordResetExpires: null,
+      },
+    });
+
+    // Sync password to auth-service
+    try {
+      await this.authServiceClient.syncUser({
+        id: affiliate.id,
+        email: affiliate.contactEmail,
+        username: affiliate.username || affiliate.contactEmail,
+        passwordHash,
+        type: 'affiliate',
+        status: affiliate.status.toLowerCase(),
+        tenantId,
+      });
+    } catch (error) {
+      this.logger.error(`Failed to sync new password to auth-service: ${error.message}`);
+    }
+
+    // Log the action
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        entityType: 'AFFILIATE',
+        entityId: affiliate.id,
+        action: 'PASSWORD_RESET_COMPLETED',
+        newState: { username: affiliate.username },
+      },
+    });
+
+    this.logger.log(`Password reset completed for affiliate ${affiliate.id}`);
+
+    return {
+      success: true,
+      message: 'Password has been reset successfully. You can now login with your new password.',
+    };
+  }
 }
 

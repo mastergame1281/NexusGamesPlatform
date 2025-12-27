@@ -3,6 +3,7 @@ import { MarketingService } from './marketing.service';
 import { BannerService } from './banner.service';
 import { LandingPageService } from './landing-page.service';
 import { LinkGeneratorService } from './link-generator.service';
+import { AffiliateLinkService } from './affiliate-link.service';
 import { MarketingController } from './marketing.controller';
 
 @Module({
@@ -12,6 +13,7 @@ import { MarketingController } from './marketing.controller';
     BannerService,
     LandingPageService,
     LinkGeneratorService,
+    AffiliateLinkService,
   ],
   exports: [MarketingService],
 })

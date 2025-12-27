@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -220,5 +220,54 @@ export class KycService {
         rejected: (affiliate.metadata as any)?.kycRejection,
       },
     };
+  }
+
+  /**
+   * Submit address verification for an affiliate within a tenant
+   */
+  async submitAddressVerification(tenantId: string, affiliateId: string, data: {
+    documentType: string;
+    address: string;
+    city: string;
+    state: string;
+    country: string;
+    postalCode: string;
+  }) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    const metadata = affiliate.metadata as Record<string, any> || {};
+    metadata.addressVerification = {
+      status: 'pending',
+      documentType: data.documentType,
+      address: data.address,
+      city: data.city,
+      state: data.state,
+      country: data.country,
+      postalCode: data.postalCode,
+      submittedAt: new Date(),
+    };
+
+    await this.prisma.affiliate.update({
+      where: { id: affiliateId },
+      data: { metadata },
+    });
+
+    return { status: 'pending', submittedAt: new Date(), message: 'Address verification submitted successfully' };
+  }
+
+  /**
+   * Get address verification status for an affiliate within a tenant
+   */
+  async getAddressVerificationStatus(tenantId: string, affiliateId: string) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    const metadata = affiliate.metadata as Record<string, any> || {};
+    return metadata.addressVerification || { status: 'not_started' };
   }
 }
