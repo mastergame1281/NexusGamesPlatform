@@ -67,6 +67,22 @@ enum PaymentMethod {
   WIRE
 }
 
+enum BankAccountType {
+  PERSONAL
+  BUSINESS
+}
+
+enum BankAccountStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+}
+
+enum AffiliateLinkStatus {
+  ACTIVE
+  INACTIVE
+}
+
 model Affiliate {
   id              String          @id @default(uuid())
   tenantId        String          @map("tenant_id")  // Tenant isolation
@@ -114,6 +130,8 @@ model Affiliate {
   messages        Message[]
   notifications   Notification[]
   postbackLogs    PostbackLog[]   @relation("PostbackLogs")
+  bankAccounts    BankAccount[]
+  affiliateLinks  AffiliateLink[]
 
   @@unique([tenantId, code])  // Unique affiliate code per tenant
   @@index([tenantId])
@@ -652,6 +670,130 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+// Security Event Types for dedicated security audit logging
+enum SecurityEventType {
+  // Authentication Security
+  AUTHENTICATION_FAILURE
+  BRUTE_FORCE_DETECTED
+  SUSPICIOUS_LOGIN
+  SESSION_HIJACK_ATTEMPT
+  INVALID_TOKEN
+  TOKEN_REUSE_ATTEMPT
+
+  // Access Control
+  UNAUTHORIZED_ACCESS
+  PRIVILEGE_ESCALATION_ATTEMPT
+  CROSS_TENANT_ACCESS_ATTEMPT
+  FORBIDDEN_RESOURCE_ACCESS
+
+  // API Security
+  API_KEY_ABUSE
+  RATE_LIMIT_EXCEEDED
+  INVALID_API_REQUEST
+  API_INJECTION_ATTEMPT
+
+  // Data Security
+  SENSITIVE_DATA_ACCESS
+  DATA_EXFILTRATION_ATTEMPT
+  BULK_DATA_EXPORT
+  PII_ACCESS
+
+  // Fraud & Abuse
+  FRAUD_ATTEMPT
+  CLICK_FRAUD_DETECTED
+  COMMISSION_MANIPULATION
+  FAKE_CONVERSION
+
+  // System Security
+  CONFIGURATION_TAMPERING
+  SQL_INJECTION_ATTEMPT
+  XSS_ATTEMPT
+  MALICIOUS_PAYLOAD
+
+  // Account Security
+  ACCOUNT_TAKEOVER_ATTEMPT
+  PASSWORD_SPRAY_DETECTED
+  CREDENTIAL_STUFFING
+  SUSPICIOUS_ACTIVITY
+}
+
+enum ThreatLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RemediationStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+  FALSE_POSITIVE
+}
+
+model SecurityAuditLog {
+  id              String            @id @default(uuid())
+  tenantId        String            @map("tenant_id")  // Tenant isolation
+
+  eventType       SecurityEventType @map("event_type")
+  threatLevel     ThreatLevel       @default(LOW) @map("threat_level")
+
+  // Actor information
+  userId          String?           @map("user_id")
+  affiliateId     String?           @map("affiliate_id")
+  actorType       String?           @map("actor_type")  // admin, affiliate, api, system
+
+  // Target information
+  targetResource  String?           @map("target_resource")  // e.g., /api/affiliates/123
+  targetEntityType String?          @map("target_entity_type")
+  targetEntityId  String?           @map("target_entity_id")
+
+  // Request context
+  ipAddress       String?           @map("ip_address")
+  userAgent       String?           @map("user_agent")
+  country         String?
+  city            String?
+  requestId       String?           @map("request_id")
+  sessionId       String?           @map("session_id")
+
+  // Security details
+  attackSignature String?           @map("attack_signature")  // Pattern or signature of attack
+  failedAttempts  Int               @default(1) @map("failed_attempts")
+  isBlocked       Boolean           @default(false) @map("is_blocked")
+  blockDuration   Int?              @map("block_duration")  // Minutes
+
+  // Evidence
+  rawPayload      String?           @map("raw_payload")      // Sanitized malicious payload
+  headers         Json?                                       // Relevant request headers
+  metadata        Json?                                       // Additional context
+
+  // Resolution
+  remediationStatus RemediationStatus @default(PENDING) @map("remediation_status")
+  resolvedBy      String?           @map("resolved_by")
+  resolvedAt      DateTime?         @map("resolved_at")
+  resolution      String?                                     // Description of resolution
+
+  // Description
+  description     String?
+  serviceName     String?           @map("service_name")  // Source service
+
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([tenantId, eventType])
+  @@index([tenantId, threatLevel])
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([affiliateId, createdAt])
+  @@index([ipAddress, createdAt])
+  @@index([eventType, threatLevel])
+  @@index([isBlocked])
+  @@index([remediationStatus])
+  @@map("security_audit_logs")
+}
+
 model PlayerActivity {
   id          String   @id @default(uuid())
   tenantId    String   @map("tenant_id")  // Tenant isolation
@@ -699,4 +841,62 @@ model PostbackLog {
   @@index([affiliateId, event])
   @@index([status, createdAt])
   @@map("postback_logs")
+}
+
+model BankAccount {
+  id                    String            @id @default(uuid())
+  tenantId              String            @map("tenant_id")
+
+  affiliateId           String            @map("affiliate_id")
+  affiliate             Affiliate         @relation(fields: [affiliateId], references: [id])
+
+  bankType              BankAccountType   @map("bank_type")
+  bankName              String            @map("bank_name")
+  branch                String
+  holderName            String            @map("holder_name")
+  cardNumberEncrypted   String            @map("card_number_encrypted")
+  cardNumberLast4       String            @map("card_number_last4")
+  swiftCode             String?           @map("swift_code")
+
+  isPrimary             Boolean           @default(false) @map("is_primary")
+  status                BankAccountStatus @default(PENDING)
+
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+  deletedAt             DateTime?         @map("deleted_at")
+
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
+  @@index([affiliateId])
+  @@map("bank_accounts")
+}
+
+model AffiliateLink {
+  id                String              @id @default(uuid())
+  tenantId          String              @map("tenant_id")
+
+  affiliateId       String              @map("affiliate_id")
+  affiliate         Affiliate           @relation(fields: [affiliateId], references: [id])
+
+  domain            String
+  keywords          String
+  landingPage       String              @map("landing_page")
+  color             String?
+  currencies        Json                @default("[]")
+  trackingUrl       String              @map("tracking_url")
+
+  status            AffiliateLinkStatus @default(ACTIVE)
+
+  clicks            Int                 @default(0)
+  conversions       Int                 @default(0)
+
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  @@unique([affiliateId, keywords])
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
+  @@index([affiliateId])
+  @@index([status])
+  @@map("affiliate_links")
 }
