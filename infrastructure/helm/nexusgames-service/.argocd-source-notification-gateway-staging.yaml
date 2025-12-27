@@ -4,6 +4,11 @@ helm:
   values: |
     replicaCount: 1
 
+    image:
+      repository: nexusgamesstagingacr.azurecr.io/notification-gateway
+      tag: staging-latest
+      pullPolicy: Always
+
     service:
       port: 3007
       targetPort: 3007
