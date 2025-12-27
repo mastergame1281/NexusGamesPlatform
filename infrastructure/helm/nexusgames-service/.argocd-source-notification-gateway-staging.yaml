@@ -24,3 +24,6 @@ helm:
   - name: resources.requests.memory
     value: "128Mi"
     forcestring: true
+  - name: env[2].value
+    value: "3007"
+    forcestring: true
