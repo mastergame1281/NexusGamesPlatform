@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { HttpService } from '@nestjs/axios';
+import { firstValueFrom, timeout, catchError, of } from 'rxjs';
 import { TenantPaymentProvider, TenantProviderStatus, TenantProviderWithConfig } from '../entities/tenant-provider.entity';
 import { PaymentProvider, ProviderStatus } from '../entities/provider.entity';
 import { EncryptionService } from '@common/services/encryption.service';
@@ -16,6 +18,7 @@ export class TenantProviderService {
     @InjectRepository(PaymentProvider)
     private readonly providerRepo: Repository<PaymentProvider>,
     private readonly encryptionService: EncryptionService,
+    private readonly httpService: HttpService,
   ) {}
 
   /**
@@ -113,6 +116,20 @@ export class TenantProviderService {
       throw new ConflictException('Provider already configured for this tenant');
     }
 
+    // VALIDATE CREDENTIALS BEFORE SAVING (for Pay2Local)
+    if (provider.code === 'pay2local' && config.credentials) {
+      const validation = await this.validatePay2LocalCredentials(
+        config.credentials as any,
+      );
+
+      if (!validation.valid) {
+        throw new BadRequestException({
+          error: 'CREDENTIAL_VALIDATION_FAILED',
+          details: validation.error,
+        });
+      }
+    }
+
     // Encrypt credentials if provided
     let encryptedCredentials: Record<string, string> | null = null;
     if (config.credentials && Object.keys(config.credentials).length > 0) {
@@ -181,6 +198,20 @@ export class TenantProviderService {
 
     // Handle credential updates
     if (updates.credentials && Object.keys(updates.credentials).length > 0) {
+      // VALIDATE CREDENTIALS BEFORE SAVING (for Pay2Local)
+      if (tenantProvider.provider.code === 'pay2local') {
+        const validation = await this.validatePay2LocalCredentials(
+          updates.credentials as any,
+        );
+
+        if (!validation.valid) {
+          throw new BadRequestException({
+            error: 'CREDENTIAL_VALIDATION_FAILED',
+            details: validation.error,
+          });
+        }
+      }
+
       tenantProvider.credentials = this.encryptCredentials(updates.credentials);
       if (tenantProvider.status === TenantProviderStatus.PENDING_SETUP) {
         tenantProvider.status = TenantProviderStatus.ACTIVE;
@@ -345,6 +376,56 @@ export class TenantProviderService {
    */
   getMergedConfig(tenantProvider: TenantPaymentProvider): TenantProviderWithConfig {
     return this.mergeProviderConfig(tenantProvider);
+  }
+
+  /**
+   * Validate Pay2Local credentials by testing authentication
+   */
+  async validatePay2LocalCredentials(credentials: {
+    accessKey: string;
+    publicKey: string;
+    baseUrl: string;
+    redirectUrl: string;
+  }): Promise<{ valid: boolean; error?: string }> {
+    try {
+      // Make a test API call to verify credentials
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-Authorization-Access': credentials.accessKey,
+        'X-Authorization-Public': credentials.publicKey,
+      };
+
+      // Try to check status with a dummy request ID (should authenticate but fail gracefully)
+      const response = await firstValueFrom(
+        this.httpService
+          .post(
+            `${credentials.baseUrl}/payment/status`,
+            { request_id: 'validation-test' },
+            { headers },
+          )
+          .pipe(
+            timeout(10000),
+            catchError((error) => {
+              // Authentication errors will have 401/403 status
+              if (error.response?.status === 401 || error.response?.status === 403) {
+                throw new Error('Authentication failed');
+              }
+              // Other errors (404, 400 for dummy request) are acceptable
+              // They indicate the credentials authenticated successfully
+              return of({ data: { status: 'validated' } });
+            }),
+          ),
+      );
+
+      this.logger.log('Pay2Local credentials validated successfully');
+      return { valid: true };
+    } catch (error) {
+      this.logger.error(`Pay2Local credential validation failed: ${error.message}`);
+      return {
+        valid: false,
+        error: `Invalid access key or public key. Please check your Pay2Local merchant dashboard.`,
+      };
+    }
   }
 
   /**
