@@ -107,7 +107,12 @@ kong:
             - /auth
           methods:
             - POST
-          strip_path: true
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/auth/admin/login
 
         - name: admin-auth-api
           service: auth-service
