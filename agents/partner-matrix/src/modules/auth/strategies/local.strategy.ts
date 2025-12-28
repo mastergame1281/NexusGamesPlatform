@@ -8,22 +8,22 @@ import { AuthService } from '../auth.service';
 export class LocalStrategy extends PassportStrategy(Strategy) {
   constructor(private authService: AuthService) {
     super({
-      usernameField: 'email',
+      usernameField: 'username', // BREAKING CHANGE: Changed from 'email' to 'username'
       passwordField: 'password',
       passReqToCallback: true,
     });
   }
 
-  async validate(req: Request, email: string, password: string) {
+  async validate(req: Request, username: string, password: string) {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID required in X-Tenant-ID header');
     }
 
-    const affiliate = await this.authService.validateAffiliate(email, password, tenantId);
+    const affiliate = await this.authService.validateAffiliateByUsername(username, password, tenantId);
 
     if (!affiliate) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('Invalid username or password');
     }
 
     return affiliate;

@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { HttpService } from '@nestjs/axios';
+import { of } from 'rxjs';
 import { TenantProviderService } from './tenant-provider.service';
 import { TenantPaymentProvider, TenantProviderStatus } from '../entities/tenant-provider.entity';
 import { PaymentProvider, ProviderStatus, ProviderType } from '../entities/provider.entity';
@@ -18,6 +20,7 @@ import { BadRequestException, NotFoundException, ConflictException } from '@nest
  */
 describe('TenantProviderService - Tenant Isolation', () => {
   let service: TenantProviderService;
+  let module: TestingModule;
   let tenantProviderRepo: jest.Mocked<Repository<TenantPaymentProvider>>;
   let providerRepo: jest.Mocked<Repository<PaymentProvider>>;
   let encryptionService: jest.Mocked<EncryptionService>;
@@ -128,7 +131,7 @@ describe('TenantProviderService - Tenant Isolation', () => {
   beforeEach(async () => {
     const mockQueryBuilder = createMockQueryBuilder();
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         TenantProviderService,
         {
@@ -153,6 +156,13 @@ describe('TenantProviderService - Tenant Isolation', () => {
           useValue: {
             encrypt: jest.fn((val) => `encrypted:${val}`),
             decrypt: jest.fn((val) => val.replace('encrypted:', '')),
+          },
+        },
+        {
+          provide: HttpService,
+          useValue: {
+            post: jest.fn(() => of({ data: { status: 'validated' } })),
+            get: jest.fn(),
           },
         },
       ],
@@ -502,6 +512,42 @@ describe('TenantProviderService - Tenant Isolation', () => {
 
       await expect(service.removeProvider(TENANT_B, PROVIDER_ID))
         .rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('Pay2Local Credential Validation', () => {
+    it('should return valid true when credentials authenticate successfully', async () => {
+      const credentials = {
+        accessKey: 'test-key',
+        publicKey: 'test-public',
+        baseUrl: 'https://api.pay2local.com',
+        redirectUrl: 'https://callback.com',
+      };
+
+      const result = await service.validatePay2LocalCredentials(credentials);
+
+      expect(result.valid).toBe(true);
+      expect(result.error).toBeUndefined();
+    });
+
+    it('should return valid false when credentials fail authentication', async () => {
+      const credentials = {
+        accessKey: 'bad-key',
+        publicKey: 'bad-public',
+        baseUrl: 'https://api.pay2local.com',
+        redirectUrl: 'https://callback.com',
+      };
+
+      // Mock HTTP service to simulate authentication failure
+      const httpService = module.get<HttpService>(HttpService);
+      jest.spyOn(httpService, 'post').mockImplementationOnce(() => {
+        throw { response: { status: 401, data: { message: 'Unauthorized' } } };
+      });
+
+      const result = await service.validatePay2LocalCredentials(credentials);
+
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Invalid');
     });
   });
 });

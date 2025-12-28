@@ -93,6 +93,13 @@ kong:
           read_timeout: 30000
           write_timeout: 30000
 
+        - name: analytics-platform
+          url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:3000
+          retries: 3
+          connect_timeout: 5000
+          read_timeout: 30000
+          write_timeout: 30000
+
       routes:
         - name: admin-auth-login
           service: auth-service
@@ -100,7 +107,12 @@ kong:
             - /auth
           methods:
             - POST
-          strip_path: true
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/auth/admin/login
 
         - name: admin-auth-api
           service: auth-service
@@ -169,26 +181,55 @@ kong:
         - name: admin-bonus-templates
           service: bonus-engine
           paths:
-            - /bonus-templates(/.*)?
+            - /bonus/templates(/.*)?
           methods:
             - GET
             - POST
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
           plugins:
             - name: request-transformer
               config:
                 replace:
                   uri: /api/v1/bonus/templates$(uri_captures[1])
 
-        # Specific bonus routes (loyalty, gamification) are handled by player routes below
-        # This catches general bonus admin operations - EXCLUDING player-specific paths
+        # CRITICAL: Specific routes MUST come before generic routes in Kong
+        # Player loyalty routes - handle /bonus/loyalty/* paths
+        # regex_priority=10 ensures this matches BEFORE player-bonuses (priority=0)
+        - name: player-loyalty
+          service: bonus-engine
+          paths:
+            - /bonus/loyalty/(.*)
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/loyalty/$(uri_captures[1])
+
+        # Player gamification routes - handle /bonus/gamification/* paths
+        # regex_priority=10 ensures this matches BEFORE player-bonuses (priority=0)
+        - name: player-gamification
+          service: bonus-engine
+          paths:
+            - /bonus/gamification/.*
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          regex_priority: 10
+
+        # Admin bonus API - catches general bonus operations (NOT loyalty/gamification)
         - name: admin-bonus-api
           service: bonus-engine
           paths:
             - /bonus$
-            - /bonus/templates/.*
             - /bonus/available.*
             - /bonus/claim.*
           methods:
@@ -197,11 +238,17 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus
 
         - name: admin-payment-methods
           service: money-matrix
           paths:
-            - /money/api/v1/payment-methods(/.*)?
+            - /money/api/v1/payments/methods(/.*)?
           methods:
             - GET
             - POST
@@ -212,7 +259,21 @@ kong:
             - name: request-transformer
               config:
                 replace:
-                  uri: /api/v1/payments/methods
+                  uri: /api/v1/payments/methods$(uri_captures[1])
+
+        - name: admin-analytics
+          service: analytics-platform
+          paths:
+            - /analytics(/.*)?
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/analytics$(uri_captures[1])
 
         - name: admin-money-payments
           service: money-matrix
@@ -301,6 +362,19 @@ kong:
                 replace:
                   uri: /api/v1/approval-rules$(uri_captures[1])
 
+        - name: admin-money-reports
+          service: money-matrix
+          paths:
+            - /money/reports(/.*)?
+          methods:
+            - GET
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/reports$(uri_captures[1])
+
         - name: admin-partners
           service: partner-matrix
           paths:
@@ -331,6 +405,22 @@ kong:
           methods:
             - GET
           strip_path: false
+
+        - name: admin-partner-fraud
+          service: partner-matrix
+          paths:
+            - /partner/admin/fraud(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /admin/fraud$(uri_captures[1])
 
         # Admin tenants routes - routes to white-label-engine before general admin route
         - name: admin-api-tenants
@@ -554,13 +644,19 @@ kong:
         - name: admin-campaigns
           service: bonus-engine
           paths:
-            - /campaigns(/.*)?
+            - /bonus/campaigns(/.*)?
           methods:
             - GET
             - POST
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/campaigns$(uri_captures[1])
 
         - name: player-auth-login
           service: auth-service
@@ -707,30 +803,6 @@ kong:
                 replace:
                   uri: /$(uri_captures[1])
 
-        # More specific routes must come first!
-        - name: player-loyalty
-          service: bonus-engine
-          paths:
-            - /bonus/loyalty/(.*)
-          methods:
-            - GET
-            - POST
-          strip_path: false
-          plugins:
-            - name: request-transformer
-              config:
-                replace:
-                  uri: /api/v1/loyalty/$(uri_captures[1])
-
-        - name: player-gamification
-          service: bonus-engine
-          paths:
-            - /bonus/gamification/.*
-          methods:
-            - GET
-            - POST
-          strip_path: false
-
         - name: player-bonuses
           service: bonus-engine
           paths:
@@ -741,6 +813,11 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus$(uri_captures[1])
 
         - name: player-notifications
           service: bonus-engine

@@ -80,7 +80,7 @@ export class TransactionService {
     type?: string;
     status?: string;
     playerId?: string;
-  }) {
+  }, tenantId?: string) {
     const page = query.page || 0;
     const limit = query.limit || 20;
 
@@ -104,7 +104,13 @@ export class TransactionService {
       }
       // Use query builder only for wallet filter
       const qb = this.transactionRepo.createQueryBuilder('t')
+        .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+        .innerJoin('players', 'p', 'w.player_id = p.id')
         .where('t.wallet_id IN (:...walletIds)', { walletIds });
+
+      if (tenantId) {
+        qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+      }
 
       if (query.type) {
         qb.andWhere('t.type = :type', { type: query.type });
@@ -129,7 +135,13 @@ export class TransactionService {
     }
 
     // Use simple find for queries without playerId filter
-    const qb = this.transactionRepo.createQueryBuilder('t');
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id');
+
+    if (tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+    }
 
     if (query.type) {
       qb.andWhere('t.type = :type', { type: query.type });

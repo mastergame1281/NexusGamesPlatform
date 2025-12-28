@@ -18,6 +18,7 @@ import { NotificationModule } from './modules/notification/notification.module';
 import { HealthModule } from './modules/health/health.module';
 import { AbusePreventionModule } from './modules/abuse-prevention/abuse-prevention.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { SecurityAuditModule } from './modules/security-audit/security-audit.module';
 
 // Auth
 import { AuthServiceClient } from './clients/auth-service.client';
@@ -44,6 +45,7 @@ import { NotificationTemplate } from './modules/notification/entities/notificati
 import { WageringTransaction } from './modules/wagering/entities/wagering-transaction.entity';
 import { AbuseFlag } from './modules/abuse-prevention/entities/abuse-flag.entity';
 import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
+import { SecurityAuditLog } from './modules/security-audit/entities/security-audit-log.entity';
 
 @Module({
   imports: [
@@ -79,6 +81,7 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
           WageringTransaction,
           AbuseFlag,
           BonusAuditLog,
+          SecurityAuditLog,
         ],
         synchronize: config.get('NODE_ENV') !== 'production',
         logging: config.get('NODE_ENV') === 'development',
@@ -114,6 +117,7 @@ import { BonusAuditLog } from './modules/audit/entities/audit-log.entity';
     LoyaltyModule,
     NotificationModule,
     AuditModule,
+    SecurityAuditModule,
   ],
   providers: [
     KafkaListener,

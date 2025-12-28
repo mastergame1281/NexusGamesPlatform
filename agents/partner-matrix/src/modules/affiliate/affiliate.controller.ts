@@ -9,13 +9,16 @@ import {
   UseGuards,
   Req,
   BadRequestException,
+  Delete,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AffiliateService } from './affiliate.service';
 import { KycService } from './kyc.service';
 import { HierarchyService } from './hierarchy.service';
+import { BankAccountService } from './bank-account.service';
 import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
+import { CreateBankAccountDto, UpdateBankAccountDto } from './dto/bank-account.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -39,6 +42,7 @@ export class AffiliateController {
     private readonly affiliateService: AffiliateService,
     private readonly kycService: KycService,
     private readonly hierarchyService: HierarchyService,
+    private readonly bankAccountService: BankAccountService,
   ) {}
 
   /**
@@ -235,5 +239,120 @@ export class AffiliateController {
   getNetworkStats(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const tenantId = this.getTenantId(req);
     return this.hierarchyService.getNetworkStats(tenantId, id);
+  }
+
+  // Bank Account endpoints
+  @Get(':id/bank-accounts')
+  @ApiOperation({ summary: 'Get bank accounts for affiliate' })
+  getBankAccounts(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('status') status?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.bankAccountService.findAll(tenantId, id, status);
+  }
+
+  @Post(':id/bank-accounts')
+  @ApiOperation({ summary: 'Add bank account' })
+  createBankAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: CreateBankAccountDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.bankAccountService.create(tenantId, id, dto);
+  }
+
+  @Patch(':id/bank-accounts/:accountId')
+  @ApiOperation({ summary: 'Update bank account' })
+  updateBankAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+    @Body() dto: UpdateBankAccountDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.bankAccountService.update(tenantId, id, accountId, dto);
+  }
+
+  @Delete(':id/bank-accounts/:accountId')
+  @ApiOperation({ summary: 'Delete bank account' })
+  deleteBankAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.bankAccountService.delete(tenantId, id, accountId);
+  }
+
+  @Post(':id/bank-accounts/:accountId/set-primary')
+  @ApiOperation({ summary: 'Set bank account as primary' })
+  setPrimaryBankAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.bankAccountService.setPrimary(tenantId, id, accountId);
+  }
+
+  // Address KYC Verification endpoints
+  @Post(':id/kyc/address/submit')
+  @ApiOperation({ summary: 'Submit address verification' })
+  submitAddressVerification(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() data: {
+      documentType: string;
+      address: string;
+      city: string;
+      state: string;
+      country: string;
+      postalCode: string;
+    },
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.kycService.submitAddressVerification(tenantId, id, data);
+  }
+
+  @Get(':id/kyc/address/status')
+  @ApiOperation({ summary: 'Get address verification status' })
+  getAddressVerificationStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.kycService.getAddressVerificationStatus(tenantId, id);
+  }
+
+  // Profile Enhancement endpoints
+  @Patch(':id/social-media')
+  @ApiOperation({ summary: 'Update social media links' })
+  updateSocialMedia(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() socialMedia: {
+      facebook?: string;
+      twitter?: string;
+      instagram?: string;
+      linkedin?: string;
+      youtube?: string;
+      tiktok?: string;
+    },
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.updateSocialMedia(tenantId, id, socialMedia);
+  }
+
+  @Get(':id/earnings')
+  @ApiOperation({ summary: 'Get earnings by currency' })
+  getEarnings(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('period') period?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.getEarnings(tenantId, id, period || 'thisMonth', startDate, endDate);
   }
 }

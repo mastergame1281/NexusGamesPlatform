@@ -141,13 +141,12 @@ spec:
                 #   cpu: "500m"
                 #   memory: "512Mi"
                 #   dbName: complianceengine
-                # DISABLED: ImagePullBackOff - images unavailable in registry
-                # - name: notification-gateway
-                #   syncWave: "4"
-                #   replicas: "2"
-                #   cpu: "250m"
-                #   memory: "256Mi"
-                #   dbName: notificationgateway
+                - name: notification-gateway
+                  syncWave: "4"
+                  replicas: "1"
+                  cpu: "200m"
+                  memory: "256Mi"
+                  dbName: notifications
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -168,6 +167,8 @@ spec:
         path: infrastructure/helm/nexusgames-service
         helm:
           releaseName: '{{name}}'
+          valueFiles:
+            - $values/infrastructure/helm/nexusgames-service/.argocd-source-{{name}}-{{env}}.yaml
           values: |
             replicaCount: {{envReplicas}}
 

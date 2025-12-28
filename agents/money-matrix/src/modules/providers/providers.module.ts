@@ -7,6 +7,7 @@ import { TenantPaymentProvider } from './entities/tenant-provider.entity';
 import { ProviderService } from './services/provider.service';
 import { PaymentMethodService } from './services/payment-method.service';
 import { TenantProviderService } from './services/tenant-provider.service';
+import { PaymentProviderFactory } from './services/payment-provider.factory';
 import { StripeProvider } from './integrations/stripe.provider';
 import { PayPalProvider } from './integrations/paypal.provider';
 import { CryptoProvider } from './integrations/crypto.provider';
@@ -29,6 +30,7 @@ import { EncryptionService } from '@common/services/encryption.service';
     ProviderService,
     PaymentMethodService,
     TenantProviderService,
+    PaymentProviderFactory,
     StripeProvider,
     PayPalProvider,
     CryptoProvider,
@@ -36,6 +38,6 @@ import { EncryptionService } from '@common/services/encryption.service';
     CircuitBreakerService,
     EncryptionService,
   ],
-  exports: [ProviderService, PaymentMethodService, TenantProviderService, Pay2LocalProvider],
+  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider],
 })
 export class ProvidersModule {}

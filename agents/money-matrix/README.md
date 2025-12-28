@@ -309,6 +309,36 @@ npm run test:watch
 | `FRAUD_SCORE_THRESHOLD` | Max allowed fraud score | `75` |
 | `MAX_TRANSACTIONS_PER_HOUR` | Velocity limit | `10` |
 | `KYC_VERIFICATION_REQUIRED` | Require KYC | `true` |
+| `ENCRYPTION_KEY` | AES-256 key for credential encryption | *required* |
+
+#### Removed Environment Variables (as of 2025-12-28)
+
+The following Pay2Local environment variables have been removed and are now stored per-tenant in the database:
+- ~~`PAY2LOCAL_ACCESS_KEY`~~ - Now stored per-tenant (encrypted)
+- ~~`PAY2LOCAL_PUBLIC_KEY`~~ - Now stored per-tenant (encrypted)
+- ~~`PAY2LOCAL_BASE_URL`~~ - Now stored per-tenant (encrypted)
+- ~~`PAY2LOCAL_REDIRECT_URL`~~ - Now stored per-tenant (encrypted)
+
+### Configuring Pay2Local Credentials
+
+Pay2Local credentials are now managed per-tenant through the Admin API:
+
+```bash
+# Enable Pay2Local for a tenant with credentials
+POST /money/api/v1/tenant-providers/{providerId}/enable
+Authorization: Bearer <admin-token>
+
+{
+  "credentials": {
+    "accessKey": "your-pay2local-access-key",
+    "publicKey": "your-pay2local-public-key",
+    "baseUrl": "https://api.pay2local.com/api/v1",
+    "redirectUrl": "https://api.nexusgames.xyz/money/api/v1/webhooks/pay2local"
+  }
+}
+```
+
+**Note:** Credentials are validated before being stored. Invalid credentials will be rejected with a `CREDENTIAL_VALIDATION_FAILED` error.
 
 ### Adding New Payment Providers
 

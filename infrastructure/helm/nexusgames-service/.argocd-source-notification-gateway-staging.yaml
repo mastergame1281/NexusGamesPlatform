@@ -1,0 +1,50 @@
+helm:
+  parameters:
+  - name: image.name
+    value: nexusgamesstagingacr.azurecr.io/notification-gateway
+    forcestring: true
+  - name: image.tag
+    value: staging-f7cd89d
+    forcestring: true
+  - name: service.port
+    value: "3007"
+    forcestring: true
+  - name: service.targetPort
+    value: "3007"
+    forcestring: true
+  - name: resources.limits.cpu
+    value: "200m"
+    forcestring: true
+  - name: resources.limits.memory
+    value: "256Mi"
+    forcestring: true
+  - name: resources.requests.cpu
+    value: "100m"
+    forcestring: true
+  - name: resources.requests.memory
+    value: "128Mi"
+    forcestring: true
+  - name: env[2].value
+    value: "3007"
+    forcestring: true
+  - name: env[7].name
+    value: "DB_USER"
+    forcestring: true
+  - name: livenessProbe.httpGet.port
+    value: "http"
+    forcestring: true
+  - name: livenessProbe.httpGet.path
+    value: "/health"
+    forcestring: true
+  - name: readinessProbe.httpGet.port
+    value: "http"
+    forcestring: true
+  - name: readinessProbe.httpGet.path
+    value: "/health"
+    forcestring: true
+  - name: startupProbe.httpGet.port
+    value: "http"
+    forcestring: true
+  - name: startupProbe.httpGet.path
+    value: "/health"
+    forcestring: true

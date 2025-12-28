@@ -27,6 +27,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { KafkaModule } from './shared/kafka/kafka.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { AuditModule } from './modules/audit/audit.module';
+// import { SecurityAuditModule } from './modules/security-audit/security-audit.module'; // TODO: Re-enable after fixing libs path in Dockerfile
 
 // Auth Components
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -99,6 +100,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     KafkaModule,
     InternalModule,
     AuditModule,
+    // SecurityAuditModule, // TODO: Re-enable after fixing libs path in Dockerfile
   ],
   providers: [
     // Auth Infrastructure

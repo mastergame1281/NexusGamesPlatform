@@ -15,7 +15,15 @@ import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { LoginDto, RefreshTokenDto, ChangePasswordDto, SetPasswordDto, RegisterDto } from './dto/auth.dto';
+import {
+  LoginDto,
+  RefreshTokenDto,
+  ChangePasswordDto,
+  SetPasswordDto,
+  RegisterDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
 import { Public } from '../../common/decorators/public.decorator';
 
 interface AuthenticatedRequest extends Request {
@@ -30,23 +38,36 @@ export class AuthController {
   @Post('register')
   @Public()
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Register new affiliate' })
+  @ApiOperation({ summary: 'Register new affiliate (3-step form)' })
   @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
   @ApiResponse({ status: 201, description: 'Registration successful' })
-  @ApiResponse({ status: 400, description: 'Validation error' })
-  @ApiResponse({ status: 409, description: 'Email already exists' })
+  @ApiResponse({ status: 400, description: 'Validation error or age restriction' })
+  @ApiResponse({ status: 409, description: 'Username or email already exists' })
   @ApiResponse({ status: 404, description: 'Invalid referral code' })
   async register(@Headers('x-tenant-id') tenantId: string, @Body() dto: RegisterDto) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
     }
     return this.authService.register({
-      email: dto.email,
+      // Step 1: Account Information
+      username: dto.username,
       password: dto.password,
-      companyName: dto.companyName,
-      contactPhone: dto.contactPhone,
-      website: dto.website,
+      currency: dto.currency,
+      // Step 2: Personal Information
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      dateOfBirth: dto.dateOfBirth,
+      phoneCode: dto.phoneCode,
+      phone: dto.phone,
+      email: dto.email,
+      // Step 3: Additional Contact (Optional)
+      otherContactType: dto.otherContactType,
+      otherContactCode: dto.otherContactCode,
+      otherContact: dto.otherContact,
       referralCode: dto.referralCode,
+      // Legacy fields (optional)
+      companyName: dto.companyName,
+      website: dto.website,
       tenantId,
     });
   }
@@ -55,11 +76,54 @@ export class AuthController {
   @Public()
   @UseGuards(LocalAuthGuard)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Affiliate login' })
+  @ApiOperation({ summary: 'Affiliate login (username + password)' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
   async login(@Req() req: AuthenticatedRequest, @Body() loginDto: LoginDto) {
     return this.authService.login(req.user as any, loginDto.password);
+  }
+
+  @Post('forgot-password')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request password reset' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
+  @ApiResponse({ status: 200, description: 'Password reset email sent (if account exists)' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  async forgotPassword(
+    @Headers('x-tenant-id') tenantId: string,
+    @Body() dto: ForgotPasswordDto,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.authService.forgotPassword({
+      username: dto.username,
+      email: dto.email,
+      tenantId,
+    });
+  }
+
+  @Post('reset-password')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset password using token' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
+  @ApiResponse({ status: 200, description: 'Password reset successful' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired token' })
+  async resetPassword(
+    @Headers('x-tenant-id') tenantId: string,
+    @Body() dto: ResetPasswordDto,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.authService.resetPassword({
+      token: dto.token,
+      newPassword: dto.newPassword,
+      tenantId,
+    });
   }
 
   @Post('refresh')
@@ -94,6 +158,16 @@ export class AuthController {
     return {
       id: affiliate.id,
       code: affiliate.code,
+      // New 3-step form fields
+      username: affiliate.username,
+      firstName: affiliate.firstName,
+      lastName: affiliate.lastName,
+      dateOfBirth: affiliate.dateOfBirth,
+      phoneCode: affiliate.phoneCode,
+      otherContactType: affiliate.otherContactType,
+      otherContactCode: affiliate.otherContactCode,
+      otherContact: affiliate.otherContact,
+      // Existing fields
       companyName: affiliate.companyName,
       contactEmail: affiliate.contactEmail,
       contactPhone: affiliate.contactPhone,
