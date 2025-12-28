@@ -1,6 +1,7 @@
 # infrastructure/terraform/layers/layer0-foundation/main.tf
 locals {
   resource_prefix = "${var.project_name}-${var.environment}"
+  env_short       = var.environment == "production" ? "prod" : var.environment
   common_tags = merge(var.tags, {
     Environment = var.environment
     Project     = var.project_name
@@ -33,7 +34,7 @@ module "networking" {
 module "key_vault" {
   source = "../../modules/key-vault"
 
-  name_prefix             = "${var.project_name}-${var.environment}2"
+  name_prefix             = "${var.project_name}-${local.env_short}2"
   resource_group_name     = azurerm_resource_group.main.name
   location                = azurerm_resource_group.main.location
   enable_private_endpoint = var.enable_private_endpoint
