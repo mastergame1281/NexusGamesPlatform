@@ -190,23 +190,6 @@ spec:
         - "api.payment-provider.com"
         ports: ["443"]
 ---
-# Request Authentication with JWT
-apiVersion: security.istio.io/v1beta1
-kind: RequestAuthentication
-metadata:
-  name: jwt-auth
-  namespace: nexusgames-prod
-spec:
-  selector:
-    matchLabels:
-      app: api-gateway
-  jwtRules:
-  - issuer: "https://auth.nexusgames.io"
-    jwksUri: "https://auth.nexusgames.io/.well-known/jwks.json"
-    audiences:
-    - "nexusgames-api"
-    forwardOriginalToken: true
----
 # Require JWT for specific endpoints
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy

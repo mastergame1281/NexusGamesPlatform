@@ -135,7 +135,6 @@ stages:
                 # If buildAll is true, set all services (including casino-engine sub-services)
                 if ($buildAll) {
                   $servicesToBuild = @(
-                    'api-gateway',
                     'auth-service',
                     'data-hub',
                     'gammatrix-core',
