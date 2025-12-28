@@ -173,6 +173,14 @@ export class RegisterDto {
   @Matches(/^AFF[A-Z0-9]{6,10}$/i, { message: 'Invalid referral code format' })
   referralCode?: string;
 
+  @ApiPropertyOptional({
+    example: '39ff4432-4000-4ea5-9d5e-8bc6076b40ff',
+    description: 'Tenant ID (optional, will be extracted from X-Tenant-ID header)',
+  })
+  @IsOptional()
+  @IsUUID()
+  tenantId?: string;
+
   // Legacy fields (optional for backward compatibility)
   @ApiPropertyOptional({ example: 'My Company LLC', description: 'Company name (optional)' })
   @IsOptional()
