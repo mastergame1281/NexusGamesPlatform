@@ -230,7 +230,6 @@ kong:
           service: bonus-engine
           paths:
             - /bonus$
-            - /bonus/templates/.*
             - /bonus/available.*
             - /bonus/claim.*
           methods:
@@ -239,6 +238,12 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus
 
         - name: admin-payment-methods
           service: money-matrix
@@ -808,6 +813,11 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus$(uri_captures[1])
 
         - name: player-notifications
           service: bonus-engine
