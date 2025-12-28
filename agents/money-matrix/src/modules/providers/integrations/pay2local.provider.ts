@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
-import { ConfigService } from '@nestjs/config';
 import { firstValueFrom, catchError, timeout } from 'rxjs';
 import { AxiosError } from 'axios';
 import { v4 as uuidv4 } from 'uuid';
@@ -21,6 +20,13 @@ import {
   Pay2LocalH2HSubmitApiResponse,
   Pay2LocalRequestStatus,
 } from '../dto/pay2local.dto';
+
+export interface Pay2LocalConfig {
+  accessKey: string;
+  publicKey: string;
+  baseUrl: string;
+  redirectUrl: string;
+}
 
 export interface Pay2LocalProviderResponse {
   success: boolean;
@@ -46,31 +52,25 @@ export class Pay2LocalProvider {
   private readonly timeoutMs = 30000;
 
   constructor(
+    private readonly config: Pay2LocalConfig,
     private readonly httpService: HttpService,
-    private readonly configService: ConfigService,
     private readonly circuitBreaker: CircuitBreakerService,
   ) {}
 
   private getBaseUrl(): string {
-    return this.configService.get<string>(
-      'PAY2LOCAL_BASE_URL',
-      'https://api.pay2local.com/api/v1',
-    );
+    return this.config.baseUrl;
   }
 
   private getAccessKey(): string {
-    return this.configService.get<string>('PAY2LOCAL_ACCESS_KEY', '');
+    return this.config.accessKey;
   }
 
   private getPublicKey(): string {
-    return this.configService.get<string>('PAY2LOCAL_PUBLIC_KEY', '');
+    return this.config.publicKey;
   }
 
   private getRedirectUrl(): string {
-    return this.configService.get<string>(
-      'PAY2LOCAL_REDIRECT_URL',
-      'https://api.staging.nexusgames.xyz/money/api/v1/webhooks/pay2local',
-    );
+    return this.config.redirectUrl;
   }
 
   private getHeaders(): Record<string, string> {

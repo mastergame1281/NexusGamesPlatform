@@ -6,6 +6,7 @@ import { PaymentProviderFactory } from './payment-provider.factory';
 import { TenantPaymentProvider, TenantProviderStatus } from '../entities/tenant-provider.entity';
 import { PaymentProvider } from '../entities/provider.entity';
 import { EncryptionService } from '@common/services/encryption.service';
+import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 import {
   ProviderNotConfiguredException,
@@ -18,6 +19,7 @@ describe('PaymentProviderFactory', () => {
   let providerRepo: Repository<PaymentProvider>;
   let encryptionService: EncryptionService;
   let httpService: HttpService;
+  let circuitBreaker: CircuitBreakerService;
 
   const mockTenantProviderRepo = {
     findOne: jest.fn(),
@@ -33,6 +35,10 @@ describe('PaymentProviderFactory', () => {
   };
 
   const mockHttpService = {};
+
+  const mockCircuitBreaker = {
+    execute: jest.fn((name, fn) => fn()),
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -54,6 +60,10 @@ describe('PaymentProviderFactory', () => {
           provide: HttpService,
           useValue: mockHttpService,
         },
+        {
+          provide: CircuitBreakerService,
+          useValue: mockCircuitBreaker,
+        },
       ],
     }).compile();
 
@@ -62,6 +72,7 @@ describe('PaymentProviderFactory', () => {
     providerRepo = module.get(getRepositoryToken(PaymentProvider));
     encryptionService = module.get(EncryptionService);
     httpService = module.get(HttpService);
+    circuitBreaker = module.get(CircuitBreakerService);
 
     jest.clearAllMocks();
   });

@@ -5,6 +5,7 @@ import { HttpService } from '@nestjs/axios';
 import { TenantPaymentProvider, TenantProviderStatus } from '../entities/tenant-provider.entity';
 import { PaymentProvider } from '../entities/provider.entity';
 import { EncryptionService } from '@common/services/encryption.service';
+import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 import {
   ProviderNotConfiguredException,
@@ -27,6 +28,7 @@ export class PaymentProviderFactory {
     private readonly providerRepo: Repository<PaymentProvider>,
     private readonly encryptionService: EncryptionService,
     private readonly httpService: HttpService,
+    private readonly circuitBreaker: CircuitBreakerService,
   ) {}
 
   async createProvider<T>(
@@ -83,7 +85,7 @@ export class PaymentProviderFactory {
 
     // Decrypt credentials
     const credentials = this.decryptCredentials(
-      tenantProvider.credentials || {},
+      (tenantProvider.credentials as Record<string, string>) || {},
     );
 
     // Instantiate provider based on code
@@ -127,6 +129,7 @@ export class PaymentProviderFactory {
     return new Pay2LocalProvider(
       { accessKey, publicKey, baseUrl, redirectUrl },
       this.httpService,
+      this.circuitBreaker,
     );
   }
 }
