@@ -1,4 +1,5 @@
 # Development Dockerfile for GamMatrix Core Agent
+# Build trigger: Security fixes for tenant filtering (2025-12-28)
 FROM node:20-alpine
 
 # Set working directory
