@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PaymentProvider, ProviderStatus } from '../entities/provider.entity';
@@ -6,6 +6,7 @@ import { Transaction } from '@modules/transactions/entities/transaction.entity';
 import { StripeProvider } from '../integrations/stripe.provider';
 import { PayPalProvider } from '../integrations/paypal.provider';
 import { CryptoProvider } from '../integrations/crypto.provider';
+import { PaymentProviderFactory } from './payment-provider.factory';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 
 interface PaymentResult {
@@ -19,15 +20,16 @@ interface PaymentResult {
 
 @Injectable()
 export class ProviderService {
+  private readonly logger = new Logger(ProviderService.name);
   private providers: Map<string, any>;
 
   constructor(
     @InjectRepository(PaymentProvider)
     private readonly providerRepo: Repository<PaymentProvider>,
+    private readonly providerFactory: PaymentProviderFactory,
     private readonly stripeProvider: StripeProvider,
     private readonly paypalProvider: PayPalProvider,
     private readonly cryptoProvider: CryptoProvider,
-    private readonly pay2localProvider: Pay2LocalProvider,
   ) {
     this.initializeProviders();
   }
@@ -37,11 +39,32 @@ export class ProviderService {
     this.providers.set('stripe', this.stripeProvider);
     this.providers.set('paypal', this.paypalProvider);
     this.providers.set('crypto', this.cryptoProvider);
-    this.providers.set('pay2local', this.pay2localProvider);
+    // Pay2Local is handled via factory - not in the map
   }
 
   async processPayment(transaction: Transaction, provider: PaymentProvider): Promise<PaymentResult> {
-    const providerImpl = this.providers.get(provider.code);
+    let providerImpl;
+
+    // Special handling for Pay2Local - use factory for tenant-specific instances
+    if (provider.code === 'pay2local') {
+      try {
+        this.logger.log(`Creating tenant-specific Pay2Local provider for tenant ${transaction.tenantId}`);
+        providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
+          transaction.tenantId,
+          'pay2local',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create Pay2Local provider: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    } else {
+      providerImpl = this.providers.get(provider.code);
+    }
 
     if (!providerImpl) {
       return {
@@ -144,7 +167,28 @@ export class ProviderService {
     provider: PaymentProvider,
     amount: number,
   ): Promise<PaymentResult> {
-    const providerImpl = this.providers.get(provider.code);
+    let providerImpl;
+
+    // Special handling for Pay2Local - use factory for tenant-specific instances
+    if (provider.code === 'pay2local') {
+      try {
+        this.logger.log(`Creating tenant-specific Pay2Local provider for refund (tenant ${originalTransaction.tenantId})`);
+        providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
+          originalTransaction.tenantId,
+          'pay2local',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create Pay2Local provider for refund: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    } else {
+      providerImpl = this.providers.get(provider.code);
+    }
 
     if (!providerImpl) {
       return {
