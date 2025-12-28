@@ -1,4 +1,5 @@
 # Multi-stage Dockerfile for Money Matrix Agent
+# Build trigger: Financial reports endpoint implementation (2025-12-28)
 # Stage 1: Build
 FROM node:20-alpine AS builder
 
