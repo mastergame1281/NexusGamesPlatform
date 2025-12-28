@@ -176,6 +176,7 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
           plugins:
             - name: request-transformer
               config:
@@ -590,6 +591,7 @@ kong:
             - PUT
             - DELETE
           strip_path: false
+          regex_priority: 10
 
         - name: player-auth-login
           service: auth-service
