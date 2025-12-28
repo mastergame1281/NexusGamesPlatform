@@ -26,6 +26,7 @@ import { AMLModule } from './modules/aml/aml.module';
 import { PaymentOrchestrationModule } from './modules/payment-orchestration/payment-orchestration.module';
 import { PCIComplianceModule } from './modules/pci-compliance/pci-compliance.module';
 import { SecurityAuditModule } from './modules/security-audit/security-audit.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { ClientsModule } from './clients/clients.module';
 import { KafkaModule } from './common/kafka/kafka.module';
 import { ResilienceModule } from './common/resilience/resilience.module';
@@ -100,6 +101,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
     PaymentOrchestrationModule,
     PCIComplianceModule,
     SecurityAuditModule,
+    ReportsModule,
   ],
   providers: [
     {
