@@ -182,8 +182,33 @@ kong:
                 replace:
                   uri: /api/v1/bonus/templates$(uri_captures[1])
 
-        # Specific bonus routes (loyalty, gamification) are handled by player routes below
-        # This catches general bonus admin operations - EXCLUDING player-specific paths
+        # CRITICAL: Specific routes MUST come before generic routes in Kong
+        # Player loyalty routes - handle /bonus/loyalty/* paths
+        - name: player-loyalty
+          service: bonus-engine
+          paths:
+            - /bonus/loyalty/(.*)
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/loyalty/$(uri_captures[1])
+
+        # Player gamification routes - handle /bonus/gamification/* paths
+        - name: player-gamification
+          service: bonus-engine
+          paths:
+            - /bonus/gamification/.*
+          methods:
+            - GET
+            - POST
+          strip_path: false
+
+        # Admin bonus API - catches general bonus operations (NOT loyalty/gamification)
         - name: admin-bonus-api
           service: bonus-engine
           paths:
@@ -706,30 +731,6 @@ kong:
               config:
                 replace:
                   uri: /$(uri_captures[1])
-
-        # More specific routes must come first!
-        - name: player-loyalty
-          service: bonus-engine
-          paths:
-            - /bonus/loyalty/(.*)
-          methods:
-            - GET
-            - POST
-          strip_path: false
-          plugins:
-            - name: request-transformer
-              config:
-                replace:
-                  uri: /api/v1/loyalty/$(uri_captures[1])
-
-        - name: player-gamification
-          service: bonus-engine
-          paths:
-            - /bonus/gamification/.*
-          methods:
-            - GET
-            - POST
-          strip_path: false
 
         - name: player-bonuses
           service: bonus-engine
