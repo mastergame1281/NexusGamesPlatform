@@ -93,6 +93,13 @@ kong:
           read_timeout: 30000
           write_timeout: 30000
 
+        - name: analytics-platform
+          url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:3000
+          retries: 3
+          connect_timeout: 5000
+          read_timeout: 30000
+          write_timeout: 30000
+
       routes:
         - name: admin-auth-login
           service: auth-service
