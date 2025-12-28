@@ -18,6 +18,9 @@ RUN npm install --no-package-lock && npm rebuild bcrypt --build-from-source
 # Copy shared libraries
 COPY shared /app/shared
 
+# Copy libs folder
+COPY libs /app/libs
+
 # Copy application code (excluding node_modules which was already installed)
 COPY agents/partner-matrix/src ./src
 COPY agents/partner-matrix/*.json ./
