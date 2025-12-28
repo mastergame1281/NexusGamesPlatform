@@ -27,15 +27,45 @@ export class AdminController {
   ) {}
 
   @Get('dashboard')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics' })
-  async getDashboardStats(): Promise<DashboardStats> {
-    return this.dashboardService.getDashboardStats();
+  async getDashboardStats(@Req() req: Request): Promise<DashboardStats> {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+
+    // Check for super admin
+    const isSuperAdmin =
+      (Array.isArray(user?.roles) && (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'))) ||
+      user?.role === 'super_admin' || user?.role === 'SUPER_ADMIN';
+
+    // Tenant admins must have tenantId
+    if (!isSuperAdmin && !tenantId) {
+      throw new ForbiddenException('Tenant context required for this operation');
+    }
+
+    return this.dashboardService.getDashboardStats(tenantId);
   }
 
   @Get('dashboard/stats')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics (alias)' })
-  async getDashboardStatsAlias(): Promise<DashboardStats> {
-    return this.dashboardService.getDashboardStats();
+  async getDashboardStatsAlias(@Req() req: Request): Promise<DashboardStats> {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+
+    // Check for super admin
+    const isSuperAdmin =
+      (Array.isArray(user?.roles) && (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'))) ||
+      user?.role === 'super_admin' || user?.role === 'SUPER_ADMIN';
+
+    // Tenant admins must have tenantId
+    if (!isSuperAdmin && !tenantId) {
+      throw new ForbiddenException('Tenant context required for this operation');
+    }
+
+    return this.dashboardService.getDashboardStats(tenantId);
   }
 
   // ============================================

@@ -344,6 +344,11 @@ export class ReportsQueryDto {
   @IsOptional()
   @IsString()
   groupBy?: 'day' | 'week' | 'month';
+
+  @ApiPropertyOptional({ description: 'Filter by tenant ID' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 }
 
 // ============================================

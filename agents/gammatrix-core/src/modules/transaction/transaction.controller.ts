@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './transaction.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { CreateTransactionDto, UpdateTransactionStatusDto, TransactionQueryDto } from './dto/transaction.dto';
 import { TransactionType, TransactionStatus } from './entities/transaction.entity';
+import { Request } from 'express';
 
 @ApiTags('transactions')
 @Controller('transactions')
@@ -30,7 +31,11 @@ export class TransactionController {
     @Query('type') type?: TransactionType,
     @Query('status') status?: TransactionStatus,
     @Query('playerId') playerId?: string,
+    @Req() req?: Request,
   ) {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+
     return this.transactionService.findAll({
       page: page ? Number(page) : 0,
       limit: limit ? Number(limit) : 20,
@@ -39,7 +44,7 @@ export class TransactionController {
       type,
       status,
       playerId,
-    });
+    }, tenantId);
   }
 
   @Post()

@@ -169,7 +169,7 @@ kong:
         - name: admin-bonus-templates
           service: bonus-engine
           paths:
-            - /bonus-templates(/.*)?
+            - /bonus/templates(/.*)?
           methods:
             - GET
             - POST
@@ -583,7 +583,7 @@ kong:
         - name: admin-campaigns
           service: bonus-engine
           paths:
-            - /campaigns(/.*)?
+            - /bonus/campaigns(/.*)?
           methods:
             - GET
             - POST
