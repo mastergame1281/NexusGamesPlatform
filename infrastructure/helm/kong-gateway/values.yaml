@@ -352,18 +352,21 @@ kong:
                 replace:
                   uri: /api/v1/approval-rules$(uri_captures[1])
 
-        - name: admin-money-reports
-          service: money-matrix
-          paths:
-            - /money/reports(/.*)?
-          methods:
-            - GET
-          strip_path: false
-          plugins:
-            - name: request-transformer
-              config:
-                replace:
-                  uri: /api/v1/reports$(uri_captures[1])
+        # NOTE: money-reports route commented out - backend endpoint not implemented
+        # Frontend calls /money/reports but money-matrix doesn't have /api/v1/reports endpoint
+        # TODO: Implement reports controller in money-matrix or use reconciliation reports
+        # - name: admin-money-reports
+        #   service: money-matrix
+        #   paths:
+        #     - /money/reports(/.*)?
+        #   methods:
+        #     - GET
+        #   strip_path: false
+        #   plugins:
+        #     - name: request-transformer
+        #       config:
+        #         replace:
+        #           uri: /api/v1/reports$(uri_captures[1])
 
         - name: admin-partners
           service: partner-matrix
@@ -410,7 +413,7 @@ kong:
             - name: request-transformer
               config:
                 replace:
-                  uri: /api/v1/admin/fraud$(uri_captures[1])
+                  uri: /admin/fraud$(uri_captures[1])
 
         # Admin tenants routes - routes to white-label-engine before general admin route
         - name: admin-api-tenants
