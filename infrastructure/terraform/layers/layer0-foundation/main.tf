@@ -49,7 +49,10 @@ data "azurerm_client_config" "current" {}
 
 # Grant pipeline SP "User Access Administrator" on Key Vault
 # This allows layer2-compute to create role assignments for workload identities
+# NOTE: Set create_pipeline_role_assignment=false in tfvars if role already exists
 resource "azurerm_role_assignment" "pipeline_keyvault_admin" {
+  count = try(var.create_pipeline_role_assignment, false) ? 1 : 0
+
   scope                            = module.key_vault.vault_id
   role_definition_name             = "User Access Administrator"
   principal_id                     = data.azurerm_client_config.current.object_id

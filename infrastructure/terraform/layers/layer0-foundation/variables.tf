@@ -45,6 +45,12 @@ variable "enable_private_endpoint" {
   default     = false
 }
 
+variable "create_pipeline_role_assignment" {
+  description = "Create User Access Administrator role assignment for pipeline SP on Key Vault. Set to false if already exists to avoid 409 conflict."
+  type        = bool
+  default     = false
+}
+
 # PostgreSQL variables (for connection string secret)
 variable "postgres_admin_username" {
   description = "PostgreSQL admin username for connection string"
