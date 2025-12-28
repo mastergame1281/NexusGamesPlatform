@@ -184,6 +184,7 @@ kong:
 
         # CRITICAL: Specific routes MUST come before generic routes in Kong
         # Player loyalty routes - handle /bonus/loyalty/* paths
+        # regex_priority=10 ensures this matches BEFORE player-bonuses (priority=0)
         - name: player-loyalty
           service: bonus-engine
           paths:
@@ -192,6 +193,7 @@ kong:
             - GET
             - POST
           strip_path: false
+          regex_priority: 10
           plugins:
             - name: request-transformer
               config:
@@ -199,6 +201,7 @@ kong:
                   uri: /api/v1/loyalty/$(uri_captures[1])
 
         # Player gamification routes - handle /bonus/gamification/* paths
+        # regex_priority=10 ensures this matches BEFORE player-bonuses (priority=0)
         - name: player-gamification
           service: bonus-engine
           paths:
@@ -207,6 +210,7 @@ kong:
             - GET
             - POST
           strip_path: false
+          regex_priority: 10
 
         # Admin bonus API - catches general bonus operations (NOT loyalty/gamification)
         - name: admin-bonus-api
