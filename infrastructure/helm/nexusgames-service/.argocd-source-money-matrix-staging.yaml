@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/money-matrix
     forcestring: true
   - name: image.tag
-    value: staging-8d0d8d1
+    value: staging-cb768c3
     forcestring: true
