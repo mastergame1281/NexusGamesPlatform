@@ -169,6 +169,7 @@ export class RegisterDto {
   })
   @IsOptional()
   @IsString()
+  @ValidateIf((o) => o.referralCode && o.referralCode.length > 0)
   @Matches(/^AFF[A-Z0-9]{6,10}$/i, { message: 'Invalid referral code format' })
   referralCode?: string;
 
