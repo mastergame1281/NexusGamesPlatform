@@ -592,6 +592,11 @@ kong:
             - DELETE
           strip_path: false
           regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/campaigns$(uri_captures[1])
 
         - name: player-auth-login
           service: auth-service
