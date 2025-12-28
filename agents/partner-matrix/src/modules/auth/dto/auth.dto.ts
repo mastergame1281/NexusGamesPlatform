@@ -10,6 +10,7 @@ import {
   IsIn,
   IsDateString,
   ValidateIf,
+  IsUUID,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Match } from '../../../common/decorators/match.decorator';
