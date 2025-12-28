@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/gammatrix-core
     forcestring: true
   - name: image.tag
-    value: staging-66409b6
+    value: staging-ef9fe4f
     forcestring: true
