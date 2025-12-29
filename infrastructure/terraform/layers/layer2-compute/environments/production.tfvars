@@ -13,6 +13,14 @@ enable_acr_private_endpoint = false  # Can enable for enhanced security
 
 is_production = true
 
+# Jump Box VM for private AKS access (~$15/mo, stoppable)
+enable_jumpbox              = true
+jumpbox_vm_size             = "Standard_B2s"
+jumpbox_enable_auto_shutdown = true
+jumpbox_auto_shutdown_time  = "2000"  # 8 PM IST
+# TODO: Add your SSH public key below
+jumpbox_ssh_public_key      = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ... your-key-here"
+
 tags = {
   Environment = "production"
   CostCenter  = "production"

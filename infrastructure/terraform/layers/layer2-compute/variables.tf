@@ -105,3 +105,46 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+# Jump Box Configuration
+variable "enable_jumpbox" {
+  description = "Enable Jump Box VM for private AKS access"
+  type        = bool
+  default     = false
+}
+
+variable "jumpbox_vm_size" {
+  description = "Jump Box VM size"
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "jumpbox_admin_username" {
+  description = "Jump Box admin username"
+  type        = string
+  default     = "azureuser"
+}
+
+variable "jumpbox_ssh_public_key" {
+  description = "SSH public key for Jump Box authentication"
+  type        = string
+  default     = ""
+}
+
+variable "jumpbox_enable_public_ip" {
+  description = "Enable public IP for Jump Box"
+  type        = bool
+  default     = true
+}
+
+variable "jumpbox_enable_auto_shutdown" {
+  description = "Enable auto-shutdown for Jump Box"
+  type        = bool
+  default     = true
+}
+
+variable "jumpbox_auto_shutdown_time" {
+  description = "Auto-shutdown time (24hr format)"
+  type        = string
+  default     = "2000"
+}

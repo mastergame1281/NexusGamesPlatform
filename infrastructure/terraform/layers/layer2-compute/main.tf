@@ -81,3 +81,22 @@ resource "azurerm_role_assignment" "aks_acr_pull" {
 
   skip_service_principal_aad_check = true
 }
+
+# Jump Box VM for private AKS access and DevOps agent
+module "jumpbox" {
+  source = "../../modules/jumpbox"
+
+  enabled             = var.enable_jumpbox
+  name_prefix         = local.resource_prefix
+  resource_group_name = local.foundation.resource_group_name
+  location            = var.location
+  subnet_id           = local.foundation.aks_subnet_id
+  vm_size             = var.jumpbox_vm_size
+  admin_username      = var.jumpbox_admin_username
+  ssh_public_key      = var.jumpbox_ssh_public_key
+  enable_public_ip    = var.jumpbox_enable_public_ip
+  enable_auto_shutdown = var.jumpbox_enable_auto_shutdown
+  auto_shutdown_time  = var.jumpbox_auto_shutdown_time
+  timezone            = "India Standard Time"
+  tags                = local.common_tags
+}

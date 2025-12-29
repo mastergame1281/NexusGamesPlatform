@@ -16,9 +16,8 @@ gateway_subnet_cidr           = "10.1.255.0/27"
 enable_private_endpoint = true
 is_production           = true
 
-# VPN Gateway for private AKS access (~$140/mo for VpnGw1)
-enable_vpn_gateway = true
-vpn_gateway_sku    = "VpnGw1"
+# VPN Gateway disabled - using Jump Box VM instead (stoppable, ~$15/mo)
+enable_vpn_gateway = false
 
 tags = {
   Environment = "production"
