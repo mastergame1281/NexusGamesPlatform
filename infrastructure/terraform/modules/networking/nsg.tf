@@ -36,7 +36,8 @@ resource "azurerm_network_security_rule" "public_lb_https" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "443"
-  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : ["*"]
+  source_address_prefix       = length(var.allowed_source_ip_ranges) > 0 ? null : "Internet"
+  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : null
   destination_address_prefix  = var.public_lb_subnet_cidr
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.public_lb[0].name
@@ -52,7 +53,8 @@ resource "azurerm_network_security_rule" "public_lb_http" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "80"
-  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : ["*"]
+  source_address_prefix       = length(var.allowed_source_ip_ranges) > 0 ? null : "Internet"
+  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : null
   destination_address_prefix  = var.public_lb_subnet_cidr
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.public_lb[0].name
