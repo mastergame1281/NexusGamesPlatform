@@ -2,13 +2,17 @@
 # Azure Kubernetes Service (AKS) Cluster
 # ==============================================================================
 
+locals {
+  is_automatic = var.sku_tier == "Automatic"
+}
+
 resource "azurerm_kubernetes_cluster" "main" {
   name                              = "${var.name_prefix}-aks"
   location                          = var.location
   resource_group_name               = var.resource_group_name
   dns_prefix                        = "${var.name_prefix}-aks"
-  kubernetes_version                = var.kubernetes_version
-  automatic_channel_upgrade         = var.automatic_channel_upgrade
+  kubernetes_version                = local.is_automatic ? null : var.kubernetes_version
+  automatic_channel_upgrade         = local.is_automatic ? "stable" : var.automatic_channel_upgrade
   sku_tier                          = var.sku_tier
   private_cluster_enabled           = var.enable_private_cluster
   private_dns_zone_id               = var.private_dns_zone_id
@@ -17,25 +21,25 @@ resource "azurerm_kubernetes_cluster" "main" {
   local_account_disabled            = var.local_account_disabled
   workload_identity_enabled         = var.enable_workload_identity
   oidc_issuer_enabled               = var.enable_oidc_issuer
-  image_cleaner_enabled             = var.enable_image_cleaner
+  image_cleaner_enabled             = local.is_automatic ? true : var.enable_image_cleaner
   image_cleaner_interval_hours      = var.image_cleaner_interval_hours
   node_resource_group               = "${var.name_prefix}-aks-nodes-rg"
 
-  # System Node Pool (critical system components)
+  # System Node Pool - simplified for Automatic mode
   default_node_pool {
     name                         = "system"
-    vm_size                      = var.system_node_vm_size
-    os_disk_type                 = var.system_node_os_disk_type
-    os_disk_size_gb              = var.system_node_os_disk_size_gb
+    vm_size                      = local.is_automatic ? "Standard_DS4_v2" : var.system_node_vm_size
+    os_disk_type                 = local.is_automatic ? "Managed" : var.system_node_os_disk_type
+    os_disk_size_gb              = local.is_automatic ? 128 : var.system_node_os_disk_size_gb
     vnet_subnet_id               = var.vnet_subnet_id
     pod_subnet_id                = var.pod_subnet_id
-    enable_auto_scaling          = true
-    min_count                    = var.system_node_min_count
-    max_count                    = var.system_node_max_count
-    node_count                   = var.system_node_count
+    auto_scaling_enabled         = true
+    min_count                    = local.is_automatic ? 1 : var.system_node_min_count
+    max_count                    = local.is_automatic ? 3 : var.system_node_max_count
+    node_count                   = local.is_automatic ? 1 : var.system_node_count
     max_pods                     = var.network_plugin == "azure" ? 30 : 110
     only_critical_addons_enabled = true
-    orchestrator_version         = var.kubernetes_version
+    orchestrator_version         = local.is_automatic ? null : var.kubernetes_version
 
     upgrade_settings {
       max_surge = "10%"
@@ -156,7 +160,7 @@ resource "azurerm_kubernetes_cluster" "main" {
 # ==============================================================================
 
 resource "azurerm_kubernetes_cluster_node_pool" "user" {
-  count = var.user_node_pool_enabled ? 1 : 0
+  count = var.user_node_pool_enabled && !local.is_automatic ? 1 : 0
 
   name                  = "user"
   kubernetes_cluster_id = azurerm_kubernetes_cluster.main.id
@@ -200,7 +204,7 @@ resource "azurerm_kubernetes_cluster_node_pool" "user" {
 # ==============================================================================
 
 resource "azurerm_kubernetes_cluster_node_pool" "spot" {
-  count = var.enable_spot_pool ? 1 : 0
+  count = var.enable_spot_pool && !local.is_automatic ? 1 : 0
 
   name                  = "spot"
   kubernetes_cluster_id = azurerm_kubernetes_cluster.main.id
