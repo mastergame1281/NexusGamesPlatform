@@ -57,3 +57,53 @@ variable "postgres_admin_username" {
   type        = string
   default     = "pgadmin"
 }
+
+# Subnet CIDRs
+variable "public_lb_subnet_cidr" {
+  description = "CIDR block for public load balancer subnet"
+  type        = string
+  default     = "10.0.0.0/24"
+}
+
+variable "aks_subnet_cidr" {
+  description = "CIDR block for AKS nodes subnet"
+  type        = string
+  default     = "10.0.16.0/20"
+}
+
+variable "database_subnet_cidr" {
+  description = "CIDR block for database subnet"
+  type        = string
+  default     = "10.0.32.0/24"
+}
+
+variable "private_endpoints_subnet_cidr" {
+  description = "CIDR block for private endpoints subnet"
+  type        = string
+  default     = "10.0.35.0/24"
+}
+
+variable "bastion_subnet_cidr" {
+  description = "CIDR block for bastion subnet"
+  type        = string
+  default     = "10.0.254.0/26"
+}
+
+# VPN Gateway variables
+variable "enable_vpn_gateway" {
+  description = "Enable VPN Gateway for private AKS access"
+  type        = bool
+  default     = false
+}
+
+variable "gateway_subnet_cidr" {
+  description = "CIDR block for Gateway Subnet"
+  type        = string
+  default     = "10.0.255.0/27"
+}
+
+variable "vpn_gateway_sku" {
+  description = "VPN Gateway SKU (VpnGw1 for Basic tier pricing)"
+  type        = string
+  default     = "VpnGw1"
+}

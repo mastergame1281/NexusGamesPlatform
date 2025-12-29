@@ -28,6 +28,18 @@ module "networking" {
   vnet_address_space  = var.vnet_address_space
   is_production       = var.is_production
   tags                = local.common_tags
+
+  # Subnet CIDRs
+  public_lb_subnet_cidr         = var.public_lb_subnet_cidr
+  aks_subnet_cidr               = var.aks_subnet_cidr
+  database_subnet_cidr          = var.database_subnet_cidr
+  private_endpoints_subnet_cidr = var.private_endpoints_subnet_cidr
+  bastion_subnet_cidr           = var.bastion_subnet_cidr
+
+  # VPN Gateway for private AKS access
+  enable_vpn_gateway   = var.enable_vpn_gateway
+  gateway_subnet_cidr  = var.gateway_subnet_cidr
+  vpn_gateway_sku      = var.vpn_gateway_sku
 }
 
 # Key Vault module
