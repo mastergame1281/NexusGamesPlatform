@@ -55,6 +55,9 @@ module "key_vault" {
   enable_purge_protection = var.is_production
   soft_delete_days        = var.is_production ? 90 : 7
   tags                    = local.common_tags
+
+  # Role assignment done manually via Azure Portal (SP lacks permission to create)
+  create_role_assignment = false
 }
 
 # Current client (pipeline service principal)
