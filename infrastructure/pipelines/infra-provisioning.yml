@@ -1,6 +1,7 @@
 # infrastructure/pipelines/infra-provisioning.yml
 # GitOps-driven infrastructure provisioning pipeline
 # Manual trigger only - run with environment parameter
+# Production has approval gates between each layer
 
 trigger: none
 
@@ -19,6 +20,8 @@ variables:
     value: 'nexusgames-azure-connection'
   - name: environment
     value: ${{ parameters.environment }}
+  - name: isProduction
+    value: ${{ eq(parameters.environment, 'production') }}
 
   # Environment-specific configuration
   - ${{ if eq(parameters.environment, 'staging') }}:
@@ -39,7 +42,9 @@ pool:
   name: 'Default'
 
 stages:
+  # ============================================================================
   # Stage 1: Validate
+  # ============================================================================
   - stage: Validate
     displayName: 'Validate Terraform'
     jobs:
@@ -67,52 +72,25 @@ stages:
                   Pop-Location
                 }
 
-  # Stage 2: Production Approval Gate (prod only)
-  - stage: ProductionApproval
-    displayName: 'Production Approval'
-    dependsOn: Validate
-    condition: and(succeeded(), eq('${{ parameters.environment }}', 'production'))
-    jobs:
-      - deployment: ApproveProduction
-        displayName: 'Approve Production Deployment'
-        environment: 'production-approval'
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - task: PowerShell@2
-                  displayName: 'Production Deployment Approved'
-                  inputs:
-                    targetType: 'inline'
-                    script: |
-                      Write-Host "=========================================="
-                      Write-Host "PRODUCTION DEPLOYMENT APPROVED"
-                      Write-Host "=========================================="
-                      Write-Host ""
-                      Write-Host "Environment: $(environment)"
-                      Write-Host "AKS Cluster: $(aksClusterName)"
-                      Write-Host "Resource Group: $(aksResourceGroup)"
-                      Write-Host ""
-                      Write-Host "Proceeding with infrastructure provisioning..."
-
-  # Stage 3: Layer 0 - Foundation
+  # ============================================================================
+  # Stage 2: Layer 0 - Foundation (with production approval)
+  # ============================================================================
   - stage: Layer0
     displayName: 'Layer 0: Foundation'
-    dependsOn:
-      - Validate
-      - ProductionApproval
-    condition: |
-      and(
-        succeeded('Validate'),
-        or(
-          and(
-            eq('${{ parameters.environment }}', 'production'),
-            succeeded('ProductionApproval')
-          ),
-          eq('${{ parameters.environment }}', 'staging')
-        )
-      )
+    dependsOn: Validate
+    condition: succeeded('Validate')
     jobs:
+      # Production approval gate
+      - ${{ if eq(parameters.environment, 'production') }}:
+        - deployment: ApproveLayer0
+          displayName: 'Approve Layer 0 (Foundation)'
+          environment: 'production-layer0'
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - script: echo "Layer 0 (Foundation) approved for production"
+
       - template: templates/layer-terraform.yml
         parameters:
           layerName: 'layer0-foundation'
@@ -120,12 +98,25 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 4: Layer 1 - Data
+  # ============================================================================
+  # Stage 3: Layer 1 - Data (with production approval)
+  # ============================================================================
   - stage: Layer1
     displayName: 'Layer 1: Data'
     dependsOn: Layer0
     condition: succeeded('Layer0')
     jobs:
+      # Production approval gate
+      - ${{ if eq(parameters.environment, 'production') }}:
+        - deployment: ApproveLayer1
+          displayName: 'Approve Layer 1 (Data)'
+          environment: 'production-layer1'
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - script: echo "Layer 1 (Data) approved for production"
+
       - template: templates/layer-terraform.yml
         parameters:
           layerName: 'layer1-data'
@@ -133,12 +124,25 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 5: Layer 2 - Compute
+  # ============================================================================
+  # Stage 4: Layer 2 - Compute (with production approval)
+  # ============================================================================
   - stage: Layer2
     displayName: 'Layer 2: Compute'
     dependsOn: Layer1
     condition: succeeded('Layer1')
     jobs:
+      # Production approval gate
+      - ${{ if eq(parameters.environment, 'production') }}:
+        - deployment: ApproveLayer2
+          displayName: 'Approve Layer 2 (Compute)'
+          environment: 'production-layer2'
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - script: echo "Layer 2 (Compute) approved for production"
+
       - template: templates/layer-terraform.yml
         parameters:
           layerName: 'layer2-compute'
@@ -146,12 +150,25 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 6: Layer 3 - Platform
+  # ============================================================================
+  # Stage 5: Layer 3 - Platform (with production approval)
+  # ============================================================================
   - stage: Layer3
     displayName: 'Layer 3: Platform'
     dependsOn: Layer2
     condition: succeeded('Layer2')
     jobs:
+      # Production approval gate
+      - ${{ if eq(parameters.environment, 'production') }}:
+        - deployment: ApproveLayer3
+          displayName: 'Approve Layer 3 (Platform)'
+          environment: 'production-layer3'
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - script: echo "Layer 3 (Platform) approved for production"
+
       - template: templates/layer-terraform.yml
         parameters:
           layerName: 'layer3-platform'
@@ -159,7 +176,9 @@ stages:
           environment: $(environment)
           azureSubscription: $(azureSubscription)
 
-  # Stage 7: Validation
+  # ============================================================================
+  # Stage 6: Validation
+  # ============================================================================
   - stage: Validation
     displayName: 'Validation'
     dependsOn: Layer3
@@ -175,7 +194,11 @@ stages:
               scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                Write-Host "Verifying infrastructure..."
+                Write-Host "=========================================="
+                Write-Host "INFRASTRUCTURE PROVISIONING COMPLETE"
+                Write-Host "=========================================="
+                Write-Host ""
+                Write-Host "Environment: $(environment)"
                 Write-Host ""
                 Write-Host "Resource Group: $(aksResourceGroup)"
                 az group show --name $(aksResourceGroup) --query "{Name:name, Location:location, State:properties.provisioningState}" -o table
@@ -183,7 +206,7 @@ stages:
                 Write-Host "AKS Cluster: $(aksClusterName)"
                 az aks show --resource-group $(aksResourceGroup) --name $(aksClusterName) --query "{Name:name, State:provisioningState, KubernetesVersion:kubernetesVersion}" -o table
                 Write-Host ""
-                Write-Host "Infrastructure provisioning completed successfully!"
-                Write-Host "Environment: $(environment)"
-                Write-Host ""
-                Write-Host "Run gitops-bootstrap pipeline to deploy ArgoCD and applications."
+                Write-Host "Next steps:"
+                Write-Host "  1. Run gitops-bootstrap pipeline to deploy ArgoCD"
+                Write-Host "  2. Configure DNS for ingress"
+                Write-Host "  3. Deploy applications via ArgoCD"
