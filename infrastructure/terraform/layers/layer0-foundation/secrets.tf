@@ -33,6 +33,20 @@ resource "random_password" "redis_password" {
 }
 
 # -------------------------------------------------------------------------
+# RBAC Propagation Wait
+# -------------------------------------------------------------------------
+# Azure RBAC role assignments can take up to 10 minutes to propagate.
+# This sleep ensures the "Key Vault Secrets Officer" role is active
+# before attempting to create secrets.
+# -------------------------------------------------------------------------
+
+resource "time_sleep" "wait_for_rbac" {
+  depends_on = [module.key_vault]
+
+  create_duration = "60s"
+}
+
+# -------------------------------------------------------------------------
 # Key Vault Secrets
 # -------------------------------------------------------------------------
 # Store all application secrets in Key Vault
@@ -44,6 +58,8 @@ resource "azurerm_key_vault_secret" "jwt_secret" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 }
 
 resource "azurerm_key_vault_secret" "jwt_refresh_secret" {
@@ -52,6 +68,8 @@ resource "azurerm_key_vault_secret" "jwt_refresh_secret" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 }
 
 resource "azurerm_key_vault_secret" "encryption_master_key" {
@@ -60,6 +78,8 @@ resource "azurerm_key_vault_secret" "encryption_master_key" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 }
 
 resource "azurerm_key_vault_secret" "internal_api_key" {
@@ -68,6 +88,8 @@ resource "azurerm_key_vault_secret" "internal_api_key" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 }
 
 resource "azurerm_key_vault_secret" "redis_password" {
@@ -76,6 +98,8 @@ resource "azurerm_key_vault_secret" "redis_password" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 }
 
 # PostgreSQL connection string (set after layer1-data runs)
@@ -86,6 +110,8 @@ resource "azurerm_key_vault_secret" "postgres_connection_string" {
   key_vault_id = module.key_vault.vault_id
 
   tags = local.common_tags
+
+  depends_on = [time_sleep.wait_for_rbac]
 
   lifecycle {
     ignore_changes = [value] # Password managed separately

@@ -25,3 +25,8 @@ output "private_endpoint_ip" {
   description = "Private IP address of the Key Vault private endpoint (null if not enabled)"
   value       = var.enable_private_endpoint ? azurerm_private_endpoint.vault[0].private_service_connection[0].private_ip_address : null
 }
+
+output "secrets_officer_role_assignment_id" {
+  description = "ID of the Key Vault Secrets Officer role assignment for the pipeline SP"
+  value       = azurerm_role_assignment.pipeline_secrets_officer.id
+}
