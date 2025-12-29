@@ -10,7 +10,7 @@ postgres_admin_username = "pgadmin"
 
 # Storage - Zone-redundant for production
 storage_account_tier             = "Standard"
-storage_account_replication_type = "ZRS"
+storage_replication_type = "ZRS"
 
 tags = {
   Environment = "production"

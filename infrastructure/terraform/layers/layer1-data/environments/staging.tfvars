@@ -10,7 +10,7 @@ postgres_admin_username = "pgadmin"
 
 # Storage - Basic tier
 storage_account_tier             = "Standard"
-storage_account_replication_type = "LRS"
+storage_replication_type = "LRS"
 
 tags = {
   Environment = "staging"
