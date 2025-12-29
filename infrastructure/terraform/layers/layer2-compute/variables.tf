@@ -88,6 +88,12 @@ variable "is_production" {
   default     = false
 }
 
+variable "enable_defender" {
+  description = "Enable Microsoft Defender for Containers (requires Log Analytics workspace)"
+  type        = bool
+  default     = false
+}
+
 variable "enable_key_vault_secrets_provider" {
   description = "Enable Key Vault Secrets Provider extension (not available in all regions)"
   type        = bool

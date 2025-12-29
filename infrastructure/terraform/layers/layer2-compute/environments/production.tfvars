@@ -3,9 +3,12 @@ environment  = "production"
 location           = "centralindia"
 project_name = "nexusgames"
 
-# AKS Automatic - fully managed node provisioning
-aks_sku_tier           = "Automatic"
+# AKS Standard tier for production SLA
+aks_sku_tier           = "Standard"
 enable_private_cluster = true  # Private API server for production security
+
+# Disable defender until Log Analytics workspace is created in layer3
+enable_defender = false
 
 # ACR - Basic for cost optimization (~$5/mo)
 acr_sku                     = "Basic"
