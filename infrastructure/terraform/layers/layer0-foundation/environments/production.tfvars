@@ -4,8 +4,16 @@ location           = "centralindia"
 project_name       = "nexusgames"
 vnet_address_space = "10.1.0.0/16"
 
+# Subnet CIDRs (must be within VNet 10.1.0.0/16)
+public_lb_subnet_cidr         = "10.1.0.0/24"
+aks_subnet_cidr               = "10.1.16.0/20"
+database_subnet_cidr          = "10.1.32.0/24"
+private_endpoints_subnet_cidr = "10.1.35.0/24"
+bastion_subnet_cidr           = "10.1.254.0/26"
+
 # Production: Enable private endpoints for security
-enable_key_vault_private_endpoint = true
+enable_private_endpoint = true
+is_production           = true
 
 tags = {
   Environment = "production"
