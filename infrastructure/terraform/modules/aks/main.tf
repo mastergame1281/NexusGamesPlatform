@@ -33,7 +33,7 @@ resource "azurerm_kubernetes_cluster" "main" {
     os_disk_size_gb              = local.is_automatic ? 128 : var.system_node_os_disk_size_gb
     vnet_subnet_id               = var.vnet_subnet_id
     pod_subnet_id                = var.pod_subnet_id
-    auto_scaling_enabled         = true
+    enable_auto_scaling          = true
     min_count                    = local.is_automatic ? 1 : var.system_node_min_count
     max_count                    = local.is_automatic ? 3 : var.system_node_max_count
     node_count                   = local.is_automatic ? 1 : var.system_node_count
