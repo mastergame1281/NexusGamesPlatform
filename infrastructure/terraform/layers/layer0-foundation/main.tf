@@ -21,13 +21,14 @@ resource "azurerm_resource_group" "main" {
 module "networking" {
   source = "../../modules/networking"
 
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  environment         = var.environment
-  project_name        = var.project_name
-  vnet_address_space  = var.vnet_address_space
-  is_production       = var.is_production
-  tags                = local.common_tags
+  resource_group_name  = azurerm_resource_group.main.name
+  location             = azurerm_resource_group.main.location
+  environment          = var.environment
+  project_name         = var.project_name
+  vnet_address_space   = var.vnet_address_space
+  is_production        = var.is_production
+  enable_jumpbox_ssh   = var.enable_jumpbox_ssh
+  tags                 = local.common_tags
 
   # Subnet CIDRs
   public_lb_subnet_cidr         = var.public_lb_subnet_cidr

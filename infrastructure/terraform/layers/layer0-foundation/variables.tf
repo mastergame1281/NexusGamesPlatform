@@ -32,6 +32,12 @@ variable "is_production" {
   default     = false
 }
 
+variable "enable_jumpbox_ssh" {
+  description = "Enable SSH access from internet to jumpbox VM"
+  type        = bool
+  default     = false
+}
+
 variable "tags" {
   description = "Common tags for all resources"
   type        = map(string)

@@ -15,6 +15,7 @@ gateway_subnet_cidr           = "10.1.255.0/27"
 # Production: Enable private endpoints for security
 enable_private_endpoint = false  # Disabled for pipeline access
 is_production           = true
+enable_jumpbox_ssh      = true   # Allow SSH from internet to jumpbox
 
 # VPN Gateway disabled - using Jump Box VM instead (stoppable, ~$15/mo)
 enable_vpn_gateway = false

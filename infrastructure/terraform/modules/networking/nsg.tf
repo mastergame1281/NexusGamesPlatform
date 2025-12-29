@@ -189,6 +189,22 @@ resource "azurerm_network_security_rule" "aks_kafka" {
   network_security_group_name = azurerm_network_security_group.aks.name
 }
 
+# Allow SSH from Internet for jumpbox access
+resource "azurerm_network_security_rule" "aks_ssh_from_internet" {
+  count                       = var.enable_jumpbox_ssh ? 1 : 0
+  name                        = "AllowSSHFromInternet"
+  priority                    = 105
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "22"
+  source_address_prefix       = "Internet"
+  destination_address_prefix  = var.aks_subnet_cidr
+  resource_group_name         = var.resource_group_name
+  network_security_group_name = azurerm_network_security_group.aks.name
+}
+
 # Allow SSH from Bastion subnet for troubleshooting
 resource "azurerm_network_security_rule" "aks_ssh_from_bastion" {
   count                       = var.is_production ? 1 : 0
