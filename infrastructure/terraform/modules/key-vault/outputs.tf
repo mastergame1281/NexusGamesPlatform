@@ -27,6 +27,6 @@ output "private_endpoint_ip" {
 }
 
 output "secrets_officer_role_assignment_id" {
-  description = "ID of the Key Vault Secrets Officer role assignment for the pipeline SP"
-  value       = azurerm_role_assignment.pipeline_secrets_officer.id
+  description = "ID of the Key Vault Secrets Officer role assignment for the pipeline SP (null if not created)"
+  value       = var.create_role_assignment ? azurerm_role_assignment.pipeline_secrets_officer[0].id : null
 }

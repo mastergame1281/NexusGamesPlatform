@@ -66,3 +66,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "create_role_assignment" {
+  description = "Create Key Vault Secrets Officer role assignment for the pipeline SP. Set to false if SP lacks permission to create role assignments (requires manual setup)."
+  type        = bool
+  default     = false
+}
