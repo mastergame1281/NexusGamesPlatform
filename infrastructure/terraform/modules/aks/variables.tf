@@ -65,13 +65,13 @@ variable "automatic_channel_upgrade" {
 }
 
 variable "sku_tier" {
-  description = "SKU tier for AKS cluster (Free, Standard, Premium, Automatic)"
+  description = "SKU tier for AKS cluster (Free, Standard, Premium)"
   type        = string
   default     = "Standard"
 
   validation {
-    condition     = contains(["Free", "Standard", "Premium", "Automatic"], var.sku_tier)
-    error_message = "SKU tier must be Free, Standard, Premium, or Automatic."
+    condition     = contains(["Free", "Standard", "Premium"], var.sku_tier)
+    error_message = "SKU tier must be Free, Standard, or Premium."
   }
 }
 

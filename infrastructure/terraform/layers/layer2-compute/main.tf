@@ -57,7 +57,7 @@ module "aks" {
   enable_azure_rbac      = true
   enable_aad_integration = true
   enable_azure_policy    = var.is_production
-  enable_defender        = var.is_production
+  enable_defender        = var.enable_defender
 
   # Workload identity for pod identity
   enable_workload_identity = true
