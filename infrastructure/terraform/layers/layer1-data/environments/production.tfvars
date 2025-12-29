@@ -9,7 +9,6 @@ postgres_storage_mb     = 65536
 postgres_admin_username = "pgadmin"
 
 # Storage - Zone-redundant for production
-storage_account_tier             = "Standard"
 storage_replication_type = "ZRS"
 
 tags = {

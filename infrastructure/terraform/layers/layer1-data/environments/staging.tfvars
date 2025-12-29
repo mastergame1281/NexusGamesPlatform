@@ -9,7 +9,6 @@ postgres_storage_mb     = 32768
 postgres_admin_username = "pgadmin"
 
 # Storage - Basic tier
-storage_account_tier             = "Standard"
 storage_replication_type = "LRS"
 
 tags = {
