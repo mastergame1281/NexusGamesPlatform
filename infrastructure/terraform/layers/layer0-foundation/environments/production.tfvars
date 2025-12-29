@@ -13,7 +13,7 @@ bastion_subnet_cidr           = "10.1.254.0/26"
 gateway_subnet_cidr           = "10.1.255.0/27"
 
 # Production: Enable private endpoints for security
-enable_private_endpoint = true
+enable_private_endpoint = false  # Disabled for pipeline access
 is_production           = true
 
 # VPN Gateway disabled - using Jump Box VM instead (stoppable, ~$15/mo)
