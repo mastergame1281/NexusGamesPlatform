@@ -80,3 +80,11 @@ resource "azurerm_private_endpoint" "vault" {
 
 # Data source for current Azure client configuration
 data "azurerm_client_config" "current" {}
+
+# Grant pipeline SP "Key Vault Secrets Officer" role for secret management
+resource "azurerm_role_assignment" "pipeline_secrets_officer" {
+  scope                            = azurerm_key_vault.main.id
+  role_definition_name             = "Key Vault Secrets Officer"
+  principal_id                     = data.azurerm_client_config.current.object_id
+  skip_service_principal_aad_check = true
+}
