@@ -32,7 +32,7 @@ enable_jumpbox               = true
 jumpbox_vm_size              = "Standard_D2s_v3"  # 2 vCPU (D-series has quota)
 jumpbox_enable_auto_shutdown = true
 jumpbox_auto_shutdown_time   = "2000"  # 8 PM IST
-jumpbox_ssh_public_key       = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCwQE1ZyoxcPpapdOLFhY9q1VlBy5Dl4DTQ1X9hEMZHTG3ecvlJ/BC/M7KLKgDBGTrKQEtiXqdWT4lOQLLPPIya7WHmATS3WKqxNzO/HFV5mV/DJazZvBsfTxNAi8uedqvpam0GTxpfVlmm6xDl8VAK/PWIyvfkGuWUrj2kUV0RVqqMzbKj+r25/BvwjaX6lf26BrjDVcGkH3byroiAorpD4bYUVwKszZ0pBnC01ktI6BAL/UCsp6GQ2aMnevTUmtBVHwECUdqsqy1hkixTDhnUTeBCtRHOG34r2j0YxjvwHXc8kYWv5sbrb7jHm+sDipFvW3r/SG2l9c7q9K7C0f6U0rc4coO0QTxWaKp1o/ldfxbWmhrNeiCz7VzhjezcUqtMCvZw/7BuLkdefyHvhClbQHxmrCWvwNAZBhSXQELNPZArwEn+WY+MkActZ3CmiiYdKI1yscrQFBm4m1n/zEB+3/bZk7h1FQNO1clzNjf/EFh3yB94r4aV6Zrzct2tj7vqGRXKfHxQJU/oHsF+IjF/iRsYFbRbywQqR+S1FBJB+HN0DCi7PdedoXL7z8QbioA/HANh5CfYYHhbHIETpDsPcGqrGHqfoureXw5SEBAQ8BpR9FxtfGJqJb24fVUNCBbRUTjvwfSL0JhBqd3vt3BV80juE4b1EOB4kbs0YVJSlw== mehedi@prod-dekstop"
+jumpbox_ssh_public_key       = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDDgl/8sS86Zcj5TBQXQhH8UFKI2OZItS5hDAXy1kFcQOuF/iipfiF0lqDAxJ67kNk8CYa6k5p6zBSS50DlKpXcZa8ru0JeMVOM/gmSc7lweFqp8PEtkBducve9+j48weWLNn+96500qis9CZEC0EennqwIXz9tFia3VeNbpuqfpNaCw9CofSdTRE4uCKaMHphZrta0Po+Q3v3WKR5VZiC2WZLR0L5ySI84ouGkd4hdLfPdWRERz2P9cfNOue6P7YEyot2cmxu5rqySqnFo6BelhdnmWYSPHxjfANS3wyDK6hRp2tWWsjTUNKw+EFMcPkQtVKUsoYNbHhzG2igJBQX5 mehedi@prod-dekstop"
 
 tags = {
   Environment = "production"
