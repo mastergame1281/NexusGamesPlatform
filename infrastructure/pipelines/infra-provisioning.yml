@@ -11,7 +11,7 @@ parameters:
     default: 'staging'
     values:
       - staging
-      - prod
+      - production
 
 variables:
   - group: nexusgames-common
@@ -28,7 +28,7 @@ variables:
       value: 'nexusgames-staging-aks'
     - group: nexusgames-staging-secrets
 
-  - ${{ if eq(parameters.environment, 'prod') }}:
+  - ${{ if eq(parameters.environment, 'production') }}:
     - name: aksResourceGroup
       value: 'nexusgames-prod-rg'
     - name: aksClusterName
@@ -71,7 +71,7 @@ stages:
   - stage: ProductionApproval
     displayName: 'Production Approval'
     dependsOn: Validate
-    condition: and(succeeded(), eq('${{ parameters.environment }}', 'prod'))
+    condition: and(succeeded(), eq('${{ parameters.environment }}', 'production'))
     jobs:
       - deployment: ApproveProduction
         displayName: 'Approve Production Deployment'
@@ -106,7 +106,7 @@ stages:
         succeeded('Validate'),
         or(
           and(
-            eq('${{ parameters.environment }}', 'prod'),
+            eq('${{ parameters.environment }}', 'production'),
             succeeded('ProductionApproval')
           ),
           eq('${{ parameters.environment }}', 'staging')
