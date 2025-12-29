@@ -1,7 +1,7 @@
 # infrastructure/terraform/layers/layer1-data/main.tf
 locals {
-  env_short       = var.environment == "production" ? "prod" : var.environment
-  resource_prefix = "${var.project_name}-${local.env_short}"
+  # Keep full 'production' in prefix - PostgreSQL server already created with this name
+  resource_prefix = "${var.project_name}-${var.environment}"
   foundation      = data.terraform_remote_state.foundation.outputs
   common_tags = merge(var.tags, {
     Environment = var.environment
