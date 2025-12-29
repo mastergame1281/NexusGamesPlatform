@@ -4,8 +4,8 @@ variable "environment" {
   type        = string
 
   validation {
-    condition     = contains(["staging", "production"], var.environment)
-    error_message = "Environment must be staging or production."
+    condition     = contains(["staging", "prod", "production"], var.environment)
+    error_message = "Environment must be staging, prod, or production."
   }
 }
 
@@ -88,6 +88,12 @@ variable "is_production" {
   default     = false
 }
 
+variable "enable_defender" {
+  description = "Enable Microsoft Defender for Containers (requires Log Analytics workspace)"
+  type        = bool
+  default     = false
+}
+
 variable "enable_key_vault_secrets_provider" {
   description = "Enable Key Vault Secrets Provider extension (not available in all regions)"
   type        = bool
@@ -104,4 +110,47 @@ variable "tags" {
   description = "Common tags"
   type        = map(string)
   default     = {}
+}
+
+# Jump Box Configuration
+variable "enable_jumpbox" {
+  description = "Enable Jump Box VM for private AKS access"
+  type        = bool
+  default     = false
+}
+
+variable "jumpbox_vm_size" {
+  description = "Jump Box VM size"
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "jumpbox_admin_username" {
+  description = "Jump Box admin username"
+  type        = string
+  default     = "azureuser"
+}
+
+variable "jumpbox_ssh_public_key" {
+  description = "SSH public key for Jump Box authentication"
+  type        = string
+  default     = ""
+}
+
+variable "jumpbox_enable_public_ip" {
+  description = "Enable public IP for Jump Box"
+  type        = bool
+  default     = true
+}
+
+variable "jumpbox_enable_auto_shutdown" {
+  description = "Enable auto-shutdown for Jump Box"
+  type        = bool
+  default     = true
+}
+
+variable "jumpbox_auto_shutdown_time" {
+  description = "Auto-shutdown time (24hr format)"
+  type        = string
+  default     = "2000"
 }

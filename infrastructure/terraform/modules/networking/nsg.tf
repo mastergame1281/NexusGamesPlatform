@@ -36,7 +36,8 @@ resource "azurerm_network_security_rule" "public_lb_https" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "443"
-  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : ["*"]
+  source_address_prefix       = length(var.allowed_source_ip_ranges) > 0 ? null : "Internet"
+  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : null
   destination_address_prefix  = var.public_lb_subnet_cidr
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.public_lb[0].name
@@ -52,7 +53,8 @@ resource "azurerm_network_security_rule" "public_lb_http" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "80"
-  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : ["*"]
+  source_address_prefix       = length(var.allowed_source_ip_ranges) > 0 ? null : "Internet"
+  source_address_prefixes     = length(var.allowed_source_ip_ranges) > 0 ? var.allowed_source_ip_ranges : null
   destination_address_prefix  = var.public_lb_subnet_cidr
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.public_lb[0].name
@@ -182,6 +184,22 @@ resource "azurerm_network_security_rule" "aks_kafka" {
   source_port_range           = "*"
   destination_port_ranges     = ["9092", "9093"]
   source_address_prefix       = var.aks_subnet_cidr
+  destination_address_prefix  = var.aks_subnet_cidr
+  resource_group_name         = var.resource_group_name
+  network_security_group_name = azurerm_network_security_group.aks.name
+}
+
+# Allow SSH from Internet for jumpbox access
+resource "azurerm_network_security_rule" "aks_ssh_from_internet" {
+  count                       = var.enable_jumpbox_ssh ? 1 : 0
+  name                        = "AllowSSHFromInternet"
+  priority                    = 105
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "22"
+  source_address_prefix       = "Internet"
   destination_address_prefix  = var.aks_subnet_cidr
   resource_group_name         = var.resource_group_name
   network_security_group_name = azurerm_network_security_group.aks.name

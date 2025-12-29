@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer3-platform/environments/production.tfvars
 environment  = "production"
-location     = "eastus"
+location           = "centralindia"
 project_name = "nexusgames"
 
 # Log Analytics - Extended retention for compliance

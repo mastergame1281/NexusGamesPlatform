@@ -1,4 +1,10 @@
 # Lifecycle Management Policy
+# NOTE: Archive tier is NOT supported with ZRS replication
+locals {
+  # Archive tier only supported with LRS, GRS, RAGRS (not ZRS, GZRS, RAGZRS)
+  archive_supported = contains(["LRS", "GRS", "RAGRS"], var.replication_type)
+}
+
 resource "azurerm_storage_management_policy" "lifecycle" {
   count              = var.enable_lifecycle_management ? 1 : 0
   storage_account_id = azurerm_storage_account.main.id
@@ -16,7 +22,7 @@ resource "azurerm_storage_management_policy" "lifecycle" {
     actions {
       base_blob {
         tier_to_cool_after_days_since_modification_greater_than    = var.audit_log_cool_tier_days
-        tier_to_archive_after_days_since_modification_greater_than = var.audit_log_archive_tier_days
+        tier_to_archive_after_days_since_modification_greater_than = local.archive_supported ? var.audit_log_archive_tier_days : null
         delete_after_days_since_modification_greater_than          = var.audit_log_deletion_days
       }
 
@@ -60,7 +66,7 @@ resource "azurerm_storage_management_policy" "lifecycle" {
     actions {
       base_blob {
         tier_to_cool_after_days_since_modification_greater_than    = var.db_backup_cool_tier_days
-        tier_to_archive_after_days_since_modification_greater_than = var.db_backup_archive_tier_days
+        tier_to_archive_after_days_since_modification_greater_than = local.archive_supported ? var.db_backup_archive_tier_days : null
         delete_after_days_since_modification_greater_than          = var.db_backup_deletion_days
       }
 

@@ -80,3 +80,18 @@ resource "azurerm_private_endpoint" "vault" {
 
 # Data source for current Azure client configuration
 data "azurerm_client_config" "current" {}
+
+# Grant pipeline SP "Key Vault Secrets Officer" role for secret management
+# NOTE: This requires the pipeline SP to have "User Access Administrator" or "Owner" role
+# If the SP doesn't have permission, set create_role_assignment=false and grant manually:
+#   az role assignment create --assignee <SP_OBJECT_ID> \
+#     --role "Key Vault Secrets Officer" \
+#     --scope /subscriptions/<SUB>/resourceGroups/<RG>/providers/Microsoft.KeyVault/vaults/<KV_NAME>
+resource "azurerm_role_assignment" "pipeline_secrets_officer" {
+  count = var.create_role_assignment ? 1 : 0
+
+  scope                            = azurerm_key_vault.main.id
+  role_definition_name             = "Key Vault Secrets Officer"
+  principal_id                     = data.azurerm_client_config.current.object_id
+  skip_service_principal_aad_check = true
+}

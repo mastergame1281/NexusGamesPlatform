@@ -75,6 +75,12 @@ variable "sku_tier" {
   }
 }
 
+variable "enable_node_auto_provisioning" {
+  description = "Enable Node Auto Provisioning (required for AKS Automatic)"
+  type        = bool
+  default     = false
+}
+
 # ==============================================================================
 # Networking Configuration
 # ==============================================================================

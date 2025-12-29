@@ -33,13 +33,19 @@ variable "is_production" {
   default     = false
 }
 
+variable "enable_jumpbox_ssh" {
+  description = "Enable SSH access from internet to jumpbox VM"
+  type        = bool
+  default     = false
+}
+
 variable "location" {
   description = "Azure region for resources"
   type        = string
 
   validation {
-    condition     = contains(["southeastasia", "eastus", "westeurope", "westus2"], var.location)
-    error_message = "Location must be one of: southeastasia, eastus, westeurope, westus2"
+    condition     = contains(["southeastasia", "eastus", "westeurope", "westus2", "centralindia"], var.location)
+    error_message = "Location must be one of: southeastasia, eastus, westeurope, westus2, centralindia"
   }
 }
 
@@ -205,4 +211,49 @@ variable "enable_diagnostic_logs" {
   description = "Enable diagnostic logs for VNet and NSGs"
   type        = bool
   default     = true
+}
+
+# ------------------------------------------------------------------------------
+# VPN Gateway Configuration
+# ------------------------------------------------------------------------------
+
+variable "enable_vpn_gateway" {
+  description = "Enable VPN Gateway for private AKS access"
+  type        = bool
+  default     = false
+}
+
+variable "gateway_subnet_cidr" {
+  description = "CIDR block for Gateway Subnet (must be /27 or larger)"
+  type        = string
+  default     = "10.0.255.0/27"
+}
+
+variable "vpn_gateway_sku" {
+  description = "VPN Gateway SKU (Basic, VpnGw1, VpnGw2)"
+  type        = string
+  default     = "VpnGw1"
+
+  validation {
+    condition     = contains(["Basic", "VpnGw1", "VpnGw2", "VpnGw3"], var.vpn_gateway_sku)
+    error_message = "VPN Gateway SKU must be Basic, VpnGw1, VpnGw2, or VpnGw3."
+  }
+}
+
+variable "vpn_client_address_space" {
+  description = "Address space for VPN clients (P2S)"
+  type        = list(string)
+  default     = ["172.20.0.0/24"]
+}
+
+variable "vpn_root_certificate_name" {
+  description = "Name of root certificate for P2S authentication"
+  type        = string
+  default     = null
+}
+
+variable "vpn_root_certificate_data" {
+  description = "Base64-encoded root certificate public data"
+  type        = string
+  default     = null
 }

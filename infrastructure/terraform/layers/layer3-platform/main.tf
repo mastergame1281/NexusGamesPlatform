@@ -1,6 +1,7 @@
 # infrastructure/terraform/layers/layer3-platform/main.tf
 locals {
-  resource_prefix = "${var.project_name}-${var.environment}"
+  env_short       = var.environment == "production" ? "prod" : var.environment
+  resource_prefix = "${var.project_name}-${local.env_short}"
   foundation      = data.terraform_remote_state.foundation.outputs
   compute         = data.terraform_remote_state.compute.outputs
   common_tags = merge(var.tags, {

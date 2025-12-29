@@ -36,7 +36,7 @@ resource "azurerm_storage_account" "main" {
   infrastructure_encryption_enabled = var.infrastructure_encryption_enabled
 
   # Enable HTTPS traffic only
-  enable_https_traffic_only = true
+  https_traffic_only_enabled = true
 
   # Blob properties
   blob_properties {

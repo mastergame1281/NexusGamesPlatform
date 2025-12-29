@@ -21,7 +21,7 @@ resource "azurerm_kubernetes_cluster" "main" {
   image_cleaner_interval_hours      = var.image_cleaner_interval_hours
   node_resource_group               = "${var.name_prefix}-aks-nodes-rg"
 
-  # System Node Pool (critical system components)
+  # System Node Pool
   default_node_pool {
     name                         = "system"
     vm_size                      = var.system_node_vm_size

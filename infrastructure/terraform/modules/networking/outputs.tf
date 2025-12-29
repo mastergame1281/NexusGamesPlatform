@@ -233,5 +233,25 @@ output "security_features" {
     private_dns_zones_enabled  = var.is_production && var.enable_private_dns_zones
     diagnostic_logs_enabled    = var.enable_diagnostic_logs
     ddos_protection_enabled    = var.enable_ddos_protection
+    vpn_gateway_enabled        = var.enable_vpn_gateway
   }
+}
+
+# ------------------------------------------------------------------------------
+# VPN Gateway Outputs
+# ------------------------------------------------------------------------------
+
+output "vpn_gateway_id" {
+  description = "VPN Gateway resource ID"
+  value       = var.enable_vpn_gateway ? azurerm_virtual_network_gateway.main[0].id : null
+}
+
+output "vpn_gateway_public_ip" {
+  description = "VPN Gateway public IP address"
+  value       = var.enable_vpn_gateway ? azurerm_public_ip.vpn[0].ip_address : null
+}
+
+output "vpn_client_address_space" {
+  description = "VPN client address space for P2S connections"
+  value       = var.enable_vpn_gateway ? var.vpn_client_address_space : null
 }
