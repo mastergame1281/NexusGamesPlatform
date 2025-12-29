@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer2-compute/environments/production.tfvars
 environment  = "production"
-location     = "eastus"
+location           = "centralindia"
 project_name = "nexusgames"
 
 # AKS - Production-grade configuration

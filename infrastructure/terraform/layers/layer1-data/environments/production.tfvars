@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer1-data/environments/production.tfvars
 environment  = "production"
-location     = "eastus"
+location           = "centralindia"
 project_name = "nexusgames"
 
 # PostgreSQL - Production-grade sizing

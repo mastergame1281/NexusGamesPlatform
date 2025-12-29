@@ -1,6 +1,6 @@
 # infrastructure/terraform/layers/layer0-foundation/environments/production.tfvars
 environment        = "production"
-location           = "eastus"
+location           = "centralindia"
 project_name       = "nexusgames"
 vnet_address_space = "10.1.0.0/16"
 
