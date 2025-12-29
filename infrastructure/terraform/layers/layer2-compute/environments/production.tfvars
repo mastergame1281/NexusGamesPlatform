@@ -5,7 +5,7 @@ project_name = "nexusgames"
 
 # AKS Automatic - fully managed node provisioning
 aks_sku_tier           = "Automatic"
-enable_private_cluster = false  # Can enable for enhanced security
+enable_private_cluster = true  # Private API server for production security
 
 # ACR - Premium for production (geo-replication, private endpoints)
 acr_sku                     = "Premium"
