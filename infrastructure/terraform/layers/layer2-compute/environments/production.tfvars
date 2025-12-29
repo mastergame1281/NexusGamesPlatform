@@ -5,7 +5,7 @@ project_name = "nexusgames"
 
 # AKS Standard tier for production SLA
 aks_sku_tier           = "Standard"
-aks_kubernetes_version = "1.30"  # Stable version
+aks_kubernetes_version = "1.33"  # Default version (1.30 is LTS-only)
 enable_private_cluster = true    # Private API server
 
 # Use D-series VMs (has 10 vCPU quota in CentralIndia)
