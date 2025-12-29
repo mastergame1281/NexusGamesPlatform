@@ -5,10 +5,15 @@ project_name = "nexusgames"
 
 # AKS Standard tier for production SLA
 aks_sku_tier           = "Standard"
-enable_private_cluster = true  # Private API server for production security
+aks_kubernetes_version = "1.30"  # 1.28 requires LTS/Premium tier
+enable_private_cluster = true    # Private API server for production security
 
 # Disable defender until Log Analytics workspace is created in layer3
 enable_defender = false
+
+# Disable role assignments - pipeline SP lacks User Access Administrator role
+# Grant roles manually via Azure Portal after deployment
+enable_aks_role_assignments = false
 
 # ACR - Basic for cost optimization (~$5/mo)
 acr_sku                     = "Basic"
@@ -18,7 +23,7 @@ is_production = true
 
 # Jump Box VM for private AKS access (~$15/mo, stoppable)
 enable_jumpbox              = true
-jumpbox_vm_size             = "Standard_B2s"
+jumpbox_vm_size             = "Standard_B2s_v2"  # Standard_B2s unavailable in CentralIndia
 jumpbox_enable_auto_shutdown = true
 jumpbox_auto_shutdown_time  = "2000"  # 8 PM IST
 jumpbox_ssh_public_key      = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCwQE1ZyoxcPpapdOLFhY9q1VlBy5Dl4DTQ1X9hEMZHTG3ecvlJ/BC/M7KLKgDBGTrKQEtiXqdWT4lOQLLPPIya7WHmATS3WKqxNzO/HFV5mV/DJazZvBsfTxNAi8uedqvpam0GTxpfVlmm6xDl8VAK/PWIyvfkGuWUrj2kUV0RVqqMzbKj+r25/BvwjaX6lf26BrjDVcGkH3byroiAorpD4bYUVwKszZ0pBnC01ktI6BAL/UCsp6GQ2aMnevTUmtBVHwECUdqsqy1hkixTDhnUTeBCtRHOG34r2j0YxjvwHXc8kYWv5sbrb7jHm+sDipFvW3r/SG2l9c7q9K7C0f6U0rc4coO0QTxWaKp1o/ldfxbWmhrNeiCz7VzhjezcUqtMCvZw/7BuLkdefyHvhClbQHxmrCWvwNAZBhSXQELNPZArwEn+WY+MkActZ3CmiiYdKI1yscrQFBm4m1n/zEB+3/bZk7h1FQNO1clzNjf/EFh3yB94r4aV6Zrzct2tj7vqGRXKfHxQJU/oHsF+IjF/iRsYFbRbywQqR+S1FBJB+HN0DCi7PdedoXL7z8QbioA/HANh5CfYYHhbHIETpDsPcGqrGHqfoureXw5SEBAQ8BpR9FxtfGJqJb24fVUNCBbRUTjvwfSL0JhBqd3vt3BV80juE4b1EOB4kbs0YVJSlw== mehedi@prod-dekstop"

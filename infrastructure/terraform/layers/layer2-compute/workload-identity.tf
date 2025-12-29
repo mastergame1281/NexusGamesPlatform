@@ -42,9 +42,13 @@ resource "azurerm_federated_identity_credential" "workload" {
 # Key Vault Access Policy
 # -------------------------------------------------------------------------
 # Grant the workload identity access to read secrets from Key Vault
+# Note: Requires User Access Administrator role on pipeline SP
+# Set enable_aks_role_assignments = false if SP lacks this permission
 # -------------------------------------------------------------------------
 
 resource "azurerm_role_assignment" "workload_keyvault_secrets_user" {
+  count = var.enable_aks_role_assignments ? 1 : 0
+
   scope                = local.foundation.key_vault_id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = azurerm_user_assigned_identity.workload.principal_id
