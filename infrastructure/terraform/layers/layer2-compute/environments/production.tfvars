@@ -7,9 +7,9 @@ project_name = "nexusgames"
 aks_sku_tier           = "Automatic"
 enable_private_cluster = true  # Private API server for production security
 
-# ACR - Premium for production (geo-replication, private endpoints)
-acr_sku                     = "Premium"
-enable_acr_private_endpoint = false  # Can enable for enhanced security
+# ACR - Basic for cost optimization (~$5/mo)
+acr_sku                     = "Basic"
+enable_acr_private_endpoint = false
 
 is_production = true
 
