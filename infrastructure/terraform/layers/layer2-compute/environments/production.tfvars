@@ -5,7 +5,7 @@ project_name = "nexusgames"
 
 # AKS Standard tier for production SLA
 aks_sku_tier           = "Standard"
-aks_kubernetes_version = "1.30"  # 1.28 requires LTS/Premium tier
+aks_kubernetes_version = "1.34"  # Latest stable (1.28 requires LTS/Premium)
 enable_private_cluster = true    # Private API server for production security
 
 # Disable defender until Log Analytics workspace is created in layer3
