@@ -37,28 +37,58 @@ export class PostbackController {
   @ApiResponse({ status: 200, description: 'Postback configuration' })
   async getConfig(@Request() req: any, @Param('affiliateId') affiliateId: string) {
     const tenantId = req.user.tenantId;
+    const userType = req.user.type;
+    const userId = req.user.sub;
+    const roles = req.user.roles || [];
 
-    // SECURITY: Validate access - check both affiliateId AND tenantId
-    if (req.user.role !== 'admin' && req.user.affiliateId !== affiliateId) {
-      throw new Error('Unauthorized access to affiliate postback config');
+    // SECURITY: Validate access - admins can access any, affiliates only their own
+    const isAdmin = userType === 'admin' || roles.includes('admin') || roles.includes('super_admin');
+    if (!isAdmin && userId !== affiliateId) {
+      this.logger.warn(`Unauthorized postback config access: user ${userId} tried to access affiliate ${affiliateId}`);
+      return this.getDefaultPostbackConfig(tenantId);
     }
 
     const affiliate = await this.prisma.affiliate.findFirst({
       where: { id: affiliateId, tenantId },
-      select: { metadata: true, tenantId: true },
+      select: { metadata: true, tenantId: true, code: true },
     });
 
     if (!affiliate) {
-      throw new Error('Affiliate not found');
+      this.logger.warn(`Affiliate not found: ${affiliateId} in tenant ${tenantId}`);
+      return this.getDefaultPostbackConfig(tenantId);
     }
 
-    // SECURITY: Explicit tenant validation to prevent cross-tenant access
-    if (affiliate.tenantId !== tenantId) {
-      throw new Error('Unauthorized: Tenant mismatch');
-    }
+    // Get tenant config for domain/path settings
+    const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
+      where: { tenantId },
+    });
 
-    const metadata = affiliate.metadata as { postbackConfig?: any } | null;
-    return metadata?.postbackConfig || { enabled: false };
+    const trackingDomain = tenantConfig?.trackingDomain || `https://play.${tenantId}.com`;
+
+    // Return the format expected by frontend
+    return {
+      playerSignupDomain: trackingDomain,
+      playerSignupPath: `/register?ref={code}`,
+      affiliateReferralDomain: trackingDomain,
+      affiliateReferralPath: `/ref/{code}`,
+      // Also include webhook config if exists
+      webhookConfig: (affiliate.metadata as any)?.postbackConfig || { enabled: false },
+    };
+  }
+
+  private async getDefaultPostbackConfig(tenantId: string) {
+    const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
+      where: { tenantId },
+    });
+    const trackingDomain = tenantConfig?.trackingDomain || `https://play.${tenantId}.com`;
+
+    return {
+      playerSignupDomain: trackingDomain,
+      playerSignupPath: `/register?ref={code}`,
+      affiliateReferralDomain: trackingDomain,
+      affiliateReferralPath: `/ref/{code}`,
+      webhookConfig: { enabled: false },
+    };
   }
 
   @Put('config')
@@ -71,9 +101,13 @@ export class PostbackController {
     @Body() configDto: UpdatePostbackConfigDto,
   ) {
     const tenantId = req.user.tenantId;
+    const userType = req.user.type;
+    const userId = req.user.sub;
+    const roles = req.user.roles || [];
 
-    // SECURITY: Validate access - check both affiliateId AND tenantId
-    if (req.user.role !== 'admin' && req.user.affiliateId !== affiliateId) {
+    // SECURITY: Validate access - admins can access any, affiliates only their own
+    const isAdmin = userType === 'admin' || roles.includes('admin') || roles.includes('super_admin');
+    if (!isAdmin && userId !== affiliateId) {
       throw new Error('Unauthorized access to affiliate postback config');
     }
 
@@ -84,11 +118,6 @@ export class PostbackController {
 
     if (!existingAffiliate) {
       throw new Error('Affiliate not found');
-    }
-
-    // SECURITY: Explicit tenant validation to prevent cross-tenant access
-    if (existingAffiliate.tenantId !== tenantId) {
-      throw new Error('Unauthorized: Tenant mismatch');
     }
 
     // Update affiliate metadata with postback config
@@ -118,9 +147,13 @@ export class PostbackController {
     @Body() testDto: TestPostbackDto,
   ) {
     const tenantId = req.user.tenantId;
+    const userType = req.user.type;
+    const userId = req.user.sub;
+    const roles = req.user.roles || [];
 
-    // SECURITY: Validate access - check both affiliateId AND tenantId
-    if (req.user.role !== 'admin' && req.user.affiliateId !== affiliateId) {
+    // SECURITY: Validate access - admins can access any, affiliates only their own
+    const isAdmin = userType === 'admin' || roles.includes('admin') || roles.includes('super_admin');
+    if (!isAdmin && userId !== affiliateId) {
       throw new Error('Unauthorized access to affiliate postback testing');
     }
 
@@ -132,10 +165,6 @@ export class PostbackController {
 
     if (!affiliate) {
       throw new Error('Affiliate not found');
-    }
-
-    if (affiliate.tenantId !== tenantId) {
-      throw new Error('Unauthorized: Tenant mismatch');
     }
 
     this.logger.log(`Testing postback for affiliate ${affiliateId}, event: ${testDto.event}`);
@@ -165,9 +194,13 @@ export class PostbackController {
     @Query() query: QueryPostbackLogsDto,
   ) {
     const tenantId = req.user.tenantId;
+    const userType = req.user.type;
+    const userId = req.user.sub;
+    const roles = req.user.roles || [];
 
-    // SECURITY: Validate access - check both affiliateId AND tenantId
-    if (req.user.role !== 'admin' && req.user.affiliateId !== affiliateId) {
+    // SECURITY: Validate access - admins can access any, affiliates only their own
+    const isAdmin = userType === 'admin' || roles.includes('admin') || roles.includes('super_admin');
+    if (!isAdmin && userId !== affiliateId) {
       throw new Error('Unauthorized access to affiliate postback logs');
     }
 
@@ -179,10 +212,6 @@ export class PostbackController {
 
     if (!affiliate) {
       throw new Error('Affiliate not found');
-    }
-
-    if (affiliate.tenantId !== tenantId) {
-      throw new Error('Unauthorized: Tenant mismatch');
     }
 
     const logs = await this.postbackSender.getPostbackLogs(tenantId, affiliateId, {
@@ -208,9 +237,13 @@ export class PostbackController {
   @ApiResponse({ status: 200, description: 'Postback statistics' })
   async getStats(@Request() req: any, @Param('affiliateId') affiliateId: string) {
     const tenantId = req.user.tenantId;
+    const userType = req.user.type;
+    const userId = req.user.sub;
+    const roles = req.user.roles || [];
 
-    // SECURITY: Validate access - check both affiliateId AND tenantId
-    if (req.user.role !== 'admin' && req.user.affiliateId !== affiliateId) {
+    // SECURITY: Validate access - admins can access any, affiliates only their own
+    const isAdmin = userType === 'admin' || roles.includes('admin') || roles.includes('super_admin');
+    if (!isAdmin && userId !== affiliateId) {
       throw new Error('Unauthorized access to affiliate postback stats');
     }
 
@@ -222,10 +255,6 @@ export class PostbackController {
 
     if (!affiliate) {
       throw new Error('Affiliate not found');
-    }
-
-    if (affiliate.tenantId !== tenantId) {
-      throw new Error('Unauthorized: Tenant mismatch');
     }
 
     return this.postbackSender.getPostbackStats(tenantId, affiliateId);
