@@ -10,6 +10,7 @@ import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, Activity
 import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { TransactionsQueryDto } from './dto/member-transactions.dto';
+import { BettingHistoryQueryDto } from './dto/betting-history.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string; type?: string; };
