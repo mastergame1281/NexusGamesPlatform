@@ -6,7 +6,7 @@ import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
 import { ReportService } from './report.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
 import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { TransactionsQueryDto } from './dto/member-transactions.dto';
@@ -202,6 +202,44 @@ export class ReportingController {
     const tenantId = this.getTenantId(req);
     this.verifyAffiliateAccess(req, affiliateId);
     return this.reportService.getMemberBettingHistory(tenantId, affiliateId, username, query);
+  }
+
+  @Get(':affiliateId/player-performance')
+  @ApiOperation({ summary: 'Get player performance report' })
+  getPlayerPerformance(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: PlayerPerformanceQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getPlayerPerformance(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/player-performance/export')
+  @ApiOperation({ summary: 'Export player performance report' })
+  @ApiProduces('text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  async exportPlayerPerformance(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: PlayerPerformanceQueryDto,
+    @Query('format') format: 'csv' | 'xlsx' = 'csv',
+    @Res() res: Response,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+
+    const data = await this.reportService.exportPlayerPerformance(tenantId, affiliateId, query, format);
+
+    if (format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename=player-performance.xlsx');
+    } else {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename=player-performance.csv');
+    }
+
+    return res.send(data);
   }
 
   @Get(':affiliateId/performance-stats')
