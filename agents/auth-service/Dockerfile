@@ -1,6 +1,7 @@
 FROM node:20-alpine AS builder
 
-WORKDIR /app
+# Use /workspace as root to match monorepo structure for relative imports
+WORKDIR /workspace/agents/auth-service
 
 # Copy package files
 COPY agents/auth-service/package*.json ./
@@ -9,6 +10,10 @@ COPY agents/auth-service/nest-cli.json ./
 
 # Install dependencies
 RUN npm ci
+
+# Copy shared libraries (relative paths require correct structure)
+COPY shared /workspace/shared
+COPY libs /workspace/libs
 
 # Copy source code
 COPY agents/auth-service/src ./src
@@ -28,7 +33,7 @@ COPY agents/auth-service/package*.json ./
 RUN npm ci --only=production
 
 # Copy built application from builder
-COPY --from=builder /app/dist ./dist
+COPY --from=builder /workspace/agents/auth-service/dist ./dist
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \

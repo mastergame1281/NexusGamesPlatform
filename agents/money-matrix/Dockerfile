@@ -3,7 +3,8 @@
 # Stage 1: Build
 FROM node:20-alpine AS builder
 
-WORKDIR /app
+# Use /workspace as root to match monorepo structure for relative imports
+WORKDIR /workspace/agents/money-matrix
 
 # Install dependencies for building native modules
 RUN apk add --no-cache python3 make g++
@@ -16,8 +17,9 @@ COPY agents/money-matrix/package-lock.json* ./
 RUN npm ci --legacy-peer-deps || npm install --no-package-lock
 RUN npm rebuild bcrypt --build-from-source
 
-# Copy shared libraries
-COPY shared /app/shared
+# Copy shared libraries (relative paths require correct structure)
+COPY shared /workspace/shared
+COPY libs /workspace/libs
 
 # Copy application source
 COPY agents/money-matrix/src ./src
@@ -42,9 +44,9 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 # Copy built application from builder stage
-COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
-COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
-COPY --from=builder --chown=nodejs:nodejs /app/package.json ./
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/money-matrix/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/money-matrix/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/money-matrix/package.json ./
 
 # Set environment
 ENV NODE_ENV=production
