@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto } from './dto/performance-report.dto';
+import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
+import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
+import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
+import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
 
 @Injectable()
 export class ReportService {
@@ -207,6 +211,366 @@ export class ReportService {
       pendingCommission: commissions._sum?.commissionAmount || 0,
       affiliateCode: affiliate.code,
       status: affiliate.status,
+    };
+  }
+
+  async getMemberByUsername(tenantId: string, affiliateId: string, username: string) {
+    // Verify affiliate access
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    // Find member by playerId (username)
+    const member = await this.prisma.playerAttribution.findFirst({
+      where: {
+        playerId: username,
+        tenantId,
+        affiliateId,
+      },
+      include: {
+        activities: {
+          take: 5,
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!member) throw new NotFoundException('Member not found');
+
+    // Calculate 30-day threshold for active status
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const lastActivity = member.firstDepositDate || member.registrationDate;
+    const status = lastActivity && new Date(lastActivity) >= thirtyDaysAgo ? 'Active' : 'Inactive';
+
+    // Get commission totals for this member
+    const commissions = await this.prisma.commission.aggregate({
+      where: { tenantId, playerId: member.playerId },
+      _sum: { commissionAmount: true, netRevenue: true },
+    });
+
+    return {
+      playerId: member.playerId,
+      memberCode: member.playerId,
+      registeredDate: member.registrationDate,
+      ftdDate: member.firstDepositDate,
+      ftdAmount: member.firstDepositAmount,
+      status,
+      source: member.source,
+      campaign: member.campaign,
+      totalRevenue: commissions._sum?.netRevenue || 0,
+      totalCommission: commissions._sum?.commissionAmount || 0,
+      recentActivity: member.activities.map(act => ({
+        period: act.period,
+        totalBets: act.totalBets,
+        totalWins: act.totalWins,
+        netRevenue: act.netRevenue,
+        betCount: act.betCount,
+      })),
+    };
+  }
+
+  async getMemberActivity(tenantId: string, affiliateId: string, username: string, query: ActivityQueryDto) {
+    // Verify affiliate access
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    // Verify member belongs to this affiliate
+    const member = await this.prisma.playerAttribution.findFirst({
+      where: {
+        playerId: username,
+        tenantId,
+        affiliateId,
+      },
+    });
+    if (!member) throw new NotFoundException('Member not found');
+
+    // Build where clause for activities
+    const where: any = {
+      tenantId,
+      playerId: username,
+      affiliateId,
+    };
+
+    // Apply date filters if provided
+    if (query.dateFrom || query.dateTo) {
+      // Filter by period field (YYYY-MM format)
+      const conditions: string[] = [];
+      if (query.dateFrom) {
+        const fromDate = new Date(query.dateFrom);
+        const fromPeriod = `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`;
+        conditions.push(fromPeriod);
+      }
+      if (query.dateTo) {
+        const toDate = new Date(query.dateTo);
+        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}`;
+        // We need to use >= and <= for period comparison
+        if (conditions.length > 0) {
+          where.period = { gte: conditions[0], lte: toPeriod };
+        } else {
+          where.period = { lte: toPeriod };
+        }
+      } else if (conditions.length > 0) {
+        where.period = { gte: conditions[0] };
+      }
+    }
+
+    // Pagination
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    // Fetch activities with pagination
+    const [activities, total] = await Promise.all([
+      this.prisma.playerActivity.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { period: 'desc' },
+      }),
+      this.prisma.playerActivity.count({ where }),
+    ]);
+
+    // Calculate summary
+    const summary = await this.prisma.playerActivity.aggregate({
+      where: { tenantId, playerId: username, affiliateId },
+      _sum: {
+        totalBets: true,
+        totalWins: true,
+        netRevenue: true,
+        betCount: true,
+      },
+    });
+
+    return {
+      data: activities.map(act => ({
+        id: act.id,
+        period: act.period,
+        type: 'betting', // Activity type
+        totalBets: act.totalBets,
+        totalWins: act.totalWins,
+        netRevenue: act.netRevenue,
+        betCount: act.betCount,
+        createdAt: act.createdAt,
+        updatedAt: act.updatedAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+      summary: {
+        totalBets: summary._sum?.totalBets || 0,
+        totalWins: summary._sum?.totalWins || 0,
+        netRevenue: summary._sum?.netRevenue || 0,
+        totalBetCount: summary._sum?.betCount || 0,
+      },
+    };
+  }
+
+  async exportMembers(tenantId: string, affiliateId: string, query: ExportMembersDto): Promise<string> {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    const where: any = { tenantId, affiliateId };
+
+    // Apply date filters
+    if (query.dateFrom || query.dateTo) {
+      where.registrationDate = {};
+      if (query.dateFrom) {
+        where.registrationDate.gte = new Date(query.dateFrom);
+      }
+      if (query.dateTo) {
+        where.registrationDate.lte = new Date(query.dateTo);
+      }
+    }
+
+    // Fetch all members for export (no pagination for export)
+    const attributions = await this.prisma.playerAttribution.findMany({
+      where,
+      orderBy: { registrationDate: 'desc' },
+    });
+
+    // Calculate 30-day threshold for active status
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    // Transform data
+    const members = attributions.map(attr => {
+      const lastActivity = attr.firstDepositDate || attr.registrationDate;
+      const status = lastActivity && new Date(lastActivity) >= thirtyDaysAgo ? 'Active' : 'Inactive';
+
+      return {
+        playerId: attr.playerId,
+        memberCode: attr.playerId,
+        registeredDate: attr.registrationDate?.toISOString() || '',
+        ftdDate: attr.firstDepositDate?.toISOString() || '',
+        ftdAmount: attr.firstDepositAmount?.toString() || '0',
+        status,
+        source: attr.source || '',
+        campaign: attr.campaign || '',
+      };
+    });
+
+    // Apply status filter if provided
+    const filteredMembers = query.status
+      ? members.filter(m => m.status.toLowerCase() === query.status?.toLowerCase())
+      : members;
+
+    // Generate output based on format
+    if (query.format === ExportFormat.JSON) {
+      return JSON.stringify(filteredMembers, null, 2);
+    }
+
+    // Default to CSV format
+    return this.generateCsv(filteredMembers);
+  }
+
+  private generateCsv(data: Array<Record<string, any>>): string {
+    if (data.length === 0) {
+      return 'playerId,memberCode,registeredDate,ftdDate,ftdAmount,status,source,campaign\n';
+    }
+
+    const headers = Object.keys(data[0]);
+    const headerRow = headers.join(',');
+
+    const dataRows = data.map(row => {
+      return headers.map(header => {
+        const value = row[header];
+        // Escape values that contain commas, quotes, or newlines
+        if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+          return `"${value.replace(/"/g, '""')}"`;
+        }
+        return value ?? '';
+      }).join(',');
+    });
+
+    return [headerRow, ...dataRows].join('\n');
+  }
+
+  async getDownlinePerformance(tenantId: string, affiliateId: string, query: DownlinePerformanceQueryDto) {
+    // Verify the parent affiliate exists
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    // Build date filter for player attributions and commissions
+    const dateFilter: any = {};
+    if (query.dateFrom) {
+      dateFilter.gte = new Date(query.dateFrom);
+    }
+    if (query.dateTo) {
+      dateFilter.lte = new Date(query.dateTo);
+    }
+
+    // Get pagination params
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    // Get sub-affiliates (direct children)
+    const [subAffiliates, totalSubAffiliates] = await Promise.all([
+      this.prisma.affiliate.findMany({
+        where: { parentId: affiliateId, tenantId },
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.affiliate.count({
+        where: { parentId: affiliateId, tenantId },
+      }),
+    ]);
+
+    // Get performance data for each sub-affiliate
+    const subAffiliateIds = subAffiliates.map(sa => sa.id);
+
+    // Build attribution where clause with optional date filter
+    const attributionWhere: any = {
+      tenantId,
+      affiliateId: { in: subAffiliateIds },
+    };
+    if (Object.keys(dateFilter).length > 0) {
+      attributionWhere.registrationDate = dateFilter;
+    }
+
+    // Build commission where clause with optional date filter
+    const commissionWhere: any = {
+      tenantId,
+      affiliateId: { in: subAffiliateIds },
+    };
+    if (Object.keys(dateFilter).length > 0) {
+      commissionWhere.calculationDate = dateFilter;
+    }
+
+    // Get aggregated data for all sub-affiliates
+    const [attributionsByAffiliate, commissionsByAffiliate] = await Promise.all([
+      this.prisma.playerAttribution.groupBy({
+        by: ['affiliateId'],
+        where: attributionWhere,
+        _count: { playerId: true },
+        _sum: { firstDepositAmount: true },
+      }),
+      this.prisma.commission.groupBy({
+        by: ['affiliateId'],
+        where: commissionWhere,
+        _sum: { commissionAmount: true, netRevenue: true },
+      }),
+    ]);
+
+    // Create lookup maps
+    const attributionsMap = new Map(
+      attributionsByAffiliate.map(a => [a.affiliateId, a]),
+    );
+    const commissionsMap = new Map(
+      commissionsByAffiliate.map(c => [c.affiliateId, c]),
+    );
+
+    // Build response data
+    const data = subAffiliates.map(sa => {
+      const attrData = attributionsMap.get(sa.id);
+      const commData = commissionsMap.get(sa.id);
+
+      return {
+        affiliateId: sa.id,
+        affiliateCode: sa.code,
+        name: sa.companyName || `${sa.firstName || ''} ${sa.lastName || ''}`.trim() || sa.username || sa.code,
+        players: attrData?._count?.playerId || 0,
+        deposits: Number(attrData?._sum?.firstDepositAmount || 0),
+        revenue: Number(commData?._sum?.netRevenue || 0),
+        commission: Number(commData?._sum?.commissionAmount || 0),
+        status: sa.status,
+        registeredAt: sa.createdAt,
+      };
+    });
+
+    // Calculate summary totals
+    const totalPlayers = data.reduce((sum, d) => sum + d.players, 0);
+    const totalDeposits = data.reduce((sum, d) => sum + d.deposits, 0);
+    const totalRevenue = data.reduce((sum, d) => sum + d.revenue, 0);
+    const totalCommission = data.reduce((sum, d) => sum + d.commission, 0);
+
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total: totalSubAffiliates,
+        totalPages: Math.ceil(totalSubAffiliates / limit),
+      },
+      summary: {
+        totalSubAffiliates,
+        totalPlayers,
+        totalDeposits,
+        totalRevenue,
+        totalCommission,
+      },
     };
   }
 }

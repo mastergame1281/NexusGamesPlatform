@@ -1,12 +1,14 @@
-import { Controller, Get, Param, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Request } from 'express';
+import { Controller, Get, Param, Query, Req, Res, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiProduces } from '@nestjs/swagger';
+import { Request, Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
 import { ReportService } from './report.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto } from './dto/performance-report.dto';
+import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
+import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string; type?: string; };
@@ -124,6 +126,56 @@ export class ReportingController {
     return this.reportService.searchMembers(tenantId, affiliateId, query);
   }
 
+  @Get(':affiliateId/members/export')
+  @ApiOperation({ summary: 'Export affiliate members to CSV or JSON' })
+  @ApiProduces('text/csv', 'application/json')
+  async exportMembers(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: ExportMembersDto,
+    @Res() res: Response,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+
+    const data = await this.reportService.exportMembers(tenantId, affiliateId, query);
+
+    if (query.format === ExportFormat.JSON) {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', 'attachment; filename=members.json');
+    } else {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename=members.csv');
+    }
+
+    return res.send(data);
+  }
+
+  @Get(':affiliateId/members/:username')
+  @ApiOperation({ summary: 'Get member details by username' })
+  getMemberByUsername(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Param('username') username: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getMemberByUsername(tenantId, affiliateId, username);
+  }
+
+  @Get(':affiliateId/members/:username/activity')
+  @ApiOperation({ summary: 'Get member activity history (logins, bets, deposits, withdrawals)' })
+  getMemberActivity(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Param('username') username: string,
+    @Query() query: ActivityQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getMemberActivity(tenantId, affiliateId, username, query);
+  }
+
   @Get(':affiliateId/performance-stats')
   @ApiOperation({ summary: 'Get performance statistics' })
   getPerformanceStats(
@@ -169,5 +221,17 @@ export class ReportingController {
     const tenantId = this.getTenantId(req);
     this.verifyAffiliateAccess(req, affiliateId);
     return this.reportService.getDashboardStats(tenantId, affiliateId);
+  }
+
+  @Get(':affiliateId/downline-performance')
+  @ApiOperation({ summary: 'Get downline (sub-affiliate) performance report' })
+  getDownlinePerformance(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: DownlinePerformanceQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getDownlinePerformance(tenantId, affiliateId, query);
   }
 }
