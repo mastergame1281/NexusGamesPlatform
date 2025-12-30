@@ -166,6 +166,55 @@ export class BonusService {
   }
 
   /**
+   * Activate bonus
+   */
+  async activateBonus(tenantId: string, id: string): Promise<Bonus> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const bonus = await this.findOne(tenantId, id);
+
+    if (bonus.status === BonusStatus.ACTIVE) {
+      return bonus;
+    }
+
+    bonus.status = BonusStatus.ACTIVE;
+    const saved = await this.bonusRepo.save(bonus);
+
+    this.eventEmitter.emit('bonus.activated', {
+      bonusId: saved.id,
+      tenantId: saved.tenantId,
+    });
+
+    return saved;
+  }
+
+  /**
+   * Deactivate bonus
+   */
+  async deactivateBonus(tenantId: string, id: string): Promise<Bonus> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const bonus = await this.findOne(tenantId, id);
+
+    if (bonus.status === BonusStatus.INACTIVE) {
+      return bonus;
+    }
+
+    bonus.status = BonusStatus.INACTIVE;
+    const saved = await this.bonusRepo.save(bonus);
+
+    this.eventEmitter.emit('bonus.deactivated', {
+      bonusId: saved.id,
+      tenantId: saved.tenantId,
+    });
+
+    return saved;
+  }
+  /**
    * Claim bonus for player - with full tenant validation
    */
   async claimBonus(tenantId: string, dto: ClaimBonusDto): Promise<PlayerBonus> {

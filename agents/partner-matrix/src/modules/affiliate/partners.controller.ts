@@ -54,6 +54,13 @@ export class PartnersController {
     return this.dashboardService.getAffiliateDashboard(tenantId, id);
   }
 
+  @Get('dashboard/:id/period-metrics')
+  @ApiOperation({ summary: 'Get partner period metrics for dashboard' })
+  getPeriodMetrics(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.dashboardService.getPeriodMetrics(tenantId, id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get partner by ID' })
   findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {

@@ -19,6 +19,6 @@ import { CalculationScheduler } from './calculation.scheduler';
     DealService,
     CalculationScheduler,
   ],
-  exports: [CommissionService, CommissionEngineService],
+  exports: [CommissionService, CommissionEngineService, DealService],
 })
 export class CommissionModule {}

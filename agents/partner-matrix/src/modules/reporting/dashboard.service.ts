@@ -288,4 +288,133 @@ export class DashboardService {
     if (playerId.length <= 8) return playerId;
     return playerId.slice(0, 8) + '***';
   }
+
+  /**
+   * Get period metrics for dashboard - aggregates data by time periods
+   */
+  async getPeriodMetrics(tenantId: string, affiliateId: string) {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+
+    // Calculate week boundaries (Monday start)
+    const dayOfWeek = now.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const thisWeekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
+    const lastWeekStart = new Date(thisWeekStart.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const lastWeekEnd = new Date(thisWeekStart.getTime() - 1);
+
+    // Calculate month boundaries
+    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthEnd = new Date(thisMonthStart.getTime() - 1);
+
+    const periods = [
+      { name: 'Today', start: today, end: now },
+      { name: 'Yesterday', start: yesterday, end: today },
+      { name: 'This Week', start: thisWeekStart, end: now },
+      { name: 'Last Week', start: lastWeekStart, end: lastWeekEnd },
+      { name: 'This Month', start: thisMonthStart, end: now },
+      { name: 'Last Month', start: lastMonthStart, end: lastMonthEnd },
+    ];
+
+    // Helper function to get metrics for a period
+    const getMetricsForPeriod = async (start: Date, end: Date) => {
+      const [registrations, firstDeposits, revenueData, commissions] = await Promise.all([
+        // Registered users (player attributions)
+        this.prisma.playerAttribution.count({
+          where: {
+            tenantId,
+            affiliateId,
+            registrationDate: { gte: start, lte: end },
+          },
+        }),
+        // First deposits
+        this.prisma.playerAttribution.count({
+          where: {
+            tenantId,
+            affiliateId,
+            firstDepositDate: { gte: start, lte: end },
+          },
+        }),
+        // Revenue data (grossRevenue, netRevenue)
+        this.prisma.commission.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            calculationDate: { gte: start, lte: end },
+          },
+          _sum: { grossRevenue: true, netRevenue: true, deductions: true },
+          _count: true,
+        }),
+        // Commission earnings
+        this.prisma.commission.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            calculationDate: { gte: start, lte: end },
+          },
+          _sum: { commissionAmount: true },
+        }),
+      ]);
+
+      const grossRevenue = parseFloat(revenueData._sum?.grossRevenue?.toString() || '0');
+      const netRevenue = parseFloat(revenueData._sum?.netRevenue?.toString() || '0');
+      const deductions = parseFloat(revenueData._sum?.deductions?.toString() || '0');
+      const commissionAmount = parseFloat(commissions._sum?.commissionAmount?.toString() || '0');
+
+      return {
+        registeredUsers: { count: registrations, amount: 0 },
+        firstDeposit: { count: firstDeposits, amount: 0 },
+        deposits: { count: revenueData._count, amount: grossRevenue },
+        withdrawals: { count: 0, amount: deductions },
+        netGaming: { count: 0, amount: netRevenue },
+        commission: { count: 0, amount: commissionAmount },
+      };
+    };
+
+    // Get metrics for all periods in parallel
+    const periodMetrics = await Promise.all(
+      periods.map(async (p) => ({
+        period: p.name,
+        metrics: await getMetricsForPeriod(p.start, p.end),
+      })),
+    );
+
+    // Transform to expected format
+    const result = {
+      registeredUsers: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.registeredUsers.count,
+        amount: p.metrics.registeredUsers.amount,
+      })),
+      firstDeposit: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.firstDeposit.count,
+        amount: p.metrics.firstDeposit.amount,
+      })),
+      deposits: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.deposits.count,
+        amount: p.metrics.deposits.amount,
+      })),
+      withdrawals: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.withdrawals.count,
+        amount: p.metrics.withdrawals.amount,
+      })),
+      netGaming: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.netGaming.count,
+        amount: p.metrics.netGaming.amount,
+      })),
+      commission: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.commission.count,
+        amount: p.metrics.commission.amount,
+      })),
+    };
+
+    return result;
+  }
 }

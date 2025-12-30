@@ -180,4 +180,26 @@ export class CommissionController {
     const tenantId = this.getTenantId(req);
     return this.dealService.deactivateDeal(tenantId, id);
   }
+
+  // Effective Deal endpoints (Tier System)
+
+  @Get('deals/affiliate/:affiliateId/effective')
+  @ApiOperation({ summary: 'Get effective deal for affiliate (custom override or tier-based)' })
+  async getEffectiveDeal(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.dealService.getEffectiveDeal(tenantId, affiliateId);
+  }
+
+  @Delete('deals/affiliate/:affiliateId/custom')
+  @ApiOperation({ summary: 'Remove custom deal for affiliate (revert to tier-based deal)' })
+  async removeCustomDeal(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.dealService.removeCustomDeal(tenantId, affiliateId);
+  }
 }

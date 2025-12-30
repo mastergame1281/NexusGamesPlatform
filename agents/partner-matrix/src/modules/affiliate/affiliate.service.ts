@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
 import * as bcrypt from 'bcrypt';
@@ -9,7 +10,10 @@ import { nanoid } from 'nanoid';
 export class AffiliateService {
   private readonly logger = new Logger(AffiliateService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private eventEmitter: EventEmitter2,
+  ) {}
 
   /**
    * Create affiliate scoped to tenant
@@ -38,6 +42,15 @@ export class AffiliateService {
       }
     }
 
+    // Find default tier for tenant
+    const defaultTier = await this.prisma.affiliateTier.findFirst({
+      where: { tenantId, isDefault: true, isActive: true },
+    });
+
+    if (!defaultTier) {
+      throw new BadRequestException('No default tier configured for tenant');
+    }
+
     // Generate unique code for this tenant
     const code = await this.generateUniqueCode(tenantId);
 
@@ -47,7 +60,7 @@ export class AffiliateService {
     // Generate API key
     const apiKey = nanoid(32);
 
-    // Determine tier level
+    // Determine tier level (deprecated, kept for backward compatibility)
     let tierLevel = 1;
     if (createAffiliateDto.parentId) {
       const parent = await this.prisma.affiliate.findFirst({
@@ -66,6 +79,7 @@ export class AffiliateService {
         website: createAffiliateDto.website,
         type: createAffiliateDto.type,
         parentId: createAffiliateDto.parentId,
+        tierId: defaultTier.id,  // Auto-assign to default tier
         status: 'PENDING',
         kycStatus: 'NOT_STARTED',
         passwordHash,
@@ -77,10 +91,11 @@ export class AffiliateService {
       },
       include: {
         parent: true,
+        tier: true,
       },
     });
 
-    this.logger.log(`Created affiliate ${affiliate.code} in tenant ${tenantId}`);
+    this.logger.log(`Created affiliate ${affiliate.code} in tenant ${tenantId} with tier ${defaultTier.name}`);
 
     // Remove sensitive data
     const { passwordHash: _, ...result } = affiliate;
@@ -134,6 +149,13 @@ export class AffiliateService {
             companyName: true,
           },
         },
+        tier: {
+          select: {
+            id: true,
+            name: true,
+            level: true,
+          },
+        },
         _count: {
           select: {
             children: true,
@@ -160,6 +182,7 @@ export class AffiliateService {
       include: {
         parent: true,
         children: true,
+        tier: true,
         deals: {
           where: { isActive: true },
         },
@@ -408,5 +431,53 @@ export class AffiliateService {
         totalRevenue: c._sum.grossRevenue || 0,
       })),
     };
+  }
+
+  /**
+   * Assign affiliate to a tier
+   */
+  async assignTier(tenantId: string, affiliateId: string, tierId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Validate affiliate exists and belongs to tenant
+    const affiliate = await this.findOne(tenantId, affiliateId);
+
+    // Validate tier exists and belongs to tenant
+    const tier = await this.prisma.affiliateTier.findFirst({
+      where: { id: tierId, tenantId, isActive: true },
+    });
+
+    if (!tier) {
+      throw new NotFoundException('Tier not found');
+    }
+
+    const oldTierId = affiliate.tierId;
+
+    // Update affiliate tier
+    const updated = await this.prisma.affiliate.update({
+      where: { id: affiliateId },
+      data: { tierId },
+      include: {
+        tier: true,
+        parent: true,
+      },
+    });
+
+    this.logger.log(`Affiliate ${affiliateId} tier changed from ${oldTierId} to ${tierId}`);
+
+    // Emit tier changed event
+    this.eventEmitter.emit('affiliate.tierChanged', {
+      affiliateId,
+      tenantId,
+      oldTierId,
+      newTierId: tierId,
+      oldTierName: affiliate.tier?.name,
+      newTierName: tier.name,
+    });
+
+    const { passwordHash, ...result } = updated;
+    return result;
   }
 }

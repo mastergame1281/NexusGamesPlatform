@@ -1030,6 +1030,18 @@ kong:
                 replace:
                   uri: /api/v1/tenants/$(uri_captures[1])
 
+        # Affiliate Tier Management - NEW route for tier-based deals
+        - name: affiliate-tiers
+          service: partner-matrix
+          paths:
+            - /partner/api/v1/tiers(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          strip_path: false
+
         - name: affiliate-self-service
           service: partner-matrix
           paths:
