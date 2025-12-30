@@ -1048,6 +1048,20 @@ kong:
                 replace:
                   uri: /affiliates/$(uri_captures[1])
 
+        - name: affiliate-tracking
+          service: partner-matrix
+          paths:
+            - /partner/tracking/(.*)
+          methods:
+            - GET
+            - POST
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /tracking/$(uri_captures[1])
+
       plugins:
         - name: cors
           config:
