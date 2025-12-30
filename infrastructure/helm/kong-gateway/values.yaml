@@ -205,6 +205,8 @@ kong:
           methods:
             - GET
             - POST
+            - PATCH
+            - DELETE
           strip_path: false
           regex_priority: 10
           plugins:
@@ -218,12 +220,35 @@ kong:
         - name: player-gamification
           service: bonus-engine
           paths:
-            - /bonus/gamification/.*
+            - /bonus/gamification/(.*)
           methods:
             - GET
             - POST
+            - PATCH
+            - DELETE
           strip_path: false
           regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/gamification/$(uri_captures[1])
+
+        # Player wagering routes - handle /bonus/wagering/* paths
+        # regex_priority=10 ensures this matches BEFORE player-bonuses (priority=0)
+        - name: player-wagering
+          service: bonus-engine
+          paths:
+            - /bonus/wagering/(.*)
+          methods:
+            - GET
+          strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/wagering/$(uri_captures[1])
 
         # Admin bonus API - catches general bonus operations (NOT loyalty/gamification)
         - name: admin-bonus-api
@@ -1004,6 +1029,24 @@ kong:
               config:
                 replace:
                   uri: /api/v1/tenants/$(uri_captures[1])
+
+        - name: affiliate-self-service
+          service: partner-matrix
+          paths:
+            - /partner/affiliates/(.*)
+          methods:
+            - GET
+            - POST
+            - PUT
+            - PATCH
+            - DELETE
+            - OPTIONS
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /affiliates/$(uri_captures[1])
 
       plugins:
         - name: cors
