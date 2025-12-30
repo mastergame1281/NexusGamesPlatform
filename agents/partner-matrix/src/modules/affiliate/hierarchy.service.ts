@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { DownlineListQueryDto, DownlineListResponseDto } from './dto/downline-list.dto';
 
 @Injectable()
 export class HierarchyService {
@@ -97,6 +98,80 @@ export class HierarchyService {
 
     const downline = await this.getDownlineRecursive(tenantId, affiliateId, depth, 0);
     return downline;
+  }
+
+  /**
+   * Get paginated list of direct sub-affiliates within tenant
+   */
+  async getDownlineList(
+    tenantId: string,
+    affiliateId: string,
+    query: DownlineListQueryDto,
+  ): Promise<DownlineListResponseDto> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    await this.validateAffiliateInTenant(tenantId, affiliateId);
+
+    const { page = 1, limit = 20, status, search } = query;
+    const skip = (page - 1) * limit;
+
+    // Build where clause for direct children
+    const where: any = {
+      parentId: affiliateId,
+      tenantId,
+    };
+
+    if (status) {
+      where.status = status;
+    }
+
+    if (search) {
+      where.OR = [
+        { code: { contains: search, mode: 'insensitive' } },
+        { companyName: { contains: search, mode: 'insensitive' } },
+        { contactEmail: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    // Execute count and find in parallel
+    const [total, affiliates] = await Promise.all([
+      this.prisma.affiliate.count({ where }),
+      this.prisma.affiliate.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          code: true,
+          companyName: true,
+          contactEmail: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const totalPages = Math.ceil(total / limit);
+
+    return {
+      data: affiliates.map((affiliate) => ({
+        id: affiliate.id,
+        code: affiliate.code,
+        name: affiliate.companyName,
+        email: affiliate.contactEmail,
+        status: affiliate.status,
+        registeredAt: affiliate.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+      },
+    };
   }
 
   private async getDownlineRecursive(
