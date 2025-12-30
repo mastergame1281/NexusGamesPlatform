@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
@@ -49,24 +49,31 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 @Injectable()
 export class KycService {
+  private readonly logger = new Logger(KycService.name);
   private readonly uploadDir: string;
+  private uploadDirVerified = false;
 
   constructor(
     private prisma: PrismaService,
     private eventEmitter: EventEmitter2,
     private configService: ConfigService,
   ) {
-    // Configure upload directory from env or use default
-    this.uploadDir = this.configService.get<string>('KYC_UPLOAD_DIR') || './uploads/kyc';
-    this.ensureUploadDir();
+    // Configure upload directory from env or use default /tmp for container compatibility
+    this.uploadDir = this.configService.get<string>('KYC_UPLOAD_DIR') || '/tmp/uploads/kyc';
   }
 
   /**
-   * Ensure upload directory exists
+   * Ensure upload directory exists - called lazily when needed
    */
   private ensureUploadDir(): void {
-    if (!fs.existsSync(this.uploadDir)) {
-      fs.mkdirSync(this.uploadDir, { recursive: true });
+    if (this.uploadDirVerified) return;
+    try {
+      if (!fs.existsSync(this.uploadDir)) {
+        fs.mkdirSync(this.uploadDir, { recursive: true });
+      }
+      this.uploadDirVerified = true;
+    } catch (error) {
+      this.logger.warn(`Could not create upload directory ${this.uploadDir}: ${error.message}`);
     }
   }
 
@@ -105,6 +112,9 @@ export class KycService {
         `File size exceeds maximum allowed size of ${MAX_FILE_SIZE / (1024 * 1024)}MB`,
       );
     }
+
+    // Ensure upload directory exists before writing
+    this.ensureUploadDir();
 
     // Generate unique filename to prevent collisions
     const fileId = nanoid(16);
