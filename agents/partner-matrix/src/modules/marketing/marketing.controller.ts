@@ -134,6 +134,13 @@ export class MarketingController {
     return this.affiliateLinkService.getAvailableDomains(tenantId, affiliateId);
   }
 
+  @Get('links/:affiliateId/available-domains')
+  @ApiOperation({ summary: 'Get available domains (alias)' })
+  getAvailableDomains(@Req() req: AuthenticatedRequest, @Param('affiliateId') affiliateId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateLinkService.getAvailableDomains(tenantId, affiliateId);
+  }
+
   @Get('links/:affiliateId/:linkId/stats')
   @ApiOperation({ summary: 'Get link statistics' })
   getLinkStats(
