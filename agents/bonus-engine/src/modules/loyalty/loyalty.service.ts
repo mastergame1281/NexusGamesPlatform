@@ -316,4 +316,75 @@ export class LoyaltyService {
 
     return false;
   }
+
+  /**
+   * Search players by loyalty criteria with pagination
+   */
+  async searchPlayers(
+    tenantId: string,
+    options: {
+      tierId?: string;
+      minPoints?: number;
+      maxPoints?: number;
+      page?: number;
+      limit?: number;
+    },
+  ): Promise<{
+    data: Array<{
+      playerId: string;
+      tierName: string;
+      tierLevel: number;
+      loyaltyPoints: number;
+      lifetimePoints: number;
+      cashbackEarned: number;
+      lastTierUpgrade: Date | null;
+    }>;
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const page = options.page ?? 0;
+    const limit = Math.min(options.limit ?? 20, 100);
+
+    const queryBuilder = this.playerLoyaltyRepo
+      .createQueryBuilder('pl')
+      .leftJoinAndSelect('pl.tier', 'tier')
+      .where('tier.tenantId = :tenantId', { tenantId });
+
+    if (options.tierId) {
+      queryBuilder.andWhere('pl.tierId = :tierId', { tierId: options.tierId });
+    }
+
+    if (options.minPoints !== undefined) {
+      queryBuilder.andWhere('pl.loyaltyPoints >= :minPoints', { minPoints: options.minPoints });
+    }
+
+    if (options.maxPoints !== undefined) {
+      queryBuilder.andWhere('pl.loyaltyPoints <= :maxPoints', { maxPoints: options.maxPoints });
+    }
+
+    const total = await queryBuilder.getCount();
+
+    const players = await queryBuilder
+      .orderBy('pl.lifetimePoints', 'DESC')
+      .skip(page * limit)
+      .take(limit)
+      .getMany();
+
+    return {
+      data: players.map(pl => ({
+        playerId: pl.playerId,
+        tierName: pl.tier?.name || 'Unknown',
+        tierLevel: pl.tier?.level || 0,
+        loyaltyPoints: Number(pl.loyaltyPoints) || 0,
+        lifetimePoints: Number(pl.lifetimePoints) || 0,
+        cashbackEarned: Number(pl.cashbackEarned) || 0,
+        lastTierUpgrade: pl.lastTierUpgrade,
+      })),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
 }

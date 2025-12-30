@@ -8,14 +8,50 @@ import {
   Req,
   UseGuards,
   BadRequestException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiBody, ApiResponse } from '@nestjs/swagger';
+import { IsUUID, IsNumber, IsString, IsOptional, Min } from 'class-validator';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PaymentService } from '../payment/payment.service';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string };
+}
+
+/**
+ * DTO for creating a payout
+ */
+class CreatePayoutDto {
+  @ApiProperty({ description: 'Affiliate UUID' })
+  @IsUUID()
+  affiliateId: string;
+
+  @ApiProperty({ description: 'Payout amount', minimum: 0.01 })
+  @IsNumber()
+  @Min(0.01)
+  amount: number;
+
+  @ApiPropertyOptional({
+    description: 'Payment method (bank_transfer, crypto, paypal, skrill, neteller)',
+    example: 'bank_transfer'
+  })
+  @IsOptional()
+  @IsString()
+  method?: string;
+
+  @ApiPropertyOptional({ description: 'Currency code', example: 'USD' })
+  @IsOptional()
+  @IsString()
+  currency?: string;
+
+  @ApiPropertyOptional({ description: 'Additional notes' })
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
 
 /**
@@ -91,8 +127,42 @@ export class PayoutController {
     return this.paymentService.getPaymentHistory(tenantId, affiliateId);
   }
 
+  /**
+   * Create a payout - Direct POST endpoint
+   * POST /payouts
+   * Frontend expects: { affiliateId, amount, method }
+   */
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a new payout' })
+  @ApiBody({ type: CreatePayoutDto })
+  @ApiResponse({ status: 201, description: 'Payout created successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid request' })
+  async createPayout(@Req() req: AuthenticatedRequest, @Body() dto: CreatePayoutDto) {
+    const tenantId = this.getTenantId(req);
+
+    // Map payout request to payment creation
+    const paymentData = {
+      affiliateId: dto.affiliateId,
+      amount: dto.amount,
+      method: dto.method || 'bank_transfer',
+      currency: dto.currency || 'USD',
+      notes: dto.notes,
+      type: 'PAYOUT',
+      status: 'PENDING',
+    };
+
+    const result = await this.paymentService.createPayment(tenantId, paymentData);
+
+    return {
+      success: true,
+      message: 'Payout created successfully',
+      data: result,
+    };
+  }
+
   @Post('request')
-  @ApiOperation({ summary: 'Request a new payout' })
+  @ApiOperation({ summary: 'Request a new payout (legacy endpoint)' })
   async requestPayout(@Req() req: AuthenticatedRequest, @Body() data: any) {
     const tenantId = this.getTenantId(req);
 

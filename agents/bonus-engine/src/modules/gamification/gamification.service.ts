@@ -330,4 +330,223 @@ export class GamificationService {
     const basePoints = parseInt(process.env.POINTS_PER_LEVEL || '1000');
     return Math.floor(basePoints * Math.pow(1.1, level - 1));
   }
+
+  // ============================================
+  // Achievement CRUD Operations
+  // ============================================
+
+  /**
+   * List all achievements for a tenant
+   */
+  async listAchievements(tenantId: string, options?: { isActive?: boolean }): Promise<Achievement[]> {
+    const whereCondition: any = { tenantId };
+    if (options?.isActive !== undefined) {
+      whereCondition.isActive = options.isActive;
+    }
+
+    return this.achievementRepo.find({
+      where: whereCondition,
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /**
+   * Get achievement by ID
+   */
+  async getAchievementById(tenantId: string, id: string): Promise<Achievement> {
+    const achievement = await this.achievementRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!achievement) {
+      throw new NotFoundException('Achievement not found');
+    }
+
+    return achievement;
+  }
+
+  /**
+   * Create a new achievement
+   */
+  async createAchievement(tenantId: string, data: Partial<Achievement>): Promise<Achievement> {
+    // Validate criteria
+    if (!data.criteria || !data.criteria.metric || !data.criteria.threshold) {
+      throw new BadRequestException('Achievement criteria must include metric and threshold');
+    }
+
+    const achievement = this.achievementRepo.create({
+      ...data,
+      tenantId,
+      isActive: data.isActive !== undefined ? data.isActive : true,
+    });
+
+    const savedAchievement = await this.achievementRepo.save(achievement);
+
+    this.eventEmitter.emit('achievement.created', {
+      tenantId,
+      achievementId: savedAchievement.id,
+      name: savedAchievement.name,
+      type: savedAchievement.type,
+    });
+
+    this.logger.log(`Created achievement ${savedAchievement.id} for tenant ${tenantId}: ${savedAchievement.name}`);
+
+    return savedAchievement;
+  }
+
+  /**
+   * Update an achievement
+   */
+  async updateAchievement(tenantId: string, id: string, updates: Partial<Achievement>): Promise<Achievement> {
+    const achievement = await this.achievementRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!achievement) {
+      throw new NotFoundException('Achievement not found');
+    }
+
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
+
+    Object.assign(achievement, updates);
+    const updatedAchievement = await this.achievementRepo.save(achievement);
+
+    this.eventEmitter.emit('achievement.updated', {
+      tenantId,
+      achievementId: updatedAchievement.id,
+      name: updatedAchievement.name,
+    });
+
+    this.logger.log(`Updated achievement ${id} for tenant ${tenantId}`);
+
+    return updatedAchievement;
+  }
+
+  /**
+   * Delete an achievement
+   */
+  async deleteAchievement(tenantId: string, id: string): Promise<{ deleted: boolean }> {
+    const achievement = await this.achievementRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!achievement) {
+      throw new NotFoundException('Achievement not found');
+    }
+
+    // Check if any players have this achievement
+    const playersWithAchievement = await this.playerAchievementRepo.count({
+      where: { achievementId: id },
+    });
+
+    if (playersWithAchievement > 0) {
+      // Soft delete - just deactivate
+      achievement.isActive = false;
+      await this.achievementRepo.save(achievement);
+      this.logger.log(`Deactivated achievement ${id} (${playersWithAchievement} players have it)`);
+    } else {
+      await this.achievementRepo.remove(achievement);
+      this.logger.log(`Deleted achievement ${id} for tenant ${tenantId}`);
+    }
+
+    this.eventEmitter.emit('achievement.deleted', {
+      tenantId,
+      achievementId: id,
+    });
+
+    return { deleted: true };
+  }
+
+  // ============================================
+  // Leaderboard List Operations
+  // ============================================
+
+  /**
+   * List all leaderboards for a tenant
+   */
+  async listLeaderboards(tenantId: string, options?: { isActive?: boolean }): Promise<Leaderboard[]> {
+    const whereCondition: any = { tenantId };
+    if (options?.isActive !== undefined) {
+      whereCondition.isActive = options.isActive;
+    }
+
+    return this.leaderboardRepo.find({
+      where: whereCondition,
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /**
+   * Get leaderboard by ID with entries count
+   */
+  async getLeaderboardById(tenantId: string, id: string): Promise<Leaderboard & { entriesCount: number }> {
+    const leaderboard = await this.leaderboardRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!leaderboard) {
+      throw new NotFoundException('Leaderboard not found');
+    }
+
+    const entriesCount = await this.leaderboardEntryRepo.count({
+      where: { leaderboardId: id },
+    });
+
+    return { ...leaderboard, entriesCount };
+  }
+
+  /**
+   * Update a leaderboard
+   */
+  async updateLeaderboardConfig(tenantId: string, id: string, updates: Partial<Leaderboard>): Promise<Leaderboard> {
+    const leaderboard = await this.leaderboardRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!leaderboard) {
+      throw new NotFoundException('Leaderboard not found');
+    }
+
+    // Prevent tenantId from being updated
+    delete updates.tenantId;
+
+    Object.assign(leaderboard, updates);
+    const updatedLeaderboard = await this.leaderboardRepo.save(leaderboard);
+
+    this.eventEmitter.emit('leaderboard.updated', {
+      tenantId,
+      leaderboardId: id,
+    });
+
+    return updatedLeaderboard;
+  }
+
+  /**
+   * Delete a leaderboard
+   */
+  async deleteLeaderboard(tenantId: string, id: string): Promise<{ deleted: boolean }> {
+    const leaderboard = await this.leaderboardRepo.findOne({
+      where: { id, tenantId },
+    });
+
+    if (!leaderboard) {
+      throw new NotFoundException('Leaderboard not found');
+    }
+
+    // Delete all entries first
+    await this.leaderboardEntryRepo.delete({ leaderboardId: id });
+
+    // Then delete the leaderboard
+    await this.leaderboardRepo.remove(leaderboard);
+
+    this.eventEmitter.emit('leaderboard.deleted', {
+      tenantId,
+      leaderboardId: id,
+    });
+
+    this.logger.log(`Deleted leaderboard ${id} for tenant ${tenantId}`);
+
+    return { deleted: true };
+  }
 }

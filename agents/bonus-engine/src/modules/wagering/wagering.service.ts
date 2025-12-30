@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, Logger, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
@@ -153,6 +153,87 @@ export class WageringService {
       order: { createdAt: 'DESC' },
       take: 100,
     });
+  }
+
+  /**
+   * Get wagering progress for all active bonuses of a player
+   */
+  async getPlayerWageringProgress(playerId: string, tenantId?: string): Promise<Array<{
+    playerBonusId: string;
+    bonusId: string;
+    bonusName: string;
+    wageringRequired: number;
+    wageringCompleted: number;
+    remaining: number;
+    percentage: number;
+    status: string;
+  }>> {
+    const whereCondition: any = {
+      playerId,
+      status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+    };
+
+    if (tenantId) {
+      whereCondition.tenantId = tenantId;
+    }
+
+    const activeBonuses = await this.playerBonusRepo.find({
+      where: whereCondition,
+      relations: ['bonus'],
+    });
+
+    return activeBonuses.map(pb => ({
+      playerBonusId: pb.id,
+      bonusId: pb.bonusId,
+      bonusName: pb.bonus?.name || 'Unknown Bonus',
+      wageringRequired: Number(pb.wageringRequired) || 0,
+      wageringCompleted: Number(pb.wageringCompleted) || 0,
+      remaining: Math.max(0, (Number(pb.wageringRequired) || 0) - (Number(pb.wageringCompleted) || 0)),
+      percentage: pb.wageringRequired > 0
+        ? Math.min(100, ((Number(pb.wageringCompleted) || 0) / Number(pb.wageringRequired)) * 100)
+        : 0,
+      status: pb.status,
+    }));
+  }
+
+  /**
+   * Get wagering transaction history for a player with pagination
+   */
+  async getPlayerWageringHistory(
+    playerId: string,
+    tenantId?: string,
+    options?: { page?: number; limit?: number; playerBonusId?: string },
+  ): Promise<{
+    data: WageringTransaction[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const page = options?.page ?? 0;
+    const limit = Math.min(options?.limit ?? 20, 100);
+
+    const whereCondition: any = { playerId };
+    if (tenantId) {
+      whereCondition.tenantId = tenantId;
+    }
+    if (options?.playerBonusId) {
+      whereCondition.playerBonusId = options.playerBonusId;
+    }
+
+    const [data, total] = await this.transactionRepo.findAndCount({
+      where: whereCondition,
+      order: { createdAt: 'DESC' },
+      skip: page * limit,
+      take: limit,
+    });
+
+    return {
+      data,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async detectAbusePatterns(playerId: string): Promise<{

@@ -1,5 +1,7 @@
-import { Controller, Get, Post, Put, Patch, Delete, Param, Body, Req, BadRequestException } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
+import { Controller, Get, Post, Put, Patch, Delete, Param, Query, Body, Req, BadRequestException, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader, ApiQuery } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { LoyaltyService } from './loyalty.service';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateLoyaltyTierDto } from './dto/create-loyalty-tier.dto';
@@ -8,6 +10,7 @@ import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
 
 @ApiTags('loyalty')
 @Controller('loyalty')
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 @ApiHeader({ name: 'Authorization', description: 'JWT Bearer token with tenantId claim' })
 export class LoyaltyController {
@@ -83,5 +86,36 @@ export class LoyaltyController {
   async deleteTier(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const tenantId = this.getTenantId(req);
     return this.loyaltyService.deleteTier(tenantId, id);
+  }
+
+  @Get('players')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Search players by loyalty status' })
+  @ApiQuery({ name: 'tierId', required: false, description: 'Filter by loyalty tier ID' })
+  @ApiQuery({ name: 'minPoints', required: false, type: Number, description: 'Minimum loyalty points' })
+  @ApiQuery({ name: 'maxPoints', required: false, type: Number, description: 'Maximum loyalty points' })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 0 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
+  @ApiResponse({ status: 200, description: 'Players list retrieved' })
+  async searchPlayers(
+    @Req() req: AuthenticatedRequest,
+    @Query('tierId') tierId?: string,
+    @Query('minPoints') minPoints?: string,
+    @Query('maxPoints') maxPoints?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    const result = await this.loyaltyService.searchPlayers(tenantId, {
+      tierId,
+      minPoints: minPoints ? parseInt(minPoints, 10) : undefined,
+      maxPoints: maxPoints ? parseInt(maxPoints, 10) : undefined,
+      page: page ? parseInt(page, 10) : 0,
+      limit: limit ? parseInt(limit, 10) : 20,
+    });
+    return {
+      success: true,
+      ...result,
+    };
   }
 }
