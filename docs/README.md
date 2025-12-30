@@ -193,11 +193,27 @@ For detailed contribution guidelines, see: `CONTRIBUTING.md` (in root)
 
 ---
 
+## Documentation Index
+
+| Category | Description | Location |
+|----------|-------------|----------|
+| **Architecture** | System design, diagrams, data flow | [architecture/](./architecture/) |
+| **API Reference** | Endpoint documentation per service | [api/](./api/) |
+| **Services** | Service overview and specifications | [services/](./services/) |
+| **Infrastructure** | Terraform, Helm, Kong, Kubernetes | [infrastructure/](./infrastructure/) |
+| **Deployment** | Deploy guides, environments | [deployment/](./deployment/) |
+| **Compliance** | GDPR, PCI DSS, KYC/AML | [compliance/](./compliance/) |
+| **Integrations** | Game & payment providers | [integrations/](./integrations/) |
+| **Guides** | How-to guides, migrations | [guides/](./guides/) |
+| **Troubleshooting** | Debug guides, known issues | [troubleshooting/](./troubleshooting/) |
+| **Plans** | Implementation plans | [plans/](./plans/) |
+| **Production Readiness** | Go-live checklists, runbooks | [production-readiness/](./production-readiness/) |
+
+---
+
 ## Support & Resources
 
-- **Architecture Decisions:** See `docs/adr/`
-- **Deployment Runbooks:** See `infrastructure/docs/`
-- **Troubleshooting:** See `docs/troubleshooting/`
+- **Troubleshooting:** See [docs/troubleshooting/](./troubleshooting/)
 - **Security Policies:** See `SECURITY.md`
 - **License:** Enterprise proprietary - See `LICENSE`
 
