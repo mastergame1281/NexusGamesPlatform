@@ -50,7 +50,7 @@ export class TierController {
   }
 
   @Post()
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Create a new affiliate tier' })
   @ApiResponse({ status: 201, description: 'Tier created successfully' })
   @ApiResponse({ status: 400, description: 'Invalid input data' })
@@ -61,7 +61,7 @@ export class TierController {
   }
 
   @Get()
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'List all affiliate tiers for the tenant' })
   @ApiResponse({ status: 200, description: 'List of tiers retrieved successfully' })
   findAll(@Req() req: AuthenticatedRequest) {
@@ -70,7 +70,7 @@ export class TierController {
   }
 
   @Get(':id')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Get a tier by ID with affiliate count' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
   @ApiResponse({ status: 200, description: 'Tier details retrieved successfully' })
@@ -81,7 +81,7 @@ export class TierController {
   }
 
   @Put(':id')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Update an existing tier' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
   @ApiResponse({ status: 200, description: 'Tier updated successfully' })
@@ -98,7 +98,7 @@ export class TierController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a tier (fails if affiliates are assigned)' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
@@ -112,7 +112,7 @@ export class TierController {
   }
 
   @Post(':id/activate')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate a tier' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
@@ -124,7 +124,7 @@ export class TierController {
   }
 
   @Post(':id/deactivate')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Deactivate a tier' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
@@ -137,7 +137,7 @@ export class TierController {
   }
 
   @Post(':id/assign-affiliates')
-  @Roles('ADMIN', 'MASTER_AGENT')
+  @Roles('admin', 'operator')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Bulk assign affiliates to a tier' })
   @ApiParam({ name: 'id', description: 'Tier ID (UUID)' })
