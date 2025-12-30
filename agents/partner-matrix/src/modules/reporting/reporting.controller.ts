@@ -191,6 +191,19 @@ export class ReportingController {
     return this.reportService.getMemberTransactions(tenantId, affiliateId, username, query);
   }
 
+  @Get(':affiliateId/members/:username/betting-history')
+  @ApiOperation({ summary: 'Get member betting history' })
+  getMemberBettingHistory(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Param('username') username: string,
+    @Query() query: BettingHistoryQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getMemberBettingHistory(tenantId, affiliateId, username, query);
+  }
+
   @Get(':affiliateId/performance-stats')
   @ApiOperation({ summary: 'Get performance statistics' })
   getPerformanceStats(
