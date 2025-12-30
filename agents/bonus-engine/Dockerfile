@@ -1,14 +1,20 @@
 # Development Dockerfile for Bonus Engine Agent
 FROM node:20-alpine
 
-WORKDIR /app
+# Use /workspace as root to match monorepo structure for relative imports
+WORKDIR /workspace/agents/bonus-engine
 
 RUN apk add --no-cache python3 make g++ curl
 
 COPY agents/bonus-engine/package*.json ./
 RUN npm ci
 
-COPY --chown=node:node agents/bonus-engine /app
+# Copy shared libraries (relative paths require correct structure)
+COPY shared /workspace/shared
+COPY libs /workspace/libs
+
+COPY --chown=node:node agents/bonus-engine/src ./src
+COPY --chown=node:node agents/bonus-engine/*.json ./
 
 # v10 - GraphQL temporarily disabled to achieve running state
 RUN npm run build
