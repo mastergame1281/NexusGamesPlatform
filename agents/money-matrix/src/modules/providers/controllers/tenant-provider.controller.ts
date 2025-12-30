@@ -17,6 +17,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { TenantProviderService } from '../services/tenant-provider.service';
 import { EnableProviderDto, UpdateProviderConfigDto, ProviderFiltersDto, PaymentMethodOptionsDto } from '../dto/tenant-provider.dto';
+import { BulkEnableProvidersDto } from '../dto/bulk-enable-providers.dto';
 import { JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 import { RolesGuard, Roles } from '@common/guards/roles.guard';
 
@@ -98,6 +99,26 @@ export class TenantProviderController {
       data: provider
         ? { ...provider, credentials: undefined }
         : null,
+    };
+  }
+
+  @Post('bulk')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Bulk enable and configure payment providers for tenant' })
+  @HttpCode(HttpStatus.CREATED)
+  async bulkEnableProviders(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: BulkEnableProvidersDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    const providers = await this.tenantProviderService.bulkEnableProviders(tenantId, dto.providers);
+
+    this.logger.log(`Bulk enabled ${providers.length} providers for tenant ${tenantId} by ${req.user?.email}`);
+
+    return {
+      success: true,
+      message: `${providers.length} providers configured`,
+      data: providers.map((p) => ({ ...p, credentials: undefined })),
     };
   }
 

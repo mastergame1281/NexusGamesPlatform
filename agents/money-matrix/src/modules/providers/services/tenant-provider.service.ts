@@ -7,6 +7,7 @@ import { TenantPaymentProvider, TenantProviderStatus, TenantProviderWithConfig }
 import { PaymentProvider, ProviderStatus } from '../entities/provider.entity';
 import { EncryptionService } from '@common/services/encryption.service';
 import { EnableProviderDto, UpdateProviderConfigDto, ProviderFiltersDto } from '../dto/tenant-provider.dto';
+import { ProviderConfigItem } from '../dto/bulk-enable-providers.dto';
 
 @Injectable()
 export class TenantProviderService {
@@ -376,6 +377,30 @@ export class TenantProviderService {
    */
   getMergedConfig(tenantProvider: TenantPaymentProvider): TenantProviderWithConfig {
     return this.mergeProviderConfig(tenantProvider);
+  }
+
+  /**
+   * Bulk enable and configure multiple providers for a tenant
+   */
+  async bulkEnableProviders(tenantId: string, configs: ProviderConfigItem[]): Promise<TenantPaymentProvider[]> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const results: TenantPaymentProvider[] = [];
+    for (const config of configs) {
+      const provider = await this.enableProvider(tenantId, config.providerId, {
+        credentials: config.credentials,
+        ...config.config,
+      });
+      if (config.isDefault) {
+        await this.setDefaultProvider(tenantId, config.providerId);
+      }
+      results.push(provider);
+    }
+
+    this.logger.log(`Bulk enabled ${results.length} providers for tenant ${tenantId}`);
+    return results;
   }
 
   /**
