@@ -1,6 +1,12 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm';
 import { PlayerBonus } from './player-bonus.entity';
 
+export enum BonusReleaseType {
+  INSTANT = 'INSTANT',       // Full bonus available immediately
+  INCREMENTAL = 'INCREMENTAL', // Released in chunks as player wagers
+  MILESTONE = 'MILESTONE',   // Released when milestones reached
+}
+
 export enum BonusType {
   WELCOME = 'WELCOME',
   DEPOSIT = 'DEPOSIT',
@@ -12,6 +18,11 @@ export enum BonusType {
   VIP = 'VIP',
   REFERRAL = 'REFERRAL',
   LOYALTY = 'LOYALTY',
+  BIRTHDAY = 'BIRTHDAY',
+  WEEKLY_RELOAD = 'WEEKLY_RELOAD',
+  GAME_SPECIFIC = 'GAME_SPECIFIC',
+  TOURNAMENT = 'TOURNAMENT',
+  HIGH_ROLLER = 'HIGH_ROLLER',
 }
 
 export enum BonusStatus {
@@ -90,6 +101,12 @@ export class Bonus {
 
   @Column({ nullable: true })
   bonusCode: string;
+
+  @Column({ default: false })
+  isSticky: boolean;  // If true, bonus amount cannot be withdrawn (only winnings above bonus)
+
+  @Column({ type: 'enum', enum: BonusReleaseType, default: BonusReleaseType.INSTANT })
+  releaseType: BonusReleaseType;
 
   @Column({ type: 'timestamp', nullable: true })
   startDate: Date;
