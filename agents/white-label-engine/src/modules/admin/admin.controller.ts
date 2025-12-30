@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Param, Body, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Query, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { TenantService } from '../tenant/tenant.service';
@@ -56,7 +56,7 @@ export class AdminController {
   @Get('tenants/:id')
   @ApiOperation({ summary: 'Get tenant details' })
   @ApiResponse({ status: 200, description: 'Tenant details' })
-  async getTenant(@Param('id') id: string) {
+  async getTenant(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getTenantDetails(id);
   }
 
@@ -64,49 +64,49 @@ export class AdminController {
   @ApiOperation({ summary: 'Update tenant' })
   @ApiResponse({ status: 200, description: 'Tenant updated successfully' })
   @ApiResponse({ status: 404, description: 'Tenant not found' })
-  async updateTenant(@Param('id') id: string, @Body() updateTenantDto: UpdateTenantDto) {
+  async updateTenant(@Param('id', ParseUUIDPipe) id: string, @Body() updateTenantDto: UpdateTenantDto) {
     return this.tenantService.update(id, updateTenantDto);
   }
 
   @Post('tenants/:id/provision')
   @ApiOperation({ summary: 'Trigger tenant provisioning' })
   @ApiResponse({ status: 200, description: 'Provisioning started' })
-  async provisionTenant(@Param('id') id: string) {
+  async provisionTenant(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.provisionTenant(id);
   }
 
   @Post('tenants/:id/suspend')
   @ApiOperation({ summary: 'Suspend tenant' })
   @ApiResponse({ status: 200, description: 'Tenant suspended' })
-  async suspendTenant(@Param('id') id: string, @Body() dto: SuspendDto) {
+  async suspendTenant(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SuspendDto) {
     return this.adminService.suspendTenant(id, dto.reason);
   }
 
   @Post('tenants/:id/activate')
   @ApiOperation({ summary: 'Activate tenant' })
   @ApiResponse({ status: 200, description: 'Tenant activated' })
-  async activateTenant(@Param('id') id: string) {
+  async activateTenant(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.activateTenant(id);
   }
 
   @Post('tenants/:id/upgrade')
   @ApiOperation({ summary: 'Upgrade tenant tier' })
   @ApiResponse({ status: 200, description: 'Tenant upgraded' })
-  async upgradeTenant(@Param('id') id: string, @Body() dto: UpgradeTierDto) {
+  async upgradeTenant(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpgradeTierDto) {
     return this.adminService.upgradeTenant(id, dto.tier);
   }
 
   @Get('tenants/:id/usage')
   @ApiOperation({ summary: 'Get tenant usage report' })
   @ApiResponse({ status: 200, description: 'Usage report' })
-  async getTenantUsage(@Param('id') id: string, @Query('period') period: string = 'current_month') {
+  async getTenantUsage(@Param('id', ParseUUIDPipe) id: string, @Query('period') period: string = 'current_month') {
     return this.adminService.getTenantUsage(id, period);
   }
 
   @Get('tenants/:id/invoices')
   @ApiOperation({ summary: 'Get tenant invoices' })
   @ApiResponse({ status: 200, description: 'List of invoices' })
-  async getTenantInvoices(@Param('id') id: string) {
+  async getTenantInvoices(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getTenantInvoices(id);
   }
 
