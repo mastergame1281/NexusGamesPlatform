@@ -91,6 +91,42 @@ export class DeductionsDto {
   @Min(0)
   @Max(100)
   taxWithholdingPercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Progressive jackpot pool contribution percentage', example: 2.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  jackpotContribution?: number;
+
+  @ApiPropertyOptional({ description: 'Game provider royalty/fee percentage', example: 3 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  gameProviderFee?: number;
+
+  @ApiPropertyOptional({ description: 'Deduct voided/cancelled bets', default: false })
+  @IsOptional()
+  @IsBoolean()
+  returnedStakes?: boolean;
+
+  @ApiPropertyOptional({ description: 'Deduct player compensation/credits', default: false })
+  @IsOptional()
+  @IsBoolean()
+  refundsCredits?: boolean;
+
+  @ApiPropertyOptional({ description: 'Deduct VIP rebates and comp points value', default: false })
+  @IsOptional()
+  @IsBoolean()
+  loyaltyProgramCosts?: boolean;
+
+  @ApiPropertyOptional({ description: 'Foreign exchange conversion fee percentage', example: 1.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  fxFees?: number;
 }
 
 export class DealConfigDto {
