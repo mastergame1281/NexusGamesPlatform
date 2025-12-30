@@ -20,16 +20,21 @@ export class ReportService {
     if (!affiliate) throw new NotFoundException('Affiliate not found');
 
     const where: any = { tenantId, affiliateId };
-    if (query.searchValue) {
-      where.OR = [
-        { playerId: { contains: query.searchValue, mode: 'insensitive' } },
-      ];
+
+    // Filter by username
+    if (query.username) {
+      where.playerId = { contains: query.username, mode: 'insensitive' };
     }
-    if (query.dateStart && query.dateEnd) {
-      where.createdAt = {
-        gte: new Date(query.dateStart),
-        lte: new Date(query.dateEnd),
-      };
+
+    // Filter by registration date range
+    if (query.registeredDateFrom || query.registeredDateTo) {
+      where.registrationDate = {};
+      if (query.registeredDateFrom) {
+        where.registrationDate.gte = new Date(query.registeredDateFrom);
+      }
+      if (query.registeredDateTo) {
+        where.registrationDate.lte = new Date(query.registeredDateTo + 'T23:59:59.999Z');
+      }
     }
 
     const skip = ((query.page || 1) - 1) * (query.limit || 10);

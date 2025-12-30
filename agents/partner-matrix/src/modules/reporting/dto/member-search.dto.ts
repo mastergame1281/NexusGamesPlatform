@@ -10,25 +10,45 @@ export enum MemberStatus {
 }
 
 export class MemberSearchDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Filter by registration date from' })
   @IsOptional()
   @IsString()
-  searchValue?: string;
+  registeredDateFrom?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by registration date to' })
+  @IsOptional()
+  @IsString()
+  registeredDateTo?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by username' })
+  @IsOptional()
+  @IsString()
+  username?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by last login IP' })
+  @IsOptional()
+  @IsString()
+  lastLoginIP?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by last bet time' })
+  @IsOptional()
+  @IsString()
+  lastBetTimeSince?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by last deposit time' })
+  @IsOptional()
+  @IsString()
+  lastDepositSince?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by currency type' })
+  @IsOptional()
+  @IsString()
+  currencyType?: string;
 
   @ApiPropertyOptional({ enum: MemberStatus })
   @IsOptional()
   @IsEnum(MemberStatus)
   status?: MemberStatus;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsDateString()
-  dateStart?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsDateString()
-  dateEnd?: string;
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
