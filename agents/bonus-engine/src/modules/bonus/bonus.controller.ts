@@ -197,6 +197,26 @@ export class BonusController {
     return this.bonusService.claimBonus(tenantId, dto);
   }
 
+  @Post(':id/activate')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Activate bonus' })
+  @ApiResponse({ status: 200, description: 'Bonus activated' })
+  @ApiResponse({ status: 404, description: 'Bonus not found' })
+  async activateBonus(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusService.activateBonus(tenantId, id);
+  }
+
+  @Post(':id/deactivate')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Deactivate bonus' })
+  @ApiResponse({ status: 200, description: 'Bonus deactivated' })
+  @ApiResponse({ status: 404, description: 'Bonus not found' })
+  async deactivateBonus(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusService.deactivateBonus(tenantId, id);
+  }
+
   @Get(':id')
   @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Get bonus by ID' })
