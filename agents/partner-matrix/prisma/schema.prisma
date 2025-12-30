@@ -83,6 +83,36 @@ enum AffiliateLinkStatus {
   INACTIVE
 }
 
+// Affiliate Tier - groups affiliates with shared deal configurations
+model AffiliateTier {
+  id                String      @id @default(uuid())
+  tenantId          String      @map("tenant_id")
+
+  name              String      // "Bronze", "Silver", "Gold"
+  level             Int         // 1, 2, 3 for ordering
+  isDefault         Boolean     @default(false) @map("is_default")
+
+  // Deal configuration (same structure as CommissionDeal fields)
+  dealConfig        Json        @map("deal_config")
+
+  // Optional auto-promotion rules
+  promotionCriteria Json?       @map("promotion_criteria")
+
+  isActive          Boolean     @default(true) @map("is_active")
+
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  affiliates        Affiliate[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, level])
+  @@index([tenantId])
+  @@index([tenantId, isDefault])
+  @@map("affiliate_tiers")
+}
+
 model Affiliate {
   id              String          @id @default(uuid())
   tenantId        String          @map("tenant_id")  // Tenant isolation
@@ -91,6 +121,10 @@ model Affiliate {
   parentId        String?         @map("parent_id")
   parent          Affiliate?      @relation("AffiliateHierarchy", fields: [parentId], references: [id])
   children        Affiliate[]     @relation("AffiliateHierarchy")
+
+  // Tier assignment (new tier system)
+  tierId          String?         @map("tier_id")
+  tier            AffiliateTier?  @relation(fields: [tierId], references: [id])
 
   // New registration fields (3-step form)
   username        String?         // Unique per tenant, 5-20 alphanumeric
@@ -109,7 +143,7 @@ model Affiliate {
   website         String?
 
   status          AffiliateStatus
-  tierLevel       Int             @default(1) @map("tier_level")
+  tierLevel       Int             @default(1) @map("tier_level")  // Deprecated - use tierId
   kycStatus       String          @map("kyc_status")
 
   // Authentication
@@ -152,6 +186,7 @@ model Affiliate {
   @@index([tenantId, status])
   @@index([tenantId, parentId])
   @@index([tenantId, contactEmail])
+  @@index([tenantId, tierId])
   @@map("affiliates")
 }
 
@@ -165,8 +200,11 @@ enum CalculationPeriod {
 model CommissionDeal {
   id                    String            @id @default(uuid())
   tenantId              String            @map("tenant_id")  // Tenant isolation
-  affiliateId           String            @map("affiliate_id")
-  affiliate             Affiliate         @relation(fields: [affiliateId], references: [id])
+  affiliateId           String?           @map("affiliate_id")  // Nullable for tier-based deals
+  affiliate             Affiliate?        @relation(fields: [affiliateId], references: [id])
+
+  // Flag to distinguish custom override deals from tier deals
+  isCustomOverride      Boolean           @default(true) @map("is_custom_override")
 
   name                  String
   description           String?

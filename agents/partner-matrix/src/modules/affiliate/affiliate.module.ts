@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { AffiliateService } from './affiliate.service';
 import { AffiliateController } from './affiliate.controller';
 import { PartnersController } from './partners.controller';
@@ -8,9 +8,10 @@ import { HierarchyService } from './hierarchy.service';
 import { BankAccountService } from './bank-account.service';
 import { TenantAffiliateConfigService } from './tenant-affiliate-config.service';
 import { ReportingModule } from '../reporting/reporting.module';
+import { CommissionModule } from '../commission/commission.module';
 
 @Module({
-  imports: [ReportingModule],
+  imports: [ReportingModule, forwardRef(() => CommissionModule)],
   controllers: [AffiliateController, PartnersController, TenantAffiliateConfigController],
   providers: [
     AffiliateService,

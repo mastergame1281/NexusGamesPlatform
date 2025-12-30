@@ -95,6 +95,7 @@
 | affiliate-marketing | `/partner/marketing/(.*)` | GET, POST | Marketing |
 | affiliate-fraud | `/partner/fraud/(.*)` | GET, POST, PUT | Fraud detection |
 | affiliate-tenants | `/partner/tenants/(.*)` | GET | Tenant info |
+| affiliate-tiers | `/partner/api/v1/tiers(/.*)?` | GET, POST, PUT, DELETE | **NEW** Affiliate tier management |
 | admin-partners | `/partners(/.*)?` | GET, POST, PUT, DELETE | Partner management |
 | admin-commissions | `/commissions/.*` | GET, POST, PUT, PATCH, DELETE | Commission management |
 | admin-reports | `/reports/.*` | GET | Admin reports |

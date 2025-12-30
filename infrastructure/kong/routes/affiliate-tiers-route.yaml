@@ -1,0 +1,38 @@
+# Kong Route: Affiliate Tiers
+# Service: partner-matrix
+# Added: 2025-12-31
+# Description: Routes for affiliate tier management system
+#
+# Apply via Kong Admin API:
+#   kubectl port-forward svc/kong-gateway-staging-kong-admin 8001:8001 -n applications
+#   curl -X POST http://localhost:8001/routes -d @affiliate-tiers-route.json
+
+# Route configuration for Kong Admin API
+---
+name: affiliate-tiers
+service:
+  name: partner-matrix
+paths:
+  - /partner/api/v1/tiers
+  - /partner/api/v1/tiers/.*
+methods:
+  - GET
+  - POST
+  - PUT
+  - DELETE
+strip_path: false
+preserve_host: true
+protocols:
+  - https
+  - http
+
+# JSON format for curl command:
+# {
+#   "name": "affiliate-tiers",
+#   "service": { "name": "partner-matrix" },
+#   "paths": ["/partner/api/v1/tiers", "/partner/api/v1/tiers/.*"],
+#   "methods": ["GET", "POST", "PUT", "DELETE"],
+#   "strip_path": false,
+#   "preserve_host": true,
+#   "protocols": ["https", "http"]
+# }

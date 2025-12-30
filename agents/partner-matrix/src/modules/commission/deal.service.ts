@@ -1,9 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CommissionDeal } from '@prisma/client';
+import { DealConfig, EffectiveDealResponse } from './interfaces/deal-config.interface';
 
 @Injectable()
 export class DealService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private eventEmitter: EventEmitter2,
+  ) {}
 
   async createDeal(tenantId: string, data: any) {
     if (!tenantId) {
@@ -251,5 +257,129 @@ export class DealService {
       currency: 'USD',
       ...options,
     });
+  }
+
+  /**
+   * Get effective deal for affiliate - checks custom override first, then tier
+   * Returns the resolved deal configuration with source information
+   */
+  async getEffectiveDeal(tenantId: string, affiliateId: string): Promise<EffectiveDealResponse> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // 1. Check for active custom deal (isCustomOverride = true)
+    const customDeal = await this.prisma.commissionDeal.findFirst({
+      where: {
+        tenantId,
+        affiliateId,
+        isActive: true,
+        isCustomOverride: true,
+      },
+    });
+
+    if (customDeal) {
+      return {
+        deal: this.mapDealToConfig(customDeal),
+        source: 'custom',
+        sourceId: customDeal.id,
+        sourceName: customDeal.name,
+      };
+    }
+
+    // 2. Fall back to tier deal
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      include: { tier: true },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    if (!affiliate.tier) {
+      throw new NotFoundException('Affiliate has no tier assigned');
+    }
+
+    return {
+      deal: affiliate.tier.dealConfig as unknown as DealConfig,
+      source: 'tier',
+      sourceId: affiliate.tier.id,
+      sourceName: affiliate.tier.name,
+    };
+  }
+
+  /**
+   * Remove custom deal for affiliate (revert to tier-based deal)
+   * Deactivates all custom override deals for the affiliate
+   */
+  async removeCustomDeal(tenantId: string, affiliateId: string): Promise<{ removed: number; effectiveDeal: EffectiveDealResponse }> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Validate affiliate exists and belongs to tenant
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      include: { tier: true },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    if (!affiliate.tier) {
+      throw new NotFoundException('Affiliate has no tier assigned - cannot revert to tier deal');
+    }
+
+    // Deactivate all custom override deals for this affiliate
+    const result = await this.prisma.commissionDeal.updateMany({
+      where: {
+        tenantId,
+        affiliateId,
+        isCustomOverride: true,
+        isActive: true,
+      },
+      data: {
+        isActive: false,
+      },
+    });
+
+    // Emit event for deal change
+    await this.eventEmitter.emitAsync('deal.custom.removed', {
+      tenantId,
+      affiliateId,
+      removedCount: result.count,
+      newDealSource: 'tier',
+      tierId: affiliate.tier.id,
+      tierName: affiliate.tier.name,
+    });
+
+    // Return the new effective deal (tier-based)
+    const effectiveDeal = await this.getEffectiveDeal(tenantId, affiliateId);
+
+    return {
+      removed: result.count,
+      effectiveDeal,
+    };
+  }
+
+  /**
+   * Helper to map CommissionDeal entity to DealConfig interface
+   */
+  private mapDealToConfig(deal: CommissionDeal): DealConfig {
+    return {
+      dealType: deal.dealType as DealConfig['dealType'],
+      revSharePercentage: deal.revSharePercentage?.toNumber(),
+      cpaAmount: deal.cpaAmount?.toNumber(),
+      cpaQualifyingDeposit: deal.cpaQualifyingDeposit?.toNumber(),
+      hybridConfig: deal.hybridConfig as DealConfig['hybridConfig'],
+      currency: deal.currency,
+      calculationPeriod: deal.calculationPeriod as DealConfig['calculationPeriod'],
+      negativeCarryover: deal.negativeCarryover,
+      highRollerExclusion: deal.highRollerExclusion,
+      productRates: deal.productRates as DealConfig['productRates'],
+      deductions: deal.deductions as DealConfig['deductions'],
+    };
   }
 }

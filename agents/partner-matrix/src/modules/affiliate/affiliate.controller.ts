@@ -5,6 +5,7 @@ import {
   Body,
   Patch,
   Param,
+  Put,
   Query,
   UseGuards,
   UseInterceptors,
@@ -19,8 +20,10 @@ import { AffiliateService } from './affiliate.service';
 import { KycService } from './kyc.service';
 import { HierarchyService } from './hierarchy.service';
 import { BankAccountService } from './bank-account.service';
+import { DealService } from '../commission/deal.service';
 import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
+import { AssignTierDto } from './dto/assign-tier.dto';
 import { CreateBankAccountDto, UpdateBankAccountDto } from './dto/bank-account.dto';
 import { DownlineListQueryDto } from './dto/downline-list.dto';
 import { UploadKycDto } from './dto/upload-kyc.dto';
@@ -48,6 +51,7 @@ export class AffiliateController {
     private readonly kycService: KycService,
     private readonly hierarchyService: HierarchyService,
     private readonly bankAccountService: BankAccountService,
+    private readonly dealService: DealService,
   ) {}
 
   /**
@@ -166,6 +170,18 @@ export class AffiliateController {
   regenerateApiKey(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const tenantId = this.getTenantId(req);
     return this.affiliateService.regenerateApiKey(tenantId, id);
+  }
+
+  @Put(':id/tier')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Assign affiliate to tier' })
+  assignTier(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: AssignTierDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.affiliateService.assignTier(tenantId, id, dto.tierId);
   }
 
   // KYC endpoints
@@ -412,5 +428,28 @@ export class AffiliateController {
   ) {
     const tenantId = this.getTenantId(req);
     return this.affiliateService.getEarnings(tenantId, id, period || 'thisMonth', startDate, endDate);
+  }
+
+  // Effective Deal endpoints (Tier System)
+
+  @Get(':id/effective-deal')
+  @ApiOperation({ summary: 'Get effective deal for affiliate (custom override or tier-based)' })
+  getEffectiveDeal(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.dealService.getEffectiveDeal(tenantId, id);
+  }
+
+  @Delete(':id/custom-deal')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Remove custom deal for affiliate (revert to tier-based deal)' })
+  removeCustomDeal(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.dealService.removeCustomDeal(tenantId, id);
   }
 }
