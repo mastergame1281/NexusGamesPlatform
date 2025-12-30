@@ -7,6 +7,7 @@ import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { BonusFiltersDto } from './dto/bonus-filters.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CreateBonusTemplateDto, UpdateBonusTemplateDto } from './dto/create-bonus-template.dto';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
 
 @ApiTags('bonus')
@@ -38,6 +39,15 @@ export class BonusController {
     return this.bonusTemplateService.findAll(tenantId);
   }
 
+  @Post('templates')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Create bonus template' })
+  @ApiResponse({ status: 201, description: 'Template created' })
+  async createTemplate(@Req() req: AuthenticatedRequest, @Body() dto: CreateBonusTemplateDto) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusTemplateService.createTemplate(tenantId, dto);
+  }
+
   @Get('templates/:id')
   @Roles('admin', 'operator')
   @ApiOperation({ summary: 'Get bonus template by ID' })
@@ -46,6 +56,45 @@ export class BonusController {
   async getTemplate(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const tenantId = this.getTenantId(req);
     return this.bonusTemplateService.findOne(tenantId, id);
+  }
+
+  @Put('templates/:id')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Update bonus template' })
+  @ApiResponse({ status: 200, description: 'Template updated' })
+  @ApiResponse({ status: 404, description: 'Template not found' })
+  async updateTemplate(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateBonusTemplateDto) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusTemplateService.updateTemplate(tenantId, id, dto);
+  }
+
+  @Delete('templates/:id')
+  @Roles('admin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete bonus template' })
+  @ApiResponse({ status: 204, description: 'Template deleted' })
+  @ApiResponse({ status: 404, description: 'Template not found' })
+  async deleteTemplate(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    await this.bonusTemplateService.deleteTemplate(tenantId, id);
+  }
+
+  @Post('templates/:id/activate')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Activate bonus template' })
+  @ApiResponse({ status: 200, description: 'Template activated' })
+  async activateTemplate(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusTemplateService.updateTemplate(tenantId, id, { isActive: true });
+  }
+
+  @Post('templates/:id/deactivate')
+  @Roles('admin', 'operator')
+  @ApiOperation({ summary: 'Deactivate bonus template' })
+  @ApiResponse({ status: 200, description: 'Template deactivated' })
+  async deactivateTemplate(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const tenantId = this.getTenantId(req);
+    return this.bonusTemplateService.updateTemplate(tenantId, id, { isActive: false });
   }
 
   // ============ PLAYER ROUTES (must be before :id routes) ============
