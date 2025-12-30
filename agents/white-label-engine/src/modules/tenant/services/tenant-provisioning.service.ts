@@ -5,6 +5,7 @@ import { ClientKafka } from '@nestjs/microservices';
 import { Tenant, TenantStatus, TenantTier } from '../entities/tenant.entity';
 import { TenantConfig } from '../entities/tenant-config.entity';
 import { TenantTheme } from '../entities/tenant-theme.entity';
+import { TenantDomain, DomainStatus, SslStatus, PortalType } from '../entities/tenant-domain.entity';
 import { CreateTenantDto } from '../dto/create-tenant.dto';
 import { TenantDefaultsService } from './tenant-defaults.service';
 
@@ -49,6 +50,9 @@ export class TenantProvisioningService {
       // Create default theme
       await this.createDefaultTheme(savedTenant.id, createTenantDto.name, entityManager);
 
+      // Create default domains (player & affiliate portals)
+      await this.createDefaultDomains(savedTenant.id, savedTenant.slug, entityManager);
+
       // Emit creation event
       await this.emitTenantEvent('tenant.created', {
         tenantId: savedTenant.id,
@@ -88,6 +92,52 @@ export class TenantProvisioningService {
     const themeData = this.defaultsService.getDefaultTheme(tenantId, brandName);
     const theme = manager.create(TenantTheme, themeData);
     return manager.save(theme);
+  }
+
+  /**
+   * Create default domains for player and affiliate portals
+   */
+  async createDefaultDomains(
+    tenantId: string,
+    slug: string,
+    entityManager?: EntityManager,
+  ): Promise<TenantDomain[]> {
+    const manager = entityManager || this.dataSource.manager;
+    const baseDomain = process.env.BASE_DOMAIN || 'nexusgames.xyz';
+
+    const domains = [
+      {
+        tenantId,
+        domain: `${slug}.${baseDomain}`,
+        portalType: PortalType.PLAYER,
+        isPrimary: true,
+        isSubdomain: true,
+        status: DomainStatus.ACTIVE,
+        sslStatus: SslStatus.ACTIVE,
+        dnsVerified: true,
+        dnsRecords: [],
+      },
+      {
+        tenantId,
+        domain: `${slug}-affiliate.${baseDomain}`,
+        portalType: PortalType.AFFILIATE,
+        isPrimary: true,
+        isSubdomain: true,
+        status: DomainStatus.ACTIVE,
+        sslStatus: SslStatus.ACTIVE,
+        dnsVerified: true,
+        dnsRecords: [],
+      },
+    ];
+
+    const savedDomains: TenantDomain[] = [];
+    for (const domainData of domains) {
+      const domain = manager.create(TenantDomain, domainData);
+      savedDomains.push(await manager.save(domain));
+    }
+
+    this.logger.log(`Created ${savedDomains.length} default domains for tenant ${tenantId}`);
+    return savedDomains;
   }
 
   /**

@@ -915,3 +915,37 @@ model AffiliateLink {
   @@index([status])
   @@map("affiliate_links")
 }
+
+// Tenant Affiliate Configuration Enums
+enum TenantCommissionType {
+  REVENUE_SHARE
+  CPA
+  HYBRID
+}
+
+enum TenantPaymentFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+model TenantAffiliateConfig {
+  id                    String                  @id @default(uuid())
+  tenantId              String                  @unique @map("tenant_id")
+
+  commissionType        TenantCommissionType    @default(REVENUE_SHARE) @map("commission_type")
+  revenueSharePercent   Decimal                 @default(25.0) @map("revenue_share_percent") @db.Decimal(5, 2)
+  cpaAmount             Decimal                 @default(50.0) @map("cpa_amount") @db.Decimal(10, 2)
+
+  trackingDomain        String?                 @map("tracking_domain")
+  cookieDurationDays    Int                     @default(30) @map("cookie_duration_days")
+
+  postbackUrls          Json                    @default("{}") @map("postback_urls")
+  defaultDealTemplate   Json                    @default("{}") @map("default_deal_template")
+
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("tenant_affiliate_configs")
+}

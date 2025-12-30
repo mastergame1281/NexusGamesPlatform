@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TenantDomain, DomainStatus, SslStatus } from './entities/tenant-domain.entity';
+import { TenantDomain, DomainStatus, SslStatus, PortalType } from './entities/tenant-domain.entity';
 
 @Injectable()
 export class DomainService {
@@ -10,7 +10,12 @@ export class DomainService {
     private domainRepository: Repository<TenantDomain>,
   ) {}
 
-  async create(tenantId: string, domain: string, isPrimary: boolean = false): Promise<TenantDomain> {
+  async create(
+    tenantId: string,
+    domain: string,
+    isPrimary: boolean = false,
+    portalType: PortalType = PortalType.PLAYER,
+  ): Promise<TenantDomain> {
     // Check if domain already exists
     const existing = await this.domainRepository.findOne({ where: { domain } });
     if (existing) {
@@ -33,6 +38,7 @@ export class DomainService {
       domain,
       isPrimary,
       isSubdomain,
+      portalType,
       status: DomainStatus.PENDING,
       sslStatus: SslStatus.NONE,
       dnsVerified: false,
@@ -45,6 +51,16 @@ export class DomainService {
   async findByTenantId(tenantId: string): Promise<TenantDomain[]> {
     return this.domainRepository.find({
       where: { tenantId },
+      order: { isPrimary: 'DESC', createdAt: 'DESC' },
+    });
+  }
+
+  async findByTenantIdAndPortalType(
+    tenantId: string,
+    portalType: PortalType,
+  ): Promise<TenantDomain[]> {
+    return this.domainRepository.find({
+      where: { tenantId, portalType },
       order: { isPrimary: 'DESC', createdAt: 'DESC' },
     });
   }

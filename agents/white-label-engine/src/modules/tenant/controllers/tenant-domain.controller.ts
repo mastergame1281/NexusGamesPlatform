@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { DomainService } from '../domain.service';
+import { PortalType } from '../entities/tenant-domain.entity';
 import { Roles } from '../../../common/guards/roles.guard';
 import { Permissions } from '../../../common/guards/permissions.guard';
 import { Public } from '../../../common/decorators/public.decorator';
@@ -52,9 +53,9 @@ export class TenantDomainController {
   @ApiResponse({ status: 403, description: 'Forbidden - insufficient permissions' })
   async addDomain(
     @Param('id') id: string,
-    @Body() body: { domain: string; isPrimary?: boolean },
+    @Body() body: { domain: string; isPrimary?: boolean; portalType?: PortalType },
   ) {
-    return this.domainService.create(id, body.domain, body.isPrimary);
+    return this.domainService.create(id, body.domain, body.isPrimary, body.portalType);
   }
 
   @Get(':id/domains/:domainId')
