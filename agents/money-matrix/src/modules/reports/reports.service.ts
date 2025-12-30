@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
-import { Transaction } from '../transactions/entities/transaction.entity';
+import { Transaction, TransactionType, TransactionStatus } from '../transactions/entities/transaction.entity';
 import { FinancialReportsQueryDto } from './dto/reports.dto';
 
 @Injectable()
@@ -43,10 +43,10 @@ export class ReportsService {
     });
 
     // Calculate metrics
-    const deposits = transactions.filter(t => t.type === 'DEPOSIT' && t.status === 'COMPLETED');
-    const withdrawals = transactions.filter(t => t.type === 'WITHDRAWAL' && t.status === 'COMPLETED');
-    const pending = transactions.filter(t => t.status === 'PENDING');
-    const failed = transactions.filter(t => t.status === 'FAILED');
+    const deposits = transactions.filter(t => t.type === TransactionType.DEPOSIT && t.status === TransactionStatus.SUCCESS);
+    const withdrawals = transactions.filter(t => t.type === TransactionType.WITHDRAWAL && t.status === TransactionStatus.SUCCESS);
+    const pending = transactions.filter(t => t.status === TransactionStatus.PENDING);
+    const failed = transactions.filter(t => t.status === TransactionStatus.FAILED);
 
     const totalDeposits = deposits.reduce((sum, t) => sum + Number(t.amount), 0);
     const totalWithdrawals = withdrawals.reduce((sum, t) => sum + Number(t.amount), 0);
@@ -57,10 +57,10 @@ export class ReportsService {
 
     // Transaction status breakdown
     const statusBreakdown = {
-      completed: transactions.filter(t => t.status === 'COMPLETED').length,
+      completed: transactions.filter(t => t.status === TransactionStatus.SUCCESS).length,
       pending: pending.length,
       failed: failed.length,
-      cancelled: transactions.filter(t => t.status === 'CANCELLED').length,
+      cancelled: transactions.filter(t => t.status === TransactionStatus.CANCELLED).length,
     };
 
     return {
@@ -121,9 +121,9 @@ export class ReportsService {
 
       if (dayData) {
         dayData.count++;
-        if (transaction.type === 'DEPOSIT' && transaction.status === 'COMPLETED') {
+        if (transaction.type === TransactionType.DEPOSIT && transaction.status === TransactionStatus.SUCCESS) {
           dayData.deposits += Number(transaction.amount);
-        } else if (transaction.type === 'WITHDRAWAL' && transaction.status === 'COMPLETED') {
+        } else if (transaction.type === TransactionType.WITHDRAWAL && transaction.status === TransactionStatus.SUCCESS) {
           dayData.withdrawals += Number(transaction.amount);
         }
       }

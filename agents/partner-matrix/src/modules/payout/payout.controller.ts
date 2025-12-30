@@ -142,14 +142,15 @@ export class PayoutController {
     const tenantId = this.getTenantId(req);
 
     // Map payout request to payment creation
+    const now = new Date();
     const paymentData = {
       affiliateId: dto.affiliateId,
       amount: dto.amount,
-      method: dto.method || 'bank_transfer',
+      paymentMethod: dto.method || 'bank_transfer',
       currency: dto.currency || 'USD',
-      notes: dto.notes,
-      type: 'PAYOUT',
-      status: 'PENDING',
+      periodStart: now,
+      periodEnd: now,
+      accountDetails: {},
     };
 
     const result = await this.paymentService.createPayment(tenantId, paymentData);
@@ -174,10 +175,15 @@ export class PayoutController {
     }
 
     // Map payout request to payment creation
+    const now = new Date();
     const paymentData = {
-      ...data,
-      type: 'PAYOUT',
-      status: 'PENDING',
+      affiliateId: data.affiliateId,
+      amount: data.amount,
+      paymentMethod: data.method || data.paymentMethod || 'bank_transfer',
+      currency: data.currency || 'USD',
+      periodStart: data.periodStart || now,
+      periodEnd: data.periodEnd || now,
+      accountDetails: data.accountDetails || {},
     };
 
     return this.paymentService.createPayment(tenantId, paymentData);
