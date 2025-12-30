@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
 import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
@@ -882,5 +882,207 @@ export class ReportService {
       if (query.dateTo && bet.date > new Date(query.dateTo)) return false;
       return true;
     });
+  }
+
+  async getPlayerPerformance(tenantId: string, affiliateId: string, query: PlayerPerformanceQueryDto) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    // Build where clause for player attributions
+    const where: any = { tenantId, affiliateId };
+
+    // Filter by player username
+    if (query.player) {
+      where.playerId = { contains: query.player, mode: 'insensitive' };
+    }
+
+    // Filter by date range (registration date)
+    if (query.dateFrom || query.dateTo) {
+      where.registrationDate = {};
+      if (query.dateFrom) {
+        where.registrationDate.gte = new Date(query.dateFrom);
+      }
+      if (query.dateTo) {
+        where.registrationDate.lte = new Date(query.dateTo + 'T23:59:59.999Z');
+      }
+    }
+
+    // Pagination
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    // Fetch players with their activity data
+    const [players, total] = await Promise.all([
+      this.prisma.playerAttribution.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          activities: true,
+        },
+      }),
+      this.prisma.playerAttribution.count({ where }),
+    ]);
+
+    // Transform to player performance records
+    const records = players.map(player => {
+      // Aggregate activity data for this player
+      const activityTotals = player.activities.reduce(
+        (acc, act) => ({
+          totalBets: acc.totalBets + Number(act.totalBets || 0),
+          totalWins: acc.totalWins + Number(act.totalWins || 0),
+          netRevenue: acc.netRevenue + Number(act.netRevenue || 0),
+          betCount: acc.betCount + (act.betCount || 0),
+        }),
+        { totalBets: 0, totalWins: 0, netRevenue: 0, betCount: 0 },
+      );
+
+      const ftdAmount = Number(player.firstDepositAmount || 0);
+
+      return {
+        userName: player.playerId,
+        currency: query.currency || 'BDT',
+        keywords: player.source || '',
+        clicks: 0,
+        registrations: 1,
+        ftdCount: player.firstDepositDate ? 1 : 0,
+        ftdAmount,
+        depositsCount: player.firstDepositDate ? 1 : 0,
+        depositsAmount: ftdAmount,
+        withdrawalsCount: 0,
+        withdrawalsAmount: 0,
+        validTurnover: activityTotals.totalBets,
+        winLoss: activityTotals.netRevenue,
+        bonus: 0,
+        rebate: 0,
+        adjustment: 0,
+        jackpotContribution: 0,
+        affiliatePayout: 0,
+        platformFee: 0,
+        netGaming: activityTotals.netRevenue,
+        affiliateNetGaming: activityTotals.netRevenue * 0.7,
+        affiliateCommission: activityTotals.netRevenue * 0.3,
+        negativeCarryForward: 0,
+        totalCommission: activityTotals.netRevenue * 0.3,
+        subAffiliateCommission: 0,
+        masterCommission: 0,
+      };
+    });
+
+    // Calculate page totals
+    const pageTotal = this.calculateTotals(records);
+
+    // Get grand totals (all records without pagination)
+    const allPlayers = await this.prisma.playerAttribution.findMany({
+      where,
+      include: { activities: true },
+    });
+
+    const allRecords = allPlayers.map(player => {
+      const activityTotals = player.activities.reduce(
+        (acc, act) => ({
+          totalBets: acc.totalBets + Number(act.totalBets || 0),
+          totalWins: acc.totalWins + Number(act.totalWins || 0),
+          netRevenue: acc.netRevenue + Number(act.netRevenue || 0),
+        }),
+        { totalBets: 0, totalWins: 0, netRevenue: 0 },
+      );
+      const ftdAmount = Number(player.firstDepositAmount || 0);
+      return {
+        clicks: 0,
+        registrations: 1,
+        ftdCount: player.firstDepositDate ? 1 : 0,
+        ftdAmount,
+        depositsCount: player.firstDepositDate ? 1 : 0,
+        depositsAmount: ftdAmount,
+        withdrawalsCount: 0,
+        withdrawalsAmount: 0,
+        validTurnover: activityTotals.totalBets,
+        winLoss: activityTotals.netRevenue,
+        bonus: 0,
+        rebate: 0,
+        netGaming: activityTotals.netRevenue,
+        affiliateCommission: activityTotals.netRevenue * 0.3,
+        totalCommission: activityTotals.netRevenue * 0.3,
+      };
+    });
+
+    const grandTotal = this.calculateTotals(allRecords);
+
+    return {
+      records,
+      pageTotal,
+      grandTotal,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  private calculateTotals(records: any[]) {
+    return {
+      clicks: records.reduce((sum, r) => sum + (r.clicks || 0), 0),
+      registrations: records.reduce((sum, r) => sum + (r.registrations || 0), 0),
+      ftdCount: records.reduce((sum, r) => sum + (r.ftdCount || 0), 0),
+      ftdAmount: records.reduce((sum, r) => sum + (r.ftdAmount || 0), 0),
+      depositsCount: records.reduce((sum, r) => sum + (r.depositsCount || 0), 0),
+      depositsAmount: records.reduce((sum, r) => sum + (r.depositsAmount || 0), 0),
+      withdrawalsCount: records.reduce((sum, r) => sum + (r.withdrawalsCount || 0), 0),
+      withdrawalsAmount: records.reduce((sum, r) => sum + (r.withdrawalsAmount || 0), 0),
+      validTurnover: records.reduce((sum, r) => sum + (r.validTurnover || 0), 0),
+      winLoss: records.reduce((sum, r) => sum + (r.winLoss || 0), 0),
+      bonus: records.reduce((sum, r) => sum + (r.bonus || 0), 0),
+      rebate: records.reduce((sum, r) => sum + (r.rebate || 0), 0),
+      netGaming: records.reduce((sum, r) => sum + (r.netGaming || 0), 0),
+      affiliateCommission: records.reduce((sum, r) => sum + (r.affiliateCommission || 0), 0),
+      totalCommission: records.reduce((sum, r) => sum + (r.totalCommission || 0), 0),
+    };
+  }
+
+  async exportPlayerPerformance(
+    tenantId: string,
+    affiliateId: string,
+    query: PlayerPerformanceQueryDto,
+    format: 'csv' | 'xlsx',
+  ): Promise<string | Buffer> {
+    // Get all player performance data without pagination
+    const fullQuery = { ...query, page: 1, limit: 10000 };
+    const result = await this.getPlayerPerformance(tenantId, affiliateId, fullQuery);
+
+    if (format === 'csv') {
+      return this.generatePlayerPerformanceCsv(result.records);
+    }
+
+    // For xlsx, return CSV for now (xlsx would need a library like exceljs)
+    return this.generatePlayerPerformanceCsv(result.records);
+  }
+
+  private generatePlayerPerformanceCsv(records: any[]): string {
+    const headers = [
+      'userName', 'currency', 'keywords', 'clicks', 'registrations',
+      'ftdCount', 'ftdAmount', 'depositsCount', 'depositsAmount',
+      'withdrawalsCount', 'withdrawalsAmount', 'validTurnover', 'winLoss',
+      'bonus', 'rebate', 'netGaming', 'affiliateCommission', 'totalCommission',
+    ];
+
+    const headerRow = headers.join(',');
+    const dataRows = records.map(record =>
+      headers.map(h => {
+        const value = record[h];
+        if (typeof value === 'string' && (value.includes(',') || value.includes('"'))) {
+          return `"${value.replace(/"/g, '""')}"`;
+        }
+        return value ?? '';
+      }).join(','),
+    );
+
+    return [headerRow, ...dataRows].join('\n');
   }
 }

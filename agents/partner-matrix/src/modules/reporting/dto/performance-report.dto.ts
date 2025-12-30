@@ -62,6 +62,45 @@ export class CommissionQueryDto {
   status?: string;
 }
 
+export class PlayerPerformanceQueryDto {
+  @ApiPropertyOptional({ description: 'Filter by player username' })
+  @IsOptional()
+  @IsString()
+  player?: string;
+
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601 format)' })
+  @IsOptional()
+  @IsString()
+  dateFrom?: string;
+
+  @ApiPropertyOptional({ description: 'End date (ISO 8601 format)' })
+  @IsOptional()
+  @IsString()
+  dateTo?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by currency' })
+  @IsOptional()
+  @IsString()
+  currency?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by keywords/tracking code' })
+  @IsOptional()
+  @IsString()
+  keywords?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  page?: number = 1;
+
+  @ApiPropertyOptional({ default: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  limit?: number = 10;
+}
+
 export class ActivityQueryDto {
   @ApiPropertyOptional({ default: 1, description: 'Page number for pagination' })
   @IsOptional()
