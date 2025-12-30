@@ -16,6 +16,12 @@ export enum SslStatus {
   FAILED = 'FAILED',
 }
 
+export enum PortalType {
+  PLAYER = 'player',
+  AFFILIATE = 'affiliate',
+  ADMIN = 'admin',
+}
+
 @Entity('tenant_domains')
 @Index(['domain'], { unique: true })
 @Index(['tenantId', 'isPrimary'])
@@ -35,6 +41,14 @@ export class TenantDomain {
 
   @Column({ name: 'is_subdomain', default: true })
   isSubdomain: boolean;
+
+  @Column({
+    type: 'enum',
+    enum: PortalType,
+    default: PortalType.PLAYER,
+    name: 'portal_type',
+  })
+  portalType: PortalType;
 
   @Column({ type: 'enum', enum: DomainStatus, default: DomainStatus.PENDING })
   status: DomainStatus;
