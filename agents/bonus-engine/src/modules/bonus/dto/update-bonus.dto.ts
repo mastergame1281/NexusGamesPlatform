@@ -1,6 +1,6 @@
 import { IsEnum, IsString, IsNumber, IsOptional, IsBoolean, IsDateString, IsObject, Min, Max } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { BonusType, BonusStatus } from '../entities/bonus.entity';
+import { BonusType, BonusStatus, BonusReleaseType } from '../entities/bonus.entity';
 
 export class UpdateBonusDto {
   @IsString()
@@ -84,6 +84,14 @@ export class UpdateBonusDto {
   @IsBoolean()
   @IsOptional()
   requiresCode?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  isSticky?: boolean;
+
+  @IsEnum(BonusReleaseType)
+  @IsOptional()
+  releaseType?: BonusReleaseType;
 
   @IsString()
   @IsOptional()

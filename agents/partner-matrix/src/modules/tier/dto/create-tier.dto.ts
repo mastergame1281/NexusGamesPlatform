@@ -29,6 +29,106 @@ export enum CalculationPeriodEnum {
   MONTHLY = 'MONTHLY',
 }
 
+export class DeductionsDto {
+  @ApiPropertyOptional({ description: 'Deduct actual bonus costs', default: false })
+  @IsOptional()
+  @IsBoolean()
+  bonusDeduction?: boolean;
+
+  @ApiPropertyOptional({ description: 'Fixed bonus deduction percentage (0-100)', example: 5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  bonusDeductionPercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Deduct payment processing costs', default: false })
+  @IsOptional()
+  @IsBoolean()
+  paymentProcessingFee?: boolean;
+
+  @ApiPropertyOptional({ description: 'Payment processing percentage (0-100)', example: 3.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  paymentProcessingPercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Platform fee percentage (0-100)', example: 2 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  platformFeePercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Admin fee percentage (0-100)', example: 1 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  adminFeePercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Deduct chargeback losses', default: false })
+  @IsOptional()
+  @IsBoolean()
+  chargebackDeduction?: boolean;
+
+  @ApiPropertyOptional({ description: 'Deduct fraud losses', default: false })
+  @IsOptional()
+  @IsBoolean()
+  fraudDeduction?: boolean;
+
+  @ApiPropertyOptional({ description: 'Royalty/License fee percentage (0-100)', example: 1.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  royaltyFeePercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Tax withholding percentage (0-100)', example: 10 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  taxWithholdingPercentage?: number;
+
+  @ApiPropertyOptional({ description: 'Progressive jackpot pool contribution percentage', example: 2.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  jackpotContribution?: number;
+
+  @ApiPropertyOptional({ description: 'Game provider royalty/fee percentage', example: 3 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  gameProviderFee?: number;
+
+  @ApiPropertyOptional({ description: 'Deduct voided/cancelled bets', default: false })
+  @IsOptional()
+  @IsBoolean()
+  returnedStakes?: boolean;
+
+  @ApiPropertyOptional({ description: 'Deduct player compensation/credits', default: false })
+  @IsOptional()
+  @IsBoolean()
+  refundsCredits?: boolean;
+
+  @ApiPropertyOptional({ description: 'Deduct VIP rebates and comp points value', default: false })
+  @IsOptional()
+  @IsBoolean()
+  loyaltyProgramCosts?: boolean;
+
+  @ApiPropertyOptional({ description: 'Foreign exchange conversion fee percentage', example: 1.5 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  fxFees?: number;
+}
+
 export class DealConfigDto {
   @ApiProperty({ enum: DealTypeEnum, description: 'Type of commission deal' })
   @IsEnum(DealTypeEnum)
@@ -82,10 +182,11 @@ export class DealConfigDto {
   @IsObject()
   productRates?: Record<string, any>;
 
-  @ApiPropertyOptional({ description: 'Commission deductions configuration', type: Object })
+  @ApiPropertyOptional({ description: 'Commission deductions configuration', type: DeductionsDto })
   @IsOptional()
-  @IsObject()
-  deductions?: Record<string, any>;
+  @ValidateNested()
+  @Type(() => DeductionsDto)
+  deductions?: DeductionsDto;
 }
 
 export class PromotionCriteriaDto {
