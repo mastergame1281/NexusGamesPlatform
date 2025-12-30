@@ -42,8 +42,8 @@ export class TenantAffiliateConfigService {
         cpaAmount: dto.cpaAmount,
         trackingDomain: dto.trackingDomain,
         cookieDurationDays: dto.cookieDurationDays,
-        postbackUrls: dto.postbackUrls || {},
-        defaultDealTemplate: dto.defaultDealTemplate || {},
+        postbackUrls: (dto.postbackUrls || {}) as any,
+        defaultDealTemplate: (dto.defaultDealTemplate || {}) as any,
       },
     });
 
@@ -173,8 +173,8 @@ export class TenantAffiliateConfigService {
         cpaAmount: defaults?.cpaAmount,
         trackingDomain: defaults?.trackingDomain,
         cookieDurationDays: defaults?.cookieDurationDays,
-        postbackUrls: defaults?.postbackUrls || {},
-        defaultDealTemplate: defaults?.defaultDealTemplate || {},
+        postbackUrls: (defaults?.postbackUrls || {}) as any,
+        defaultDealTemplate: (defaults?.defaultDealTemplate || {}) as any,
       },
     });
 
