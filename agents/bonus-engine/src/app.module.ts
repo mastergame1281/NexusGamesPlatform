@@ -4,7 +4,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
-import { HttpModule } from '@nestjs/axios';
 import { APP_GUARD } from '@nestjs/core';
 
 import { KafkaModule } from './shared/kafka/kafka.module';
@@ -20,9 +19,8 @@ import { AbusePreventionModule } from './modules/abuse-prevention/abuse-preventi
 import { AuditModule } from './modules/audit/audit.module';
 import { SecurityAuditModule } from './modules/security-audit/security-audit.module';
 
-// Auth
-import { AuthServiceClient } from './clients/auth-service.client';
-import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+// Auth - Global module for auth dependencies
+import { AuthModule } from './common/auth/auth.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
@@ -103,11 +101,7 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
       }),
     }),
 
-    HttpModule.register({
-      timeout: 15000,
-      maxRedirects: 5,
-    }),
-
+    AuthModule,  // Global module for AuthServiceClient and CircuitBreakerService
     KafkaModule,
     HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id
     AbusePreventionModule,
@@ -122,8 +116,6 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
   ],
   providers: [
     KafkaListener,
-    AuthServiceClient,
-    CircuitBreakerService,
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
