@@ -356,6 +356,118 @@ X-Tenant-Id: <TENANT_ID>
 }
 ```
 
+#### Get Payment Status - `GET /money/api/v1/payments/:transactionId/status`
+
+Returns the current status of a specific payment transaction.
+
+**Response:**
+```json
+{
+  "transactionId": "uuid",
+  "status": "PENDING|PROCESSING|COMPLETED|FAILED|CANCELLED",
+  "amount": "100.00",
+  "currency": "USD",
+  "fee": "2.50",
+  "netAmount": "97.50",
+  "paymentMethod": "string",
+  "createdAt": "2024-01-01T00:00:00Z",
+  "processedAt": "2024-01-01T00:00:00Z",
+  "completedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+#### Payment Preview - `GET /money/api/v1/payments/deposit/preview`
+
+Get fee calculation and limits before initiating deposit.
+
+**Query Parameters:**
+- `amount` (required) - Amount to deposit
+- `currency` (required) - Currency code
+- `paymentMethodId` (required) - Payment method ID
+
+**Response:**
+```json
+{
+  "amount": 100.00,
+  "currency": "USD",
+  "fee": 2.50,
+  "netAmount": 97.50,
+  "processingTime": "instant",
+  "limits": {
+    "min": 10,
+    "max": 10000
+  }
+}
+```
+
+#### Withdrawal Preview - `GET /money/api/v1/payments/withdrawal/preview`
+
+Get fee calculation and limits before initiating withdrawal. Same query params and response as deposit preview.
+
+---
+
+### Pay2Local (Bangladesh) Schemas
+
+#### Get Pay2Local Options - `GET /money/api/v1/payments/pay2local/options`
+
+**Query Parameters:**
+- `currency` (optional, default: BDT)
+
+**Response:**
+```json
+{
+  "serviceTypes": ["p2p_agent", "p2c_qr", "p2c_api"],
+  "bankTypes": ["Bkash", "Nagad", "Upay", "Rocket"],
+  "limits": {
+    "minDeposit": 100,
+    "maxDeposit": 100000,
+    "minWithdraw": 500,
+    "maxWithdraw": 50000
+  }
+}
+```
+
+#### Check Pay2Local Status - `GET /money/api/v1/payments/pay2local/status/:requestId`
+
+**Query Parameters:**
+- `currency` (optional, default: BDT)
+
+**Response:**
+```json
+{
+  "requestId": "string",
+  "status": "PENDING|PROCESSING|COMPLETED|FAILED",
+  "requestType": "deposit|withdraw",
+  "bankType": "Bkash",
+  "serviceType": "p2p_agent",
+  "amount": 1000,
+  "currency": "BDT",
+  "notes": "string"
+}
+```
+
+#### Submit H2H Transaction - `POST /money/api/v1/payments/pay2local/h2h/submit`
+
+Submit customer's MFS transaction ID after they have sent money to agent.
+
+**Request:**
+```json
+{
+  "merchantPaymentId": "string",  // Required - our payment ID
+  "transactionId": "string",      // Required - customer's MFS txn ID
+  "customerNumber": "string"      // Optional - customer's phone
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "status": "PENDING|PROCESSING",
+  "message": "H2H transaction submitted successfully"
+}
+```
+
 ---
 
 ### Bonus Engine Schemas
@@ -1014,6 +1126,204 @@ X-Tenant-Id: <TENANT_ID>
       "achievedAt": "2024-06-01T00:00:00Z"
     }
   ]
+}
+```
+
+---
+
+### Referral System Schemas (Gammatrix Core)
+
+#### Get Referral Stats - `GET /api/v1/referral/player/:playerId/stats`
+
+**Response:**
+```json
+{
+  "playerId": "uuid",
+  "referralCode": "REF123ABC",
+  "totalReferrals": 25,
+  "activeReferrals": 20,
+  "totalEarnings": 500.00,
+  "pendingEarnings": 50.00,
+  "claimableEarnings": 100.00
+}
+```
+
+#### Get Referral Records - `GET /api/v1/referral/player/:playerId/records`
+
+**Query Parameters:**
+- `page` (optional, default: 1)
+- `limit` (optional, default: 20)
+- `status` (optional: PENDING|ACTIVE|COMPLETED)
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "referredPlayerId": "uuid",
+      "referredUsername": "player123",
+      "status": "ACTIVE",
+      "earnings": 25.00,
+      "registeredAt": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 25
+  }
+}
+```
+
+#### Claim Referral Rewards - `POST /api/v1/referral/player/:playerId/claim`
+
+**Response:**
+```json
+{
+  "success": true,
+  "claimedAmount": 100.00,
+  "transactionId": "uuid"
+}
+```
+
+#### Generate Referral Code - `POST /api/v1/referral/player/:playerId/generate-code`
+
+**Response:**
+```json
+{
+  "referralCode": "REF456DEF",
+  "referralUrl": "https://play.example.com?ref=REF456DEF"
+}
+```
+
+---
+
+### Betting History Schemas (Gammatrix Core)
+
+#### Get Player Rounds - `GET /api/v1/betting/players/:playerId/rounds`
+
+**Query Parameters:**
+- `page` (optional, default: 1)
+- `pageSize` (optional, default: 20)
+- `status` (optional: OPEN|SETTLED|CANCELLED)
+- `provider` (optional)
+- `gameCode` (optional)
+- `startDate` (optional)
+- `endDate` (optional)
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "roundId": "uuid",
+      "gameCode": "sweet-bonanza",
+      "provider": "pragmatic",
+      "status": "SETTLED",
+      "totalBet": 10.00,
+      "totalWin": 25.00,
+      "currency": "USD",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "settledAt": "2024-01-01T00:01:00Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 150,
+    "totalPages": 8
+  }
+}
+```
+
+#### Get Player Betting Stats - `GET /api/v1/betting/players/:playerId/stats`
+
+**Response:**
+```json
+{
+  "playerId": "uuid",
+  "totalRounds": 1500,
+  "totalBet": 15000.00,
+  "totalWin": 14500.00,
+  "netResult": -500.00,
+  "favoriteGame": "sweet-bonanza",
+  "lastPlayedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+#### Get Round Details - `GET /api/v1/betting/rounds/:roundId`
+
+**Response:**
+```json
+{
+  "roundId": "uuid",
+  "playerId": "uuid",
+  "gameCode": "string",
+  "provider": "string",
+  "status": "SETTLED",
+  "bets": [
+    {
+      "betId": "uuid",
+      "amount": 10.00,
+      "type": "BET|WIN|REFUND",
+      "createdAt": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "totalBet": 10.00,
+  "totalWin": 25.00,
+  "currency": "USD",
+  "createdAt": "2024-01-01T00:00:00Z",
+  "settledAt": "2024-01-01T00:01:00Z"
+}
+```
+
+---
+
+### Wallet by Player Schema (Gammatrix Core)
+
+#### Get Player Wallets - `GET /api/v1/wallets/player/:playerId`
+
+**Response:**
+```json
+[
+  {
+    "id": "uuid",
+    "playerId": "uuid",
+    "currency": "USD",
+    "balance": "1000.00",
+    "availableBalance": "950.00",
+    "lockedBalance": "50.00",
+    "type": "MAIN",
+    "status": "ACTIVE",
+    "createdAt": "2024-01-01T00:00:00Z"
+  }
+]
+```
+
+#### Get Wallet by Currency - `GET /api/v1/wallets/player/:playerId/currency/:currency`
+
+**Response:** Single wallet object (same structure as above).
+
+---
+
+### Notification Schemas (Notification Gateway)
+
+#### Mark Notification as Read - `PATCH /notifications/:id/read`
+
+**Response:**
+```json
+{
+  "success": true
+}
+```
+
+#### Mark All Notifications as Read - `PATCH /notifications/player/:playerId/read-all`
+
+**Response:**
+```json
+{
+  "markedAsRead": 15
 }
 ```
 
