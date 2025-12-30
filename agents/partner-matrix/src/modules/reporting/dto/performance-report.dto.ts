@@ -61,3 +61,27 @@ export class CommissionQueryDto {
   @IsString()
   status?: string;
 }
+
+export class ActivityQueryDto {
+  @ApiPropertyOptional({ default: 1, description: 'Page number for pagination' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  page?: number = 1;
+
+  @ApiPropertyOptional({ default: 10, description: 'Number of items per page' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  limit?: number = 10;
+
+  @ApiPropertyOptional({ description: 'Start date filter (ISO 8601 format)' })
+  @IsOptional()
+  @IsDateString()
+  dateFrom?: string;
+
+  @ApiPropertyOptional({ description: 'End date filter (ISO 8601 format)' })
+  @IsOptional()
+  @IsDateString()
+  dateTo?: string;
+}

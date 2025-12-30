@@ -7,11 +7,14 @@ import {
   Param,
   Query,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
   Req,
   BadRequestException,
   Delete,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes, ApiBody } from '@nestjs/swagger';
 import { AffiliateService } from './affiliate.service';
 import { KycService } from './kyc.service';
 import { HierarchyService } from './hierarchy.service';
@@ -19,6 +22,8 @@ import { BankAccountService } from './bank-account.service';
 import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
 import { CreateBankAccountDto, UpdateBankAccountDto } from './dto/bank-account.dto';
+import { DownlineListQueryDto } from './dto/downline-list.dto';
+import { UploadKycDto } from './dto/upload-kyc.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -208,6 +213,48 @@ export class AffiliateController {
     return this.kycService.getKycStatus(tenantId, id);
   }
 
+  @Post(':id/kyc/upload')
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiOperation({ summary: 'Upload KYC document' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'KYC document file (JPEG, PNG, GIF, or PDF, max 10MB)',
+        },
+        documentType: {
+          type: 'string',
+          enum: [
+            'PASSPORT',
+            'NATIONAL_ID',
+            'DRIVERS_LICENSE',
+            'UTILITY_BILL',
+            'BANK_STATEMENT',
+            'COMPANY_REGISTRATION',
+            'TAX_CERTIFICATE',
+            'PROOF_OF_ADDRESS',
+            'OTHER',
+          ],
+          description: 'Type of KYC document',
+        },
+      },
+      required: ['file', 'documentType'],
+    },
+  })
+  async uploadKycDocument(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') affiliateId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: UploadKycDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.kycService.uploadDocument(tenantId, affiliateId, file, body.documentType);
+  }
+
   // Hierarchy endpoints
   @Get(':id/hierarchy')
   @ApiOperation({ summary: 'Get affiliate hierarchy' })
@@ -232,6 +279,17 @@ export class AffiliateController {
   ) {
     const tenantId = this.getTenantId(req);
     return this.hierarchyService.getDownline(tenantId, id, depth ? parseInt(depth) : 3);
+  }
+
+  @Get(':id/downline/list')
+  @ApiOperation({ summary: 'Get paginated list of sub-affiliates' })
+  getDownlineList(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query() query: DownlineListQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.hierarchyService.getDownlineList(tenantId, id, query);
   }
 
   @Get(':id/network-stats')

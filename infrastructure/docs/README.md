@@ -4,14 +4,20 @@
 
 The NexusGames Platform is a production-grade iGaming infrastructure built on Azure Kubernetes Service (AKS), designed for high availability, scalability, and regulatory compliance. This documentation provides comprehensive guidance for deploying, operating, and maintaining the platform infrastructure.
 
-## Quick Links
+## Documentation Index
 
-- [Architecture Documentation](./ARCHITECTURE.md) - System design, network topology, and component overview
-- [Operations Runbook](./RUNBOOK.md) - Day-to-day operational procedures
-- [Troubleshooting Guide](./TROUBLESHOOTING.md) - Common issues and resolutions
-- [Secret Rotation](./SECRET-ROTATION.md) - Security credential management
-- [Disaster Recovery](./DISASTER-RECOVERY.md) - Backup and recovery procedures
-- [Cost Optimization](./COST-OPTIMIZATION.md) - Cost management strategies
+| Document | Description |
+|----------|-------------|
+| [Architecture](./ARCHITECTURE.md) | System design, network topology, components |
+| [Runbook](./RUNBOOK.md) | Day-to-day operational procedures |
+| [Troubleshooting](./TROUBLESHOOTING.md) | Common issues and resolutions |
+| [Secret Rotation](./SECRET-ROTATION.md) | Security credential management |
+| [Disaster Recovery](./DISASTER-RECOVERY.md) | Backup and recovery procedures |
+| [Cost Optimization](./COST-OPTIMIZATION.md) | Cost management strategies |
+| [Migration Guide](./MIGRATION-NGINX-KONG.md) | NGINX to Kong migration |
+| [Tenant Onboarding](./tenant-onboarding.md) | New tenant setup procedures |
+| [Frontend Operations](./frontend-operations.md) | Frontend deployment operations |
+| [_archive/](./_archive/) | Historical implementation plans |
 
 ## Environment Matrix
 
@@ -99,7 +105,11 @@ infrastructure/
 │   ├── TROUBLESHOOTING.md          # Issue resolution guide
 │   ├── SECRET-ROTATION.md          # Secret management procedures
 │   ├── DISASTER-RECOVERY.md        # DR and backup procedures
-│   └── COST-OPTIMIZATION.md        # Cost management strategies
+│   ├── COST-OPTIMIZATION.md        # Cost management strategies
+│   ├── MIGRATION-NGINX-KONG.md     # Migration guide
+│   ├── tenant-onboarding.md        # Tenant setup
+│   ├── frontend-operations.md      # Frontend ops
+│   └── _archive/                   # Historical plans
 │
 ├── terraform/                      # Infrastructure as Code
 │   ├── modules/                    # Reusable Terraform modules

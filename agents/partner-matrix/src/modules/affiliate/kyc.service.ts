@@ -1,6 +1,11 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { ConfigService } from '@nestjs/config';
+import { KycDocumentType } from './dto/upload-kyc.dto';
+import * as path from 'path';
+import * as fs from 'fs';
+import { nanoid } from 'nanoid';
 
 export interface KycDocument {
   type: string;
@@ -31,12 +36,151 @@ export interface KycData {
   };
 }
 
+// Allowed MIME types for KYC document uploads
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'application/pdf',
+];
+
+// Maximum file size: 10MB
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
 @Injectable()
 export class KycService {
+  private readonly uploadDir: string;
+
   constructor(
     private prisma: PrismaService,
     private eventEmitter: EventEmitter2,
-  ) {}
+    private configService: ConfigService,
+  ) {
+    // Configure upload directory from env or use default
+    this.uploadDir = this.configService.get<string>('KYC_UPLOAD_DIR') || './uploads/kyc';
+    this.ensureUploadDir();
+  }
+
+  /**
+   * Ensure upload directory exists
+   */
+  private ensureUploadDir(): void {
+    if (!fs.existsSync(this.uploadDir)) {
+      fs.mkdirSync(this.uploadDir, { recursive: true });
+    }
+  }
+
+  /**
+   * Upload a KYC document for an affiliate
+   * Validates file type and size, stores file, and updates affiliate metadata
+   */
+  async uploadDocument(
+    tenantId: string,
+    affiliateId: string,
+    file: Express.Multer.File,
+    documentType: KycDocumentType,
+  ) {
+    // Validate affiliate exists and belongs to tenant
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    // Validate file
+    if (!file) {
+      throw new BadRequestException('No file provided');
+    }
+
+    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+      throw new BadRequestException(
+        `Invalid file type. Allowed types: ${ALLOWED_MIME_TYPES.join(', ')}`,
+      );
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      throw new BadRequestException(
+        `File size exceeds maximum allowed size of ${MAX_FILE_SIZE / (1024 * 1024)}MB`,
+      );
+    }
+
+    // Generate unique filename to prevent collisions
+    const fileId = nanoid(16);
+    const fileExt = path.extname(file.originalname);
+    const safeFilename = `${tenantId}_${affiliateId}_${documentType}_${fileId}${fileExt}`;
+    const filePath = path.join(this.uploadDir, safeFilename);
+
+    // Write file to disk
+    await fs.promises.writeFile(filePath, file.buffer);
+
+    // Build document record
+    const documentRecord = {
+      id: fileId,
+      type: documentType,
+      filename: file.originalname,
+      storedFilename: safeFilename,
+      mimeType: file.mimetype,
+      size: file.size,
+      url: `/kyc/documents/${safeFilename}`,
+      status: 'pending' as const,
+      uploadedAt: new Date(),
+    };
+
+    // Update affiliate metadata with new document
+    const metadata = (affiliate.metadata as Record<string, any>) || {};
+    const kycData = metadata.kycData || { documents: [] };
+
+    // Check if document of same type already exists and update or add
+    const existingIndex = kycData.documents.findIndex(
+      (doc: any) => doc.type === documentType,
+    );
+
+    if (existingIndex >= 0) {
+      // Remove old file if exists
+      const oldDoc = kycData.documents[existingIndex];
+      if (oldDoc.storedFilename) {
+        const oldPath = path.join(this.uploadDir, oldDoc.storedFilename);
+        if (fs.existsSync(oldPath)) {
+          await fs.promises.unlink(oldPath);
+        }
+      }
+      kycData.documents[existingIndex] = documentRecord;
+    } else {
+      kycData.documents.push(documentRecord);
+    }
+
+    metadata.kycData = kycData;
+
+    // Update affiliate with new KYC data
+    await this.prisma.affiliate.update({
+      where: { id: affiliateId },
+      data: {
+        metadata,
+        kycStatus: affiliate.kycStatus === 'NOT_STARTED' ? 'IN_PROGRESS' : affiliate.kycStatus,
+      },
+    });
+
+    // Emit event for processing
+    await this.eventEmitter.emitAsync('kyc.document.uploaded', {
+      tenantId,
+      affiliateId,
+      documentType,
+      documentId: fileId,
+    });
+
+    return {
+      id: documentRecord.id,
+      documentType: documentRecord.type,
+      url: documentRecord.url,
+      filename: documentRecord.filename,
+      size: documentRecord.size,
+      mimeType: documentRecord.mimeType,
+      status: documentRecord.status,
+      uploadedAt: documentRecord.uploadedAt,
+    };
+  }
 
   /**
    * Submit KYC documents for an affiliate within a tenant
