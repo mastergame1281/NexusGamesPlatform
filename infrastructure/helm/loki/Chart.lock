@@ -1,0 +1,6 @@
+dependencies:
+- name: loki-stack
+  repository: https://grafana.github.io/helm-charts
+  version: 2.10.2
+digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+generated: "2024-12-31T00:00:00.000000000Z"
