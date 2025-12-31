@@ -14,6 +14,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * - updated_by (varchar)
  *
  * Also update rule_type_enum with new values.
+ *
+ * Also fix disputes.transaction_id type mismatch (varchar -> uuid).
  */
 export class AddMissingApprovalRuleColumns1735689600000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -66,6 +68,14 @@ export class AddMissingApprovalRuleColumns1735689600000 implements MigrationInte
       CREATE INDEX IF NOT EXISTS "IDX_approval_rules_type_priority"
       ON "approval_rules" ("type", "priority")
     `);
+
+    // Fix disputes.transaction_id column type from varchar to uuid
+    // This fixes the "operator does not exist: uuid = character varying" error
+    // when joining with transactions table
+    await queryRunner.query(`
+      ALTER TABLE "disputes"
+      ALTER COLUMN "transaction_id" TYPE uuid USING "transaction_id"::uuid
+    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
@@ -87,6 +97,12 @@ export class AddMissingApprovalRuleColumns1735689600000 implements MigrationInte
     // Drop indexes
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_approval_rules_tenant_active"`);
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_approval_rules_type_priority"`);
+
+    // Revert disputes.transaction_id column type from uuid back to varchar
+    await queryRunner.query(`
+      ALTER TABLE "disputes"
+      ALTER COLUMN "transaction_id" TYPE character varying USING "transaction_id"::text
+    `);
 
     // Note: We don't drop the enum type as it may be in use
   }
