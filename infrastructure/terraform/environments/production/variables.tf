@@ -551,3 +551,30 @@ variable "loki_log_retention_days" {
     error_message = "loki_log_retention_days must be between 30 and 365."
   }
 }
+
+# ============================================================================
+# MONITORING SECRETS CONFIGURATION
+# ============================================================================
+# These variables are set via Azure DevOps pipeline secret variables:
+#   - TF_VAR_slack_webhook_url
+#   - TF_VAR_pagerduty_service_key
+
+variable "grafana_admin_username" {
+  description = "Grafana admin username"
+  type        = string
+  default     = "admin"
+}
+
+variable "slack_webhook_url" {
+  description = "Slack incoming webhook URL for AlertManager notifications. Set via TF_VAR_slack_webhook_url pipeline variable."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "pagerduty_service_key" {
+  description = "PagerDuty service integration key for AlertManager. Set via TF_VAR_pagerduty_service_key pipeline variable."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
