@@ -1,0 +1,427 @@
+# Default values for prometheus-stack
+# This file contains default values that can be overridden in environment-specific files
+
+nameOverride: ""
+fullnameOverride: ""
+
+# ============================================================================
+# kube-prometheus-stack Configuration (passed to dependency)
+# ============================================================================
+kube-prometheus-stack:
+  # ----------------------------------------------------------------------------
+  # Global settings
+  # ----------------------------------------------------------------------------
+  fullnameOverride: prometheus
+
+  # Default labels applied to all resources
+  commonLabels:
+    platform: nexusgames
+
+  # ----------------------------------------------------------------------------
+  # Prometheus Operator
+  # ----------------------------------------------------------------------------
+  prometheusOperator:
+    enabled: true
+
+    resources:
+      limits:
+        cpu: 200m
+        memory: 256Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+    # Admission webhooks for validating PrometheusRule and ServiceMonitor
+    admissionWebhooks:
+      enabled: true
+      patch:
+        enabled: true
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 50m
+            memory: 64Mi
+
+  # ----------------------------------------------------------------------------
+  # Prometheus Server
+  # ----------------------------------------------------------------------------
+  prometheus:
+    enabled: true
+
+    prometheusSpec:
+      # Retention period for metrics
+      retention: 15d
+      retentionSize: "45GB"
+
+      # Storage configuration
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 50Gi
+
+      # Resource limits
+      resources:
+        limits:
+          cpu: 2000m
+          memory: 4Gi
+        requests:
+          cpu: 1000m
+          memory: 2Gi
+
+      # Scrape interval
+      scrapeInterval: 30s
+      evaluationInterval: 30s
+
+      # Enable admin API for snapshots
+      enableAdminAPI: true
+
+      # Pod monitor and service monitor selectors
+      # Match all monitors in namespaces with label: monitoring=enabled
+      podMonitorSelectorNilUsesHelmValues: false
+      serviceMonitorSelectorNilUsesHelmValues: false
+      ruleSelectorNilUsesHelmValues: false
+      probeSelectorNilUsesHelmValues: false
+
+      # Additional scrape configs for custom targets
+      additionalScrapeConfigs: []
+
+      # External labels for federation
+      externalLabels:
+        cluster: nexusgames
+
+      # Security context
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 2000
+
+    # Service configuration
+    service:
+      type: ClusterIP
+      port: 9090
+
+    # ServiceMonitor for Prometheus itself
+    serviceMonitor:
+      selfMonitor: true
+      interval: 30s
+
+  # ----------------------------------------------------------------------------
+  # Alertmanager
+  # ----------------------------------------------------------------------------
+  alertmanager:
+    enabled: true
+
+    alertmanagerSpec:
+      # Storage for silences and notifications
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 5Gi
+
+      # Resource limits
+      resources:
+        limits:
+          cpu: 200m
+          memory: 256Mi
+        requests:
+          cpu: 100m
+          memory: 128Mi
+
+      # Retention for alerts
+      retention: 120h
+
+      # Replicas
+      replicas: 1
+
+      # Security context
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 2000
+
+    # Default alertmanager config
+    config:
+      global:
+        resolve_timeout: 5m
+
+      route:
+        group_by: ['alertname', 'namespace', 'severity']
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 12h
+        receiver: 'default-receiver'
+        routes:
+          - match:
+              severity: critical
+            receiver: 'critical-receiver'
+            continue: true
+          - match:
+              severity: warning
+            receiver: 'warning-receiver'
+            continue: true
+
+      receivers:
+        - name: 'default-receiver'
+          # Configure with actual webhook/email when ready
+        - name: 'critical-receiver'
+          # Configure for PagerDuty/Slack critical alerts
+        - name: 'warning-receiver'
+          # Configure for Slack warnings
+
+      inhibit_rules:
+        - source_match:
+            severity: 'critical'
+          target_match:
+            severity: 'warning'
+          equal: ['alertname', 'namespace']
+
+    service:
+      type: ClusterIP
+      port: 9093
+
+    serviceMonitor:
+      selfMonitor: true
+
+  # ----------------------------------------------------------------------------
+  # Grafana
+  # ----------------------------------------------------------------------------
+  grafana:
+    enabled: true
+
+    # Admin credentials from secret
+    admin:
+      existingSecret: grafana-admin-credentials
+      userKey: admin-user
+      passwordKey: admin-password
+
+    # Default admin user (fallback if secret doesn't exist)
+    adminUser: admin
+
+    # Persistence
+    persistence:
+      enabled: true
+      storageClassName: managed-premium
+      size: 10Gi
+
+    # Resource limits
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 250m
+        memory: 256Mi
+
+    # Grafana configuration
+    grafana.ini:
+      server:
+        root_url: "%(protocol)s://%(domain)s/grafana/"
+        serve_from_sub_path: true
+      security:
+        disable_gravatar: true
+      analytics:
+        reporting_enabled: false
+        check_for_updates: false
+      auth.anonymous:
+        enabled: false
+      users:
+        allow_sign_up: false
+
+    # Default dashboards
+    defaultDashboardsEnabled: true
+    defaultDashboardsTimezone: utc
+
+    # Sidecar for dashboard and datasource provisioning
+    sidecar:
+      dashboards:
+        enabled: true
+        label: grafana_dashboard
+        labelValue: "1"
+        searchNamespace: ALL
+        folderAnnotation: grafana_folder
+        provider:
+          foldersFromFilesStructure: true
+      datasources:
+        enabled: true
+        label: grafana_datasource
+        labelValue: "1"
+        searchNamespace: ALL
+
+    # Service configuration
+    service:
+      type: ClusterIP
+      port: 80
+
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+
+  # ----------------------------------------------------------------------------
+  # Node Exporter (system metrics from each node)
+  # ----------------------------------------------------------------------------
+  nodeExporter:
+    enabled: true
+
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+
+  # ----------------------------------------------------------------------------
+  # Kube State Metrics (Kubernetes object state)
+  # ----------------------------------------------------------------------------
+  kubeStateMetrics:
+    enabled: true
+
+  kube-state-metrics:
+    resources:
+      limits:
+        cpu: 200m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+
+  # ----------------------------------------------------------------------------
+  # Kubernetes component monitoring
+  # ----------------------------------------------------------------------------
+  kubeApiServer:
+    enabled: true
+    serviceMonitor:
+      interval: 30s
+
+  kubelet:
+    enabled: true
+    serviceMonitor:
+      interval: 30s
+
+  kubeControllerManager:
+    enabled: true
+
+  coreDns:
+    enabled: true
+    serviceMonitor:
+      interval: 30s
+
+  kubeEtcd:
+    enabled: true
+
+  kubeScheduler:
+    enabled: true
+
+  kubeProxy:
+    enabled: true
+
+  # ----------------------------------------------------------------------------
+  # Default PrometheusRules
+  # ----------------------------------------------------------------------------
+  defaultRules:
+    create: true
+    rules:
+      alertmanager: true
+      etcd: true
+      configReloaders: true
+      general: true
+      k8s: true
+      kubeApiserver: true
+      kubeApiserverAvailability: true
+      kubeApiserverSlos: true
+      kubelet: true
+      kubeProxy: true
+      kubePrometheusGeneral: true
+      kubePrometheusNodeRecording: true
+      kubernetesApps: true
+      kubernetesResources: true
+      kubernetesStorage: true
+      kubernetesSystem: true
+      kubeScheduler: true
+      kubeStateMetrics: true
+      network: true
+      node: true
+      nodeExporterAlerting: true
+      nodeExporterRecording: true
+      prometheus: true
+      prometheusOperator: true
+
+# ============================================================================
+# NexusGames Custom Configurations
+# ============================================================================
+
+# ServiceMonitor for NexusGames backend services
+nexusgamesServiceMonitor:
+  enabled: true
+  namespace: applications
+  labels:
+    release: prometheus
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: nexusgames
+  endpoints:
+    - port: metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+
+# PodMonitor for custom application metrics
+nexusgamesPodMonitor:
+  enabled: true
+  namespace: applications
+  labels:
+    release: prometheus
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: nexusgames
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+
+# Additional ServiceMonitors for infrastructure components
+additionalServiceMonitors:
+  # Kong Gateway metrics
+  - name: kong-gateway
+    namespace: applications
+    labels:
+      release: prometheus
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: kong
+    endpoints:
+      - port: metrics
+        interval: 30s
+        path: /metrics
+
+  # Redis metrics (if redis-exporter is deployed)
+  - name: redis
+    namespace: applications
+    labels:
+      release: prometheus
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: redis
+    endpoints:
+      - port: metrics
+        interval: 30s
+        path: /metrics

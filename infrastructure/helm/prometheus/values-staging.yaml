@@ -1,0 +1,166 @@
+# Staging environment overrides for prometheus-stack
+# Optimized for lower resource usage while maintaining functionality
+
+kube-prometheus-stack:
+  # ----------------------------------------------------------------------------
+  # Prometheus Server - Reduced resources for staging
+  # ----------------------------------------------------------------------------
+  prometheus:
+    prometheusSpec:
+      # Shorter retention for staging
+      retention: 7d
+      retentionSize: "20GB"
+
+      # Smaller storage for staging
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 25Gi
+
+      # Reduced resources
+      resources:
+        limits:
+          cpu: 1000m
+          memory: 2Gi
+        requests:
+          cpu: 500m
+          memory: 1Gi
+
+      # Single replica for staging
+      replicas: 1
+
+      # External labels
+      externalLabels:
+        cluster: nexusgames
+        environment: staging
+
+  # ----------------------------------------------------------------------------
+  # Alertmanager - Reduced for staging
+  # ----------------------------------------------------------------------------
+  alertmanager:
+    alertmanagerSpec:
+      # Smaller storage
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 2Gi
+
+      # Reduced resources
+      resources:
+        limits:
+          cpu: 100m
+          memory: 128Mi
+        requests:
+          cpu: 50m
+          memory: 64Mi
+
+      # Single replica
+      replicas: 1
+
+    # Staging alert config - less aggressive
+    config:
+      global:
+        resolve_timeout: 5m
+
+      route:
+        group_by: ['alertname', 'namespace', 'severity']
+        group_wait: 1m
+        group_interval: 10m
+        repeat_interval: 24h
+        receiver: 'staging-default'
+
+      receivers:
+        - name: 'staging-default'
+          # Staging alerts can go to a less urgent channel
+
+      inhibit_rules:
+        - source_match:
+            severity: 'critical'
+          target_match:
+            severity: 'warning'
+          equal: ['alertname', 'namespace']
+
+  # ----------------------------------------------------------------------------
+  # Grafana - Reduced for staging
+  # ----------------------------------------------------------------------------
+  grafana:
+    # Smaller persistence
+    persistence:
+      enabled: true
+      storageClassName: managed-premium
+      size: 5Gi
+
+    # Reduced resources
+    resources:
+      limits:
+        cpu: 250m
+        memory: 256Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+    # Single replica
+    replicas: 1
+
+    grafana.ini:
+      server:
+        root_url: "%(protocol)s://%(domain)s/grafana/"
+        serve_from_sub_path: true
+
+  # ----------------------------------------------------------------------------
+  # Node Exporter - Reduced resources
+  # ----------------------------------------------------------------------------
+  nodeExporter:
+    resources:
+      limits:
+        cpu: 100m
+        memory: 64Mi
+      requests:
+        cpu: 25m
+        memory: 32Mi
+
+  # ----------------------------------------------------------------------------
+  # Kube State Metrics - Reduced resources
+  # ----------------------------------------------------------------------------
+  kube-state-metrics:
+    resources:
+      limits:
+        cpu: 100m
+        memory: 128Mi
+      requests:
+        cpu: 25m
+        memory: 32Mi
+
+  # ----------------------------------------------------------------------------
+  # Prometheus Operator - Reduced resources
+  # ----------------------------------------------------------------------------
+  prometheusOperator:
+    resources:
+      limits:
+        cpu: 100m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+# ============================================================================
+# NexusGames Staging Configurations
+# ============================================================================
+
+# ServiceMonitor for NexusGames services in staging
+nexusgamesServiceMonitor:
+  enabled: true
+  namespace: applications
+
+# PodMonitor for staging
+nexusgamesPodMonitor:
+  enabled: true
+  namespace: applications

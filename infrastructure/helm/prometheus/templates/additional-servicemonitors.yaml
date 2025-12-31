@@ -1,0 +1,26 @@
+{{- range .Values.additionalServiceMonitors }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $.Release.Name }}-{{ .name }}
+  namespace: {{ .namespace | default "applications" }}
+  labels:
+    {{- include "prometheus-stack.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  jobLabel: app.kubernetes.io/name
+  selector:
+    {{- with .selector }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  namespaceSelector:
+    matchNames:
+      - {{ .namespace | default "applications" }}
+  endpoints:
+    {{- with .endpoints }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
