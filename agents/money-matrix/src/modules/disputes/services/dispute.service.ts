@@ -36,6 +36,7 @@ export interface DisputeFilterDto {
   slaBreached?: boolean;
   limit?: number;
   offset?: number;
+  page?: number;
 }
 
 // Valid status transitions
@@ -234,7 +235,7 @@ export class DisputeService {
   /**
    * Get disputes with filters
    */
-  async getDisputes(filter: DisputeFilterDto): Promise<{ disputes: Dispute[]; total: number }> {
+  async getDisputes(filter: DisputeFilterDto): Promise<{ disputes: Dispute[]; total: number; page: number; limit: number }> {
     const where: any = {};
 
     if (filter.status) {
