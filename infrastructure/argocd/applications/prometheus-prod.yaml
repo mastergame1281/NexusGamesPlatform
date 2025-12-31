@@ -1,28 +1,28 @@
-# ArgoCD Application for Prometheus Stack Staging Deployment
+# ArgoCD Application for Prometheus Stack Production Deployment
 # Deploys kube-prometheus-stack for comprehensive Kubernetes monitoring
 # Includes Prometheus, Grafana, Alertmanager, and exporters
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: prometheus-staging
+  name: prometheus-prod
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   labels:
     app.kubernetes.io/name: prometheus
     app.kubernetes.io/component: monitoring
-    environment: staging
+    environment: prod
 spec:
   project: default
 
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: staging
+    targetRevision: prod
     path: infrastructure/helm/prometheus
     helm:
       valueFiles:
         - values.yaml
-        - values-staging.yaml
+        - values-production.yaml
 
   destination:
     server: https://kubernetes.default.svc

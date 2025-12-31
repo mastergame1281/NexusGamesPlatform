@@ -9,14 +9,14 @@ spec:
   project: default
 
   source:
-    repoURL: https://github.com/nexusgames/nexusgames-platform
-    targetRevision: staging
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
     path: infrastructure/helm/ingress
     helm:
       releaseName: nexusgames-ingress
-      valuesFiles:
+      valueFiles:
         - values.yaml
-        - values-staging.yaml
+        - values-production.yaml
 
   destination:
     server: https://kubernetes.default.svc

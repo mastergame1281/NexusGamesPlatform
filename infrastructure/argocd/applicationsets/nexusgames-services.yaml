@@ -9,17 +9,9 @@ spec:
   generators:
     - matrix:
         generators:
-          # Environment configuration
-          # NOTE: Prod disabled until separate prod AKS cluster is configured
-          # To enable prod: uncomment prod section and add prod cluster to ArgoCD
+          # Environment configuration - Production only
           - list:
               elements:
-                - env: staging
-                  branch: staging
-                  namespace: applications
-                  acr: nexusgamesstagingacr
-                  envReplicas: "1"
-                  gscCallbackUrl: "https://staging.gsimw.com"
                 - env: prod
                   branch: prod
                   namespace: applications

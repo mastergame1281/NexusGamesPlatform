@@ -11,7 +11,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: staging
+    targetRevision: prod
     path: infrastructure/argocd/applications
   destination:
     server: https://kubernetes.default.svc

@@ -9,11 +9,9 @@ spec:
   generators:
     - matrix:
         generators:
-          # NOTE: Prod disabled until separate prod AKS cluster is ready
+          # Production environment only
           - list:
               elements:
-                - env: staging
-                  branch: staging
                 - env: prod
                   branch: prod
           - list:
