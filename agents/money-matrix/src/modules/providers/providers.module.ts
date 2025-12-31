@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { HttpModule } from '@nestjs/axios';
+import { HttpModule, HttpService } from '@nestjs/axios';
 import { PaymentProvider } from './entities/provider.entity';
 import { PaymentMethod } from './entities/payment-method.entity';
 import { TenantPaymentProvider } from './entities/tenant-provider.entity';
@@ -34,7 +34,22 @@ import { EncryptionService } from '@common/services/encryption.service';
     StripeProvider,
     PayPalProvider,
     CryptoProvider,
-    Pay2LocalProvider,
+    // Pay2LocalProvider requires config - use factory with placeholder config
+    // Actual tenant-specific instances are created via PaymentProviderFactory
+    {
+      provide: Pay2LocalProvider,
+      useFactory: (httpService: HttpService, circuitBreaker: CircuitBreakerService) => {
+        // Placeholder config - real config comes from tenant-specific factory
+        const placeholderConfig = {
+          accessKey: '',
+          publicKey: '',
+          baseUrl: process.env.PAY2LOCAL_BASE_URL || 'https://api.pay2local.com',
+          redirectUrl: process.env.PAY2LOCAL_REDIRECT_URL || '',
+        };
+        return new Pay2LocalProvider(placeholderConfig, httpService, circuitBreaker);
+      },
+      inject: [HttpService, CircuitBreakerService],
+    },
     CircuitBreakerService,
     EncryptionService,
   ],
