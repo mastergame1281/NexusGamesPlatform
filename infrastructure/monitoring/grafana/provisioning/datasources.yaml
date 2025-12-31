@@ -11,10 +11,26 @@ datasources:
       httpMethod: POST
       timeInterval: 30s
 
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki-loki.monitoring.svc.cluster.local:3100
+    uid: loki
+    editable: true
+    jsonData:
+      maxLines: 1000
+      timeout: 60
+      derivedFields:
+        - datasourceUid: jaeger
+          matcherRegex: "traceId=(\\w+)"
+          name: TraceID
+          url: "$${__value.raw}"
+
   - name: Jaeger
     type: jaeger
     access: proxy
     url: http://jaeger-query:16686
+    uid: jaeger
     editable: true
     jsonData:
       tracesToLogs:
