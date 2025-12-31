@@ -52,19 +52,19 @@ stages:
           runOnce:
             deploy:
               steps:
-                - task: PowerShell@2
+                - task: Bash@3
                   displayName: 'Production GitOps Approved'
                   inputs:
                     targetType: 'inline'
                     script: |
-                      Write-Host "=========================================="
-                      Write-Host "PRODUCTION GITOPS BOOTSTRAP APPROVED"
-                      Write-Host "=========================================="
-                      Write-Host ""
-                      Write-Host "Environment: ${{ parameters.environment }}"
-                      Write-Host "AKS Cluster: $(aksClusterName)"
-                      Write-Host "ACR: $(acrName)"
-                      Write-Host ""
+                      echo "=========================================="
+                      echo "PRODUCTION GITOPS BOOTSTRAP APPROVED"
+                      echo "=========================================="
+                      echo ""
+                      echo "Environment: ${{ parameters.environment }}"
+                      echo "AKS Cluster: $(aksClusterName)"
+                      echo "ACR: $(acrName)"
+                      echo ""
 
   # Stage 1: Install ArgoCD
   - stage: InstallArgoCD
@@ -90,32 +90,32 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'ps'
+              scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --admin --overwrite-existing
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Create ArgoCD Namespace'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Creating ArgoCD namespace..."
-                Write-Host "Environment: ${{ parameters.environment }}"
+                echo "Creating ArgoCD namespace..."
+                echo "Environment: ${{ parameters.environment }}"
                 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Install ArgoCD'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Installing ArgoCD..."
+                echo "Installing ArgoCD..."
                 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
-                Write-Host "Waiting for ArgoCD to be ready..."
+                echo "Waiting for ArgoCD to be ready..."
                 kubectl wait --for=condition=available deployment/argocd-server -n argocd --timeout=300s
 
-                Write-Host "ArgoCD installed successfully!"
+                echo "ArgoCD installed successfully!"
 
   # Stage 2: Configure Image Updater
   - stage: ConfigureImageUpdater
@@ -135,61 +135,61 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'ps'
+              scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --admin --overwrite-existing
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Install ArgoCD Image Updater'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Installing ArgoCD Image Updater..."
+                echo "Installing ArgoCD Image Updater..."
                 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj-labs/argocd-image-updater/v0.15.2/manifests/install.yaml
 
-                Write-Host "Waiting for Image Updater to be ready..."
+                echo "Waiting for Image Updater to be ready..."
                 kubectl wait --for=condition=available deployment/argocd-image-updater -n argocd --timeout=120s
 
-                Write-Host "Image Updater installed!"
+                echo "Image Updater installed!"
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Create ACR Credentials Secret'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Creating ACR credentials secret for $(acrName)..."
-                kubectl create secret generic acr-credentials `
-                  --from-literal=username="$(ACR_USERNAME)" `
-                  --from-literal=password="$(ACR_PASSWORD)" `
-                  --namespace argocd `
+                echo "Creating ACR credentials secret for $(acrName)..."
+                kubectl create secret generic acr-credentials \
+                  --from-literal=username="$(ACR_USERNAME)" \
+                  --from-literal=password="$(ACR_PASSWORD)" \
+                  --namespace argocd \
                   --dry-run=client -o yaml | kubectl apply -f -
 
-                Write-Host "ACR credentials secret created!"
+                echo "ACR credentials secret created!"
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Create Git Credentials Secret'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Creating Git credentials secret..."
-                kubectl create secret generic git-creds `
-                  --from-literal=username="$(GITHUB_USERNAME)" `
-                  --from-literal=password="$(GITHUB_TOKEN)" `
-                  --namespace argocd `
+                echo "Creating Git credentials secret..."
+                kubectl create secret generic git-creds \
+                  --from-literal=username="$(GITHUB_USERNAME)" \
+                  --from-literal=password="$(GITHUB_TOKEN)" \
+                  --namespace argocd \
                   --dry-run=client -o yaml | kubectl apply -f -
 
-                Write-Host "Git credentials secret created!"
+                echo "Git credentials secret created!"
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Apply Image Updater Config'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Applying Image Updater config..."
+                echo "Applying Image Updater config..."
                 kubectl apply -f infrastructure/argocd/image-updater/config.yaml
 
-                Write-Host "Image Updater configured!"
+                echo "Image Updater configured!"
 
   # Stage 3: Deploy Applications
   - stage: DeployApplications
@@ -209,55 +209,55 @@ stages:
             displayName: 'Get AKS Credentials'
             inputs:
               azureSubscription: $(azureSubscription)
-              scriptType: 'ps'
+              scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
                 az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --admin --overwrite-existing
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Apply ArgoCD Custom Config'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Applying ArgoCD custom configuration..."
+                echo "Applying ArgoCD custom configuration..."
                 kubectl apply -f infrastructure/argocd/install-argocd.yaml
 
-                Write-Host "ArgoCD configuration applied!"
+                echo "ArgoCD configuration applied!"
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Deploy App-of-Apps'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "Deploying App-of-Apps for ${{ parameters.environment }}..."
+                echo "Deploying App-of-Apps for ${{ parameters.environment }}..."
                 kubectl apply -f infrastructure/argocd/app-of-apps.yaml
 
-                Write-Host "App-of-Apps deployed! ArgoCD will now sync all applications."
+                echo "App-of-Apps deployed! ArgoCD will now sync all applications."
 
-          - task: PowerShell@2
+          - task: Bash@3
             displayName: 'Verify Applications'
             inputs:
               targetType: 'inline'
               script: |
-                Write-Host "=========================================="
-                Write-Host "ArgoCD GitOps Bootstrap Complete!"
-                Write-Host "=========================================="
-                Write-Host ""
-                Write-Host "Environment: ${{ parameters.environment }}"
-                Write-Host "AKS Cluster: $(aksClusterName)"
-                Write-Host "ACR: $(acrName)"
-                Write-Host ""
-                Write-Host "ArgoCD Pods:"
+                echo "=========================================="
+                echo "ArgoCD GitOps Bootstrap Complete!"
+                echo "=========================================="
+                echo ""
+                echo "Environment: ${{ parameters.environment }}"
+                echo "AKS Cluster: $(aksClusterName)"
+                echo "ACR: $(acrName)"
+                echo ""
+                echo "ArgoCD Pods:"
                 kubectl get pods -n argocd
-                Write-Host ""
-                Write-Host "ArgoCD Applications:"
+                echo ""
+                echo "ArgoCD Applications:"
                 kubectl get applications -n argocd
-                Write-Host ""
-                Write-Host "To access ArgoCD UI locally:"
-                Write-Host "  kubectl port-forward svc/argocd-server -n argocd 8080:443"
-                Write-Host "  Open: https://localhost:8080"
-                Write-Host ""
-                Write-Host "Initial admin password:"
-                Write-Host "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'"
-                Write-Host "  (decode with: | base64 -d on Linux or [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('...')) on Windows)"
-                Write-Host ""
+                echo ""
+                echo "To access ArgoCD UI locally:"
+                echo "  kubectl port-forward svc/argocd-server -n argocd 8080:443"
+                echo "  Open: https://localhost:8080"
+                echo ""
+                echo "Initial admin password:"
+                echo "  kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'"
+                echo "  (decode with: | base64 -d on Linux or [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('...')) on Windows)"
+                echo ""
