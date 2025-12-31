@@ -30,7 +30,7 @@ variables:
   - ${{ if eq(parameters.environment, 'prod') }}:
     - group: nexusgames-prod-secrets
     - name: aksResourceGroup
-      value: 'nexusgames-prod-rg'
+      value: 'nexusgames-production-rg'
     - name: aksClusterName
       value: 'nexusgames-prod-aks'
     - name: acrName

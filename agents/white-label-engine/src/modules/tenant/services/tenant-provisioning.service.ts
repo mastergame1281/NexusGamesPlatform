@@ -1,6 +1,6 @@
 import { Injectable, ConflictException, Logger, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager } from 'typeorm';
+import { Repository, DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { ClientKafka } from '@nestjs/microservices';
 import { Tenant, TenantStatus, TenantTier } from '../entities/tenant.entity';
 import { TenantConfig } from '../entities/tenant-config.entity';
@@ -29,42 +29,73 @@ export class TenantProvisioningService {
    * Create a new tenant with all required resources in a transaction
    */
   async createTenant(createTenantDto: CreateTenantDto): Promise<Tenant> {
-    return this.dataSource.transaction(async (entityManager: EntityManager) => {
-      // Check for existing tenant conflicts
-      await this.checkForConflicts(createTenantDto, entityManager);
+    try {
+      return await this.dataSource.transaction(async (entityManager: EntityManager) => {
+        // Check for existing tenant conflicts
+        await this.checkForConflicts(createTenantDto, entityManager);
 
-      // Create tenant entity
-      const tenant = entityManager.create(Tenant, {
-        ...createTenantDto,
-        resourceLimits: createTenantDto.resourceLimits ||
-          this.defaultsService.getResourceLimits(createTenantDto.tier || TenantTier.FREE),
-        status: TenantStatus.PENDING,
-        isActive: false,
+        // Create tenant entity
+        const tenant = entityManager.create(Tenant, {
+          ...createTenantDto,
+          resourceLimits: createTenantDto.resourceLimits ||
+            this.defaultsService.getResourceLimits(createTenantDto.tier || TenantTier.FREE),
+          status: TenantStatus.PENDING,
+          isActive: false,
+        });
+
+        const savedTenant = await entityManager.save(tenant);
+
+        // Create default config
+        await this.createDefaultConfig(savedTenant.id, entityManager);
+
+        // Create default theme
+        await this.createDefaultTheme(savedTenant.id, createTenantDto.name, entityManager);
+
+        // Create default domains (player & affiliate portals)
+        await this.createDefaultDomains(savedTenant.id, savedTenant.slug, entityManager);
+
+        // Emit creation event
+        await this.emitTenantEvent('tenant.created', {
+          tenantId: savedTenant.id,
+          name: savedTenant.name,
+          slug: savedTenant.slug,
+          tier: savedTenant.tier,
+          timestamp: new Date().toISOString(),
+        });
+
+        this.logger.log(`Tenant created: ${savedTenant.id} (${savedTenant.name})`);
+        return savedTenant;
       });
-
-      const savedTenant = await entityManager.save(tenant);
-
-      // Create default config
-      await this.createDefaultConfig(savedTenant.id, entityManager);
-
-      // Create default theme
-      await this.createDefaultTheme(savedTenant.id, createTenantDto.name, entityManager);
-
-      // Create default domains (player & affiliate portals)
-      await this.createDefaultDomains(savedTenant.id, savedTenant.slug, entityManager);
-
-      // Emit creation event
-      await this.emitTenantEvent('tenant.created', {
-        tenantId: savedTenant.id,
-        name: savedTenant.name,
-        slug: savedTenant.slug,
-        tier: savedTenant.tier,
-        timestamp: new Date().toISOString(),
-      });
-
-      this.logger.log(`Tenant created: ${savedTenant.id} (${savedTenant.name})`);
-      return savedTenant;
-    });
+    } catch (error) {
+      // Handle database unique constraint violations (race conditions)
+      if (error instanceof QueryFailedError) {
+        const pgError = error as any;
+        // PostgreSQL unique violation error code
+        if (pgError.code === '23505') {
+          const detail = pgError.detail || '';
+          if (detail.includes('slug')) {
+            throw new ConflictException('Slug already exists');
+          }
+          if (detail.includes('subdomain')) {
+            throw new ConflictException('Subdomain already exists');
+          }
+          if (detail.includes('owner_email')) {
+            throw new ConflictException('Owner email already has a tenant');
+          }
+          if (detail.includes('name')) {
+            throw new ConflictException('Tenant name already exists');
+          }
+          // Generic fallback for other unique constraint violations
+          throw new ConflictException('A tenant with these details already exists');
+        }
+      }
+      // Re-throw ConflictExceptions as-is
+      if (error instanceof ConflictException) {
+        throw error;
+      }
+      // Re-throw other errors
+      throw error;
+    }
   }
 
   /**
