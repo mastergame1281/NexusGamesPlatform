@@ -38,7 +38,7 @@ export enum RejectionReason {
 @Index(['assignedTo', 'status'])
 @Index(['slaDeadline'])
 export class WithdrawalApproval extends BaseEntity {
-  @Column({ name: 'transaction_id' })
+  @Column({ name: 'transaction_id', type: 'uuid' })
   @Index()
   transactionId: string;
 
