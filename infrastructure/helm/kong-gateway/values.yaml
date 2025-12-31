@@ -170,7 +170,7 @@ kong:
           strip_path: false
 
         - name: admin-transactions
-          service: gammatrix-core
+          service: money-matrix
           paths:
             - /api/v1/transactions(/.*)?
           methods:
@@ -743,7 +743,7 @@ kong:
           strip_path: false
 
         - name: player-transactions
-          service: gammatrix-core
+          service: money-matrix
           paths:
             - /api/v1/transactions/.*
           methods:
