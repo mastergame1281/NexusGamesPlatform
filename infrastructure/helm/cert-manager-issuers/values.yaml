@@ -1,0 +1,16 @@
+email: devops@nexusgames.com
+
+issuers:
+  production:
+    enabled: true
+    name: letsencrypt-prod
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: letsencrypt-prod-key
+    ingressClass: nginx
+
+  staging:
+    enabled: true
+    name: letsencrypt-staging
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: letsencrypt-staging-key
+    ingressClass: nginx
