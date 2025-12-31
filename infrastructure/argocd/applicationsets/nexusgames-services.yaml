@@ -19,11 +19,13 @@ spec:
                   namespace: applications
                   acr: nexusgamesstagingacr
                   envReplicas: "1"
+                  gscCallbackUrl: "https://staging.gsimw.com"
                 - env: prod
                   branch: prod
                   namespace: applications
                   acr: nexusgamesprodacr
                   envReplicas: "2"
+                  gscCallbackUrl: "https://production.gsimw.com"
           # Service definitions with database names
           - list:
               elements:
@@ -273,14 +275,21 @@ spec:
                     name: nexusgames-shared-secrets
                     key: INTERNAL_API_KEY
               # GSC Aggregator configuration (only used by aggregator-integration service)
+              # GSC_OPERATOR_CODE and GSC_SECRET_KEY from Key Vault via External Secrets
               - name: GSC_OPERATOR_CODE
-                value: H9L1
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-app-secrets
+                    key: GSC_OPERATOR_CODE
               - name: GSC_SECRET_KEY
-                value: EZDnpzv9pmui6sWmuukpjJ
+                valueFrom:
+                  secretKeyRef:
+                    name: nexusgames-app-secrets
+                    key: GSC_SECRET_KEY
               - name: GSC_CALLBACK_URL
-                value: https://{{env}}.gsimw.com
+                value: '{{gscCallbackUrl}}'
               - name: GSC_ENVIRONMENT
-                value: {{env}}
+                value: '{{env}}'
               - name: GSC_DEFAULT_CURRENCY
                 value: IDR
 

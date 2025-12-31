@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Put, Param, Body, Query, UseGuards, Req } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { Request } from 'express';
+import { Type } from 'class-transformer';
+import { IsOptional, IsInt, Min, Max } from 'class-validator';
 import { KycService } from './kyc.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -11,7 +13,17 @@ class UpdateKycStatusDto {
 }
 
 class PaginationDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
   limit?: number = 100;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
   offset?: number = 0;
 }
 
@@ -24,6 +36,8 @@ export class KycController {
 
   @Get('pending')
   @ApiOperation({ summary: 'Get pending KYC documents for review' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Number of results per page (default: 100)' })
+  @ApiQuery({ name: 'offset', required: false, type: Number, description: 'Number of results to skip (default: 0)' })
   @ApiResponse({ status: 200, description: 'Paginated list of pending KYC documents' })
   findPending(@Query() query: PaginationDto) {
     return this.kycService.findPending(query);
