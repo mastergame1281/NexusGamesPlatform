@@ -649,7 +649,7 @@ kong:
         - name: admin-compliance-kyc
           service: gammatrix-core
           paths:
-            - ~/gammatrix/api/v1/compliance/(.*)
+            - /gammatrix/api/v1/compliance/(.*)
           methods:
             - GET
             - POST
