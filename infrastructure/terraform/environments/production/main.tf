@@ -850,3 +850,67 @@ resource "azurerm_private_dns_zone_virtual_network_link" "storage_blob" {
   virtual_network_id    = module.networking.vnet_id
   tags                  = local.common_tags
 }
+
+# ============================================================================
+# MONITORING SECRETS (Grafana, AlertManager)
+# ============================================================================
+# These secrets are created by Terraform and consumed by External Secrets Operator
+# Pipeline variables: TF_VAR_slack_webhook_url, TF_VAR_pagerduty_service_key
+
+# Generate secure random password for Grafana admin
+resource "random_password" "grafana_admin" {
+  length           = 24
+  special          = true
+  override_special = "!@#$%&*"
+}
+
+# Grafana Admin Username
+resource "azurerm_key_vault_secret" "grafana_admin_user" {
+  depends_on   = [module.key_vault]
+  name         = "grafana-admin-user"
+  value        = var.grafana_admin_username
+  key_vault_id = module.key_vault.key_vault_id
+
+  tags = merge(local.common_tags, {
+    Purpose = "Grafana-Admin"
+  })
+}
+
+# Grafana Admin Password (auto-generated)
+resource "azurerm_key_vault_secret" "grafana_admin_password" {
+  depends_on   = [module.key_vault]
+  name         = "grafana-admin-password"
+  value        = random_password.grafana_admin.result
+  key_vault_id = module.key_vault.key_vault_id
+
+  tags = merge(local.common_tags, {
+    Purpose   = "Grafana-Admin"
+    Generated = "true"
+  })
+}
+
+# AlertManager Slack Webhook URL
+resource "azurerm_key_vault_secret" "alertmanager_slack_webhook" {
+  count        = var.slack_webhook_url != "" ? 1 : 0
+  depends_on   = [module.key_vault]
+  name         = "alertmanager-slack-webhook"
+  value        = var.slack_webhook_url
+  key_vault_id = module.key_vault.key_vault_id
+
+  tags = merge(local.common_tags, {
+    Purpose = "AlertManager-Slack"
+  })
+}
+
+# AlertManager PagerDuty Service Key
+resource "azurerm_key_vault_secret" "alertmanager_pagerduty_key" {
+  count        = var.pagerduty_service_key != "" ? 1 : 0
+  depends_on   = [module.key_vault]
+  name         = "alertmanager-pagerduty-key"
+  value        = var.pagerduty_service_key
+  key_vault_id = module.key_vault.key_vault_id
+
+  tags = merge(local.common_tags, {
+    Purpose = "AlertManager-PagerDuty"
+  })
+}
