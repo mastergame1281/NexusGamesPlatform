@@ -1,0 +1,19 @@
+# Production environment configuration
+# Key Vault: nexusgames-prod2-kv
+# Workload Identity: nexusgames-prod-workload-id
+environment: prod
+
+serviceAccount:
+  name: nexusgames-sa
+  annotations:
+    azure.workload.identity/client-id: "d50ef654-fc96-4c38-9a58-1699eb89f266"
+    azure.workload.identity/use: "true"
+
+externalSecrets:
+  enabled: true
+  secretStoreName: azure-keyvault
+  keyVaultName: nexusgames-prod2-kv
+
+appConfig:
+  logLevel: warn
+  enableMetrics: true

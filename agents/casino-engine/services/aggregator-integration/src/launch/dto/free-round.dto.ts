@@ -76,6 +76,11 @@ export class ListFreeRoundsDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by tenant ID' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 }
 
 export class CreateFreeRoundDto {
