@@ -1,5 +1,5 @@
 # infrastructure/argocd/applicationsets/nexusgames-services.yaml
-# ApplicationSet for all NexusGames services across environments
+# ApplicationSet for all NexusGames backend services - staging and production
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -19,12 +19,11 @@ spec:
                   namespace: applications
                   acr: nexusgamesstagingacr
                   envReplicas: "1"
-                # Prod environment - uncomment when prod cluster is ready
-                # - env: prod
-                #   branch: prod
-                #   namespace: nexusgames-prod
-                #   acr: nexusgamesprodacr
-                #   clusterUrl: https://prod-cluster-url  # Add prod cluster URL
+                - env: prod
+                  branch: prod
+                  namespace: applications
+                  acr: nexusgamesprodacr
+                  envReplicas: "2"
           # Service definitions with database names
           - list:
               elements:
