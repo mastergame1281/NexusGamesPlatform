@@ -65,5 +65,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 # Use dumb-init for proper signal handling
 ENTRYPOINT ["dumb-init", "--"]
 
-# Start application
-CMD ["node", "dist/main"]
+# Start application (path matches tsconfig composite build output)
+CMD ["node", "dist/agents/money-matrix/src/main"]
