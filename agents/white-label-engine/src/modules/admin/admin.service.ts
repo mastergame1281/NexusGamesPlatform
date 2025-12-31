@@ -80,9 +80,24 @@ export class AdminService {
   }
 
   async getTenantDetails(id: string) {
+    // First get tenant - this will throw NotFoundException if not found
     const tenant = await this.tenantService.findOne(id);
-    const subscription = await this.billingService.getSubscription(id);
-    const usage = await this.billingService.getUsageReport(id, 'current_month');
+
+    // Get optional billing data - don't fail if billing data is unavailable
+    let subscription = null;
+    let usage = null;
+
+    try {
+      subscription = await this.billingService.getSubscription(id);
+    } catch (error) {
+      // Subscription may not exist for new tenants - this is not an error
+    }
+
+    try {
+      usage = await this.billingService.getUsageReport(id, 'current_month');
+    } catch (error) {
+      // Usage data may not exist - this is not an error
+    }
 
     return {
       ...tenant,
