@@ -1,5 +1,6 @@
 # infrastructure/argocd/app-of-apps.yaml
 # Root Application that manages all other applications using App-of-Apps pattern
+# Uses multi-source to deploy both environment-specific and shared applications
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -9,10 +10,15 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: staging
-    path: infrastructure/argocd/applications
+  sources:
+    # Environment-specific applications (staging)
+    - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+      targetRevision: staging
+      path: infrastructure/argocd/environments/staging
+    # Shared applications (external-secrets, etc.)
+    - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+      targetRevision: staging
+      path: infrastructure/argocd/shared
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

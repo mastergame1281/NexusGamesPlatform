@@ -16,7 +16,9 @@ spec:
   generators:
     - matrix:
         generators:
-          # Environment configuration
+          # Environment configuration - Staging only
+          # NOTE: Each branch manages its own environment via environment-specific folders
+          # Prod environment is managed on prod branch, not here
           - list:
               elements:
                 - env: staging
@@ -25,13 +27,6 @@ spec:
                   acr: nexusgamesstagingacr
                   envPrefix: staging.  # Used in domain: staging.nexusgames.xyz
                   baseDomain: nexusgames.xyz
-                # Prod environment - uncomment when prod cluster is ready
-                # - env: prod
-                #   branch: prod
-                #   namespace: applications
-                #   acr: nexusgamesprodacr
-                #   envPrefix: prod.  # prod. prefix for prod environment
-                #   baseDomain: nexusgames.xyz
           # Frontend applications
           - list:
               elements:

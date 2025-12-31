@@ -9,13 +9,13 @@ spec:
   generators:
     - matrix:
         generators:
-          # NOTE: Prod disabled until separate prod AKS cluster is ready
+          # Environment configuration - Staging only
+          # NOTE: Each branch manages its own environment via environment-specific folders
+          # Prod environment is managed on prod branch, not here
           - list:
               elements:
                 - env: staging
                   branch: staging
-                - env: prod
-                  branch: prod
           - list:
               elements:
                 - name: kafka
