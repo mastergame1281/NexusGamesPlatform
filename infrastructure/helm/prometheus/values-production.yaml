@@ -101,11 +101,18 @@ kube-prometheus-stack:
                       - alertmanager
               topologyKey: kubernetes.io/hostname
 
+      # Mount secrets for webhook URLs (Slack, PagerDuty)
+      # These secrets are created by External Secrets Operator
+      secrets:
+        - alertmanager-webhook-secrets
+
     # Production alert config
     config:
       global:
         resolve_timeout: 5m
-        # Configure SMTP for email alerts
+        # Slack API URL loaded from secret via environment variable
+        slack_api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+        # Configure SMTP for email alerts (optional)
         # smtp_smarthost: 'smtp.example.com:587'
         # smtp_from: 'alertmanager@nexusgames.com'
         # smtp_auth_username: 'alertmanager'
@@ -118,7 +125,7 @@ kube-prometheus-stack:
         repeat_interval: 4h
         receiver: 'production-default'
         routes:
-          # Critical alerts - immediate notification
+          # Critical alerts - immediate notification via PagerDuty + Slack
           - match:
               severity: critical
             receiver: 'production-critical'
@@ -126,45 +133,77 @@ kube-prometheus-stack:
             group_wait: 10s
             repeat_interval: 1h
 
-          # Warning alerts
+          # Warning alerts - Slack only
           - match:
               severity: warning
             receiver: 'production-warning'
             continue: true
 
-          # Payment/Financial alerts - special handling
+          # Payment/Financial alerts - dedicated financial channel
           - match:
               service: money-matrix
             receiver: 'production-financial'
             continue: true
 
+          # Additional route for payment namespace
+          - match_re:
+              namespace: 'payments|financial'
+            receiver: 'production-financial'
+            continue: true
+
       receivers:
         - name: 'production-default'
-          # Configure Slack webhook for default alerts
-          # slack_configs:
-          #   - api_url: 'https://hooks.slack.com/services/xxx'
-          #     channel: '#alerts-production'
-          #     send_resolved: true
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-production'
+              send_resolved: true
+              title: '{{ template "slack.default.title" . }}'
+              text: '{{ template "slack.default.text" . }}'
+              color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
 
         - name: 'production-critical'
-          # Configure PagerDuty for critical alerts
-          # pagerduty_configs:
-          #   - service_key: 'xxx'
-          #     send_resolved: true
+          # PagerDuty for immediate incident response
+          pagerduty_configs:
+            - service_key_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/PAGERDUTY_SERVICE_KEY
+              send_resolved: true
+              description: '{{ template "pagerduty.default.description" . }}'
+              severity: critical
+              details:
+                firing: '{{ template "pagerduty.default.instances" .Alerts.Firing }}'
+                resolved: '{{ template "pagerduty.default.instances" .Alerts.Resolved }}'
+                num_firing: '{{ .Alerts.Firing | len }}'
+                num_resolved: '{{ .Alerts.Resolved | len }}'
+          # Also send to Slack critical channel
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-critical'
+              send_resolved: true
+              title: ':rotating_light: CRITICAL: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Severity:* {{ .Labels.severity }}\n*Service:* {{ .Labels.service }}\n{{ end }}'
+              color: 'danger'
 
         - name: 'production-warning'
-          # Configure Slack for warnings
-          # slack_configs:
-          #   - api_url: 'https://hooks.slack.com/services/xxx'
-          #     channel: '#alerts-warning'
-          #     send_resolved: true
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-warning'
+              send_resolved: true
+              title: ':warning: WARNING: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Service:* {{ .Labels.service }}\n{{ end }}'
+              color: 'warning'
 
         - name: 'production-financial'
-          # Special channel for financial/payment alerts
-          # slack_configs:
-          #   - api_url: 'https://hooks.slack.com/services/xxx'
-          #     channel: '#alerts-financial'
-          #     send_resolved: true
+          # Dedicated channel for payment/financial system alerts
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-financial'
+              send_resolved: true
+              title: ':moneybag: FINANCIAL ALERT: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Service:* {{ .Labels.service }}\n*Namespace:* {{ .Labels.namespace }}\n{{ end }}'
+              color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
+
+      # Templates for alert formatting
+      templates:
+        - '/etc/alertmanager/config/*.tmpl'
 
       inhibit_rules:
         - source_match:
