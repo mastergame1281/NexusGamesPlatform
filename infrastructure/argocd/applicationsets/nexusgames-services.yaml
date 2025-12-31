@@ -9,17 +9,15 @@ spec:
   generators:
     - matrix:
         generators:
-          # Environment configuration - Staging only
-          # NOTE: Each branch manages its own environment via environment-specific folders
-          # Prod environment is managed on prod branch, not here
+          # Environment configuration - Production only
           - list:
               elements:
-                - env: staging
-                  branch: staging
+                - env: prod
+                  branch: prod
                   namespace: applications
-                  acr: nexusgamesstagingacr
-                  envReplicas: "1"
-                  gscCallbackUrl: "https://staging.gsimw.com"
+                  acr: nexusgamesprodacr
+                  envReplicas: "2"
+                  gscCallbackUrl: "https://production.gsimw.com"
           # Service definitions with database names
           - list:
               elements:

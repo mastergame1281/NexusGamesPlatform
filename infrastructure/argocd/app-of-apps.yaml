@@ -11,13 +11,13 @@ metadata:
 spec:
   project: default
   sources:
-    # Environment-specific applications (staging)
+    # Environment-specific applications (prod)
     - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-      targetRevision: staging
-      path: infrastructure/argocd/environments/staging
+      targetRevision: prod
+      path: infrastructure/argocd/environments/prod
     # Shared applications (external-secrets, etc.)
     - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-      targetRevision: staging
+      targetRevision: prod
       path: infrastructure/argocd/shared
   destination:
     server: https://kubernetes.default.svc
