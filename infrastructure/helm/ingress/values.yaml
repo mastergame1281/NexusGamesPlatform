@@ -110,6 +110,18 @@ webhooks:
   annotations: {}
 
 # ============================================================================
+# MMM Bet Tenant Portal Ingresses (disabled by default)
+# ============================================================================
+adminPortalMmmbet:
+  enabled: false
+
+affiliatorPortalMmmbet:
+  enabled: false
+
+playerPortalMmmbet:
+  enabled: false
+
+# ============================================================================
 # Kong API Gateway Ingress (All Other Traffic)
 # ============================================================================
 kong:
