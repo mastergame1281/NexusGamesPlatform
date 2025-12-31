@@ -70,9 +70,9 @@ resources:
     memory: 2Gi
 
 autoscaling:
-  enabled: false
-  minReplicas: 3
-  maxReplicas: 50
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
   behavior:
@@ -99,8 +99,8 @@ tolerations: []
 affinity: {}
 
 podDisruptionBudget:
-  enabled: false
-  minAvailable: 2
+  enabled: true
+  minAvailable: 1
 
 livenessProbe:
   httpGet:

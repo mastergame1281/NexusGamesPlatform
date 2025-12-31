@@ -342,6 +342,30 @@ output "kubectl_config_command" {
 # QUICK START GUIDE
 # ============================================================================
 
+# ============================================================================
+# LOKI STORAGE
+# ============================================================================
+
+output "loki_storage_account_name" {
+  description = "Loki storage account name"
+  value       = module.loki_storage.storage_account_name
+}
+
+output "loki_storage_account_id" {
+  description = "Loki storage account ID"
+  value       = module.loki_storage.storage_account_id
+}
+
+output "loki_container_name" {
+  description = "Loki logs container name"
+  value       = module.loki_storage.container_name
+}
+
+output "loki_azure_config" {
+  description = "Loki Azure storage configuration"
+  value       = module.loki_storage.loki_azure_config
+}
+
 output "quick_start_guide" {
   description = "Quick start commands for production environment"
   value = <<-EOT

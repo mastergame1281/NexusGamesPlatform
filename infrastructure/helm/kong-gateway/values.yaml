@@ -178,6 +178,22 @@ kong:
             - POST
           strip_path: false
 
+        - name: admin-withdrawals-pending
+          service: money-matrix
+          paths:
+            - /api/v1/admin/withdrawals(/.*)?
+          methods:
+            - GET
+            - POST
+            - PUT
+          strip_path: false
+          regex_priority: 10
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/withdrawals$(uri_captures[1])
+
         - name: admin-bonus-templates
           service: bonus-engine
           paths:

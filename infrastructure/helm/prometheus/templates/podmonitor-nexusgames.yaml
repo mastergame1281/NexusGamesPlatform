@@ -1,0 +1,25 @@
+{{- if .Values.nexusgamesPodMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "prometheus-stack.fullname" . }}-nexusgames-pods
+  namespace: {{ .Values.nexusgamesPodMonitor.namespace | default "applications" }}
+  labels:
+    {{- include "prometheus-stack.labels" . | nindent 4 }}
+    {{- with .Values.nexusgamesPodMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  jobLabel: app.kubernetes.io/name
+  selector:
+    {{- with .Values.nexusgamesPodMonitor.selector }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.nexusgamesPodMonitor.namespace | default "applications" }}
+  podMetricsEndpoints:
+    {{- with .Values.nexusgamesPodMonitor.podMetricsEndpoints }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

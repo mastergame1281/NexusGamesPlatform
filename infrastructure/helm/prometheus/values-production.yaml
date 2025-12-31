@@ -1,0 +1,443 @@
+# Production environment overrides for prometheus-stack
+# High availability configuration with extended retention
+
+kube-prometheus-stack:
+  # ----------------------------------------------------------------------------
+  # Prometheus Server - HA configuration for production
+  # ----------------------------------------------------------------------------
+  prometheus:
+    prometheusSpec:
+      # Extended retention for production
+      retention: 15d
+      retentionSize: "90GB"
+
+      # Larger storage for production
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 100Gi
+
+      # Production resources
+      resources:
+        limits:
+          cpu: 4000m
+          memory: 8Gi
+        requests:
+          cpu: 2000m
+          memory: 4Gi
+
+      # HA - 2 replicas with Thanos sidecar ready
+      replicas: 2
+
+      # Pod anti-affinity for HA
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - prometheus
+              topologyKey: kubernetes.io/hostname
+
+      # External labels
+      externalLabels:
+        cluster: nexusgames
+        environment: production
+
+      # Enable WAL compression
+      walCompression: true
+
+      # Sharding for large-scale deployments (optional)
+      # shards: 2
+
+    # HA service
+    service:
+      type: ClusterIP
+      port: 9090
+      sessionAffinity: ClientIP
+
+  # ----------------------------------------------------------------------------
+  # Alertmanager - HA configuration for production
+  # ----------------------------------------------------------------------------
+  alertmanager:
+    alertmanagerSpec:
+      # Production storage
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: managed-premium
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 10Gi
+
+      # Production resources
+      resources:
+        limits:
+          cpu: 500m
+          memory: 512Mi
+        requests:
+          cpu: 200m
+          memory: 256Mi
+
+      # HA - 3 replicas for production
+      replicas: 3
+
+      # Pod anti-affinity for HA
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - alertmanager
+              topologyKey: kubernetes.io/hostname
+
+      # Mount secrets for webhook URLs (Slack, PagerDuty)
+      # These secrets are created by External Secrets Operator
+      secrets:
+        - alertmanager-webhook-secrets
+
+    # Production alert config
+    config:
+      global:
+        resolve_timeout: 5m
+        # Slack API URL loaded from secret via environment variable
+        slack_api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+        # Configure SMTP for email alerts (optional)
+        # smtp_smarthost: 'smtp.example.com:587'
+        # smtp_from: 'alertmanager@nexusgames.com'
+        # smtp_auth_username: 'alertmanager'
+        # smtp_auth_password_file: '/etc/alertmanager/secrets/smtp-password'
+
+      route:
+        group_by: ['alertname', 'namespace', 'severity', 'service']
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+        receiver: 'production-default'
+        routes:
+          # Critical alerts - immediate notification via PagerDuty + Slack
+          - match:
+              severity: critical
+            receiver: 'production-critical'
+            continue: true
+            group_wait: 10s
+            repeat_interval: 1h
+
+          # Warning alerts - Slack only
+          - match:
+              severity: warning
+            receiver: 'production-warning'
+            continue: true
+
+          # Payment/Financial alerts - dedicated financial channel
+          - match:
+              service: money-matrix
+            receiver: 'production-financial'
+            continue: true
+
+          # Additional route for payment namespace
+          - match_re:
+              namespace: 'payments|financial'
+            receiver: 'production-financial'
+            continue: true
+
+      receivers:
+        - name: 'production-default'
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-production'
+              send_resolved: true
+              title: '{{ template "slack.default.title" . }}'
+              text: '{{ template "slack.default.text" . }}'
+              color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
+
+        - name: 'production-critical'
+          # PagerDuty for immediate incident response
+          pagerduty_configs:
+            - service_key_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/PAGERDUTY_SERVICE_KEY
+              send_resolved: true
+              description: '{{ template "pagerduty.default.description" . }}'
+              severity: critical
+              details:
+                firing: '{{ template "pagerduty.default.instances" .Alerts.Firing }}'
+                resolved: '{{ template "pagerduty.default.instances" .Alerts.Resolved }}'
+                num_firing: '{{ .Alerts.Firing | len }}'
+                num_resolved: '{{ .Alerts.Resolved | len }}'
+          # Also send to Slack critical channel
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-critical'
+              send_resolved: true
+              title: ':rotating_light: CRITICAL: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Severity:* {{ .Labels.severity }}\n*Service:* {{ .Labels.service }}\n{{ end }}'
+              color: 'danger'
+
+        - name: 'production-warning'
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-warning'
+              send_resolved: true
+              title: ':warning: WARNING: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Service:* {{ .Labels.service }}\n{{ end }}'
+              color: 'warning'
+
+        - name: 'production-financial'
+          # Dedicated channel for payment/financial system alerts
+          slack_configs:
+            - api_url_file: /etc/alertmanager/secrets/alertmanager-webhook-secrets/SLACK_WEBHOOK_URL
+              channel: '#alerts-financial'
+              send_resolved: true
+              title: ':moneybag: FINANCIAL ALERT: {{ .CommonAnnotations.summary }}'
+              text: '{{ range .Alerts }}*Alert:* {{ .Annotations.summary }}\n*Description:* {{ .Annotations.description }}\n*Service:* {{ .Labels.service }}\n*Namespace:* {{ .Labels.namespace }}\n{{ end }}'
+              color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
+
+      # Templates for alert formatting
+      templates:
+        - '/etc/alertmanager/config/*.tmpl'
+
+      inhibit_rules:
+        - source_match:
+            severity: 'critical'
+          target_match:
+            severity: 'warning'
+          equal: ['alertname', 'namespace']
+
+        - source_match:
+            alertname: 'InfoInhibitor'
+          target_match:
+            severity: 'info'
+          equal: ['namespace']
+
+  # ----------------------------------------------------------------------------
+  # Grafana - Production configuration
+  # ----------------------------------------------------------------------------
+  grafana:
+    # Production persistence
+    persistence:
+      enabled: true
+      storageClassName: managed-premium
+      size: 20Gi
+
+    # Production resources
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+      requests:
+        cpu: 500m
+        memory: 512Mi
+
+    # HA - 2 replicas
+    replicas: 2
+
+    # Production Grafana config
+    grafana.ini:
+      server:
+        root_url: "%(protocol)s://%(domain)s/grafana/"
+        serve_from_sub_path: true
+      security:
+        disable_gravatar: true
+        cookie_secure: true
+        strict_transport_security: true
+      analytics:
+        reporting_enabled: false
+        check_for_updates: false
+      auth.anonymous:
+        enabled: false
+      users:
+        allow_sign_up: false
+      database:
+        type: sqlite3
+      session:
+        provider: file
+      log:
+        mode: console
+        level: warn
+
+    # Pod anti-affinity for HA
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - grafana
+              topologyKey: kubernetes.io/hostname
+
+  # ----------------------------------------------------------------------------
+  # Node Exporter - Production resources
+  # ----------------------------------------------------------------------------
+  nodeExporter:
+    resources:
+      limits:
+        cpu: 250m
+        memory: 180Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+  # ----------------------------------------------------------------------------
+  # Kube State Metrics - Production resources
+  # ----------------------------------------------------------------------------
+  kube-state-metrics:
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+    # HA for kube-state-metrics
+    replicas: 2
+
+  # ----------------------------------------------------------------------------
+  # Prometheus Operator - Production resources
+  # ----------------------------------------------------------------------------
+  prometheusOperator:
+    resources:
+      limits:
+        cpu: 400m
+        memory: 512Mi
+      requests:
+        cpu: 200m
+        memory: 256Mi
+
+  # ----------------------------------------------------------------------------
+  # Additional PrometheusRules for production
+  # ----------------------------------------------------------------------------
+  additionalPrometheusRulesMap:
+    nexusgames-slo:
+      groups:
+        - name: nexusgames.slo
+          rules:
+            # API latency SLO
+            - alert: APILatencyHigh
+              expr: |
+                histogram_quantile(0.99,
+                  sum(rate(http_request_duration_seconds_bucket{job=~".*nexusgames.*"}[5m])) by (le, service)
+                ) > 1
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "High API latency detected"
+                description: "99th percentile latency is above 1s for {{ $labels.service }}"
+
+            # Error rate SLO
+            - alert: ErrorRateHigh
+              expr: |
+                sum(rate(http_requests_total{status=~"5.."}[5m])) by (service)
+                /
+                sum(rate(http_requests_total[5m])) by (service) > 0.01
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "High error rate detected"
+                description: "Error rate is above 1% for {{ $labels.service }}"
+
+        - name: nexusgames.critical
+          rules:
+            # Service down alert
+            - alert: ServiceDown
+              expr: up{job=~".*nexusgames.*"} == 0
+              for: 2m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Service is down"
+                description: "{{ $labels.job }} has been down for more than 2 minutes"
+
+            # High memory usage
+            - alert: HighMemoryUsage
+              expr: |
+                container_memory_usage_bytes{container!="", namespace="applications"}
+                /
+                container_spec_memory_limit_bytes{container!="", namespace="applications"} > 0.9
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "High memory usage"
+                description: "{{ $labels.container }} memory usage is above 90%"
+
+            # Pod restart alert
+            - alert: PodRestartingFrequently
+              expr: |
+                increase(kube_pod_container_status_restarts_total{namespace="applications"}[1h]) > 3
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Pod restarting frequently"
+                description: "{{ $labels.pod }} has restarted {{ $value }} times in the last hour"
+
+# ============================================================================
+# NexusGames Production Configurations
+# ============================================================================
+
+# ServiceMonitor for NexusGames services
+nexusgamesServiceMonitor:
+  enabled: true
+  namespace: applications
+
+# PodMonitor for production
+nexusgamesPodMonitor:
+  enabled: true
+  namespace: applications
+
+# Additional ServiceMonitors for production
+additionalServiceMonitors:
+  # Kong Gateway metrics
+  - name: kong-gateway
+    namespace: applications
+    labels:
+      release: prometheus
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: kong
+    endpoints:
+      - port: metrics
+        interval: 15s
+        path: /metrics
+
+  # Redis metrics
+  - name: redis
+    namespace: applications
+    labels:
+      release: prometheus
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: redis
+    endpoints:
+      - port: metrics
+        interval: 15s
+        path: /metrics
+
+  # Kafka metrics (if kafka-exporter is deployed)
+  - name: kafka
+    namespace: applications
+    labels:
+      release: prometheus
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: kafka
+    endpoints:
+      - port: metrics
+        interval: 30s
+        path: /metrics
