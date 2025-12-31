@@ -65,6 +65,7 @@ redis_capacity = 2
 enable_key_vault        = true
 key_vault_sku           = "premium"  # HSM-backed keys for production
 enable_purge_protection = true       # Prevent accidental deletion
+enable_jumpbox_ssh      = true       # Allow SSH from internet for jumpbox access
 
 # Allowed IP ranges (update with actual production IPs)
 allowed_ip_ranges = [
