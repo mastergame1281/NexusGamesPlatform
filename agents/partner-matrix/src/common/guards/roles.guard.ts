@@ -55,18 +55,21 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('User not authenticated');
     }
 
-    // Check if user type matches any required role
-    if (requiredRoles.includes(user.type)) {
+    // Case-insensitive role comparison to handle mixed-case from JWT tokens
+    const requiredRolesUpper = requiredRoles.map(r => r.toUpperCase());
+
+    // Check if user type matches any required role (case-insensitive)
+    if (user.type && requiredRolesUpper.includes(user.type.toUpperCase())) {
       this.logger.debug(
         `User ${user.sub} granted access via type: ${user.type}`,
       );
       return true;
     }
 
-    // Check roles array from JWT
+    // Check roles array from JWT (case-insensitive)
     if (user.roles && Array.isArray(user.roles)) {
       const hasRole = user.roles.some((role: string) =>
-        requiredRoles.includes(role),
+        requiredRolesUpper.includes(role.toUpperCase()),
       );
       if (hasRole) {
         this.logger.debug(

@@ -46,7 +46,7 @@ export class ApprovalQueueController {
   async getQueue(
     @Query() filters: ApprovalQueueFilterDto,
   ): Promise<PaginatedApprovalsDto> {
-    const { page = 1, limit = 20, ...filterParams } = filters;
+    const { page = 0, limit = 20, ...filterParams } = filters;
     return this.queueService.getQueue(filterParams, page, limit);
   }
 

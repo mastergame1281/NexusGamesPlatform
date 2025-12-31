@@ -647,7 +647,7 @@ kong:
                   uri: /v1/api/$(uri_captures[1])
 
         - name: admin-compliance-kyc
-          service: compliance-engine
+          service: gammatrix-core
           paths:
             - /gammatrix/api/v1/compliance/.*
           methods:
@@ -655,9 +655,14 @@ kong:
             - POST
             - PUT
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/compliance/$(uri_captures[1])
 
         - name: admin-compliance-api
-          service: compliance-engine
+          service: gammatrix-core
           paths:
             - /compliance/.*
           methods:

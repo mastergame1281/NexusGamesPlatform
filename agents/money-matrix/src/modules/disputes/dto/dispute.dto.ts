@@ -141,12 +141,19 @@ export class DisputeFilterDto {
   @Max(200)
   limit?: number;
 
-  @ApiPropertyOptional({ default: 0 })
+  @ApiPropertyOptional({ default: 0, description: 'Offset for pagination' })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
   @Min(0)
   offset?: number;
+
+  @ApiPropertyOptional({ default: 0, description: 'Page number (0-indexed). Converted to offset internally.' })
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  @Min(0)
+  page?: number;
 }
 
 // Evidence DTOs

@@ -11,6 +11,8 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -34,6 +36,8 @@ import {
 @Controller('approval-rules')
 @ApiBearerAuth()
 export class ApprovalRulesController {
+  private readonly logger = new Logger(ApprovalRulesController.name);
+
   constructor(
     @InjectRepository(ApprovalRule)
     private readonly ruleRepo: Repository<ApprovalRule>,
@@ -45,30 +49,47 @@ export class ApprovalRulesController {
   @ApiQuery({ name: 'tenantId', required: false })
   @ApiQuery({ name: 'type', enum: ApprovalRuleType, required: false })
   @ApiQuery({ name: 'isActive', type: Boolean, required: false })
-  @ApiResponse({ status: 200, description: 'Rules retrieved', type: [ApprovalRuleResponseDto] })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Number of records to return' })
+  @ApiQuery({ name: 'offset', required: false, type: Number, description: 'Number of records to skip' })
+  @ApiResponse({ status: 200, description: 'Rules retrieved' })
+  @ApiResponse({ status: 500, description: 'Internal server error' })
   async getRules(
     @Query('tenantId') tenantId?: string,
     @Query('type') type?: ApprovalRuleType,
     @Query('isActive') isActive?: boolean,
-  ): Promise<ApprovalRuleResponseDto[]> {
-    const where: any = {};
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ): Promise<{ data: ApprovalRuleResponseDto[]; total: number; limit: number; offset: number }> {
+    try {
+      const where: any = {};
 
-    if (tenantId) {
-      where.tenantId = tenantId;
+      if (tenantId) {
+        where.tenantId = tenantId;
+      }
+
+      if (type) {
+        where.type = type;
+      }
+
+      if (isActive !== undefined) {
+        where.isActive = isActive;
+      }
+
+      const take = limit ? Number(limit) : 50;
+      const skip = offset ? Number(offset) : 0;
+
+      const [data, total] = await this.ruleRepo.findAndCount({
+        where,
+        order: { priority: 'ASC' },
+        take,
+        skip,
+      });
+
+      return { data, total, limit: take, offset: skip };
+    } catch (error) {
+      this.logger.error(`Failed to fetch approval rules: ${error.message}`, error.stack);
+      throw new InternalServerErrorException('Failed to fetch approval rules');
     }
-
-    if (type) {
-      where.type = type;
-    }
-
-    if (isActive !== undefined) {
-      where.isActive = isActive;
-    }
-
-    return this.ruleRepo.find({
-      where,
-      order: { priority: 'ASC' },
-    });
   }
 
   @Get(':id')
