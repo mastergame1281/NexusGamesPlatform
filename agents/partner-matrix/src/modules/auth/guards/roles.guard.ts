@@ -24,6 +24,8 @@ export class RolesGuard implements CanActivate {
       return false;
     }
 
-    return requiredRoles.includes(user.type);
+    // Case-insensitive role comparison to handle mixed-case from JWT tokens
+    const userTypeUpper = user.type.toUpperCase();
+    return requiredRoles.some(role => role.toUpperCase() === userTypeUpper);
   }
 }

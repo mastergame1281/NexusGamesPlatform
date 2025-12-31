@@ -14,6 +14,8 @@ import {
 import { GameLaunchService, LaunchOptions } from './game-launch.service';
 import { GscFreeRoundService } from './gsc-freeround.service';
 import { GscWageringService } from './gsc-wagering.service';
+import { FreeRoundManagementService } from './free-round-management.service';
+import { ListFreeRoundsDto } from './dto/free-round.dto';
 import { IsString, IsNumber, IsArray, IsOptional, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -171,7 +173,8 @@ export class LaunchController {
   constructor(
     private gameLaunchService: GameLaunchService,
     private freeRoundService: GscFreeRoundService,
-    private wageringService: GscWageringService
+    private wageringService: GscWageringService,
+    private freeRoundManagementService: FreeRoundManagementService
   ) {}
 
   /**
@@ -355,6 +358,33 @@ export class LaunchController {
           message: error.message
         },
         HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  /**
+   * List all free rounds with pagination and filters
+   * Frontend compatibility endpoint for GET /aggregator/launch/freeround
+   */
+  @Get('freeround')
+  async listFreeRounds(@Query() query: ListFreeRoundsDto, @Request() req: any) {
+    try {
+      const tenantId = req.admin?.tenantId || req.user?.tenantId;
+      const result = await this.freeRoundManagementService.findAll(query, tenantId);
+
+      return {
+        success: true,
+        data: result.data,
+        pagination: result.pagination
+      };
+    } catch (error) {
+      this.logger.error('Failed to list free rounds', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
       );
     }
   }

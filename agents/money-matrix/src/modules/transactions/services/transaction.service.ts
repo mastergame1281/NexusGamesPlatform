@@ -228,15 +228,27 @@ export class TransactionService {
     return transaction;
   }
 
-  async findAll(limit = 50, offset = 0): Promise<{ transactions: Transaction[]; total: number }> {
-    const [transactions, total] = await this.transactionRepo.findAndCount({
-      order: { createdAt: 'DESC' },
-      take: limit,
-      skip: offset,
-      relations: ['provider']
-    });
+  async findAll(limit = 50, offset = 0, playerId?: string): Promise<{ transactions: Transaction[]; total: number }> {
+    try {
+      const queryOptions: any = {
+        order: { createdAt: 'DESC' },
+        take: limit,
+        skip: offset,
+        relations: ['provider'],
+      };
 
-    return { transactions, total };
+      // Filter by userId when playerId is provided
+      if (playerId) {
+        queryOptions.where = { userId: playerId };
+      }
+
+      const [transactions, total] = await this.transactionRepo.findAndCount(queryOptions);
+
+      return { transactions, total };
+    } catch (error) {
+      this.logger.error(`Failed to fetch transactions: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
   async findByUserId(userId: string, limit = 50): Promise<Transaction[]> {

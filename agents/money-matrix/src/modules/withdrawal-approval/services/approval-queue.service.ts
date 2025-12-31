@@ -58,7 +58,7 @@ export class ApprovalQueueService {
    */
   async getQueue(
     filters: ApprovalQueueFilters,
-    page = 1,
+    page = 0,
     limit = 20,
   ): Promise<{ items: WithdrawalApproval[]; total: number; page: number; pages: number }> {
     const query = this.approvalRepo.createQueryBuilder('approval')
@@ -72,7 +72,7 @@ export class ApprovalQueueService {
 
     const total = await query.getCount();
     const items = await query
-      .skip((page - 1) * limit)
+      .skip(page * limit)
       .take(limit)
       .getMany();
 

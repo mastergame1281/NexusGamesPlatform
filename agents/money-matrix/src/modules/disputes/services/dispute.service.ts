@@ -259,15 +259,21 @@ export class DisputeService {
       where.createdAt = Between(filter.fromDate, filter.toDate);
     }
 
+    const limit = filter.limit || 50;
+    // Support both page (0-indexed) and offset for backward compatibility
+    const skip = filter.page !== undefined
+      ? filter.page * limit
+      : (filter.offset || 0);
+
     const [disputes, total] = await this.disputeRepo.findAndCount({
       where,
       relations: ['transaction'],
       order: { createdAt: 'DESC' },
-      take: filter.limit || 50,
-      skip: filter.offset || 0,
+      take: limit,
+      skip,
     });
 
-    return { disputes, total };
+    return { disputes, total, page: filter.page ?? Math.floor(skip / limit), limit };
   }
 
   /**

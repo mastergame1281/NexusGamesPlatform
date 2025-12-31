@@ -139,11 +139,11 @@ export class ApprovalQueueFilterDto {
   @Type(() => Boolean)
   overdueSla?: boolean;
 
-  @ApiPropertyOptional({ description: 'Page number', default: 1 })
+  @ApiPropertyOptional({ description: 'Page number (0-indexed)', default: 0 })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
-  @Min(1)
+  @Min(0)
   page?: number;
 
   @ApiPropertyOptional({ description: 'Items per page', default: 20 })
