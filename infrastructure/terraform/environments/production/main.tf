@@ -791,3 +791,62 @@ resource "kubernetes_manifest" "kafka_cluster" {
     }
   }
 }
+
+# ============================================================================
+# LOKI STORAGE MODULE
+# ============================================================================
+
+module "loki_storage" {
+  source = "../../modules/loki-storage"
+
+  depends_on = [module.key_vault]
+
+  name_prefix         = "nexusgames"
+  environment         = var.environment
+  resource_group_name = azurerm_resource_group.main.name
+  location            = var.location
+
+  # Storage Configuration
+  account_tier     = "Standard"
+  replication_type = var.loki_storage_replication_type
+  container_name   = "loki-logs"
+
+  # Lifecycle Management
+  enable_lifecycle_management = true
+  log_retention_days          = var.loki_log_retention_days
+  tier_to_cool_days           = 7
+  enable_archive_tier         = false
+
+  # Network Configuration (private access in production)
+  public_network_access_enabled = false
+  enable_network_rules          = true
+  allowed_subnet_ids            = [module.networking.subnet_ids["aks"]]
+
+  # Private Endpoint
+  enable_private_endpoint    = true
+  private_endpoint_subnet_id = module.networking.subnet_ids["private_endpoints"]
+  private_dns_zone_id        = azurerm_private_dns_zone.storage_blob.id
+
+  # Key Vault Integration (for External Secrets)
+  key_vault_id = module.key_vault.key_vault_id
+
+  # Monitoring
+  log_analytics_workspace_id = module.monitoring.log_analytics_workspace_id
+
+  tags = local.common_tags
+}
+
+# Private DNS Zone for Blob Storage
+resource "azurerm_private_dns_zone" "storage_blob" {
+  name                = "privatelink.blob.core.windows.net"
+  resource_group_name = azurerm_resource_group.main.name
+  tags                = local.common_tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "storage_blob" {
+  name                  = "storage-blob-dns-link"
+  resource_group_name   = azurerm_resource_group.main.name
+  private_dns_zone_name = azurerm_private_dns_zone.storage_blob.name
+  virtual_network_id    = module.networking.vnet_id
+  tags                  = local.common_tags
+}

@@ -525,3 +525,29 @@ variable "additional_tags" {
   type        = map(string)
   default     = {}
 }
+
+# ============================================================================
+# LOKI STORAGE CONFIGURATION
+# ============================================================================
+
+variable "loki_storage_replication_type" {
+  description = "Replication type for Loki storage (LRS for cost, GRS for redundancy)"
+  type        = string
+  default     = "LRS" # Cost-optimized for startup phase
+
+  validation {
+    condition     = contains(["LRS", "ZRS", "GRS", "RAGRS"], var.loki_storage_replication_type)
+    error_message = "loki_storage_replication_type must be LRS, ZRS, GRS, or RAGRS."
+  }
+}
+
+variable "loki_log_retention_days" {
+  description = "Days to retain Loki logs before deletion"
+  type        = number
+  default     = 30 # 30 days for cost optimization
+
+  validation {
+    condition     = var.loki_log_retention_days >= 30 && var.loki_log_retention_days <= 365
+    error_message = "loki_log_retention_days must be between 30 and 365."
+  }
+}
