@@ -13,7 +13,7 @@ export enum WebhookStatus {
 
 @Entity('webhook_logs')
 @Index(['providerCode', 'receivedAt'])
-@Index(['externalEventId'])
+
 export class WebhookLog extends BaseEntity {
   @Column({ name: 'provider_code' })
   providerCode: string;
