@@ -15,7 +15,6 @@ export enum PlayerStatus {
 }
 
 @Entity('player_limits')
-@Index(['playerId', 'tenantId'])
 @Unique(['playerId', 'tenantId'])
 export class PlayerLimit extends BaseEntity {
   @Column({ name: 'player_id' })
