@@ -1,17 +1,19 @@
 # infrastructure/argocd/applicationsets/frontend-apps.yaml
-# ApplicationSet for NexusGames frontend applications
+# ApplicationSet for NexusGames frontend applications - STAGING ONLY
+# NOTE: This applicationset should only be applied to staging ArgoCD cluster
 #
 # Domain Strategy:
-#   admin-portal:       admin.[staging.]nexusgames.xyz (fixed)
-#   white-label-portal: {tenant}.[staging.]nexusgames.xyz (wildcard)
-#   player-portal:      [staging.]{tenant-domain} (per-tenant, managed separately)
-#   partner-portal:     affiliate.[staging.]{tenant-domain} (per-tenant, managed separately)
+#   admin-portal:       admin.staging.nexusgames.xyz (fixed)
+#   player-portal:      staging.{tenant-domain} (per-tenant, managed separately)
+#   partner-portal:     affiliate.staging.{tenant-domain} (per-tenant, managed separately)
 #
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: nexusgames-frontend
+  name: nexusgames-frontend-staging
   namespace: argocd
+  labels:
+    environment: staging
 spec:
   generators:
     - matrix:
