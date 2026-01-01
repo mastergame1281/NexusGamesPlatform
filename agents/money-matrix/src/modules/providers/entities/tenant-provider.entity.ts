@@ -17,11 +17,9 @@ export class TenantPaymentProvider {
   id: string;
 
   @Column({ name: 'tenant_id' })
-  @Index()
   tenantId: string;
 
   @Column({ name: 'provider_id' })
-  @Index()
   providerId: string;
 
   @ManyToOne(() => PaymentProvider, { eager: false })

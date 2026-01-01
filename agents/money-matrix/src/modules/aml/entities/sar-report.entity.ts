@@ -12,11 +12,9 @@ export enum SARStatus {
 @Index(['tenantId', 'status'])
 export class SARReport extends BaseEntity {
   @Column({ name: 'player_id' })
-  @Index()
   playerId: string;
 
   @Column({ name: 'tenant_id' })
-  @Index()
   tenantId: string;
 
   @Column({ name: 'report_number', unique: true })
