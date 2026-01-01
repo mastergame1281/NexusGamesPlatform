@@ -49,7 +49,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
         username: configService.get('DB_USERNAME'),
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_DATABASE'),
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        entities: [],
         synchronize: configService.get('DB_SYNC') === 'true',
         dropSchema: configService.get('DB_DROP_SCHEMA') === 'true',
         logging: configService.get('NODE_ENV') === 'development',
