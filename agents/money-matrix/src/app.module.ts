@@ -51,6 +51,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
         database: configService.get('DB_DATABASE'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: configService.get('DB_SYNC') === 'true',
+        dropSchema: configService.get('DB_DROP_SCHEMA') === 'true',
         logging: configService.get('NODE_ENV') === 'development',
         ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
       }),
