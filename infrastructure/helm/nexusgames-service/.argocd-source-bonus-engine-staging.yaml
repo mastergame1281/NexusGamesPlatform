@@ -4,7 +4,7 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/bonus-engine
     forcestring: true
   - name: image.tag
-    value: staging-44015a8
+    value: staging-ca3dec4
     forcestring: true
   - name: ingress.enabled
     value: "false"
