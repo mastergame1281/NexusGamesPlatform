@@ -16,7 +16,7 @@ spec:
                   branch: prod
                   namespace: applications
                   acr: nexusgamesprodacr
-                  envReplicas: "2"
+                  envReplicas: "1"
                   gscCallbackUrl: "https://production.gsimw.com"
           # Service definitions with database names
           - list:
@@ -120,12 +120,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: whitelabelengine
-                - name: analytics-platform
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: analyticsplatform
+                # DISABLED: Not needed for initial release
+                # - name: analytics-platform
+                #   syncWave: "4"
+                #   replicas: "1"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: analyticsplatform
                 # DISABLED: Not ready for production
                 # - name: compliance-engine
                 #   syncWave: "4"
@@ -133,12 +134,13 @@ spec:
                 #   cpu: "500m"
                 #   memory: "512Mi"
                 #   dbName: complianceengine
-                - name: notification-gateway
-                  syncWave: "4"
-                  replicas: "1"
-                  cpu: "200m"
-                  memory: "256Mi"
-                  dbName: notifications
+                # DISABLED: Not needed for initial release
+                # - name: notification-gateway
+                #   syncWave: "4"
+                #   replicas: "1"
+                #   cpu: "200m"
+                #   memory: "256Mi"
+                #   dbName: notifications
   template:
     metadata:
       name: '{{name}}-{{env}}'

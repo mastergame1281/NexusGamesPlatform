@@ -10,7 +10,7 @@ kong:
       cpu: 250m
       memory: 256Mi
 
-  replicaCount: 2
+  replicaCount: 1
 
   affinity:
     podAntiAffinity:
