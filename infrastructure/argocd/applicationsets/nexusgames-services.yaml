@@ -233,11 +233,11 @@ spec:
                 value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
               # Redis configuration
               - name: REDIS_HOST
-                value: redis.applications.svc.cluster.local
+                value: redis-prod.infrastructure.svc.cluster.local
               - name: REDIS_PORT
                 value: "6379"
               - name: REDIS_URL
-                value: redis://redis.applications.svc.cluster.local:6379
+                value: redis://redis-prod.infrastructure.svc.cluster.local:6379
               # Kafka configuration
               - name: KAFKA_BROKERS
                 value: kafka.messaging.svc.cluster.local:9092
