@@ -4,5 +4,5 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/provider-integration
     forcestring: true
   - name: image.tag
-    value: staging-6d4bbd5
+    value: staging-ca3dec4
     forcestring: true
