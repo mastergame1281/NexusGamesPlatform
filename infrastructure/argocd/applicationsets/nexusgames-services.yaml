@@ -227,9 +227,9 @@ spec:
               - name: DB_SSL_MODE
                 value: require
               - name: DB_SYNC
-                value: "false"  # Disabled - use migrations instead
+                value: "true"  # Enabled temporarily to create tables
               - name: DB_SYNCHRONIZE
-                value: "false"  # Disabled - use migrations instead
+                value: "true"  # Enabled temporarily to create tables
               # Override shared DATABASE_URL with service-specific database
               - name: DATABASE_URL
                 value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)

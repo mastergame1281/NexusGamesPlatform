@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { RoutingRule, RoutingStrategy } from '../entities/routing-rule.entity';
+import { LegacyRoutingRule, RoutingStrategy } from '../entities/routing-rule.entity';
 import { PaymentProvider, ProviderStatus } from '@modules/providers/entities/provider.entity';
 import { Transaction } from '@modules/transactions/entities/transaction.entity';
 import Decimal from 'decimal.js';
@@ -9,8 +9,8 @@ import Decimal from 'decimal.js';
 @Injectable()
 export class RoutingService {
   constructor(
-    @InjectRepository(RoutingRule)
-    private readonly routingRuleRepo: Repository<RoutingRule>,
+    @InjectRepository(LegacyRoutingRule)
+    private readonly routingRuleRepo: Repository<LegacyRoutingRule>,
     @InjectRepository(PaymentProvider)
     private readonly providerRepo: Repository<PaymentProvider>,
   ) {}
@@ -52,7 +52,7 @@ export class RoutingService {
     return allProviders.filter(p => p.id !== transaction.providerId);
   }
 
-  private async getApplicableRules(transaction: Transaction): Promise<RoutingRule[]> {
+  private async getApplicableRules(transaction: Transaction): Promise<LegacyRoutingRule[]> {
     const allRules = await this.routingRuleRepo.find({
       where: { isActive: true },
       order: { priority: 'ASC' },
@@ -61,7 +61,7 @@ export class RoutingService {
     return allRules.filter(rule => this.ruleMatches(rule, transaction));
   }
 
-  private ruleMatches(rule: RoutingRule, transaction: Transaction): boolean {
+  private ruleMatches(rule: LegacyRoutingRule, transaction: Transaction): boolean {
     const { conditions } = rule;
 
     if (conditions.currency && !conditions.currency.includes(transaction.currency)) {
@@ -87,7 +87,7 @@ export class RoutingService {
     return true;
   }
 
-  private async getProvidersFromRule(rule: RoutingRule, transaction: Transaction): Promise<PaymentProvider[]> {
+  private async getProvidersFromRule(rule: LegacyRoutingRule, transaction: Transaction): Promise<PaymentProvider[]> {
     const providerIds = rule.providerOrder.map(p => p.providerId);
 
     const providers = await this.providerRepo.find({
@@ -193,12 +193,12 @@ export class RoutingService {
     ).provider;
   }
 
-  async createRoutingRule(data: Partial<RoutingRule>): Promise<RoutingRule> {
+  async createRoutingRule(data: Partial<LegacyRoutingRule>): Promise<LegacyRoutingRule> {
     const rule = this.routingRuleRepo.create(data);
     return this.routingRuleRepo.save(rule);
   }
 
-  async updateRoutingRule(id: string, data: Partial<RoutingRule>): Promise<RoutingRule> {
+  async updateRoutingRule(id: string, data: Partial<LegacyRoutingRule>): Promise<LegacyRoutingRule> {
     await this.routingRuleRepo.update(id, data);
     const rule = await this.routingRuleRepo.findOne({ where: { id } });
     if (!rule) {
@@ -211,7 +211,7 @@ export class RoutingService {
     await this.routingRuleRepo.update(id, { isActive: false });
   }
 
-  async getAllRoutingRules(): Promise<RoutingRule[]> {
+  async getAllRoutingRules(): Promise<LegacyRoutingRule[]> {
     return this.routingRuleRepo.find({
       where: { isActive: true },
       order: { priority: 'ASC' },
