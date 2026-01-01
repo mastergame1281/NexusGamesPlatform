@@ -14,6 +14,10 @@ externalSecrets:
   secretStoreName: azure-keyvault
   keyVaultName: nexusgames-prod2-kv
 
+# Loki is disabled in production (enable when monitoring stack is activated)
+loki:
+  enabled: false
+
 appConfig:
   logLevel: warn
   enableMetrics: true
