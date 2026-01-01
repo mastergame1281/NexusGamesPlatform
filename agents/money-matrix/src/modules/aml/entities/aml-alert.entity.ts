@@ -22,11 +22,9 @@ export enum AlertStatus {
 @Index(['alertCode', 'tenantId'])
 export class AMLAlert extends BaseEntity {
   @Column({ name: 'player_id' })
-  @Index()
   playerId: string;
 
   @Column({ name: 'tenant_id' })
-  @Index()
   tenantId: string;
 
   @Column({ name: 'transaction_id', nullable: true })

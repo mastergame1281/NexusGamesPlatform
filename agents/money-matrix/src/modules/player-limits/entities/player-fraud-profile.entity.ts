@@ -9,15 +9,12 @@ export enum RiskLevel {
 }
 
 @Entity('player_fraud_profiles')
-@Index(['playerId', 'tenantId'])
 @Unique(['playerId', 'tenantId'])
 export class PlayerFraudProfile extends BaseEntity {
   @Column({ name: 'player_id' })
-  @Index()
   playerId: string;
 
   @Column({ name: 'tenant_id' })
-  @Index()
   tenantId: string;
 
   @Column({
