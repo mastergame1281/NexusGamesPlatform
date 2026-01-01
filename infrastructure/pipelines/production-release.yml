@@ -289,22 +289,41 @@ stages:
                 echo "ACR: $ACRNAME"
                 echo "=========================================="
 
+                # Configure git first
+                git config user.email "azure-pipelines@nexusgames.io"
+                git config user.name "Azure Pipelines"
+
+                # Fetch and checkout prod branch BEFORE making changes
+                echo "Fetching prod branch..."
+                git fetch origin prod || {
+                  echo "##vso[task.logissue type=warning]Could not fetch prod branch, it may not exist yet"
+                }
+
+                # Checkout prod branch
+                echo "Checking out prod branch..."
+                git checkout prod || git checkout -b prod origin/prod || {
+                  echo "Creating new prod branch..."
+                  git checkout -b prod
+                }
+
+                # Pull latest changes
+                git pull origin prod --rebase || true
+
                 # Define ArgoCD source file path
                 argocdSourceFile="infrastructure/helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod.yaml"
 
                 echo ""
                 echo "ArgoCD source file: $argocdSourceFile"
 
-                # Check if file exists
-                if [ ! -f "$argocdSourceFile" ]; then
-                  echo "##vso[task.logissue type=error]ArgoCD source file not found: $argocdSourceFile"
-                  exit 1
-                fi
+                # Create directory if it doesn't exist
+                mkdir -p "$(dirname "$argocdSourceFile")"
 
-                echo ""
-                echo "Current content:"
-                cat "$argocdSourceFile"
-                echo ""
+                # Show current content if file exists
+                if [ -f "$argocdSourceFile" ]; then
+                  echo "Current content:"
+                  cat "$argocdSourceFile"
+                  echo ""
+                fi
 
                 # Update the image.tag value in the ArgoCD source file
                 # The file format uses YAML with helm.parameters array
@@ -328,29 +347,6 @@ stages:
                 echo "Updated content:"
                 cat "$argocdSourceFile"
                 echo ""
-
-                # Configure git
-                git config user.email "azure-pipelines@nexusgames.io"
-                git config user.name "Azure Pipelines"
-
-                # Fetch and checkout prod branch
-                echo "Fetching prod branch..."
-                git fetch origin prod:prod || {
-                  echo "##vso[task.logissue type=warning]Could not fetch prod branch, it may not exist yet"
-                }
-
-                # Check current branch
-                currentBranch=$(git rev-parse --abbrev-ref HEAD)
-                echo "Current branch: $currentBranch"
-
-                # Checkout prod branch if not already on it
-                if [ "$currentBranch" != "prod" ]; then
-                  echo "Checking out prod branch..."
-                  git checkout prod || {
-                    echo "Creating prod branch from current HEAD..."
-                    git checkout -b prod
-                  }
-                fi
 
                 # Stage the changes
                 git add "$argocdSourceFile"
