@@ -479,17 +479,34 @@ export class ReportService {
     const page = query.page || 1;
     const limit = query.limit || 10;
     const skip = (page - 1) * limit;
+    const hierarchyLevel = query.hierarchyLevel || 1;
 
-    // Get sub-affiliates (direct children)
+    // Build sub-affiliate filter
+    const subAffiliateWhere: any = { tenantId };
+
+    // If specific downlineId requested, filter to that affiliate only
+    if (query.downlineId) {
+      subAffiliateWhere.id = query.downlineId;
+      subAffiliateWhere.parentId = affiliateId; // Ensure it's actually a child
+    } else if (hierarchyLevel === 1) {
+      // Direct children only
+      subAffiliateWhere.parentId = affiliateId;
+    } else {
+      // Multi-level hierarchy: get all descendants up to hierarchyLevel
+      const descendantIds = await this.getDescendantIds(tenantId, affiliateId, hierarchyLevel);
+      subAffiliateWhere.id = { in: descendantIds };
+    }
+
+    // Get sub-affiliates
     const [subAffiliates, totalSubAffiliates] = await Promise.all([
       this.prisma.affiliate.findMany({
-        where: { parentId: affiliateId, tenantId },
+        where: subAffiliateWhere,
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.affiliate.count({
-        where: { parentId: affiliateId, tenantId },
+        where: subAffiliateWhere,
       }),
     ]);
 
@@ -505,13 +522,16 @@ export class ReportService {
       attributionWhere.registrationDate = dateFilter;
     }
 
-    // Build commission where clause with optional date filter
+    // Build commission where clause with optional date and currency filter
     const commissionWhere: any = {
       tenantId,
       affiliateId: { in: subAffiliateIds },
     };
     if (Object.keys(dateFilter).length > 0) {
       commissionWhere.calculationDate = dateFilter;
+    }
+    if (query.currency) {
+      commissionWhere.currency = query.currency.toUpperCase();
     }
 
     // Get aggregated data for all sub-affiliates
@@ -1084,5 +1104,28 @@ export class ReportService {
     );
 
     return [headerRow, ...dataRows].join('\n');
+  }
+
+  /**
+   * Get all descendant affiliate IDs up to a given hierarchy level
+   */
+  private async getDescendantIds(tenantId: string, parentId: string, maxLevel: number): Promise<string[]> {
+    const allDescendants: string[] = [];
+    let currentLevel = [parentId];
+
+    for (let level = 1; level <= maxLevel; level++) {
+      if (currentLevel.length === 0) break;
+
+      const children = await this.prisma.affiliate.findMany({
+        where: { tenantId, parentId: { in: currentLevel } },
+        select: { id: true },
+      });
+
+      const childIds = children.map(c => c.id);
+      allDescendants.push(...childIds);
+      currentLevel = childIds;
+    }
+
+    return allDescendants;
   }
 }

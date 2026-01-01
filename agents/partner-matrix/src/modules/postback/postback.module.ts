@@ -7,6 +7,7 @@ import { PostbackProcessor } from './processors/postback.processor';
 import { ConversionEventListener } from './listeners/conversion-event.listener';
 import { PostbackController } from './controllers/postback.controller';
 import { AdminPostbackController } from './controllers/admin-postback.controller';
+import { WhiteLabelClient } from '../../clients/white-label.client';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AdminPostbackController } from './controllers/admin-postback.controller
     PostbackSenderService,
     PostbackProcessor,
     ConversionEventListener,
+    WhiteLabelClient,
   ],
   exports: [PostbackSenderService],
 })

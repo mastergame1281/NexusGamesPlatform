@@ -55,6 +55,7 @@ export class TransactionService {
       userIp: dto.userIp,
       userAgent: dto.userAgent,
       deviceFingerprint: dto.deviceFingerprint,
+      tenantId: dto.tenantId || dto.metadata?.tenantId || 'default',
       metadata: dto.metadata,
       status: TransactionStatus.PENDING,
       idempotencyKey: effectiveIdempotencyKey,
@@ -74,8 +75,8 @@ export class TransactionService {
       throw new BadRequestException('Transaction already processed');
     }
 
-    // Get tenant ID from transaction metadata or parameter
-    const effectiveTenantId = tenantId || transaction.metadata?.tenantId || 'default';
+    // Get tenant ID from transaction column, metadata, or parameter
+    const effectiveTenantId = tenantId || transaction.tenantId || transaction.metadata?.tenantId || 'default';
     let cascadeAttempted = false;
     let providersAttempted = 0;
 
@@ -376,7 +377,7 @@ export class TransactionService {
       throw new BadRequestException('Only pending withdrawals can be approved/rejected');
     }
 
-    const tenantId = transaction.metadata?.tenantId || 'default';
+    const tenantId = transaction.tenantId || transaction.metadata?.tenantId || 'default';
     const walletId = transaction.metadata?.walletId;
 
     if (status === 'APPROVED') {

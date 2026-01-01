@@ -18,11 +18,15 @@ spec:
               elements:
                 - name: kafka
                   path: infrastructure/helm/services/kafka
+                  namespace: messaging
+                  releaseName: kafka
                 - name: redis
                   path: infrastructure/helm/services/redis
+                  namespace: infrastructure
+                  releaseName: redis-prod
   template:
     metadata:
-      name: '{{name}}-{{env}}'
+      name: '{{name}}'
       namespace: argocd
       annotations:
         argocd.argoproj.io/sync-wave: "0"
@@ -35,11 +39,12 @@ spec:
         targetRevision: '{{branch}}'
         path: '{{path}}'
         helm:
+          releaseName: '{{releaseName}}'
           valueFiles:
             - values.yaml
       destination:
         server: https://kubernetes.default.svc
-        namespace: infrastructure
+        namespace: '{{namespace}}'
       syncPolicy:
         automated:
           prune: true

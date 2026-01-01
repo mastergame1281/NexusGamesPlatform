@@ -34,6 +34,10 @@ export class CreateTransactionDto {
   @IsOptional()
   deviceFingerprint?: string;
 
+  @IsString()
+  @IsOptional()
+  tenantId?: string;
+
   @IsObject()
   @IsOptional()
   metadata?: Record<string, any>;

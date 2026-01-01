@@ -10,7 +10,7 @@ export enum RoutingStrategy {
 }
 
 @Entity('routing_rules')
-export class RoutingRule extends BaseEntity {
+export class LegacyRoutingRule extends BaseEntity {
   @Column()
   name: string;
 

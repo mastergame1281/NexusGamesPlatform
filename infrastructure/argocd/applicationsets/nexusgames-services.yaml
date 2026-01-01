@@ -16,7 +16,7 @@ spec:
                   branch: prod
                   namespace: applications
                   acr: nexusgamesprodacr
-                  envReplicas: "2"
+                  envReplicas: "1"
                   gscCallbackUrl: "https://production.gsimw.com"
           # Service definitions with database names
           - list:
@@ -120,12 +120,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: whitelabelengine
-                - name: analytics-platform
-                  syncWave: "4"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: analyticsplatform
+                # DISABLED: Not needed for initial release
+                # - name: analytics-platform
+                #   syncWave: "4"
+                #   replicas: "1"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: analyticsplatform
                 # DISABLED: Not ready for production
                 # - name: compliance-engine
                 #   syncWave: "4"
@@ -133,12 +134,13 @@ spec:
                 #   cpu: "500m"
                 #   memory: "512Mi"
                 #   dbName: complianceengine
-                - name: notification-gateway
-                  syncWave: "4"
-                  replicas: "1"
-                  cpu: "200m"
-                  memory: "256Mi"
-                  dbName: notifications
+                # DISABLED: Not needed for initial release
+                # - name: notification-gateway
+                #   syncWave: "4"
+                #   replicas: "1"
+                #   cpu: "200m"
+                #   memory: "256Mi"
+                #   dbName: notifications
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -225,19 +227,19 @@ spec:
               - name: DB_SSL_MODE
                 value: require
               - name: DB_SYNC
-                value: "false"  # Disabled - use migrations instead
+                value: "true"  # Enabled temporarily to create tables
               - name: DB_SYNCHRONIZE
-                value: "false"  # Disabled - use migrations instead
+                value: "true"  # Enabled temporarily to create tables
               # Override shared DATABASE_URL with service-specific database
               - name: DATABASE_URL
                 value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
               # Redis configuration
               - name: REDIS_HOST
-                value: redis.applications.svc.cluster.local
+                value: redis-prod.infrastructure.svc.cluster.local
               - name: REDIS_PORT
                 value: "6379"
               - name: REDIS_URL
-                value: redis://redis.applications.svc.cluster.local:6379
+                value: redis://redis-prod.infrastructure.svc.cluster.local:6379
               # Kafka configuration
               - name: KAFKA_BROKERS
                 value: kafka.messaging.svc.cluster.local:9092

@@ -1,4 +1,4 @@
-import { IsOptional, IsDateString, IsNumber, Min, Max } from 'class-validator';
+import { IsOptional, IsDateString, IsNumber, Min, Max, IsString, IsUUID } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -12,6 +12,24 @@ export class DownlinePerformanceQueryDto {
   @IsOptional()
   @IsDateString()
   dateTo?: string;
+
+  @ApiPropertyOptional({ description: 'Filter to specific sub-affiliate ID' })
+  @IsOptional()
+  @IsUUID()
+  downlineId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by currency (e.g., USD, EUR)', example: 'USD' })
+  @IsOptional()
+  @IsString()
+  currency?: string;
+
+  @ApiPropertyOptional({ description: 'Hierarchy depth level (1=direct, 2+=nested)', default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(5)
+  hierarchyLevel?: number = 1;
 
   @ApiPropertyOptional({ description: 'Page number', default: 1 })
   @IsOptional()
