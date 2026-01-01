@@ -42,19 +42,24 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        host: configService.get('DB_HOST'),
-        port: configService.get('DB_PORT'),
-        username: configService.get('DB_USERNAME'),
-        password: configService.get('DB_PASSWORD'),
-        database: configService.get('DB_DATABASE'),
-        entities: [__dirname + '/**/*.entity.js'],
-        synchronize: configService.get('DB_SYNC') === 'true',
-        dropSchema: configService.get('DB_DROP_SCHEMA') === 'true',
-        logging: configService.get('NODE_ENV') === 'development',
-        ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
-      }),
+      useFactory: (configService: ConfigService) => {
+        const nodeEnv = configService.get('NODE_ENV');
+        const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+        return {
+          type: 'postgres',
+          host: configService.get('DB_HOST'),
+          port: configService.get('DB_PORT'),
+          username: configService.get('DB_USERNAME'),
+          password: configService.get('DB_PASSWORD'),
+          database: configService.get('DB_DATABASE'),
+          entities: [__dirname + '/**/*.entity.js'],
+          // SAFETY: Never allow synchronize or dropSchema in production
+          synchronize: !isProduction && configService.get('DB_SYNC') === 'true',
+          dropSchema: !isProduction && configService.get('DB_DROP_SCHEMA') === 'true',
+          logging: configService.get('NODE_ENV') === 'development',
+          ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+        };
+      },
     }),
     BullModule.forRootAsync({
       imports: [ConfigModule],

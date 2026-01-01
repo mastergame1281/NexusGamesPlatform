@@ -81,40 +81,45 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get('DB_HOST'),
-        port: config.get('DB_PORT'),
-        username: config.get('DB_USERNAME'),
-        password: config.get('DB_PASSWORD'),
-        database: config.get('DB_DATABASE'),
-        schema: config.get('DB_SCHEMA'),
-        // Explicitly list entities instead of glob pattern (required for webpack builds)
-        entities: [
-          Player,
-          Wallet,
-          Transaction,
-          Session,
-          AuditLog,
-          KycDocument,
-          // Bonus entities removed - now managed by bonus-engine microservice
-          Admin,
-          GameRound,
-          Bet,
-          Referral,
-          GamstopCheck,
-          PlayerSession,
-          RealityCheck,
-          PlayerLimit,
-          LimitChangeRequest,
-        ],
-        dropSchema: config.get('DB_DROP_SCHEMA') === 'true',
-        synchronize: config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true,
-        logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
-        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
-        migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
-        migrationsRun: false,
-      }),
+      useFactory: (config: ConfigService) => {
+        const nodeEnv = config.get('NODE_ENV');
+        const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+        return {
+          type: 'postgres',
+          host: config.get('DB_HOST'),
+          port: config.get('DB_PORT'),
+          username: config.get('DB_USERNAME'),
+          password: config.get('DB_PASSWORD'),
+          database: config.get('DB_DATABASE'),
+          schema: config.get('DB_SCHEMA'),
+          // Explicitly list entities instead of glob pattern (required for webpack builds)
+          entities: [
+            Player,
+            Wallet,
+            Transaction,
+            Session,
+            AuditLog,
+            KycDocument,
+            // Bonus entities removed - now managed by bonus-engine microservice
+            Admin,
+            GameRound,
+            Bet,
+            Referral,
+            GamstopCheck,
+            PlayerSession,
+            RealityCheck,
+            PlayerLimit,
+            LimitChangeRequest,
+          ],
+          // SAFETY: Never allow dropSchema or synchronize in production
+          dropSchema: !isProduction && config.get('DB_DROP_SCHEMA') === 'true',
+          synchronize: !isProduction && (config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true),
+          logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
+          ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
+          migrationsRun: false,
+        };
+      },
     }),
     // GraphQLModule.forRoot<ApolloDriverConfig>({
     //   driver: ApolloDriver,
