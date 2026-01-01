@@ -89,7 +89,7 @@ export class Transaction extends BaseEntity {
   @Column({ name: 'parent_transaction_id', nullable: true })
   parentTransactionId: string;
 
-  @Column({ name: 'idempotency_key', nullable: true, unique: true })
+  @Column({ name: 'idempotency_key', nullable: true })
   @Index({ unique: true, where: '"idempotency_key" IS NOT NULL' })
   idempotencyKey: string;
 
