@@ -34,13 +34,12 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: authservice
-                # DISABLED: ImagePullBackOff - images unavailable in registry
-                # - name: data-hub
-                #   syncWave: "2"
-                #   replicas: "2"
-                #   cpu: "500m"
-                #   memory: "512Mi"
-                #   dbName: datahub
+                - name: data-hub
+                  syncWave: "2"
+                  replicas: "2"
+                  cpu: "500m"
+                  memory: "512Mi"
+                  dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
@@ -102,7 +101,7 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: casinoengine
-                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # DISABLED: Not ready for production
                 # - name: odds-matrix
                 #   syncWave: "3"
                 #   replicas: "2"
@@ -127,7 +126,7 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: analyticsplatform
-                # DISABLED: ImagePullBackOff - images unavailable in registry
+                # DISABLED: Not ready for production
                 # - name: compliance-engine
                 #   syncWave: "4"
                 #   replicas: "2"
