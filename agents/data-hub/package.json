@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/data-hub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Real-time data streaming platform processing 8B events/month",
   "main": "dist/index.js",
   "scripts": {
