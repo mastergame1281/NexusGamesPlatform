@@ -1,8 +1,8 @@
 #!/bin/bash
 # ==============================================================================
-# Stop Staging AKS Cluster Script
+# Stop Staging Environment Script
 # ==============================================================================
-# Stops the AKS cluster to save costs when not in use
+# Stops AKS cluster AND PostgreSQL database to save costs when not in use
 # Run this script at end of day or when not actively testing
 # ==============================================================================
 
@@ -17,6 +17,7 @@ NC='\033[0m' # No Color
 # Configuration
 RESOURCE_GROUP="nexusgames-staging-rg"
 AKS_CLUSTER_NAME="nexusgames-staging-aks"
+POSTGRES_SERVER_NAME="nexusgames-staging-psql"
 
 echo -e "${YELLOW}========================================${NC}"
 echo -e "${YELLOW}Stopping NexusGames Staging AKS Cluster${NC}"
@@ -124,10 +125,48 @@ else
     exit 1
 fi
 
+# ==============================================================================
+# Stop PostgreSQL Flexible Server
+# ==============================================================================
+echo ""
+echo -e "${YELLOW}========================================${NC}"
+echo -e "${YELLOW}Stopping PostgreSQL Flexible Server${NC}"
+echo -e "${YELLOW}========================================${NC}"
+echo ""
+
+# Check PostgreSQL server state
+echo -e "${YELLOW}Checking PostgreSQL server state...${NC}"
+POSTGRES_STATE=$(az postgres flexible-server show --resource-group "$RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME" --query "state" -o tsv 2>/dev/null || echo "NotFound")
+
+if [ "$POSTGRES_STATE" = "NotFound" ]; then
+    echo -e "${YELLOW}PostgreSQL server not found. Skipping...${NC}"
+elif [ "$POSTGRES_STATE" = "Stopped" ]; then
+    echo -e "${GREEN}PostgreSQL server is already stopped.${NC}"
+else
+    echo -e "Current PostgreSQL state: ${GREEN}${POSTGRES_STATE}${NC}"
+    echo -e "${YELLOW}Stopping PostgreSQL Flexible Server...${NC}"
+
+    if az postgres flexible-server stop --resource-group "$RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME"; then
+        echo -e "${GREEN}PostgreSQL server stopped successfully!${NC}"
+    else
+        echo -e "${RED}Failed to stop PostgreSQL server${NC}"
+        echo -e "${YELLOW}You may need to stop it manually from Azure Portal${NC}"
+    fi
+fi
+
 # Show cost savings estimate
+echo ""
+echo -e "${YELLOW}========================================${NC}"
 echo -e "${YELLOW}Estimated savings while stopped:${NC}"
-echo "  - 2x Standard_B2ats_v2 VMs: ~\$30-40/month when running 24/7"
-echo "  - Stop overnight (12h/day): ~\$15-20/month savings"
-echo "  - Stop weekends + nights: ~\$20-30/month savings"
+echo -e "${YELLOW}========================================${NC}"
+echo "  - AKS Node VMs (2x Standard_B2ats_v2): ~\$30-40/month"
+echo "  - PostgreSQL Flexible Server: ~\$25-50/month (depends on SKU)"
+echo "  - Total potential savings: ~\$55-90/month"
+echo ""
+echo "  - Stop overnight (12h/day): ~\$27-45/month savings"
+echo "  - Stop weekends + nights: ~\$40-65/month savings"
+echo ""
+echo -e "${YELLOW}To restart the environment, run:${NC}"
+echo "  ./start-staging.sh"
 echo ""
 echo -e "${GREEN}Done!${NC}"

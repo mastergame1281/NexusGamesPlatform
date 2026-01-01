@@ -1,8 +1,8 @@
 #!/bin/bash
 # ==============================================================================
-# Start Staging AKS Cluster Script
+# Start Staging Environment Script
 # ==============================================================================
-# Starts the AKS cluster after it has been stopped
+# Starts PostgreSQL database AND AKS cluster after they have been stopped
 # Run this script at start of day or when resuming testing
 # ==============================================================================
 
@@ -17,9 +17,10 @@ NC='\033[0m' # No Color
 # Configuration
 RESOURCE_GROUP="nexusgames-staging-rg"
 AKS_CLUSTER_NAME="nexusgames-staging-aks"
+POSTGRES_SERVER_NAME="nexusgames-staging-psql"
 
 echo -e "${YELLOW}========================================${NC}"
-echo -e "${YELLOW}Starting NexusGames Staging AKS Cluster${NC}"
+echo -e "${YELLOW}Starting NexusGames Staging Environment${NC}"
 echo -e "${YELLOW}========================================${NC}"
 echo ""
 
@@ -41,6 +42,39 @@ fi
 # Get current subscription
 SUBSCRIPTION_NAME=$(az account show --query name -o tsv)
 echo -e "${GREEN}Using subscription: ${SUBSCRIPTION_NAME}${NC}"
+echo ""
+
+# ==============================================================================
+# Start PostgreSQL Flexible Server First (services depend on it)
+# ==============================================================================
+echo -e "${YELLOW}========================================${NC}"
+echo -e "${YELLOW}Starting PostgreSQL Flexible Server${NC}"
+echo -e "${YELLOW}========================================${NC}"
+echo ""
+
+POSTGRES_STATE=$(az postgres flexible-server show --resource-group "$RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME" --query "state" -o tsv 2>/dev/null || echo "NotFound")
+
+if [ "$POSTGRES_STATE" = "NotFound" ]; then
+    echo -e "${YELLOW}PostgreSQL server not found. Skipping...${NC}"
+elif [ "$POSTGRES_STATE" = "Ready" ]; then
+    echo -e "${GREEN}PostgreSQL server is already running.${NC}"
+else
+    echo -e "Current PostgreSQL state: ${YELLOW}${POSTGRES_STATE}${NC}"
+    echo -e "${YELLOW}Starting PostgreSQL Flexible Server...${NC}"
+    echo "This may take 2-5 minutes..."
+
+    if az postgres flexible-server start --resource-group "$RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME"; then
+        echo -e "${GREEN}PostgreSQL server started successfully!${NC}"
+    else
+        echo -e "${RED}Failed to start PostgreSQL server${NC}"
+        echo -e "${YELLOW}Continuing with AKS startup...${NC}"
+    fi
+fi
+
+echo ""
+echo -e "${YELLOW}========================================${NC}"
+echo -e "${YELLOW}Starting AKS Cluster${NC}"
+echo -e "${YELLOW}========================================${NC}"
 echo ""
 
 # Check if cluster exists
