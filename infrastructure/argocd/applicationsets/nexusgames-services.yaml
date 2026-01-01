@@ -34,12 +34,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: authservice
-                - name: data-hub
-                  syncWave: "2"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: datahub
+                # DISABLED: Missing argocd-source file - needs investigation
+                # - name: data-hub
+                #   syncWave: "2"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
