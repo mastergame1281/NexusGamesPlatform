@@ -21,7 +21,7 @@ variables:
     value: 'nexusgames-azure-connection'
 
 pool:
-  name: 'Default'
+  name: 'Azure Pipelines'
 
 stages:
   # Stage 1: Detect Changed Services
