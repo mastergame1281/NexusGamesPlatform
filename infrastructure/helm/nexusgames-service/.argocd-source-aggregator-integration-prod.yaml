@@ -4,7 +4,7 @@ helm:
     value: nexusgamesprodacr.azurecr.io/aggregator-integration
     forcestring: true
   - name: image.tag
-    value: prod-ac36e33
+    value: 1.0.0
     forcestring: true
   - name: ingress.enabled
     value: "false"
