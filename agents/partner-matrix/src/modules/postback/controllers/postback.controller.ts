@@ -18,6 +18,7 @@ import { PostbackSenderService } from '../services/postback-sender.service';
 import { UpdatePostbackConfigDto, TestPostbackDto } from '../dto/postback-config.dto';
 import { QueryPostbackLogsDto } from '../dto/query-postback.dto';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { WhiteLabelClient } from '../../../clients/white-label.client';
 
 @ApiTags('postback')
 @ApiBearerAuth()
@@ -29,6 +30,7 @@ export class PostbackController {
   constructor(
     private postbackSender: PostbackSenderService,
     private prisma: PrismaService,
+    private whiteLabelClient: WhiteLabelClient,
   ) {}
 
   @Get('config')
@@ -63,13 +65,27 @@ export class PostbackController {
       where: { tenantId },
     });
 
-    const trackingDomain = tenantConfig?.trackingDomain || `https://play.${tenantId}.com`;
+    // Get actual domain from white-label-engine, with fallback chain
+    let playerDomain = tenantConfig?.trackingDomain;
+    let affiliateDomain = tenantConfig?.trackingDomain;
+
+    if (!playerDomain) {
+      playerDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
+    }
+    if (!affiliateDomain) {
+      affiliateDomain = await this.whiteLabelClient.getAffiliateDomain(tenantId);
+    }
+
+    // Final fallback to staging domain if still not resolved
+    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://play.staging.nexusgames.xyz';
+    playerDomain = playerDomain || fallbackDomain;
+    affiliateDomain = affiliateDomain || playerDomain;
 
     // Return the format expected by frontend
     return {
-      playerSignupDomain: trackingDomain,
+      playerSignupDomain: playerDomain,
       playerSignupPath: `/register?ref={code}`,
-      affiliateReferralDomain: trackingDomain,
+      affiliateReferralDomain: affiliateDomain,
       affiliateReferralPath: `/ref/{code}`,
       // Also include webhook config if exists
       webhookConfig: (affiliate.metadata as any)?.postbackConfig || { enabled: false },
@@ -80,7 +96,14 @@ export class PostbackController {
     const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
       where: { tenantId },
     });
-    const trackingDomain = tenantConfig?.trackingDomain || `https://play.${tenantId}.com`;
+
+    // Get actual domain from white-label-engine
+    let trackingDomain = tenantConfig?.trackingDomain;
+    if (!trackingDomain) {
+      trackingDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
+    }
+    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://play.staging.nexusgames.xyz';
+    trackingDomain = trackingDomain || fallbackDomain;
 
     return {
       playerSignupDomain: trackingDomain,
