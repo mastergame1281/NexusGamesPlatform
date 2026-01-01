@@ -15,15 +15,12 @@ export enum PlayerStatus {
 }
 
 @Entity('player_limits')
-@Index(['playerId', 'tenantId'])
 @Unique(['playerId', 'tenantId'])
 export class PlayerLimit extends BaseEntity {
   @Column({ name: 'player_id' })
-  @Index()
   playerId: string;
 
   @Column({ name: 'tenant_id' })
-  @Index()
   tenantId: string;
 
   @Column({ nullable: true })

@@ -8,7 +8,6 @@ export enum CircuitState {
 }
 
 @Entity('circuit_breaker_states')
-@Index(['providerId'], { unique: true })
 export class CircuitBreakerState extends BaseEntity {
   @Column({ name: 'provider_id', unique: true })
   providerId: string;

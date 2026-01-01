@@ -26,7 +26,6 @@ export enum StateTransitionEvent {
 }
 
 @Entity('payment_orchestration_states')
-@Index(['transactionId'], { unique: true })
 @Index(['tenantId', 'status', 'createdAt'])
 export class OrchestrationState extends BaseEntity {
   @Column({ name: 'transaction_id', unique: true })
