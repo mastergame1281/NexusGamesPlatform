@@ -16,14 +16,14 @@ spec:
   generators:
     - matrix:
         generators:
-          # Environment configuration - Production only
+          # Environment configuration - Staging only
           - list:
               elements:
-                - env: prod
-                  branch: prod
+                - env: staging
+                  branch: staging
                   namespace: applications
-                  acr: nexusgamesprodacr
-                  envPrefix: ""  # No prefix for production (nexusgames.xyz)
+                  acr: nexusgamesstagingacr
+                  envPrefix: "staging."  # Prefix for staging (staging.nexusgames.xyz)
                   baseDomain: nexusgames.xyz
           # Frontend applications
           - list:
