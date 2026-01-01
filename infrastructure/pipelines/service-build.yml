@@ -1,29 +1,21 @@
 # infrastructure/pipelines/service-build.yml
 # Path-based service build pipeline - builds only changed services
+# Note: Production builds are handled by production-release.yml (git tag triggered)
 
 trigger:
   branches:
     include:
       - staging
-      - prod
 
 variables:
   - group: nexusgames-common
 
-  # Environment detection from branch
-  - ${{ if contains(variables['Build.SourceBranch'], 'staging') }}:
-    - name: environment
-      value: 'staging'
-    - name: acrName
-      value: 'nexusgamesstagingacr'
-    - group: nexusgames-staging-secrets
-
-  - ${{ if contains(variables['Build.SourceBranch'], 'prod') }}:
-    - name: environment
-      value: 'prod'
-    - name: acrName
-      value: 'nexusgamesprodacr'
-    - group: nexusgames-prod-secrets
+  # Staging environment configuration
+  - name: environment
+    value: 'staging'
+  - name: acrName
+    value: 'nexusgamesstagingacr'
+  - group: nexusgames-staging-secrets
 
   - name: azureSubscription
     value: 'nexusgames-azure-connection'
