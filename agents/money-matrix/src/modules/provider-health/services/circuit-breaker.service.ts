@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -23,7 +23,7 @@ const DEFAULT_CONFIG: CircuitBreakerConfig = {
 };
 
 @Injectable()
-export class CircuitBreakerService {
+export class CircuitBreakerService implements OnModuleInit {
   private readonly logger = new Logger(CircuitBreakerService.name);
   private stateCache: Map<string, CircuitBreakerState> = new Map();
 
@@ -33,18 +33,29 @@ export class CircuitBreakerService {
     private readonly eventEmitter: EventEmitter2,
     private readonly kafkaProducer: KafkaProducerService,
   ) {
-    this.loadStates();
+    // Don't call loadStates() here - TypeORM metadata may not be ready
+  }
+
+  /**
+   * NestJS lifecycle hook - called after all modules are initialized
+   */
+  async onModuleInit(): Promise<void> {
+    await this.loadStates();
   }
 
   /**
    * Load all circuit breaker states into cache
    */
   private async loadStates(): Promise<void> {
-    const states = await this.stateRepo.find();
-    for (const state of states) {
-      this.stateCache.set(state.providerId, state);
+    try {
+      const states = await this.stateRepo.find();
+      for (const state of states) {
+        this.stateCache.set(state.providerId, state);
+      }
+      this.logger.log(`Loaded ${states.length} circuit breaker states`);
+    } catch (error) {
+      this.logger.error('Failed to load circuit breaker states:', error);
     }
-    this.logger.log(`Loaded ${states.length} circuit breaker states`);
   }
 
   /**
