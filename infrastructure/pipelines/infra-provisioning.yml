@@ -154,6 +154,82 @@ stages:
           azureSubscription: $(azureSubscription)
 
   # ============================================================================
+  # Stage 3b: Update Key Vault Secrets (after Layer1-Data)
+  # ============================================================================
+  - stage: UpdateSecrets
+    displayName: 'Update Key Vault Secrets'
+    dependsOn:
+      - Validate
+      - Layer0
+      - Layer1
+    condition: |
+      and(
+        eq('${{ parameters.runLayer1 }}', 'true'),
+        succeeded('Layer1')
+      )
+    jobs:
+      - job: UpdateKeyVaultSecrets
+        displayName: 'Update PostgreSQL Secrets in Key Vault'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Update Key Vault with DB Credentials'
+            env:
+              POSTGRES_PASSWORD: $(POSTGRES_ADMIN_PASSWORD)
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                set -e
+
+                echo "=========================================="
+                echo "Updating Key Vault Secrets for PostgreSQL"
+                echo "=========================================="
+
+                # Determine environment-specific values
+                if [ "$(environment)" == "production" ]; then
+                  KV_NAME="nexusgames-prod-kv"
+                  PSQL_HOST="nexusgames-prod-psql.postgres.database.azure.com"
+                else
+                  KV_NAME="nexusgames-staging2-kv"
+                  PSQL_HOST="nexusgames-staging-psql.postgres.database.azure.com"
+                fi
+
+                POSTGRES_USER="pgadmin"
+
+                echo "Key Vault: $KV_NAME"
+                echo "PostgreSQL Host: $PSQL_HOST"
+                echo ""
+
+                # Check if password is set
+                if [ -z "$POSTGRES_PASSWORD" ]; then
+                  echo "##vso[task.logissue type=error]POSTGRES_ADMIN_PASSWORD not set in variable group"
+                  exit 1
+                fi
+
+                # Update postgres-connection-string secret
+                echo "Updating postgres-connection-string secret..."
+                CONNECTION_STRING="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${PSQL_HOST}:5432/postgres?sslmode=require"
+                az keyvault secret set \
+                  --vault-name "$KV_NAME" \
+                  --name "postgres-connection-string" \
+                  --value "$CONNECTION_STRING" \
+                  --output none
+
+                # Update DB_PASSWORD secret (used by services via External Secrets)
+                echo "Updating db-password secret..."
+                az keyvault secret set \
+                  --vault-name "$KV_NAME" \
+                  --name "db-password" \
+                  --value "$POSTGRES_PASSWORD" \
+                  --output none
+
+                echo ""
+                echo "=========================================="
+                echo "Key Vault secrets updated successfully!"
+                echo "=========================================="
+
+  # ============================================================================
   # Stage 4: Layer 2 - Compute (with production approval)
   # ============================================================================
   - stage: Layer2
@@ -162,11 +238,12 @@ stages:
       - Validate
       - Layer0
       - Layer1
+      - UpdateSecrets
     condition: |
       and(
         eq('${{ parameters.runLayer2 }}', 'true'),
         or(
-          and(eq('${{ parameters.runLayer1 }}', 'true'), succeeded('Layer1')),
+          and(eq('${{ parameters.runLayer1 }}', 'true'), in(dependencies.UpdateSecrets.result, 'Succeeded', 'Skipped')),
           and(eq('${{ parameters.runLayer1 }}', 'false'), eq('${{ parameters.runLayer0 }}', 'true'), succeeded('Layer0')),
           and(eq('${{ parameters.runLayer1 }}', 'false'), eq('${{ parameters.runLayer0 }}', 'false'), succeeded('Validate'))
         )
@@ -199,6 +276,7 @@ stages:
       - Validate
       - Layer0
       - Layer1
+      - UpdateSecrets
       - Layer2
     condition: |
       and(
@@ -238,6 +316,7 @@ stages:
       - Validate
       - Layer0
       - Layer1
+      - UpdateSecrets
       - Layer2
       - Layer3
     condition: |
