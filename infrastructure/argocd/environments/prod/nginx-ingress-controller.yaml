@@ -79,6 +79,8 @@ spec:
             hsts: "true"
             hsts-max-age: "31536000"
             hsts-include-subdomains: "true"
+            allow-snippet-annotations: "true"   
+
 
   destination:
     server: https://kubernetes.default.svc
