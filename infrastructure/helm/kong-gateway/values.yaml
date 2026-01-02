@@ -1106,9 +1106,21 @@ kong:
           config:
             # Allow specific domains with credentials support
             origins:
+              # Production domains
               - "https://affiliate.staging.mmmbet.xyz"
               - "https://staging.mmmbet.xyz"
               - "https://mmmbet.admin.staging.nexusgames.xyz"
+              # GoldPlay domains (Production)
+              - "https://goldplay.net"
+              - "https://www.goldplay.net"
+              - "https://affiliate.goldplay.net"
+              - "https://goldplay.backoffice.nexusgames.xyz"
+              # JB007 domains (Production)
+              - "https://jb007.live"
+              - "https://www.jb007.live"
+              - "https://affiliate.jb007.live"
+              - "https://jb007.backoffice.nexusgames.xyz"
+              # Development (remove in production)
               - "http://localhost:5173"
               - "http://localhost:3000"
               - "http://localhost:8080"

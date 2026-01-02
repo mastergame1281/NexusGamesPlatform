@@ -103,7 +103,19 @@ const TENANT_CONFIGS: Record<string, TenantConfig> = {
     adminDomain: 'goldplay.backoffice.nexusgames.xyz',
     description: 'GoldPlay Gaming Platform',
   },
-  // Add more predefined tenants here
+  jb007: {
+    name: 'JB007',
+    slug: 'jb007',
+    ownerEmail: 'admin@jb007.live',
+    ownerName: 'JB007 Admin',
+    companyName: 'JB007 Gaming',
+    country: 'BD',
+    tier: 'PROFESSIONAL',
+    playerDomain: 'jb007.live',
+    affiliateDomain: 'affiliate.jb007.live',
+    adminDomain: 'jb007.backoffice.nexusgames.xyz',
+    description: 'JB007 Gaming Platform',
+  },
 };
 
 // ============================================================================

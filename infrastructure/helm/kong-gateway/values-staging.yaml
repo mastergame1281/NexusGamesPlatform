@@ -21,6 +21,20 @@ declarativeConfig:
           - "https://affiliate.staging.mmmbet.xyz"
           - "https://staging.mmmbet.xyz"
           - "https://mmmbet.admin.staging.nexusgames.xyz"
+          # GoldPlay domains
+          - "https://goldplay.net"
+          - "https://affiliate.goldplay.net"
+          - "https://goldplay.backoffice.nexusgames.xyz"
+          # JB007 domains
+          - "https://jb007.live"
+          - "https://affiliate.jb007.live"
+          - "https://jb007.backoffice.nexusgames.xyz"
+          # Staging subdomains
+          - "https://goldplay.nexusgames.xyz"
+          - "https://goldplay-affiliate.nexusgames.xyz"
+          - "https://jb007.nexusgames.xyz"
+          - "https://jb007-affiliate.nexusgames.xyz"
+          # Development
           - "http://localhost:5173"
           - "http://localhost:3000"
           - "http://localhost:8080"
