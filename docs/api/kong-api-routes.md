@@ -59,6 +59,7 @@
 | admin-money-payments | `/money/(.*)` | GET, POST, PUT, DELETE | Payment management |
 | player-payments | `/money/(api/v1/payments/.*)` | GET, POST | Player payments |
 | admin-withdrawals | `/api/v1/withdrawals/.*` | GET, POST, PUT | Withdrawal management |
+| admin-withdrawals-pending | `/api/v1/admin/withdrawals(/.*)?` | GET, POST, PUT | Admin pending withdrawals |
 | admin-disputes | `/money/api/v1/disputes(.*)` | GET, POST, PUT, DELETE | Dispute handling |
 | admin-provider-health | `/money/api/v1/provider-health(.*)` | GET, POST, PUT | Provider health |
 | admin-approval-queue | `/money/api/v1/approval-queue(.*)` | GET, POST | Approval queue |
@@ -76,6 +77,7 @@
 | admin-campaigns | `/bonus/campaigns(/.*)?` | GET, POST, PUT, DELETE | Campaign management |
 | player-loyalty | `/bonus/loyalty/(.*)` | GET, POST | Loyalty program |
 | player-gamification | `/bonus/gamification/.*` | GET, POST | Gamification |
+| player-wagering | `/bonus/wagering/(.*)` | GET | Player wagering status |
 | player-notifications | `/notifications/(.*)` | GET, PATCH, DELETE | Notifications |
 | admin-api-bonus-templates | `/api/v1/admin/bonus-templates(/.*)?` | GET, POST, PUT, DELETE | Admin bonus templates |
 | admin-api-campaigns | `/api/v1/admin/campaigns(/.*)?` | GET, POST, PUT, DELETE | Admin campaigns |
@@ -97,6 +99,7 @@
 | affiliate-tenants | `/partner/tenants/(.*)` | GET | Tenant info |
 | affiliate-tiers | `/partner/api/v1/tiers(/.*)?` | GET, POST, PUT, DELETE | Affiliate tier management |
 | affiliate-self-service | `/partner/affiliates/(.*)` | GET, POST, PUT, PATCH, DELETE | Affiliate self-service (postback config, profile) |
+| affiliate-tracking | `/partner/tracking/(.*)` | GET, POST | Affiliate tracking |
 | admin-partners | `/partners(/.*)?` | GET, POST, PUT, DELETE | Partner management |
 | admin-commissions | `/commissions/.*` | GET, POST, PUT, PATCH, DELETE | Commission management |
 | admin-reports | `/reports/.*` | GET | Admin reports |
