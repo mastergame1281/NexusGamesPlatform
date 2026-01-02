@@ -1,0 +1,3 @@
+# ArgoCD source values for data-hub-prod
+# Add any environment-specific overrides here
+{}
