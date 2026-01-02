@@ -24,7 +24,7 @@ set -e
 # CONFIGURATION
 # ============================================================================
 
-API_BASE_URL="${API_BASE_URL:-https://api.nexusgames.xyz}"
+API_BASE_URL="${API_BASE_URL:-https://api.prod.nexusgames.xyz}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 
