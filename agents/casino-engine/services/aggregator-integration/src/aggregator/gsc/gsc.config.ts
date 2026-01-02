@@ -15,7 +15,7 @@ export interface GscConfig {
 // API Endpoints
 export const GSC_ENDPOINTS = {
   staging: 'https://staging.gsimw.com',
-  production: 'https://api.gsimw.com'
+  production: 'https://production.gsimw.com'
 };
 
 // API Paths (Updated to match GSC+ API v2.0.5)
