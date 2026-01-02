@@ -34,12 +34,13 @@ spec:
                   cpu: "500m"
                   memory: "512Mi"
                   dbName: authservice
-                - name: data-hub
-                  syncWave: "2"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: datahub
+                # DISABLED: Missing argocd-source file - needs investigation
+                # - name: data-hub
+                #   syncWave: "2"
+                #   replicas: "2"
+                #   cpu: "500m"
+                #   memory: "512Mi"
+                #   dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
@@ -227,11 +228,11 @@ spec:
               - name: DB_SSL_MODE
                 value: require
               - name: DB_SYNC
-                value: "true"  # Enabled to create tables
+                value: "false"  # Enabled to create tables
               - name: DB_SYNCHRONIZE
-                value: "true"  # Enabled to create tables
+                value: "false"  # Enabled to create tables
               - name: DB_DROP_SCHEMA
-                value: "true"  # Drop schema first to avoid duplicate index errors
+                value: "false"  # Drop schema first to avoid duplicate index errors
               # Override shared DATABASE_URL with service-specific database
               - name: DATABASE_URL
                 value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)

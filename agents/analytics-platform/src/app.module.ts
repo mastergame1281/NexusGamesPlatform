@@ -16,19 +16,24 @@ import { ReportsModule } from './modules/reports/reports.module';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get('DB_HOST'),
-        port: config.get('DB_PORT'),
-        username: config.get('DB_USERNAME'),
-        password: config.get('DB_PASSWORD'),
-        database: config.get('DB_DATABASE'),
-        schema: config.get('DB_SCHEMA', 'analytics'),
-        autoLoadEntities: true,
-        synchronize: config.get('DB_SYNC') === 'true',
-        logging: config.get('DB_LOGGING') === 'true',
-        ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
-      }),
+      useFactory: (config: ConfigService) => {
+        const nodeEnv = config.get('NODE_ENV');
+        const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+        return {
+          type: 'postgres',
+          host: config.get('DB_HOST'),
+          port: config.get('DB_PORT'),
+          username: config.get('DB_USERNAME'),
+          password: config.get('DB_PASSWORD'),
+          database: config.get('DB_DATABASE'),
+          schema: config.get('DB_SCHEMA', 'analytics'),
+          autoLoadEntities: true,
+          // SAFETY: Never allow synchronize in production
+          synchronize: !isProduction && config.get('DB_SYNC') === 'true',
+          logging: config.get('DB_LOGGING') === 'true',
+          ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+        };
+      },
     }),
     HttpModule.registerAsync({
       imports: [ConfigModule],

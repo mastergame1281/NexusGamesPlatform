@@ -21,7 +21,7 @@ export enum RecordSource {
 @Entity('reconciliation_records')
 @Index(['batchId', 'matchStatus'])
 @Index(['transactionId'])
-@Index(['externalReference'])
+
 export class ReconciliationRecord extends BaseEntity {
   @Column({ name: 'batch_id' })
   @Index()

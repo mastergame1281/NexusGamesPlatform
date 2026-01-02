@@ -563,6 +563,7 @@ kong:
                   uri: /api/v1/tenants/webhooks/$(uri_captures[1])
 
         # Domain management - handle tenant domain operations
+        # regex_priority=20 ensures this matches BEFORE the catch-all admin-tenants route
         - name: admin-tenant-domains
           service: white-label-engine
           paths:
@@ -570,8 +571,10 @@ kong:
           methods:
             - GET
             - POST
+            - PUT
             - DELETE
           strip_path: false
+          regex_priority: 20
           plugins:
             - name: request-transformer
               config:

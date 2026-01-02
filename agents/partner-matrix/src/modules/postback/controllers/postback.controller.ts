@@ -77,7 +77,7 @@ export class PostbackController {
     }
 
     // Final fallback to staging domain if still not resolved
-    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://play.staging.nexusgames.xyz';
+    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://staging.mmmbet.xyz';
     playerDomain = playerDomain || fallbackDomain;
     affiliateDomain = affiliateDomain || playerDomain;
 
@@ -102,7 +102,7 @@ export class PostbackController {
     if (!trackingDomain) {
       trackingDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
     }
-    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://play.staging.nexusgames.xyz';
+    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://staging.mmmbet.xyz';
     trackingDomain = trackingDomain || fallbackDomain;
 
     return {

@@ -94,6 +94,32 @@ locals {
       destination_address_prefix = "*"
     }
 
+    # Allow HTTPS NodePort (ingress controller)
+    allow_https_nodeport = {
+      name                       = "AllowHTTPSNodePort"
+      priority                   = 120
+      direction                  = "Inbound"
+      access                     = "Allow"
+      protocol                   = "Tcp"
+      source_port_range          = "*"
+      destination_port_range     = "32286"
+      source_address_prefix      = "Internet"
+      destination_address_prefix = "*"
+    }
+
+    # Allow HTTP NodePort (for Let's Encrypt ACME challenge)
+    allow_http_nodeport = {
+      name                       = "AllowHTTPNodePort"
+      priority                   = 130
+      direction                  = "Inbound"
+      access                     = "Allow"
+      protocol                   = "Tcp"
+      source_port_range          = "*"
+      destination_port_range     = "31365"
+      source_address_prefix      = "Internet"
+      destination_address_prefix = "*"
+    }
+
     # Deny all other inbound traffic (explicit deny)
     deny_all_inbound = {
       name                       = "DenyAllInbound"
