@@ -41,6 +41,14 @@ export class TenantProviderController {
   constructor(private readonly tenantProviderService: TenantProviderService) {}
 
   private getTenantId(req: AuthenticatedRequest): string {
+    // Super admins can use X-Tenant-Id header to manage any tenant's providers
+    const headerTenantId = (req as any).headers?.['x-tenant-id'] as string;
+    const isSuperAdmin = req.user?.roles?.includes('super_admin') || req.user?.tenantId === 'default';
+
+    if (isSuperAdmin && headerTenantId) {
+      return headerTenantId;
+    }
+
     const tenantId = req.user?.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant context required');
