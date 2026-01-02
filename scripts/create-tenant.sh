@@ -49,6 +49,19 @@ setup_goldplay() {
     ADMIN_DOMAIN="goldplay.backoffice.nexusgames.xyz"
 }
 
+setup_jb007() {
+    TENANT_NAME="JB007"
+    TENANT_SLUG="jb007"
+    OWNER_EMAIL="admin@jb007.live"
+    OWNER_NAME="JB007 Admin"
+    COMPANY_NAME="JB007 Gaming"
+    COUNTRY="BD"
+    TIER="PROFESSIONAL"
+    PLAYER_DOMAIN="jb007.live"
+    AFFILIATE_DOMAIN="affiliate.jb007.live"
+    ADMIN_DOMAIN="jb007.backoffice.nexusgames.xyz"
+}
+
 # ============================================================================
 # AUTHENTICATION
 # ============================================================================
@@ -197,6 +210,8 @@ print_header "NEXUSGAMES TENANT CREATION TOOL"
 # Check for predefined tenant or parse arguments
 if [ "$1" = "goldplay" ]; then
     setup_goldplay
+elif [ "$1" = "jb007" ]; then
+    setup_jb007
 elif [ $# -ge 7 ]; then
     TENANT_NAME="$1"
     TENANT_SLUG="$2"
@@ -212,7 +227,10 @@ else
     echo ""
     echo "Usage:"
     echo "  $0 goldplay                    # Create GoldPlay tenant"
+    echo "  $0 jb007                       # Create JB007 tenant"
     echo "  $0 <name> <slug> <owner_email> <owner_name> <player_domain> <affiliate_domain> <admin_domain>"
+    echo ""
+    echo "Predefined tenants: goldplay, jb007"
     echo ""
     echo "Environment variables:"
     echo "  API_BASE_URL     API endpoint (default: https://api.staging.nexusgames.xyz)"
