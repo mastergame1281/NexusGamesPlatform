@@ -34,6 +34,12 @@ declarativeConfig:
           - "https://goldplay-affiliate.nexusgames.xyz"
           - "https://jb007.nexusgames.xyz"
           - "https://jb007-affiliate.nexusgames.xyz"
+          # Azure Container Apps - Staging
+          - "https://playerportal.salmontree-ad80c31d.westus2.azurecontainerapps.io"
+          - "https://playerportal-jb007.salmontree-ad80c31d.westus2.azurecontainerapps.io"
+          # Azure Container Apps - Production
+          - "https://playerportal-goldplay.delightfulmoss-c5e9f6e1.centralindia.azurecontainerapps.io"
+          - "https://playerportal-jb007-prod.delightfulmoss-c5e9f6e1.centralindia.azurecontainerapps.io"
           # Development
           - "http://localhost:5173"
           - "http://localhost:3000"
