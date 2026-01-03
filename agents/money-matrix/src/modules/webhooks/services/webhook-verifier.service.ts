@@ -1,17 +1,28 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
+import { Transaction } from '@modules/transactions/entities/transaction.entity';
+import { TenantPaymentProvider, TenantProviderStatus } from '@modules/providers/entities/tenant-provider.entity';
 
 export interface VerificationResult {
   valid: boolean;
   error?: string;
+  tenantId?: string;
 }
 
 @Injectable()
 export class WebhookVerifierService {
   private readonly logger = new Logger(WebhookVerifierService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @InjectRepository(Transaction)
+    private readonly transactionRepo: Repository<Transaction>,
+    @InjectRepository(TenantPaymentProvider)
+    private readonly tenantProviderRepo: Repository<TenantPaymentProvider>,
+  ) {}
 
   /**
    * Verify Stripe webhook signature
@@ -178,19 +189,16 @@ export class WebhookVerifierService {
    * The signature can be in:
    * 1. x-signature header (preferred)
    * 2. signature field in payload body
+   *
+   * @param payload - The webhook payload
+   * @param signature - The signature to verify
+   * @param secretKey - Optional secret key (if not provided, will look up per-tenant)
    */
-  verifyPay2Local(
+  verifyPay2LocalWithKey(
     payload: Record<string, any>,
     signature: string,
+    secretKey: string,
   ): VerificationResult {
-    // Use PAY2LOCAL_ACCESS_KEY (Merchant Access Key) for signature verification
-    const secretKey = this.configService.get<string>('PAY2LOCAL_ACCESS_KEY');
-
-    if (!secretKey) {
-      this.logger.error('PAY2LOCAL_ACCESS_KEY not configured for webhook verification');
-      return { valid: false, error: 'Pay2Local access key not configured' };
-    }
-
     try {
       const serviceType = payload.service_type || '';
       const signatureToVerify = signature.toLowerCase();
@@ -230,6 +238,93 @@ export class WebhookVerifierService {
       this.logger.error(`Pay2Local signature verification failed: ${error.message}`);
       return { valid: false, error: error.message };
     }
+  }
+
+  /**
+   * Look up Pay2Local credentials for a tenant based on merchant_payment_id
+   * merchant_payment_id format: TXN_<uuid> or WD_<uuid>
+   */
+  async getPay2LocalCredentialsForTransaction(
+    merchantPaymentId: string,
+  ): Promise<{ accessKey: string; tenantId: string } | null> {
+    try {
+      // Extract transaction ID from merchant_payment_id
+      let transactionId: string | undefined;
+      if (merchantPaymentId?.startsWith('TXN_')) {
+        transactionId = merchantPaymentId.substring(4);
+      } else if (merchantPaymentId?.startsWith('WD_')) {
+        transactionId = merchantPaymentId.substring(3);
+      }
+
+      if (!transactionId) {
+        this.logger.warn(`Could not extract transaction ID from: ${merchantPaymentId}`);
+        return null;
+      }
+
+      // Look up transaction to get tenantId
+      const transaction = await this.transactionRepo.findOne({
+        where: { id: transactionId },
+        select: ['id', 'tenantId'],
+      });
+
+      if (!transaction) {
+        this.logger.warn(`Transaction not found: ${transactionId}`);
+        return null;
+      }
+
+      // Look up tenant's Pay2Local credentials
+      const tenantProvider = await this.tenantProviderRepo.findOne({
+        where: {
+          tenantId: transaction.tenantId,
+          provider: { code: 'pay2local' },
+          status: TenantProviderStatus.ACTIVE,
+        },
+        relations: ['provider'],
+      });
+
+      if (!tenantProvider?.credentials?.accessKey) {
+        this.logger.warn(`Pay2Local credentials not found for tenant: ${transaction.tenantId}`);
+        return null;
+      }
+
+      return {
+        accessKey: tenantProvider.credentials.accessKey,
+        tenantId: transaction.tenantId,
+      };
+    } catch (error) {
+      this.logger.error(`Error looking up Pay2Local credentials: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Verify Pay2Local webhook with per-tenant credentials
+   */
+  async verifyPay2Local(
+    payload: Record<string, any>,
+    signature: string,
+  ): Promise<VerificationResult> {
+    // Try to get tenant-specific credentials first
+    const credentials = await this.getPay2LocalCredentialsForTransaction(
+      payload.merchant_payment_id,
+    );
+
+    if (credentials) {
+      this.logger.debug(`Using tenant-specific credentials for: ${credentials.tenantId}`);
+      const result = this.verifyPay2LocalWithKey(payload, signature, credentials.accessKey);
+      return { ...result, tenantId: credentials.tenantId };
+    }
+
+    // Fallback to global config (for backwards compatibility or default tenant)
+    const globalKey = this.configService.get<string>('PAY2LOCAL_ACCESS_KEY');
+
+    if (!globalKey) {
+      this.logger.error('No Pay2Local credentials found (neither tenant-specific nor global)');
+      return { valid: false, error: 'Pay2Local access key not configured' };
+    }
+
+    this.logger.debug('Using global PAY2LOCAL_ACCESS_KEY for verification');
+    return this.verifyPay2LocalWithKey(payload, signature, globalKey);
   }
 
   /**
@@ -302,13 +397,14 @@ export class WebhookVerifierService {
 
   /**
    * Verify webhook based on provider code
+   * Note: For pay2local, this is async due to per-tenant credential lookup
    */
-  verify(
+  async verify(
     providerCode: string,
     payload: string | Buffer | Record<string, any>,
     signature: string,
     headers?: Record<string, string>,
-  ): VerificationResult {
+  ): Promise<VerificationResult> {
     switch (providerCode.toLowerCase()) {
       case 'stripe':
         return this.verifyStripe(
@@ -350,6 +446,7 @@ export class WebhookVerifierService {
           };
         }
 
+        // Async call to look up per-tenant credentials
         return this.verifyPay2Local(pay2localPayload, signatureToUse);
 
       default:

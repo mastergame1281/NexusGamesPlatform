@@ -77,7 +77,7 @@ export class WebhooksController {
 
     // Verify signature
     if (signature) {
-      const verification = this.verifierService.verify(
+      const verification = await this.verifierService.verify(
         provider,
         rawBody,
         signature,

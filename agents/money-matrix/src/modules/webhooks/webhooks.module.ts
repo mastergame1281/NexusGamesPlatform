@@ -9,11 +9,13 @@ import { PayPalWebhookHandler } from './services/handlers/paypal-webhook.handler
 import { Pay2LocalWebhookHandler } from './services/handlers/pay2local-webhook.handler';
 import { CryptoWebhookHandler } from './services/handlers/crypto-webhook.handler';
 import { WebhookLog } from './entities/webhook-log.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
+import { TenantPaymentProvider } from '../providers/entities/tenant-provider.entity';
 import { TransactionsModule } from '../transactions/transactions.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([WebhookLog]),
+    TypeOrmModule.forFeature([WebhookLog, Transaction, TenantPaymentProvider]),
     TransactionsModule,
   ],
   controllers: [WebhooksController],
