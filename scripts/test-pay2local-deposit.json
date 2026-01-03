@@ -1,0 +1,10 @@
+{
+  "amount": 800,
+  "currency": "BDT",
+  "paymentMethodId": "bbfe3243-edc5-4ef0-a711-78feb0482476",
+  "walletId": "1caa79d7-6748-43c7-a494-f4c8ffa39c09",
+  "paymentDetails": {
+    "serviceType": "p2c_qr"
+  },
+  "returnUrl": "https://goldplay.nexusgames.xyz/payment/callback"
+}
