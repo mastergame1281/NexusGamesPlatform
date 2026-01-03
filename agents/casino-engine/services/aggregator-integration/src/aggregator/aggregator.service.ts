@@ -55,12 +55,16 @@ export class AggregatorService implements OnModuleInit {
     const environment = this.configService.get<'staging' | 'production'>('GSC_ENVIRONMENT', 'staging');
     const ipWhitelistStr = this.configService.get<string>('GSC_IP_WHITELIST', '');
 
+    // Use explicit GSC_API_URL if provided, otherwise fall back to environment-based endpoint
+    const defaultUrl = environment === 'production'
+      ? GSC_ENDPOINTS.production
+      : GSC_ENDPOINTS.staging;
+    const operatorUrl = this.configService.get<string>('GSC_API_URL', defaultUrl);
+
     return {
       operatorCode,
       secretKey,
-      operatorUrl: environment === 'production'
-        ? GSC_ENDPOINTS.production
-        : GSC_ENDPOINTS.staging,
+      operatorUrl,
       callbackUrl: this.configService.get<string>('GSC_CALLBACK_URL', ''),
       environment,
       defaultCurrency: this.configService.get<string>('GSC_DEFAULT_CURRENCY', 'USD'),
