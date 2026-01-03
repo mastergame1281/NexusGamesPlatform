@@ -224,4 +224,50 @@ export class ProviderService {
       },
     };
   }
+
+  /**
+   * Submit H2H transaction for verification (Pay2Local p2p_agent mode)
+   * Routes to the appropriate tenant-specific provider
+   */
+  async submitH2HTransaction(
+    tenantId: string,
+    providerCode: string,
+    merchantPaymentId: string,
+    transactionId: string,
+    customerNumber?: string,
+  ): Promise<{
+    success: boolean;
+    status?: string;
+    data?: any;
+    errorMessage?: string;
+  }> {
+    if (providerCode !== 'pay2local') {
+      return {
+        success: false,
+        errorMessage: `H2H not supported for provider: ${providerCode}`,
+      };
+    }
+
+    try {
+      // Create tenant-specific Pay2Local provider
+      this.logger.log(`Creating tenant-specific Pay2Local provider for H2H submit (tenant ${tenantId})`);
+      const pay2localProvider = await this.providerFactory.createProvider<Pay2LocalProvider>(
+        tenantId,
+        'pay2local',
+        { autoProvision: true },
+      );
+
+      return pay2localProvider.submitH2HTransaction(
+        merchantPaymentId,
+        transactionId,
+        customerNumber,
+      );
+    } catch (error) {
+      this.logger.error(`Failed to submit H2H transaction: ${error.message}`);
+      return {
+        success: false,
+        errorMessage: error.message || 'Failed to submit H2H transaction',
+      };
+    }
+  }
 }

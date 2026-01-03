@@ -3,9 +3,11 @@ import {
   BadRequestException,
   Logger,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
+import { ProviderService } from '@modules/providers/services/provider.service';
 import { WalletsService } from '@modules/wallets/services/wallets.service';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
 import { AuthServiceClient } from '@clients/auth-service.client';
@@ -21,6 +23,7 @@ import {
   PaymentStatusResponse,
   PaymentSummaryResponse,
 } from '../dto/payment.dto';
+import { H2HSubmitResponseDto } from '../dto/h2h-submit.dto';
 import Decimal from 'decimal.js';
 
 @Injectable()
@@ -30,6 +33,7 @@ export class PaymentsService {
   constructor(
     private readonly transactionService: TransactionService,
     private readonly paymentMethodService: PaymentMethodService,
+    private readonly providerService: ProviderService,
     private readonly walletsService: WalletsService,
     private readonly kafkaProducer: KafkaProducerService,
     private readonly authServiceClient: AuthServiceClient,
@@ -401,6 +405,95 @@ export class PaymentsService {
   }
 
   /**
+   * Submit H2H transaction for verification
+   * Used when customer has sent money to agent_number and provides their transaction ID
+   */
+  async submitH2HTransaction(
+    transactionId: string,
+    customerTransactionId: string,
+    customerNumber: string | undefined,
+    user: { sub: string },
+  ): Promise<H2HSubmitResponseDto> {
+    // 1. Find the transaction
+    const transaction = await this.transactionService.findById(transactionId);
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    // Verify ownership
+    if (transaction.userId !== user.sub) {
+      throw new ForbiddenException('You do not have access to this transaction');
+    }
+
+    // 2. Validate transaction state
+    if (transaction.status !== TransactionStatus.PENDING && transaction.status !== TransactionStatus.AUTHORIZED) {
+      throw new BadRequestException(
+        `Transaction is ${transaction.status}, cannot submit H2H`,
+      );
+    }
+
+    // 3. Validate service type supports H2H (only p2p_agent)
+    const serviceType = transaction.paymentDetails?.serviceType;
+    if (serviceType !== 'p2p_agent') {
+      throw new BadRequestException(
+        'H2H mode only supported for p2p_agent service type',
+      );
+    }
+
+    // 4. Get provider and submit H2H
+    const merchantPaymentId = `TXN_${transaction.id}`;
+    const tenantId = transaction.tenantId || transaction.metadata?.tenantId || 'default';
+
+    const result = await this.providerService.submitH2HTransaction(
+      tenantId,
+      'pay2local',
+      merchantPaymentId,
+      customerTransactionId,
+      customerNumber,
+    );
+
+    if (!result.success) {
+      // Update transaction metadata with error
+      await this.transactionService.updateTransactionMetadata(transaction.id, {
+        ...transaction.metadata,
+        h2hSubmitError: result.errorMessage,
+        h2hSubmitAttempt: new Date().toISOString(),
+      });
+      throw new BadRequestException(result.errorMessage);
+    }
+
+    // 5. Update transaction with H2H submit data
+    const newStatus = result.status === 'Approved'
+      ? TransactionStatus.PROCESSING
+      : TransactionStatus.PENDING;
+
+    await this.transactionService.updateTransactionMetadata(transaction.id, {
+      ...transaction.metadata,
+      h2hCustomerTxnId: customerTransactionId,
+      h2hSubmitStatus: result.status,
+      h2hSubmitTime: new Date().toISOString(),
+    });
+
+    if (newStatus !== transaction.status) {
+      await this.transactionService.updateStatus(transaction.id, newStatus);
+    }
+
+    return {
+      success: true,
+      status: result.status || 'Pending',
+      message: result.data?.message || 'Transaction submitted for verification',
+      data: result.data ? {
+        requestedAmount: result.data.requested_amount,
+        merchantPaymentId: result.data.merchant_payment_id,
+        serviceType: result.data.service_type,
+        agentNumber: result.data.agent_number,
+        transactionId: result.data.transaction_id,
+      } : undefined,
+    };
+  }
+
+  /**
    * Convert transaction to status response
    */
   private toStatusResponse(transaction: Transaction): PaymentStatusResponse {
@@ -423,6 +516,11 @@ export class PaymentsService {
       response.actionType = transaction.metadata?.actionType || 'redirect';
       response.redirectUrl = transaction.metadata?.redirectUrl;
       response.actionData = transaction.metadata?.actionData;
+    }
+
+    // Add agentNumber for H2H deposits (p2p_agent service type)
+    if (transaction.metadata?.actionData?.agentNumber) {
+      response.agentNumber = transaction.metadata.actionData.agentNumber;
     }
 
     return response;

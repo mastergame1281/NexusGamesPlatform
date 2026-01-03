@@ -22,6 +22,7 @@ import {
   PaymentSummaryResponse,
   H2HSubmitDto,
 } from './dto/payment.dto';
+import { H2HSubmitRequestDto, H2HSubmitResponseDto } from './dto/h2h-submit.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload } from '@common/guards/jwt-auth.guard';
 import { Public } from '@common/decorators/public.decorator';
@@ -292,6 +293,28 @@ export class PaymentsController {
       merchantPaymentId: result.data?.merchant_payment_id,
       agentNumber: result.data?.agent_number,
     };
+  }
+
+  /**
+   * Submit H2H transaction for verification (public endpoint)
+   * POST /api/v1/payments/h2h-submit
+   * Used when customer has sent money to agent_number and provides their transaction ID
+   * This endpoint validates transaction ownership and routes through the proper service layer
+   */
+  @Post('h2h-submit')
+  @HttpCode(HttpStatus.OK)
+  async submitH2HTransactionPublic(
+    @Body() dto: H2HSubmitRequestDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<H2HSubmitResponseDto> {
+    this.logger.log(`H2H submit from user ${user.sub}: transactionId=${dto.transactionId}`);
+
+    return this.paymentsService.submitH2HTransaction(
+      dto.transactionId,
+      dto.customerTransactionId,
+      dto.customerNumber,
+      { sub: user.sub },
+    );
   }
 
   /**
