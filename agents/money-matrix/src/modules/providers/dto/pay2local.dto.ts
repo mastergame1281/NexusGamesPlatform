@@ -91,34 +91,25 @@ export class Pay2LocalDepositResponseDto {
   status: number;
 }
 
+/**
+ * Pay2Local Callback DTO
+ * Matches the Pay2Local callback specification for deposit/withdrawal notifications
+ *
+ * Headers expected:
+ * - x-signature: HMAC SHA-256 signature for verification
+ * - x-request-id: Unique identifier from Pay2Local
+ */
 export class Pay2LocalWebhookDto {
   @IsString()
   @IsOptional()
   @Expose({ name: 'merchant_payment_id' })
   merchantPaymentId?: string;
 
-  @IsString()
-  @IsOptional()
-  @Expose({ name: 'request_id' })
-  requestId?: string;
-
-  @IsString()
-  @IsOptional()
-  status?: string;
-
   @IsNumber()
   @IsOptional()
-  amount?: number;
-
-  @IsString()
-  @IsOptional()
-  @Expose({ name: 'bank_type' })
-  bankType?: string;
-
-  @IsString()
-  @IsOptional()
-  @Expose({ name: 'service_type' })
-  serviceType?: string;
+  @Expose({ name: 'requested_amount' })
+  @Transform(({ value }) => (typeof value === 'string' ? parseFloat(value) : value))
+  requestedAmount?: number;
 
   @IsString()
   @IsOptional()
@@ -126,12 +117,55 @@ export class Pay2LocalWebhookDto {
 
   @IsString()
   @IsOptional()
-  message?: string;
+  @Expose({ name: 'request_type' })
+  requestType?: string; // 'Deposit' or 'Withdraw'
+
+  @IsString()
+  @IsOptional()
+  @Expose({ name: 'bank_type' })
+  bankType?: string; // 'Bkash', 'Nagad', 'Upay', 'Rocket'
+
+  @IsString()
+  @IsOptional()
+  @Expose({ name: 'request_status' })
+  requestStatus?: string; // 'Success', 'Approved', 'Rejected', 'Cancelled'
 
   @IsString()
   @IsOptional()
   @Expose({ name: 'transaction_id' })
   transactionId?: string;
+
+  @IsString()
+  @IsOptional()
+  @Expose({ name: 'service_type' })
+  serviceType?: string; // 'p2p_agent', 'p2c_qr', 'p2c_api'
+
+  @IsString()
+  @IsOptional()
+  timestamp?: string; // ISO 8601 format: '2024-05-21T15:50:32.024+06:00'
+
+  @IsString()
+  @IsOptional()
+  signature?: string; // HMAC SHA-256 signature in body
+
+  // Legacy/additional fields for backwards compatibility
+  @IsString()
+  @IsOptional()
+  @Expose({ name: 'request_id' })
+  requestId?: string;
+
+  @IsString()
+  @IsOptional()
+  status?: string; // Legacy field, prefer request_status
+
+  @IsNumber()
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? parseFloat(value) : value))
+  amount?: number; // Legacy field, prefer requested_amount
+
+  @IsString()
+  @IsOptional()
+  message?: string;
 
   @IsString()
   @IsOptional()

@@ -14,12 +14,25 @@ export class Pay2LocalWebhookHandler {
 
   /**
    * Process Pay2Local webhook event
+   *
+   * Payload fields per Pay2Local spec:
+   * - merchant_payment_id: Unique payment ID from merchant
+   * - requested_amount: Amount requested
+   * - currency: BDT
+   * - request_type: 'Deposit' or 'Withdraw'
+   * - bank_type: 'Bkash', 'Nagad', 'Upay', 'Rocket'
+   * - request_status: 'Success', 'Approved', 'Rejected'
+   * - transaction_id: Pay2Local transaction ID
+   * - service_type: 'p2p_agent', 'p2c_qr', 'p2c_api'
+   * - timestamp: ISO 8601 timestamp
    */
   async process(webhookLog: WebhookLog): Promise<WebhookProcessingResult> {
     const { payload } = webhookLog;
-    const status = payload.status || payload.request_status;
+    // Support both new (request_status) and legacy (status) field names
+    const status = payload.request_status || payload.status;
+    const requestType = payload.request_type || 'Deposit';
 
-    this.logger.log(`Processing Pay2Local webhook: status=${status}`);
+    this.logger.log(`Processing Pay2Local webhook: status=${status}, type=${requestType}, service=${payload.service_type}`);
 
     // Extract transaction ID from merchant_payment_id
     const { transactionId, isWithdrawal } = this.parseTransactionId(payload.merchant_payment_id);
@@ -85,8 +98,11 @@ export class Pay2LocalWebhookHandler {
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {
         bankType: payload.bank_type,
-        paidAmount: payload.paid_amount,
+        serviceType: payload.service_type,
+        requestedAmount: payload.requested_amount,
+        paidAmount: payload.paid_amount || payload.requested_amount,
         senderNumber: payload.sender_number,
+        requestType: payload.request_type || 'Deposit',
       });
 
       await this.helper.updateWebhookLog(webhookLog, WebhookStatus.PROCESSED, transactionId);
@@ -112,7 +128,11 @@ export class Pay2LocalWebhookHandler {
       transaction.errorMessage = payload.message || 'Payment failed';
       await this.helper.saveTransaction(transaction);
 
-      this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage);
+      this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {
+        bankType: payload.bank_type,
+        serviceType: payload.service_type,
+        requestType: payload.request_type || 'Deposit',
+      });
 
       await this.helper.updateWebhookLog(webhookLog, WebhookStatus.PROCESSED, transactionId);
 
@@ -143,7 +163,9 @@ export class Pay2LocalWebhookHandler {
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {
         bankType: payload.bank_type,
-        requestType: 'Withdraw',
+        serviceType: payload.service_type,
+        requestedAmount: payload.requested_amount,
+        requestType: payload.request_type || 'Withdraw',
       });
 
       await this.helper.updateWebhookLog(webhookLog, WebhookStatus.PROCESSED, transactionId);
@@ -183,7 +205,9 @@ export class Pay2LocalWebhookHandler {
       }
 
       this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {
-        requestType: 'Withdraw',
+        bankType: payload.bank_type,
+        serviceType: payload.service_type,
+        requestType: payload.request_type || 'Withdraw',
       });
 
       await this.helper.updateWebhookLog(webhookLog, WebhookStatus.PROCESSED, transactionId);
