@@ -17,6 +17,7 @@ spec:
                   namespace: applications
                   acr: nexusgamesprodacr
                   envReplicas: "1"
+                  gscApiUrl: "https://production.gsimw.com"
                   gscCallbackUrl: "https://api.nexusgames.xyz/aggregator/gsc/callback"
                   gscEnvironment: "production"
           # Service definitions with database names
@@ -283,6 +284,8 @@ spec:
                   secretKeyRef:
                     name: nexusgames-app-secrets
                     key: GSC_SECRET_KEY
+              - name: GSC_API_URL
+                value: '{{gscApiUrl}}'
               - name: GSC_CALLBACK_URL
                 value: '{{gscCallbackUrl}}'
               - name: GSC_ENVIRONMENT
