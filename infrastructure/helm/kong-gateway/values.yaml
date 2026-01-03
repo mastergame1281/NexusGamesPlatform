@@ -302,6 +302,23 @@ kong:
                 replace:
                   uri: /api/v1/payments/methods$(uri_captures[1])
 
+        - name: money-h2h-submit
+          service: money-matrix
+          paths:
+            - /money/api/v1/payments/h2h-submit
+          methods:
+            - POST
+          strip_path: false
+          plugins:
+            - name: jwt
+            - name: rate-limiting
+              config:
+                minute: 10
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/payments/h2h-submit
+
         - name: admin-analytics
           service: analytics-platform
           paths:
