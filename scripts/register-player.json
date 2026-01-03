@@ -1,0 +1,12 @@
+{
+  "email": "goldplaytest17359@test.com",
+  "username": "goldplaytest17359",
+  "password": "Test123456!",
+  "firstName": "GoldPlay",
+  "lastName": "Tester",
+  "dateOfBirth": "1990-01-15",
+  "country": "BD",
+  "phone": "01712345678",
+  "currency": "BDT",
+  "tenantId": "39ff4432-4000-4ea5-9d5e-8bc6076b40ff"
+}
