@@ -54,7 +54,10 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
 
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
+      useFactory: (config: ConfigService) => {
+        const nodeEnv = config.get('NODE_ENV');
+        const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+        return {
         type: 'postgres',
         host: config.get('DB_HOST', 'localhost'),
         port: config.get('DB_PORT', 5432),
@@ -81,12 +84,15 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
           BonusAuditLog,
           SecurityAuditLog,
         ],
-        synchronize: config.get('NODE_ENV') !== 'production',
+        // SAFETY: Never allow synchronize in production
+        synchronize: !isProduction && config.get('DB_SYNC') === 'true',
         logging: config.get('NODE_ENV') === 'development',
-        ssl: config.get('DB_SSL_MODE') === 'require' || config.get('DB_SSL') === 'true'
-          ? { rejectUnauthorized: false }
-          : false,
-      }),
+        ssl:
+          config.get('DB_SSL_MODE') === 'require' || config.get('DB_SSL') === 'true'
+            ? { rejectUnauthorized: false }
+            : false,
+        };
+      },
     }),
 
     ScheduleModule.forRoot(),
