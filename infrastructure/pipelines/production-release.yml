@@ -16,7 +16,7 @@ variables:
     value: 'nexusgames-azure-connection'
 
 pool:
-  name: 'Azure Pipelines'
+  name: 'Default'
 
 stages:
   # Stage 1: Parse Tag and Validate
