@@ -4,7 +4,7 @@ helm:
     value: nexusgamesstagingacr.azurecr.io/player-portal
     forcestring: true
   - name: image.tag
-    value: staging-96da41d
+    value: staging-0f6bcc2
     forcestring: true
   - name: ingress.enabled
     value: "false"
