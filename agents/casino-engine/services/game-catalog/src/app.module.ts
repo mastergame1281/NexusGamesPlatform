@@ -16,7 +16,8 @@ import { HealthController } from './health.controller';
       type: 'postgres',
       url: process.env.DATABASE_URL || 'postgresql://localhost:5432/casino_engine',
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
-      synchronize: true,
+      // SAFETY: Never allow synchronize in production
+      synchronize: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'prod' && process.env.DB_SYNC === 'true',
       logging: process.env.NODE_ENV === 'development',
       retryAttempts: 10,
       retryDelay: 3000,

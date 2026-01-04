@@ -103,6 +103,7 @@ export class PaymentStatusResponse {
   processedAt?: Date;
   completedAt?: Date;
   redirectUrl?: string;
+  agentNumber?: string; // For H2H deposits (p2p_agent service type)
   requiresAction?: boolean;
   actionType?: 'redirect' | '3ds' | 'otp' | 'manual';
   actionData?: Record<string, any>;

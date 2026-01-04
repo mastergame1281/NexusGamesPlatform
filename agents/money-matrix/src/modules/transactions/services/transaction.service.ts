@@ -216,6 +216,10 @@ export class TransactionService {
     await this.transactionRepo.update(transactionId, { status });
   }
 
+  async updateTransactionMetadata(transactionId: string, metadata: Record<string, any>): Promise<void> {
+    await this.transactionRepo.update(transactionId, { metadata });
+  }
+
   async findById(id: string): Promise<Transaction> {
     const transaction = await this.transactionRepo.findOne({
       where: { id },
