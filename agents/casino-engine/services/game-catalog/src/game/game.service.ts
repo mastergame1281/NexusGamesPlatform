@@ -40,9 +40,14 @@ export class GameService {
    * Transform game entity to response format with thumbnail
    */
   private transformGame(game: Game): GameResponse {
-    // Extract thumbnail from metadata.gsc.imageUrl, metadata.imageUrl or use placeholder
-    const thumbnail = game.metadata?.gsc?.imageUrl ||
-                     game.metadata?.imageUrl ||
+    // Debug: Log metadata structure
+    if (game.metadata) {
+      console.log(`[DEBUG] Game ${game.name}: metadata keys=${Object.keys(game.metadata).join(',')}, imageUrl=${game.metadata?.imageUrl}, gsc.imageUrl=${game.metadata?.gsc?.imageUrl}`);
+    }
+
+    // Extract thumbnail - check imageUrl first (direct), then gsc.imageUrl
+    const thumbnail = game.metadata?.imageUrl ||
+                     game.metadata?.gsc?.imageUrl ||
                      game.metadata?.thumbnail ||
                      `https://via.placeholder.com/300x400?text=${encodeURIComponent(game.name)}`;
 
