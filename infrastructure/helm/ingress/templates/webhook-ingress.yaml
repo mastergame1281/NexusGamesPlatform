@@ -21,10 +21,7 @@ metadata:
 
     # IP whitelisting for payment providers
     {{- if .Values.webhooks.ipWhitelist.enabled }}
-    nginx.ingress.kubernetes.io/whitelist-source-range: |
-      {{- range .Values.webhooks.ipWhitelist.cidrs }}
-      {{ . }},
-      {{- end }}
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ join "," .Values.webhooks.ipWhitelist.cidrs | quote }}
     {{- end }}
 
     # Rate limiting
