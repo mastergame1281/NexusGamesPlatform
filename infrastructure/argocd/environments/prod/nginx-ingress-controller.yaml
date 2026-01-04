@@ -71,6 +71,7 @@ spec:
           config:
             use-forwarded-headers: "true"
             compute-full-forwarded-for: "true"
+            proxy-real-ip-cidr: "10.0.0.0/8,168.63.129.16/32"
             use-proxy-protocol: "false"
             proxy-body-size: "50m"
             proxy-buffer-size: "16k"
