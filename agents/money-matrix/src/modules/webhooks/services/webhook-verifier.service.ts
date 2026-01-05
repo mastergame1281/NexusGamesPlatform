@@ -328,8 +328,14 @@ export class WebhookVerifierService {
   }
 
   /**
-   * Get signature data formats to try based on service_type
-   * Returns formats in order of likelihood based on service_type
+   * Get signature data formats based on request_status (per Pay2Local docs)
+   *
+   * Per docs.pay2local.com/API/callbacks:
+   * - Approved/Success payments: include transaction_id in signature
+   * - Rejected/Failed payments: exclude transaction_id from signature
+   *
+   * Field order: merchant_payment_id + requested_amount + currency + request_type +
+   *              bank_type + request_status + [transaction_id] + service_type + timestamp
    */
   private getPay2LocalSignatureFormats(
     payload: Record<string, any>,
@@ -349,23 +355,26 @@ export class WebhookVerifierService {
       payload.timestamp || '',
     ];
 
-    // Format WITH transaction_id (P2C_QR, P2P_AGENT)
+    // Format WITH transaction_id (for Approved/Success)
     const withTxnId = [...baseFields, payload.transaction_id || '', ...endFields].join('');
 
-    // Format WITHOUT transaction_id (P2C_API)
+    // Format WITHOUT transaction_id (for Rejected/Failed/Cancelled)
     const withoutTxnId = [...baseFields, ...endFields].join('');
 
-    // Return in order of likelihood based on service_type
-    if (serviceType === 'p2c_api') {
+    const requestStatus = (payload.request_status || '').toLowerCase();
+    const isApproved = ['success', 'approved', 'completed'].includes(requestStatus);
+
+    // Per Pay2Local docs: Approved includes transaction_id, Rejected excludes it
+    if (isApproved) {
       return [
-        { format: 'p2c_api (without transaction_id)', data: withoutTxnId },
-        { format: 'p2c_qr (with transaction_id)', data: withTxnId },
+        { format: 'approved (with transaction_id)', data: withTxnId },
+        { format: 'rejected (without transaction_id)', data: withoutTxnId },
       ];
     } else {
-      // p2c_qr, p2p_agent, or unknown - try with transaction_id first
+      // Rejected/Failed/Cancelled/Pending - try without transaction_id first
       return [
-        { format: 'p2c_qr (with transaction_id)', data: withTxnId },
-        { format: 'p2c_api (without transaction_id)', data: withoutTxnId },
+        { format: 'rejected (without transaction_id)', data: withoutTxnId },
+        { format: 'approved (with transaction_id)', data: withTxnId },
       ];
     }
   }
@@ -437,12 +446,10 @@ export class WebhookVerifierService {
         const signatureToUse = signature || pay2localPayload.signature;
 
         if (!signatureToUse) {
-          this.logger.warn('Pay2Local webhook received without signature');
-          // Allow in development for testing, require in production
-          const isDev = this.configService.get<string>('NODE_ENV') === 'development';
+          this.logger.error('Pay2Local webhook rejected: no signature provided');
           return {
-            valid: isDev,
-            error: isDev ? undefined : 'No signature provided',
+            valid: false,
+            error: 'No signature provided - all Pay2Local webhooks must include signature',
           };
         }
 

@@ -31,6 +31,7 @@ export interface CreditMetadata {
   providerCode?: string;
   externalTransactionId?: string;
   description?: string;
+  fromReserved?: boolean; // Debit from reserved balance instead of available
 }
 
 export interface DebitMetadata {
@@ -39,6 +40,7 @@ export interface DebitMetadata {
   providerCode?: string;
   externalTransactionId?: string;
   description?: string;
+  fromReserved?: boolean; // Debit from reserved balance instead of available
 }
 
 export interface TransactionResponse {

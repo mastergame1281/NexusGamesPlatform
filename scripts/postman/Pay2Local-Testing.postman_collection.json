@@ -1,0 +1,388 @@
+{
+  "info": {
+    "name": "Pay2Local Testing",
+    "description": "Test Pay2Local deposit, withdrawal, webhook, and balance update flows",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://api.staging.nexusgames.xyz" },
+    { "key": "moneyApiPath", "value": "/money/api/v1" },
+    { "key": "playerToken", "value": "" },
+    { "key": "transactionId", "value": "" },
+    { "key": "merchantPaymentId", "value": "" },
+    { "key": "requestId", "value": "" },
+    { "key": "walletId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth & Setup",
+      "item": [
+        {
+          "name": "1.1 Player Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.accessToken) {",
+                  "    pm.collectionVariables.set('playerToken', jsonData.accessToken);",
+                  "    console.log('Token saved');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"player10@test.com\",\n  \"password\": \"Test123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "1.2 Get Player Wallets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('walletId', jsonData[0].id);",
+                  "    console.log('Wallet ID:', jsonData[0].id, 'Balance:', jsonData[0].balance);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{playerToken}}" }],
+            "url": "{{baseUrl}}{{moneyApiPath}}/wallets/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Payment Methods",
+      "item": [
+        {
+          "name": "2.1 Get Deposit Methods (BDT)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}{{moneyApiPath}}/payments/methods/deposit?currency=BDT&country=BD",
+              "host": ["{{baseUrl}}{{moneyApiPath}}"],
+              "path": ["payments", "methods", "deposit"],
+              "query": [
+                { "key": "currency", "value": "BDT" },
+                { "key": "country", "value": "BD" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.2 Get Pay2Local Options",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/pay2local/options"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Deposit Flow",
+      "item": [
+        {
+          "name": "3.1 Initiate Deposit (P2P Agent/H2H)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.transactionId) {",
+                  "    pm.collectionVariables.set('transactionId', jsonData.transactionId);",
+                  "    console.log('Transaction ID:', jsonData.transactionId);",
+                  "}",
+                  "if (jsonData.externalId) {",
+                  "    pm.collectionVariables.set('requestId', jsonData.externalId);",
+                  "    console.log('Request ID:', jsonData.externalId);",
+                  "}",
+                  "if (jsonData.metadata && jsonData.metadata.merchantPaymentId) {",
+                  "    pm.collectionVariables.set('merchantPaymentId', jsonData.metadata.merchantPaymentId);",
+                  "    console.log('Merchant Payment ID:', jsonData.metadata.merchantPaymentId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{playerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500,\n  \"currency\": \"BDT\",\n  \"paymentMethodId\": \"pay2local\",\n  \"paymentDetails\": {\n    \"serviceType\": \"p2p_agent\",\n    \"bankType\": \"Bkash\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/deposit"
+          }
+        },
+        {
+          "name": "3.2 Initiate Deposit (QR Code)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.transactionId) {",
+                  "    pm.collectionVariables.set('transactionId', jsonData.transactionId);",
+                  "}",
+                  "if (jsonData.externalId) {",
+                  "    pm.collectionVariables.set('requestId', jsonData.externalId);",
+                  "}",
+                  "if (jsonData.redirectUrl) {",
+                  "    console.log('Redirect URL:', jsonData.redirectUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{playerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500,\n  \"currency\": \"BDT\",\n  \"paymentMethodId\": \"pay2local\",\n  \"paymentDetails\": {\n    \"serviceType\": \"p2c_qr\",\n    \"bankType\": \"Bkash\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/deposit"
+          }
+        },
+        {
+          "name": "3.3 Check Payment Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{playerToken}}" }],
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/{{transactionId}}/status"
+          }
+        },
+        {
+          "name": "3.4 Check Pay2Local Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{playerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}{{moneyApiPath}}/payments/pay2local/status/{{requestId}}?currency=BDT",
+              "query": [{ "key": "currency", "value": "BDT" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. H2H Submit Flow",
+      "item": [
+        {
+          "name": "4.1 Submit H2H Transaction (New)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{playerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{transactionId}}\",\n  \"customerTransactionId\": \"TXN123456789\",\n  \"customerNumber\": \"01712345678\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/h2h-submit"
+          }
+        },
+        {
+          "name": "4.2 Submit H2H Transaction (Legacy)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{playerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantPaymentId\": \"{{merchantPaymentId}}\",\n  \"transactionId\": \"TXN123456789\",\n  \"customerNumber\": \"01712345678\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/pay2local/h2h/submit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Webhook Testing",
+      "description": "Simulate Pay2Local webhooks to test balance updates",
+      "item": [
+        {
+          "name": "5.1 Webhook - Deposit SUCCESS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Set timestamp",
+                  "pm.variables.set('timestamp', new Date().toISOString());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"TXN_{{transactionId}}\",\n  \"requested_amount\": 500,\n  \"currency\": \"BDT\",\n  \"request_type\": \"Deposit\",\n  \"bank_type\": \"Bkash\",\n  \"request_status\": \"Success\",\n  \"transaction_id\": \"P2L_TEST_123456\",\n  \"service_type\": \"p2p_agent\",\n  \"timestamp\": \"{{timestamp}}\",\n  \"paid_amount\": \"500\",\n  \"sender_number\": \"01712345678\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        },
+        {
+          "name": "5.2 Webhook - Deposit APPROVED",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"TXN_{{transactionId}}\",\n  \"requested_amount\": 500,\n  \"currency\": \"BDT\",\n  \"request_type\": \"Deposit\",\n  \"bank_type\": \"Bkash\",\n  \"request_status\": \"Approved\",\n  \"transaction_id\": \"P2L_TEST_123456\",\n  \"service_type\": \"p2p_agent\",\n  \"timestamp\": \"{{timestamp}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        },
+        {
+          "name": "5.3 Webhook - Deposit FAILED",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"TXN_{{transactionId}}\",\n  \"requested_amount\": 500,\n  \"currency\": \"BDT\",\n  \"request_type\": \"Deposit\",\n  \"bank_type\": \"Bkash\",\n  \"request_status\": \"Rejected\",\n  \"message\": \"Transaction verification failed\",\n  \"service_type\": \"p2p_agent\",\n  \"timestamp\": \"{{timestamp}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        },
+        {
+          "name": "5.4 Webhook - Legacy Status Field",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"TXN_{{transactionId}}\",\n  \"amount\": 500,\n  \"currency\": \"BDT\",\n  \"status\": \"Success\",\n  \"request_id\": \"P2L_REQ_123456\",\n  \"bank_type\": \"Bkash\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Verify Balance Update",
+      "item": [
+        {
+          "name": "6.1 Check Wallet Balance After Webhook",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.length > 0) {",
+                  "    console.log('Current Balance:', jsonData[0].balance);",
+                  "    console.log('Available Balance:', jsonData[0].availableBalance);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{playerToken}}" }],
+            "url": "{{baseUrl}}{{moneyApiPath}}/wallets/me"
+          }
+        },
+        {
+          "name": "6.2 Get Transaction History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{playerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}{{moneyApiPath}}/transactions/me?limit=5",
+              "query": [{ "key": "limit", "value": "5" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Withdrawal Flow",
+      "item": [
+        {
+          "name": "7.1 Initiate Withdrawal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.transactionId) {",
+                  "    pm.collectionVariables.set('transactionId', jsonData.transactionId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{playerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 200,\n  \"currency\": \"BDT\",\n  \"paymentMethodId\": \"pay2local\",\n  \"paymentDetails\": {\n    \"serviceType\": \"p2p_agent\",\n    \"bankType\": \"Bkash\",\n    \"phoneNumber\": \"01712345678\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/payments/withdrawal"
+          }
+        },
+        {
+          "name": "7.2 Webhook - Withdrawal SUCCESS",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"WD_{{transactionId}}\",\n  \"requested_amount\": 200,\n  \"currency\": \"BDT\",\n  \"request_type\": \"Withdraw\",\n  \"bank_type\": \"Bkash\",\n  \"request_status\": \"Approved\",\n  \"transaction_id\": \"P2L_WD_123456\",\n  \"service_type\": \"p2p_agent\",\n  \"timestamp\": \"{{timestamp}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        },
+        {
+          "name": "7.3 Webhook - Withdrawal FAILED (Funds Released)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchant_payment_id\": \"WD_{{transactionId}}\",\n  \"requested_amount\": 200,\n  \"currency\": \"BDT\",\n  \"request_type\": \"Withdraw\",\n  \"bank_type\": \"Bkash\",\n  \"request_status\": \"Rejected\",\n  \"notes\": \"Insufficient balance on agent account\",\n  \"service_type\": \"p2p_agent\",\n  \"timestamp\": \"{{timestamp}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{moneyApiPath}}/webhooks/pay2local"
+          }
+        }
+      ]
+    }
+  ]
+}

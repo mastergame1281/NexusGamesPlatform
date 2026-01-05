@@ -12,6 +12,7 @@ import { WebhookLog } from './entities/webhook-log.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { TenantPaymentProvider } from '../providers/entities/tenant-provider.entity';
 import { TransactionsModule } from '../transactions/transactions.module';
+import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { TransactionsModule } from '../transactions/transactions.module';
     CryptoWebhookHandler,
     WebhookVerifierService,
     WebhookProcessorService,
+    WebhookIpGuard,
   ],
   exports: [WebhookVerifierService, WebhookProcessorService],
 })

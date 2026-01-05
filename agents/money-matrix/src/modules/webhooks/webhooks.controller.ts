@@ -11,11 +11,13 @@ import {
   BadRequestException,
   UnauthorizedException,
   RawBodyRequest,
+  UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Public } from '@common/decorators/public.decorator';
+import { WebhookIpGuard, WebhookProvider } from '@common/guards/webhook-ip.guard';
 import { WebhookVerifierService } from './services/webhook-verifier.service';
 import { WebhookProcessorService } from './services/webhook-processor.service';
 import { WebhookLog, WebhookStatus } from './entities/webhook-log.entity';
@@ -176,9 +178,15 @@ export class WebhooksController {
   /**
    * Pay2Local-specific webhook endpoint
    * Handles deposit callbacks from Pay2Local (Bangladesh mobile wallets)
+   *
+   * Security:
+   * - IP whitelist enforced via WebhookIpGuard
+   * - Signature verification enforced in verifierService
    */
   @Post('pay2local')
   @Public()
+  @UseGuards(WebhookIpGuard)
+  @WebhookProvider('pay2local')
   @HttpCode(HttpStatus.OK)
   async handlePay2LocalWebhook(
     @Body() payload: any,
