@@ -52,6 +52,19 @@ export class UserRepository {
     });
   }
 
+  /**
+   * Find user by email or username globally (without tenant filter)
+   * Used for cross-tenant login validation when identifier could be either
+   */
+  async findByIdentifierGlobally(identifier: string): Promise<User | null> {
+    return this.repository
+      .createQueryBuilder('user')
+      .where('user.email = :identifier OR user.username = :identifier', {
+        identifier,
+      })
+      .getOne();
+  }
+
   async create(userData: Partial<User>): Promise<User> {
     const user = this.repository.create(userData);
     return this.repository.save(user);
