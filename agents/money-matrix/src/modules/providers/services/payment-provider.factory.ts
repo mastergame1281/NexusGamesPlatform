@@ -7,6 +7,7 @@ import { PaymentProvider } from '../entities/provider.entity';
 import { EncryptionService } from '@common/services/encryption.service';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
+import { APayProvider } from '../integrations/apay.provider';
 import {
   ProviderNotConfiguredException,
   ProviderNotActiveException,
@@ -92,6 +93,8 @@ export class PaymentProviderFactory {
     switch (providerCode) {
       case 'pay2local':
         return this.createPay2LocalProvider(credentials) as T;
+      case 'apay':
+        return this.createAPayProvider(credentials) as T;
       default:
         throw new Error(`Provider '${providerCode}' not supported by factory`);
     }
@@ -128,6 +131,29 @@ export class PaymentProviderFactory {
 
     return new Pay2LocalProvider(
       { accessKey, publicKey, baseUrl, redirectUrl },
+      this.httpService,
+      this.circuitBreaker,
+    );
+  }
+
+  private createAPayProvider(credentials: Record<string, string>): APayProvider {
+    const { apiKey, projectId, baseUrl, returnUrl, webhookSecret } = credentials;
+
+    if (!apiKey || !projectId || !returnUrl) {
+      throw new InvalidCredentialsException(
+        'apay',
+        'Missing required credentials: apiKey, projectId, returnUrl',
+      );
+    }
+
+    return new APayProvider(
+      {
+        apiKey,
+        projectId,
+        baseUrl: baseUrl || 'https://api.a-pay.one',
+        returnUrl,
+        webhookSecret,
+      },
       this.httpService,
       this.circuitBreaker,
     );

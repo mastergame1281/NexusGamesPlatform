@@ -6,6 +6,7 @@ import { StripeWebhookHandler } from './handlers/stripe-webhook.handler';
 import { PayPalWebhookHandler } from './handlers/paypal-webhook.handler';
 import { Pay2LocalWebhookHandler } from './handlers/pay2local-webhook.handler';
 import { CryptoWebhookHandler } from './handlers/crypto-webhook.handler';
+import { APayWebhookHandler } from './handlers/apay-webhook.handler';
 
 export interface WebhookProcessingResult {
   success: boolean;
@@ -28,6 +29,7 @@ export class WebhookProcessorService {
     private readonly paypalHandler: PayPalWebhookHandler,
     private readonly pay2localHandler: Pay2LocalWebhookHandler,
     private readonly cryptoHandler: CryptoWebhookHandler,
+    private readonly apayHandler: APayWebhookHandler,
   ) {}
 
   /**
@@ -78,6 +80,8 @@ export class WebhookProcessorService {
         return this.cryptoHandler.process(webhookLog);
       case 'pay2local':
         return this.pay2localHandler.process(webhookLog);
+      case 'apay':
+        return this.apayHandler.process(webhookLog);
       default:
         return { success: false, error: `Unknown provider: ${providerCode}` };
     }
@@ -109,5 +113,12 @@ export class WebhookProcessorService {
    */
   async processPay2Local(webhookLog: WebhookLog): Promise<WebhookProcessingResult> {
     return this.pay2localHandler.process(webhookLog);
+  }
+
+  /**
+   * Process A-Pay webhook (direct access for backward compatibility)
+   */
+  async processAPay(webhookLog: WebhookLog): Promise<WebhookProcessingResult> {
+    return this.apayHandler.process(webhookLog);
   }
 }
