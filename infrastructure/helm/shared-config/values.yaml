@@ -18,3 +18,9 @@ externalSecrets:
 appConfig:
   logLevel: info
   enableMetrics: true
+
+# Payment provider webhook security (used by money-matrix)
+webhookSecurity:
+  # Pay2Local IP whitelist (CIDR notation supported)
+  # Default: Pay2Local production IPs
+  pay2localIps: "103.69.149.0/24,103.69.148.0/24"

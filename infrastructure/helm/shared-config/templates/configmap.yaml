@@ -7,3 +7,5 @@ data:
   LOG_LEVEL: {{ .Values.appConfig.logLevel | quote }}
   ENABLE_METRICS: {{ .Values.appConfig.enableMetrics | quote }}
   ENVIRONMENT: {{ .Values.environment | quote }}
+  # Payment provider webhook IP whitelists (CIDR notation supported)
+  PAY2LOCAL_WEBHOOK_IPS: {{ .Values.webhookSecurity.pay2localIps | quote }}
