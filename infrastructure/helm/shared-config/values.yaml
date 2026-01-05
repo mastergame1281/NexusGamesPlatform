@@ -23,4 +23,4 @@ appConfig:
 webhookSecurity:
   # Pay2Local IP whitelist (CIDR notation supported)
   # Default: Pay2Local production IPs
-  pay2localIps: "103.69.149.0/24,103.69.148.0/24"
+  pay2localIps: "139.59.37.176,13.203.62.247"

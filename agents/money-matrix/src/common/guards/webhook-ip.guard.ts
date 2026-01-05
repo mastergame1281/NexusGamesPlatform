@@ -25,11 +25,9 @@ export const WebhookProvider = (provider: string) =>
  */
 const DEFAULT_WHITELISTS: Record<string, string[]> = {
   pay2local: [
-    // Pay2Local production IPs (Bangladesh)
-    '103.69.149.0/24',    // Pay2Local primary range
-    '103.69.150.0/24',    // Pay2Local secondary range
-    '45.249.104.0/24',    // Pay2Local backup
-    // Add specific IPs as needed
+    // Pay2Local API server IPs (from DNS: api.pay2local.com)
+    '139.59.37.176',      // Primary
+    '13.203.62.247',      // Secondary
   ],
   stripe: [
     // Stripe webhook IPs - they publish these
