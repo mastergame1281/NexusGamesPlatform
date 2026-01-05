@@ -305,7 +305,7 @@ export class IdentityService {
 
     // If not found in specific tenant, try to find globally to provide better error
     if (!user && tenantId !== 'default') {
-      user = await this.userRepository.findByEmailGlobally(dto.email);
+      user = await this.userRepository.findByIdentifierGlobally(dto.email);
       if (user && user.tenantId !== tenantId) {
         this.logger.warn(`Cross-tenant login attempt: ${dto.email} from tenant ${tenantId}, user belongs to ${user.tenantId}`);
         throw new ForbiddenException({
@@ -455,7 +455,7 @@ export class IdentityService {
 
     // If not found in specific tenant, try to find globally to provide better error
     if (!user && tenantId !== 'default') {
-      user = await this.userRepository.findByEmailGlobally(dto.email);
+      user = await this.userRepository.findByIdentifierGlobally(dto.email);
       if (user && user.tenantId !== tenantId) {
         this.logger.warn(`Cross-tenant admin login attempt: ${dto.email} from tenant ${tenantId}, user belongs to ${user.tenantId}`);
         throw new ForbiddenException({
