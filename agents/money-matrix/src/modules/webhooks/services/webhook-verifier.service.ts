@@ -380,6 +380,169 @@ export class WebhookVerifierService {
   }
 
   /**
+   * Verify A-Pay webhook signature
+   * A-Pay uses HMAC-SHA256 with the webhook secret
+   *
+   * Signature is computed over the raw JSON body
+   * Signature header: x-signature
+   *
+   * @param payload - The webhook payload
+   * @param signature - The signature from x-signature header
+   * @param headers - Optional headers for additional verification
+   */
+  async verifyAPay(
+    payload: Record<string, any>,
+    signature: string | undefined,
+    headers?: Record<string, string>,
+  ): Promise<VerificationResult> {
+    // If no signature provided, check if we're in development mode
+    if (!signature) {
+      const isDevelopment = this.configService.get<string>('NODE_ENV') === 'development';
+      if (isDevelopment) {
+        this.logger.warn('A-Pay webhook verification skipped in development mode (no signature)');
+        return { valid: true };
+      }
+      return { valid: false, error: 'No signature provided' };
+    }
+
+    try {
+      // Get tenant from project_id mapping
+      const projectId = payload.project_id;
+      if (!projectId) {
+        this.logger.warn('A-Pay webhook missing project_id');
+        return { valid: false, error: 'Missing project_id in payload' };
+      }
+
+      // Look up tenant credentials via project_id
+      const credentials = await this.getAPayCredentialsForProject(projectId);
+
+      if (!credentials) {
+        // Fallback to global config
+        const globalSecret = this.configService.get<string>('APAY_WEBHOOK_SECRET');
+        if (!globalSecret) {
+          this.logger.error('No A-Pay webhook secret found (neither tenant-specific nor global)');
+          return { valid: false, error: 'A-Pay webhook secret not configured' };
+        }
+        return this.verifyAPayWithKey(payload, signature, globalSecret);
+      }
+
+      const result = this.verifyAPayWithKey(payload, signature, credentials.webhookSecret);
+      return { ...result, tenantId: credentials.tenantId };
+    } catch (error) {
+      this.logger.error(`A-Pay signature verification failed: ${error.message}`);
+      return { valid: false, error: error.message };
+    }
+  }
+
+  /**
+   * Verify A-Pay signature with a specific key
+   */
+  private verifyAPayWithKey(
+    payload: Record<string, any>,
+    signature: string,
+    secret: string,
+  ): VerificationResult {
+    try {
+      // A-Pay signature is computed over the sorted JSON payload
+      const sortedPayload = this.sortObjectKeys(payload);
+      const payloadString = JSON.stringify(sortedPayload);
+
+      const computedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(payloadString)
+        .digest('hex')
+        .toLowerCase();
+
+      const signatureToVerify = signature.toLowerCase();
+
+      if (signatureToVerify.length !== computedSignature.length) {
+        return { valid: false, error: 'Signature length mismatch' };
+      }
+
+      const valid = crypto.timingSafeEqual(
+        Buffer.from(signatureToVerify),
+        Buffer.from(computedSignature),
+      );
+
+      if (!valid) {
+        // Try with unsorted payload (some providers don't sort)
+        const unsortedSignature = crypto
+          .createHmac('sha256', secret)
+          .update(JSON.stringify(payload))
+          .digest('hex')
+          .toLowerCase();
+
+        const validUnsorted = crypto.timingSafeEqual(
+          Buffer.from(signatureToVerify),
+          Buffer.from(unsortedSignature),
+        );
+
+        if (validUnsorted) {
+          this.logger.debug('A-Pay signature verified (unsorted payload)');
+          return { valid: true };
+        }
+
+        this.logger.warn('A-Pay signature verification failed');
+        return { valid: false, error: 'Signature verification failed' };
+      }
+
+      this.logger.debug('A-Pay signature verified successfully');
+      return { valid: true };
+    } catch (error) {
+      return { valid: false, error: error.message };
+    }
+  }
+
+  /**
+   * Look up A-Pay credentials for a project
+   */
+  private async getAPayCredentialsForProject(
+    projectId: string,
+  ): Promise<{ webhookSecret: string; tenantId: string } | null> {
+    try {
+      // Look up project_id to tenant mapping
+      // This requires the APayProjectMapping entity
+      const tenantProvider = await this.tenantProviderRepo
+        .createQueryBuilder('tp')
+        .innerJoin('tp.provider', 'p')
+        .where('p.code = :code', { code: 'apay' })
+        .andWhere('tp.status = :status', { status: TenantProviderStatus.ACTIVE })
+        .andWhere("tp.credentials->>'projectId' = :projectId", { projectId })
+        .getOne();
+
+      if (!tenantProvider?.credentials?.webhookSecret) {
+        return null;
+      }
+
+      return {
+        webhookSecret: tenantProvider.credentials.webhookSecret,
+        tenantId: tenantProvider.tenantId,
+      };
+    } catch (error) {
+      this.logger.error(`Error looking up A-Pay credentials: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Sort object keys recursively for consistent signature computation
+   */
+  private sortObjectKeys(obj: any): any {
+    if (Array.isArray(obj)) {
+      return obj.map((item) => this.sortObjectKeys(item));
+    }
+    if (obj !== null && typeof obj === 'object') {
+      return Object.keys(obj)
+        .sort()
+        .reduce((sorted: Record<string, any>, key) => {
+          sorted[key] = this.sortObjectKeys(obj[key]);
+          return sorted;
+        }, {});
+    }
+    return obj;
+  }
+
+  /**
    * Generic signature verification using HMAC SHA-256
    */
   verifyHmacSha256(
@@ -455,6 +618,11 @@ export class WebhookVerifierService {
 
         // Async call to look up per-tenant credentials
         return this.verifyPay2Local(pay2localPayload, signatureToUse);
+
+      case 'apay':
+        // A-Pay uses HMAC-SHA256 with webhook secret
+        const apayPayload = typeof payload === 'object' ? payload : JSON.parse(payload as string);
+        return this.verifyAPay(apayPayload, signature, headers);
 
       default:
         this.logger.warn(`Unknown provider for webhook verification: ${providerCode}`);
