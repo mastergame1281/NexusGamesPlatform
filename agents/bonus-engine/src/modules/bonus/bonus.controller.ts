@@ -194,7 +194,14 @@ export class BonusController {
   @ApiResponse({ status: 400, description: 'Invalid claim request' })
   async claim(@Req() req: AuthenticatedRequest, @Body() dto: ClaimBonusDto) {
     const tenantId = this.getTenantId(req);
-    return this.bonusService.claimBonus(tenantId, dto);
+
+    // Extract playerId from JWT if not provided in request body
+    const playerId = dto.playerId || req.user?.sub;
+    if (!playerId) {
+      throw new BadRequestException('Player ID is required');
+    }
+
+    return this.bonusService.claimBonus(tenantId, { ...dto, playerId });
   }
 
   @Post(':id/activate')
