@@ -49,6 +49,24 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+
+    // Check for internal service-to-service API key
+    const internalApiKey = request.headers['x-internal-api-key'] as string;
+    const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY')
+      || 'nexusgames-internal-service-key-2024-secure';
+
+    if (internalApiKey && internalApiKey === expectedApiKey) {
+      request.user = {
+        sub: 'internal-service',
+        type: 'service',
+        tenantId: request.headers['x-tenant-id'] as string || '*',
+        roles: ['service', 'admin'],
+        permissions: ['*:*:global'],
+      } as any;
+      this.logger.debug('Internal service authenticated via API key');
+      return true;
+    }
+
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {

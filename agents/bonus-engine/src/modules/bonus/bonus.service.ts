@@ -217,7 +217,7 @@ export class BonusService {
   /**
    * Claim bonus for player - with full tenant validation
    */
-  async claimBonus(tenantId: string, dto: ClaimBonusDto): Promise<PlayerBonus> {
+  async claimBonus(tenantId: string, dto: ClaimBonusDto & { playerId: string }): Promise<PlayerBonus> {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
