@@ -4,6 +4,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './services/payments.service';
 import { Pay2LocalStatusScheduler } from './services/pay2local-status.scheduler';
+import { APayStatusScheduler } from './services/apay-status.scheduler';
 import { TransactionsModule } from '@modules/transactions/transactions.module';
 import { ProvidersModule } from '@modules/providers/providers.module';
 import { WalletsModule } from '@modules/wallets/wallets.module';
@@ -22,7 +23,7 @@ import { ClientsModule } from '@clients/clients.module';
     ClientsModule,
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService, Pay2LocalStatusScheduler],
+  providers: [PaymentsService, Pay2LocalStatusScheduler, APayStatusScheduler],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}
