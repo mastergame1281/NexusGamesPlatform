@@ -104,12 +104,12 @@ export class TransactionService {
       }
       // Use query builder only for wallet filter
       const qb = this.transactionRepo.createQueryBuilder('t')
-        .innerJoin('wallets', 'w', 't.wallet_id = w.id')
-        .innerJoin('players', 'p', 'w.player_id = p.id')
-        .where('t.wallet_id IN (:...walletIds)', { walletIds });
+        .innerJoin('t.wallet', 'w')
+        .innerJoin('w.player', 'p')
+        .where('t.walletId IN (:...walletIds)', { walletIds });
 
       if (tenantId) {
-        qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+        qb.andWhere('p.tenantId = :tenantId', { tenantId });
       }
 
       if (query.type) {
@@ -119,14 +119,14 @@ export class TransactionService {
         qb.andWhere('t.status = :status', { status: query.status });
       }
       if (query.startDate) {
-        qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+        qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(query.startDate) });
       }
       if (query.endDate) {
-        qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+        qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
       }
 
       const [data, total] = await qb
-        .orderBy('t.created_at', 'DESC')
+        .orderBy('t.createdAt', 'DESC')
         .skip(page * limit)
         .take(limit)
         .getManyAndCount();
@@ -136,11 +136,11 @@ export class TransactionService {
 
     // Use simple find for queries without playerId filter
     const qb = this.transactionRepo.createQueryBuilder('t')
-      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
-      .innerJoin('players', 'p', 'w.player_id = p.id');
+      .innerJoin('t.wallet', 'w')
+      .innerJoin('w.player', 'p');
 
     if (tenantId) {
-      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+      qb.andWhere('p.tenantId = :tenantId', { tenantId });
     }
 
     if (query.type) {
@@ -150,14 +150,14 @@ export class TransactionService {
       qb.andWhere('t.status = :status', { status: query.status });
     }
     if (query.startDate) {
-      qb.andWhere('t.created_at >= :startDate', { startDate: new Date(query.startDate) });
+      qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(query.startDate) });
     }
     if (query.endDate) {
-      qb.andWhere('t.created_at <= :endDate', { endDate: new Date(query.endDate) });
+      qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
     }
 
     const [data, total] = await qb
-      .orderBy('t.created_at', 'DESC')
+      .orderBy('t.createdAt', 'DESC')
       .skip(page * limit)
       .take(limit)
       .getManyAndCount();
@@ -180,7 +180,7 @@ export class TransactionService {
     }
 
     const qb = this.transactionRepo.createQueryBuilder('t')
-      .where('t.wallet_id IN (:...walletIds)', { walletIds });
+      .where('t.walletId IN (:...walletIds)', { walletIds });
 
     if (query.type) {
       qb.andWhere('t.type = :type', { type: query.type });
@@ -191,15 +191,15 @@ export class TransactionService {
     }
 
     if (query.from) {
-      qb.andWhere('t.created_at >= :from', { from: new Date(query.from) });
+      qb.andWhere('t.createdAt >= :from', { from: new Date(query.from) });
     }
 
     if (query.to) {
-      qb.andWhere('t.created_at <= :to', { to: new Date(query.to) });
+      qb.andWhere('t.createdAt <= :to', { to: new Date(query.to) });
     }
 
     const [data, total] = await qb
-      .orderBy('t.created_at', 'DESC')
+      .orderBy('t.createdAt', 'DESC')
       .skip(query.offset || 0)
       .take(query.limit || 100)
       .getManyAndCount();
