@@ -266,13 +266,41 @@ kong:
                 replace:
                   uri: /api/v1/wagering/$(uri_captures[1])
 
-        # Admin bonus API - catches general bonus operations (NOT loyalty/gamification)
+        # Bonus claim endpoint - specific route for claiming bonuses
+        - name: player-bonus-claim
+          service: bonus-engine
+          paths:
+            - /bonus/claim
+          methods:
+            - POST
+          strip_path: false
+          regex_priority: 15
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus/claim
+
+        # Bonus available endpoint - get available bonuses for player
+        - name: player-bonus-available
+          service: bonus-engine
+          paths:
+            - /bonus/available
+          methods:
+            - GET
+          strip_path: false
+          regex_priority: 15
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/bonus/available
+
+        # Admin bonus API - catches general bonus operations (base /bonus only)
         - name: admin-bonus-api
           service: bonus-engine
           paths:
             - /bonus$
-            - /bonus/available.*
-            - /bonus/claim.*
           methods:
             - GET
             - POST
