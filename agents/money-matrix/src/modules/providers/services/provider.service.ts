@@ -8,6 +8,7 @@ import { PayPalProvider } from '../integrations/paypal.provider';
 import { CryptoProvider } from '../integrations/crypto.provider';
 import { PaymentProviderFactory } from './payment-provider.factory';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
+import { APayProvider } from '../integrations/apay.provider';
 
 interface PaymentResult {
   success: boolean;
@@ -56,6 +57,23 @@ export class ProviderService {
         );
       } catch (error) {
         this.logger.error(`Failed to create Pay2Local provider: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    // Special handling for A-Pay - use factory for tenant-specific instances
+    } else if (provider.code === 'apay') {
+      try {
+        this.logger.log(`Creating tenant-specific A-Pay provider for tenant ${transaction.tenantId}`);
+        providerImpl = await this.providerFactory.createProvider<APayProvider>(
+          transaction.tenantId,
+          'apay',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create A-Pay provider: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
@@ -180,6 +198,23 @@ export class ProviderService {
         );
       } catch (error) {
         this.logger.error(`Failed to create Pay2Local provider for refund: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    // Special handling for A-Pay - use factory for tenant-specific instances
+    } else if (provider.code === 'apay') {
+      try {
+        this.logger.log(`Creating tenant-specific A-Pay provider for refund (tenant ${originalTransaction.tenantId})`);
+        providerImpl = await this.providerFactory.createProvider<APayProvider>(
+          originalTransaction.tenantId,
+          'apay',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create A-Pay provider for refund: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
