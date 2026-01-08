@@ -8,8 +8,8 @@ export class InitiateDepositDto {
   @IsUUID()
   playerId: string;
 
-  @ApiProperty({ example: 'tenant-uuid-456' })
-  @IsUUID()
+  @ApiProperty({ example: 'default', description: 'Tenant ID (UUID or string identifier)' })
+  @IsString()
   tenantId: string;
 
   @ApiProperty({ example: 100.00 })
@@ -119,8 +119,8 @@ export class InitiateWithdrawalDto {
   @IsUUID()
   playerId: string;
 
-  @ApiProperty({ example: 'tenant-uuid-456' })
-  @IsUUID()
+  @ApiProperty({ example: 'default', description: 'Tenant ID (UUID or string identifier)' })
+  @IsString()
   tenantId: string;
 
   @ApiProperty({ example: 100.00 })
@@ -163,14 +163,14 @@ export class SelectProviderDto {
   @IsString()
   country: string;
 
-  @ApiProperty({ example: 'tenant-uuid-456' })
-  @IsUUID()
+  @ApiProperty({ example: 'default', description: 'Tenant ID (UUID or string identifier)' })
+  @IsString()
   tenantId: string;
 }
 
 export class CreateRoutingRuleDto {
-  @ApiProperty({ example: 'tenant-uuid-456' })
-  @IsUUID()
+  @ApiProperty({ example: 'default', description: 'Tenant ID (UUID or string identifier)' })
+  @IsString()
   tenantId: string;
 
   @ApiProperty({ example: 'High-value transactions to primary provider' })
