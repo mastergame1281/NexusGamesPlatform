@@ -86,8 +86,8 @@ export class Pay2LocalWebhookHandler {
         return { success: true, action: 'already_processed', transactionId };
       }
 
-      await this.helper.updateTransactionStatus(transactionId, TransactionStatus.SUCCESS);
-
+      // Update transaction fields including status
+      transaction.status = TransactionStatus.SUCCESS;
       transaction.externalTransactionId = payload.request_id || payload.transaction_id;
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
@@ -155,8 +155,8 @@ export class Pay2LocalWebhookHandler {
         return { success: true, action: 'already_processed', transactionId };
       }
 
-      await this.helper.updateTransactionStatus(transactionId, TransactionStatus.SUCCESS);
-
+      // Update transaction fields including status
+      transaction.status = TransactionStatus.SUCCESS;
       transaction.externalTransactionId = payload.request_id || payload.transaction_id;
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);

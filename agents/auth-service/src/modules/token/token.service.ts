@@ -53,13 +53,13 @@ export class TokenService {
     const refreshPayload = { ...payload };
     const refreshToken = this.jwtService.sign(refreshPayload, {
       secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRY', '7d'),
+      expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRY', '14d'),
     });
 
     // Store refresh token in Redis
     const refreshTokenHash = this.hashToken(refreshToken);
     const expiresIn = this.getExpiresInSeconds(
-      this.configService.get<string>('JWT_ACCESS_EXPIRY', '15m'),
+      this.configService.get<string>('JWT_ACCESS_EXPIRY', '1h'),
     );
 
     await this.sessionService.storeRefreshToken(
@@ -67,7 +67,7 @@ export class TokenService {
       payload.sub,
       payload.tenantId,
       this.getExpiresInSeconds(
-        this.configService.get<string>('JWT_REFRESH_EXPIRY', '7d'),
+        this.configService.get<string>('JWT_REFRESH_EXPIRY', '14d'),
       ),
     );
 

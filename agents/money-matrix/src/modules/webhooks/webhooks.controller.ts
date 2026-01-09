@@ -234,9 +234,15 @@ export class WebhooksController {
       case 'crypto':
         return payload.type || payload.event || 'unknown';
       case 'pay2local':
-        return payload.status === 'Success' ? 'deposit.success' :
-               payload.status === 'Failed' ? 'deposit.failed' :
-               'deposit.callback';
+        // Determine if deposit or withdrawal based on merchant_payment_id prefix
+        const isWithdrawal = payload.merchant_payment_id?.startsWith('WD_');
+        const eventPrefix = isWithdrawal ? 'withdrawal' : 'deposit';
+        const status = payload.request_status || payload.status;
+        return status === 'Success' || status === 'Completed' || status === 'Approved'
+          ? `${eventPrefix}.success`
+          : status === 'Failed' || status === 'Cancelled' || status === 'Rejected'
+          ? `${eventPrefix}.failed`
+          : `${eventPrefix}.callback`;
       default:
         return payload.type || payload.event_type || payload.event || 'unknown';
     }
