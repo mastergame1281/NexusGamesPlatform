@@ -102,7 +102,8 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
    * Check single transaction status
    */
   private async checkTransactionStatus(transaction: Transaction): Promise<void> {
-    const requestId = transaction.externalTransactionId || transaction.metadata?.requestId;
+    // Use externalTransactionId first, then fall back to metadata.actionData.requestId (set during initiation)
+    const requestId = transaction.externalTransactionId || transaction.metadata?.actionData?.requestId;
 
     if (!requestId) {
       this.logger.warn(`Transaction ${transaction.id} has no request_id for status check`);

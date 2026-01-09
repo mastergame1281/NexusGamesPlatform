@@ -88,7 +88,11 @@ export class Pay2LocalWebhookHandler {
 
       // Update transaction fields including status
       transaction.status = TransactionStatus.SUCCESS;
-      transaction.externalTransactionId = payload.request_id || payload.transaction_id;
+      // Use request_id from payload, or keep existing externalTransactionId (set during initiation)
+      // NOTE: Do NOT use payload.transaction_id - that's the customer's mobile wallet txn ID, not Pay2Local's ID
+      if (payload.request_id) {
+        transaction.externalTransactionId = payload.request_id;
+      }
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
 
@@ -157,7 +161,11 @@ export class Pay2LocalWebhookHandler {
 
       // Update transaction fields including status
       transaction.status = TransactionStatus.SUCCESS;
-      transaction.externalTransactionId = payload.request_id || payload.transaction_id;
+      // Use request_id from payload, or keep existing externalTransactionId (set during initiation)
+      // NOTE: Do NOT use payload.transaction_id - that's the customer's mobile wallet txn ID, not Pay2Local's ID
+      if (payload.request_id) {
+        transaction.externalTransactionId = payload.request_id;
+      }
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
 
