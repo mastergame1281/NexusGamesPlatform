@@ -56,7 +56,7 @@ export class WageringService {
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         playerId: event.playerId,
-        status: PlayerBonusStatus.ACTIVE,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
     });
@@ -319,7 +319,7 @@ export class WageringService {
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         playerId: input.playerId,
-        status: PlayerBonusStatus.ACTIVE,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
     });

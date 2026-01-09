@@ -42,6 +42,29 @@ interface TransactionCompletedEvent {
   timestamp: string;
 }
 
+interface WalletWithdrawalEvent {
+  eventId: string;
+  eventType: 'wallet.transactions.withdrawal';
+  timestamp: string;
+  payload: {
+    transactionId: string;
+    playerId: string;
+    tenantId: string;
+    walletId: string;
+    amount: string;
+    netAmount: string;
+    feeAmount: string;
+    currency: string;
+    status: 'INITIATED' | 'PENDING_APPROVAL' | 'APPROVED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'REJECTED';
+    paymentMethod: string;
+    providerCode: string;
+    externalTransactionId?: string;
+    initiatedAt: string;
+    completedAt?: string;
+    metadata: Record<string, any>;
+  };
+}
+
 @Injectable()
 export class KafkaListener implements OnModuleInit {
   private readonly logger = new Logger(KafkaListener.name);
@@ -81,6 +104,12 @@ export class KafkaListener implements OnModuleInit {
     this.kafkaService.registerHandler(
       KafkaTopics.TRANSACTION_COMPLETED,
       this.handleTransactionCompleted.bind(this),
+    );
+
+    // Handle withdrawal requests - validate wagering requirements
+    this.kafkaService.registerHandler(
+      KafkaTopics.WALLET_WITHDRAWAL,
+      this.handleWithdrawalRequest.bind(this),
     );
   }
 
@@ -216,6 +245,66 @@ export class KafkaListener implements OnModuleInit {
 
     } catch (error) {
       this.logger.error(`Error handling deposit: ${error.message}`);
+    }
+  }
+
+  /**
+   * Handle withdrawal request
+   * - Check if player has incomplete wagering requirements
+   * - Block withdrawal if wagering is not complete
+   */
+  private async handleWithdrawalRequest(event: WalletWithdrawalEvent) {
+    const { payload } = event;
+
+    // Only validate on INITIATED or PENDING_APPROVAL status
+    if (!['INITIATED', 'PENDING_APPROVAL'].includes(payload.status)) {
+      return;
+    }
+
+    this.logger.log(`Validating withdrawal ${payload.transactionId} for player ${payload.playerId}`);
+
+    try {
+      // Get all active/wagering bonuses for this player
+      const wageringProgress = await this.wageringService.getPlayerWageringProgress(
+        payload.playerId,
+        payload.tenantId,
+      );
+
+      // Filter to only incomplete bonuses
+      const incompleteWagering = wageringProgress.filter(
+        (bonus) => bonus.remaining > 0,
+      );
+
+      if (incompleteWagering.length > 0) {
+        this.logger.warn(
+          `Withdrawal blocked for player ${payload.playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering`,
+        );
+
+        // Publish withdrawal blocked event for money-matrix to handle
+        await this.kafkaService.publishWithdrawalBlocked({
+          playerId: payload.playerId,
+          tenantId: payload.tenantId,
+          transactionId: payload.transactionId,
+          reason: 'INCOMPLETE_WAGERING',
+          incompleteWagering: incompleteWagering.map((bonus) => ({
+            playerBonusId: bonus.playerBonusId,
+            bonusName: bonus.bonusName,
+            wageringRequired: bonus.wageringRequired,
+            wageringCompleted: bonus.wageringCompleted,
+            remaining: bonus.remaining,
+          })),
+        });
+
+        this.logger.log(
+          `Published withdrawal blocked event for transaction ${payload.transactionId}`,
+        );
+      } else {
+        this.logger.debug(
+          `Withdrawal ${payload.transactionId} passed wagering validation`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(`Error validating withdrawal: ${error.message}`);
     }
   }
 

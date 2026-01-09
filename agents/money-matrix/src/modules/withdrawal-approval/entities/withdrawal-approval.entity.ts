@@ -30,6 +30,7 @@ export enum RejectionReason {
   SUSPICIOUS_ACTIVITY = 'suspicious_activity',
   DOCUMENT_REQUIRED = 'document_required',
   VELOCITY_EXCEEDED = 'velocity_exceeded',
+  WAGERING_INCOMPLETE = 'wagering_incomplete',
   OTHER = 'other',
 }
 

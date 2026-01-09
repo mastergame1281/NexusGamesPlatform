@@ -10,6 +10,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PlayerLimitsService } from '@modules/player-limits/services/player-limits.service';
 import { PlayerFraudProfileService } from '@modules/player-limits/services/player-fraud-profile.service';
 import { TransactionManagementService } from '@modules/player-limits/services/transaction-management.service';
+import { ApprovalQueueService } from '@modules/withdrawal-approval/services/approval-queue.service';
+import { RejectionReason } from '@modules/withdrawal-approval/entities/withdrawal-approval.entity';
 
 export interface PlayerCreatedEvent {
   playerId: string;
@@ -49,6 +51,22 @@ export interface PlayerLimitsUpdatedEvent {
   updatedAt: string;
 }
 
+export interface WithdrawalBlockedEvent {
+  playerId: string;
+  tenantId: string;
+  transactionId: string;
+  reason: string;
+  incompleteWagering: Array<{
+    playerBonusId: string;
+    bonusName: string;
+    wageringRequired: number;
+    wageringCompleted: number;
+    remaining: number;
+  }>;
+  timestamp: string;
+  source: string;
+}
+
 @Injectable()
 export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KafkaConsumerService.name);
@@ -62,6 +80,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     PLAYER_VERIFIED: 'player.verified',
     PLAYER_SUSPENDED: 'player.suspended',
     PLAYER_LIMITS_UPDATED: 'player.limits.updated',
+    WITHDRAWAL_BLOCKED: 'bonus.withdrawal.blocked',
   };
 
   constructor(
@@ -70,6 +89,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     private readonly playerLimitsService: PlayerLimitsService,
     private readonly fraudProfileService: PlayerFraudProfileService,
     private readonly transactionManagementService: TransactionManagementService,
+    private readonly approvalQueueService: ApprovalQueueService,
   ) {
     const brokers = this.configService.get<string>('KAFKA_BROKERS', 'localhost:9092');
 
@@ -147,6 +167,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
         case this.TOPICS.PLAYER_LIMITS_UPDATED:
           await this.handlePlayerLimitsUpdated(value);
+          break;
+
+        case this.TOPICS.WITHDRAWAL_BLOCKED:
+          await this.handleWithdrawalBlocked(value);
           break;
 
         default:
@@ -340,6 +364,58 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error(
         `Failed to update limits for player ${event.playerId}: ${error.message}`,
+        error.stack,
+      );
+    }
+  }
+
+  /**
+   * Handle withdrawal blocked event from bonus-engine
+   * Rejects the withdrawal due to incomplete wagering requirements
+   */
+  private async handleWithdrawalBlocked(event: WithdrawalBlockedEvent): Promise<void> {
+    this.logger.warn(
+      `Withdrawal blocked for player ${event.playerId}: ${event.reason}`,
+    );
+
+    this.eventEmitter.emit('withdrawal.blocked', event);
+
+    try {
+      // Find the approval record by transaction ID
+      const approval = await this.approvalQueueService.findByTransactionId(
+        event.transactionId,
+      );
+
+      if (!approval) {
+        this.logger.warn(
+          `No approval found for transaction ${event.transactionId} - may already be processed`,
+        );
+        return;
+      }
+
+      // Build details message with wagering info
+      const wageringDetails = event.incompleteWagering
+        .map(
+          (w) =>
+            `${w.bonusName}: ${w.wageringCompleted.toFixed(2)}/${w.wageringRequired.toFixed(2)} (${w.remaining.toFixed(2)} remaining)`,
+        )
+        .join('; ');
+
+      // Reject the withdrawal
+      await this.approvalQueueService.rejectWithdrawal({
+        approvalId: approval.id,
+        rejectedBy: 'bonus-engine-system',
+        reason: RejectionReason.WAGERING_INCOMPLETE,
+        details: wageringDetails,
+        comment: `Automatic rejection: Player has ${event.incompleteWagering.length} bonus(es) with incomplete wagering requirements.`,
+      });
+
+      this.logger.log(
+        `Rejected withdrawal ${event.transactionId} due to incomplete wagering`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to process withdrawal blocked event for ${event.transactionId}: ${error.message}`,
         error.stack,
       );
     }

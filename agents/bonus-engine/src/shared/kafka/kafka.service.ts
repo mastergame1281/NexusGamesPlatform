@@ -10,6 +10,9 @@ export enum KafkaTopics {
   BET_WON = 'gammatrix.bet.won',
   TRANSACTION_COMPLETED = 'gammatrix.transaction.completed',
 
+  // Incoming events from money-matrix
+  WALLET_WITHDRAWAL = 'wallet.transactions.withdrawal',
+
   // Outgoing bonus events
   BONUS_CREATED = 'bonus.bonus.created',
   BONUS_CLAIMED = 'bonus.bonus.claimed',
@@ -20,6 +23,9 @@ export enum KafkaTopics {
   // Wagering events
   WAGERING_UPDATED = 'bonus.wagering.updated',
   WAGERING_COMPLETED = 'bonus.wagering.completed',
+
+  // Withdrawal validation events
+  WITHDRAWAL_BLOCKED = 'bonus.withdrawal.blocked',
 
   // Loyalty events
   LOYALTY_POINTS_AWARDED = 'bonus.loyalty.points_awarded',
@@ -104,6 +110,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       KafkaTopics.BET_PLACED,
       KafkaTopics.BET_WON,
       KafkaTopics.TRANSACTION_COMPLETED,
+      KafkaTopics.WALLET_WITHDRAWAL,
     ];
 
     for (const topic of incomingTopics) {
@@ -229,6 +236,22 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
 
   async publishWageringCompleted(data: { playerId: string; playerBonusId: string; totalWagered: number; convertedAmount: number }) {
     return this.publish(KafkaTopics.WAGERING_COMPLETED, data, data.playerId);
+  }
+
+  async publishWithdrawalBlocked(data: {
+    playerId: string;
+    tenantId: string;
+    transactionId: string;
+    reason: string;
+    incompleteWagering: Array<{
+      playerBonusId: string;
+      bonusName: string;
+      wageringRequired: number;
+      wageringCompleted: number;
+      remaining: number;
+    }>;
+  }) {
+    return this.publish(KafkaTopics.WITHDRAWAL_BLOCKED, data, data.playerId);
   }
 
   async publishLoyaltyPointsAwarded(data: { playerId: string; points: number; reason: string }) {
