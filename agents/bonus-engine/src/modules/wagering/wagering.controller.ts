@@ -26,12 +26,20 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 @ApiHeader({ name: 'Authorization', description: 'JWT Bearer token with tenantId claim' })
+@ApiHeader({ name: 'X-Tenant-Id', description: 'Tenant ID for service-to-service calls', required: false })
+@ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal API key for service-to-service calls', required: false })
 export class WageringController {
   constructor(private readonly wageringService: WageringService) {}
 
   private getTenantId(req: AuthenticatedRequest): string {
+    // For service-to-service calls, prefer X-Tenant-Id header
+    const headerTenantId = req.headers['x-tenant-id'] as string;
+    if (headerTenantId) {
+      return headerTenantId;
+    }
+
     const tenantId = req.user?.tenantId;
-    if (!tenantId) {
+    if (!tenantId || tenantId === 'default') {
       throw new BadRequestException('Tenant ID is required');
     }
     return tenantId;
