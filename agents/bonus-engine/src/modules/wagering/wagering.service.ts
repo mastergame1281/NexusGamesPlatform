@@ -105,21 +105,32 @@ export class WageringService {
 
       await this.transactionRepo.save(transaction);
 
-      playerBonus.wageringCompleted += wageringContribution;
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      await this.playerBonusRepo
+        .createQueryBuilder()
+        .update(PlayerBonus)
+        .set({
+          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          status: PlayerBonusStatus.WAGERING,
+        })
+        .where('id = :id', { id: playerBonus.id })
+        .execute();
 
-      if (playerBonus.wageringCompleted >= playerBonus.wageringRequired) {
-        await this.completeWagering(playerBonus);
-      } else {
-        playerBonus.status = PlayerBonusStatus.WAGERING;
-        await this.playerBonusRepo.save(playerBonus);
+      // Re-fetch to get updated values and check completion
+      const updatedBonus = await this.playerBonusRepo.findOne({
+        where: { id: playerBonus.id },
+      });
+
+      if (updatedBonus && updatedBonus.wageringCompleted >= updatedBonus.wageringRequired) {
+        await this.completeWagering(updatedBonus);
       }
 
       this.eventEmitter.emit('wagering.updated', {
         playerBonusId: playerBonus.id,
         playerId: event.playerId,
-        wageringCompleted: playerBonus.wageringCompleted,
+        wageringCompleted: updatedBonus?.wageringCompleted || playerBonus.wageringCompleted,
         wageringRequired: playerBonus.wageringRequired,
-        progress: (playerBonus.wageringCompleted / playerBonus.wageringRequired) * 100,
+        progress: ((updatedBonus?.wageringCompleted || 0) / playerBonus.wageringRequired) * 100,
       });
     }
   }
@@ -363,17 +374,28 @@ export class WageringService {
 
       await this.transactionRepo.save(transaction);
 
-      playerBonus.wageringCompleted += wageringContribution;
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      await this.playerBonusRepo
+        .createQueryBuilder()
+        .update(PlayerBonus)
+        .set({
+          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          status: PlayerBonusStatus.WAGERING,
+        })
+        .where('id = :id', { id: playerBonus.id })
+        .execute();
 
-      if (playerBonus.wageringCompleted >= playerBonus.wageringRequired) {
-        await this.completeWagering(playerBonus);
-      } else {
-        playerBonus.status = PlayerBonusStatus.WAGERING;
-        await this.playerBonusRepo.save(playerBonus);
+      // Re-fetch to get updated values and check completion
+      const updatedBonus = await this.playerBonusRepo.findOne({
+        where: { id: playerBonus.id },
+      });
+
+      if (updatedBonus && updatedBonus.wageringCompleted >= updatedBonus.wageringRequired) {
+        await this.completeWagering(updatedBonus);
       }
 
       this.logger.debug(
-        `Wagering updated for player ${input.playerId}: ${playerBonus.wageringCompleted}/${playerBonus.wageringRequired}`,
+        `Wagering updated for player ${input.playerId}: ${updatedBonus?.wageringCompleted}/${playerBonus.wageringRequired}`,
       );
     }
   }

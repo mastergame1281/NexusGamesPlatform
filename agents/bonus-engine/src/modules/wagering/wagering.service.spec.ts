@@ -11,12 +11,21 @@ import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.ser
 describe('WageringService', () => {
   let service: WageringService;
   let playerBonusRepo: any;
+  let wageringTransactionRepo: any;
 
   beforeEach(async () => {
+    const mockQueryBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+
     const mockPlayerBonusRepo = {
       findOne: jest.fn(),
       find: jest.fn(),
       save: jest.fn(),
+      createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
     };
 
     const mockWageringTransactionRepo = {
@@ -63,6 +72,7 @@ describe('WageringService', () => {
 
     service = module.get<WageringService>(WageringService);
     playerBonusRepo = module.get(getRepositoryToken(PlayerBonus));
+    wageringTransactionRepo = module.get(getRepositoryToken(WageringTransaction));
   });
 
   describe('getPlayerTenantId', () => {
@@ -180,6 +190,109 @@ describe('WageringService', () => {
 
       expect(result[0].percentage).toBe(100);
       expect(result[0].remaining).toBe(0);
+    });
+  });
+
+  describe('trackWagering', () => {
+    it('should use atomic increment to update wagering', async () => {
+      const mockBonus = {
+        id: 'pb-1',
+        bonusId: 'bonus-1',
+        playerId: 'player-123',
+        tenantId: 'tenant-456',
+        wageringRequired: 1000,
+        wageringCompleted: 0,
+        status: PlayerBonusStatus.ACTIVE,
+        bonus: { name: 'Welcome Bonus', gameContributions: null },
+      };
+
+      playerBonusRepo.find.mockResolvedValue([mockBonus]);
+      playerBonusRepo.findOne.mockResolvedValue({
+        ...mockBonus,
+        wageringCompleted: 100, // Updated value after atomic increment
+      });
+
+      await service.trackWagering({
+        playerId: 'player-123',
+        betAmount: 100,
+        gameCategory: 'slots',
+      });
+
+      // Verify atomic update was called via createQueryBuilder
+      expect(playerBonusRepo.createQueryBuilder).toHaveBeenCalled();
+
+      // Verify transaction was saved
+      expect(wageringTransactionRepo.save).toHaveBeenCalled();
+    });
+
+    it('should skip processing when no active bonuses', async () => {
+      playerBonusRepo.find.mockResolvedValue([]);
+
+      await service.trackWagering({
+        playerId: 'player-123',
+        betAmount: 100,
+        gameCategory: 'slots',
+      });
+
+      expect(playerBonusRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(wageringTransactionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should skip when wagering contribution is zero', async () => {
+      const mockBonus = {
+        id: 'pb-1',
+        bonusId: 'bonus-1',
+        playerId: 'player-123',
+        tenantId: 'tenant-456',
+        wageringRequired: 1000,
+        wageringCompleted: 0,
+        status: PlayerBonusStatus.ACTIVE,
+        bonus: { name: 'Bonus', gameContributions: { 'unknown-game': 0 } },
+      };
+
+      playerBonusRepo.find.mockResolvedValue([mockBonus]);
+
+      await service.trackWagering({
+        playerId: 'player-123',
+        betAmount: 100,
+        gameCategory: 'unknown-game',
+        contributionPercent: 0,
+      });
+
+      expect(playerBonusRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('should apply custom contribution percent when provided', async () => {
+      const mockBonus = {
+        id: 'pb-1',
+        bonusId: 'bonus-1',
+        playerId: 'player-123',
+        tenantId: 'tenant-456',
+        wageringRequired: 1000,
+        wageringCompleted: 0,
+        status: PlayerBonusStatus.ACTIVE,
+        bonus: { name: 'Bonus', gameContributions: null },
+      };
+
+      playerBonusRepo.find.mockResolvedValue([mockBonus]);
+      playerBonusRepo.findOne.mockResolvedValue({
+        ...mockBonus,
+        wageringCompleted: 50, // 100 bet * 50% contribution
+      });
+
+      await service.trackWagering({
+        playerId: 'player-123',
+        betAmount: 100,
+        gameCategory: 'table-games',
+        contributionPercent: 50,
+      });
+
+      expect(wageringTransactionRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          wageringContribution: 50,
+          contributionRate: 50,
+        }),
+      );
     });
   });
 });
