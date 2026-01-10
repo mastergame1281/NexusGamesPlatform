@@ -21,6 +21,7 @@ interface BetPlacedEvent {
   gameId?: string;
   gameCategory?: string;
   provider?: string;
+  tenantId?: string;
   timestamp: string;
 }
 
@@ -156,6 +157,13 @@ export class KafkaListener implements OnModuleInit {
     this.logger.debug(`Processing bet placed: ${event.betId} for player ${event.playerId}`);
 
     try {
+      // Resolve tenantId - from event or from player's active bonuses
+      const tenantId = await this.resolveTenantId(event.playerId, event.tenantId);
+
+      if (!tenantId) {
+        this.logger.warn(`Could not resolve tenantId for player ${event.playerId}, skipping gamification`);
+      }
+
       // Get game contribution percentage based on category
       const contributionPercent = this.getGameContribution(event.gameCategory);
 
@@ -168,12 +176,37 @@ export class KafkaListener implements OnModuleInit {
         contributionPercent,
       });
 
-      // Award gamification points for betting
-      await this.gamificationService.awardPoints(event.playerId, Math.floor(event.amount * 0.1), 'bet_placed');
+      // Award gamification points for betting (only if tenantId resolved)
+      if (tenantId) {
+        await this.gamificationService.awardPoints(
+          event.playerId,
+          tenantId,
+          Math.floor(event.amount * 0.1),
+          'bet_placed',
+        );
+      }
 
     } catch (error) {
       this.logger.error(`Error handling bet placed: ${error.message}`);
     }
+  }
+
+  /**
+   * Resolve tenantId from event or by looking up player's bonus records
+   */
+  private async resolveTenantId(playerId: string, eventTenantId?: string): Promise<string | null> {
+    if (eventTenantId) {
+      return eventTenantId;
+    }
+
+    // Try to get tenantId from player's bonus records
+    try {
+      return await this.wageringService.getPlayerTenantId(playerId);
+    } catch (error) {
+      this.logger.debug(`Could not resolve tenantId from player bonuses: ${error.message}`);
+    }
+
+    return null;
   }
 
   /**

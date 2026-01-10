@@ -158,6 +158,17 @@ export class WageringService {
   /**
    * Get wagering progress for all active bonuses of a player
    */
+  /**
+   * Get player's tenantId from their bonus records
+   */
+  async getPlayerTenantId(playerId: string): Promise<string | null> {
+    const playerBonus = await this.playerBonusRepo.findOne({
+      where: { playerId },
+      select: ['tenantId'],
+    });
+    return playerBonus?.tenantId || null;
+  }
+
   async getPlayerWageringProgress(playerId: string, tenantId?: string): Promise<Array<{
     playerBonusId: string;
     bonusId: string;
