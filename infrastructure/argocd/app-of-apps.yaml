@@ -19,6 +19,10 @@ spec:
     - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
       targetRevision: prod
       path: infrastructure/argocd/shared
+    # ApplicationSets for service deployments
+    - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+      targetRevision: prod
+      path: infrastructure/argocd/applicationsets
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
