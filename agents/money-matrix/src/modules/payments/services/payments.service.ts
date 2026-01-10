@@ -12,6 +12,7 @@ import { WalletsService } from '@modules/wallets/services/wallets.service';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
 import { AuthServiceClient } from '@clients/auth-service.client';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { BonusEngineClient } from '@clients/bonus-engine.client';
 import {
   TransactionType,
   TransactionStatus,
@@ -38,6 +39,7 @@ export class PaymentsService {
     private readonly kafkaProducer: KafkaProducerService,
     private readonly authServiceClient: AuthServiceClient,
     private readonly gammatrixCoreClient: GammatrixCoreClient,
+    private readonly bonusEngineClient: BonusEngineClient,
   ) {}
 
   /**
@@ -255,7 +257,47 @@ export class PaymentsService {
       },
     });
 
-    // 9. Process the transaction
+    // 9. CRITICAL: Check wagering requirements BEFORE processing payment
+    try {
+      const wageringCheck = await this.bonusEngineClient.checkWageringRequirements(userId, tenantId);
+
+      if (wageringCheck.hasIncompleteWagering) {
+        this.logger.warn(
+          `Withdrawal rejected for user ${userId}: incomplete wagering. ` +
+          `Remaining: ${wageringCheck.totalRemaining}`,
+        );
+
+        // Release reserved funds
+        await this.walletsService.releaseFunds(walletId!, dto.amount);
+
+        // Update transaction status to REJECTED
+        await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+
+        // Build rejection message with bonus details
+        const bonusDetails = wageringCheck.activeBonuses
+          .map(b => `${b.bonusName}: ${b.remaining.toFixed(2)} remaining (${b.percentage.toFixed(1)}% complete)`)
+          .join('; ');
+
+        throw new BadRequestException({
+          message: 'Withdrawal rejected: incomplete wagering requirements',
+          code: 'WAGERING_INCOMPLETE',
+          details: {
+            totalRemaining: wageringCheck.totalRemaining,
+            activeBonuses: wageringCheck.activeBonuses,
+          },
+          reason: `Complete wagering requirements before withdrawing. ${bonusDetails}`,
+        });
+      }
+    } catch (error) {
+      // If it's our own BadRequestException, rethrow it
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      // For other errors (bonus-engine unavailable), log but proceed (fail open)
+      this.logger.warn(`Wagering check failed, proceeding with withdrawal: ${error.message}`);
+    }
+
+    // 10. Process the transaction (only if wagering check passed)
     try {
       const processed = await this.transactionService.processTransaction(
         transaction.id,
