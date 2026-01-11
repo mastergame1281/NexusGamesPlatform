@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -42,7 +42,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     WalletsModule,
-    KafkaModule,
+    forwardRef(() => KafkaModule),
   ],
   controllers: [
     ApprovalQueueController,

@@ -172,6 +172,15 @@ export class ApprovalQueueService {
   }
 
   /**
+   * Find approval by transaction ID
+   */
+  async findByTransactionId(transactionId: string): Promise<WithdrawalApproval | null> {
+    return this.approvalRepo.findOne({
+      where: { transactionId },
+    });
+  }
+
+  /**
    * Escalate a withdrawal
    */
   async escalateWithdrawal(dto: EscalateWithdrawalDto): Promise<WithdrawalApproval> {

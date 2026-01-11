@@ -102,7 +102,8 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
    * Check single transaction status
    */
   private async checkTransactionStatus(transaction: Transaction): Promise<void> {
-    const requestId = transaction.externalTransactionId || transaction.metadata?.requestId;
+    // Use externalTransactionId first, then fall back to metadata.actionData.requestId (set during initiation)
+    const requestId = transaction.externalTransactionId || transaction.metadata?.actionData?.requestId;
 
     if (!requestId) {
       this.logger.warn(`Transaction ${transaction.id} has no request_id for status check`);
@@ -221,15 +222,18 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     }
 
     try {
-      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+      // Credit wallet with FULL amount (operator absorbs fee)
+      // Fee is still recorded in transaction for partner-matrix affiliate commission calculation
+      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.amount), {
         transactionId: transaction.id,
         source: 'DEPOSIT',
         providerCode: 'pay2local',
         externalTransactionId: transaction.externalTransactionId,
         description: `Deposit via ${transaction.paymentMethod}`,
+        fee: parseFloat(transaction.fee),
       });
 
-      this.logger.log(`Credited wallet for transaction ${transaction.id}`);
+      this.logger.log(`Credited wallet for transaction ${transaction.id} (fee ${transaction.fee} absorbed by operator)`);
     } catch (error) {
       this.logger.error(`Failed to credit wallet for ${transaction.id}: ${error.message}`);
     }

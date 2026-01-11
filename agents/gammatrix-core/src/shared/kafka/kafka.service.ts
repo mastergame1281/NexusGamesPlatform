@@ -47,14 +47,14 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   private readonly enableConsumer: boolean;
 
   constructor(private config: ConfigService) {
-    this.enabled = this.config.get('KAFKA_ENABLED', 'false') === 'true';
+    this.enabled = this.config.get('KAFKA_ENABLED', 'true') === 'true';
     // Consumer is disabled by default for gammatrix-core (it's primarily a producer)
     this.enableConsumer = this.config.get('KAFKA_CONSUMER_ENABLED', 'false') === 'true';
   }
 
   async onModuleInit() {
     if (!this.enabled) {
-      this.logger.warn('Kafka is disabled (KAFKA_ENABLED=false)');
+      this.logger.warn('Kafka is disabled (KAFKA_ENABLED=false). Set KAFKA_ENABLED=true to enable.');
       return;
     }
 

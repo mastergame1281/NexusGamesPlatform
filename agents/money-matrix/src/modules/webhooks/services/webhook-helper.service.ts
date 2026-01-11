@@ -69,16 +69,19 @@ export class WebhookHelperService {
       walletId = wallet.id;
     }
 
-    await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+    // Credit wallet with FULL amount (operator absorbs fee)
+    // Fee is still recorded in transaction for partner-matrix affiliate commission calculation
+    await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.amount), {
       transactionId: transaction.id,
       source: 'DEPOSIT',
       providerCode: transaction.provider?.code || 'unknown',
       externalTransactionId: transaction.externalTransactionId,
       description: `Deposit via ${transaction.paymentMethod}`,
+      fee: parseFloat(transaction.fee),
     });
 
     this.logger.log(
-      `Credited wallet for transaction ${transaction.id}, amount: ${transaction.netAmount}`,
+      `Credited wallet for transaction ${transaction.id}, amount: ${transaction.amount} (fee ${transaction.fee} absorbed by operator)`,
     );
   }
 

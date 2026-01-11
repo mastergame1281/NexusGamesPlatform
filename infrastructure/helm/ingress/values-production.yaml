@@ -108,6 +108,9 @@ webhooks:
       # Pay2Local Production IPs
       - "13.203.62.247/32"
       - "139.59.37.176/32"
+      - "198.177.124.165/32"
+      - "45.120.98.33/32"
+      - "20.244.10.217/32"
 
   annotations:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
