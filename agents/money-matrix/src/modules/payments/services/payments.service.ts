@@ -280,13 +280,12 @@ export class PaymentsService {
           .join('; ');
 
         throw new BadRequestException({
-          message: 'Withdrawal rejected: incomplete wagering requirements',
+          message: `Complete wagering requirements before withdrawing. ${bonusDetails}`,
           code: 'WAGERING_INCOMPLETE',
           details: {
             totalRemaining: wageringCheck.totalRemaining,
             activeBonuses: wageringCheck.activeBonuses,
           },
-          reason: `Complete wagering requirements before withdrawing. ${bonusDetails}`,
         });
       }
     } catch (error) {
