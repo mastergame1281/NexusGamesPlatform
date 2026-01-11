@@ -4,6 +4,7 @@ import {
   Logger,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
@@ -293,8 +294,19 @@ export class PaymentsService {
       if (error instanceof BadRequestException) {
         throw error;
       }
-      // For other errors (bonus-engine unavailable), log but proceed (fail open)
-      this.logger.warn(`Wagering check failed, proceeding with withdrawal: ${error.message}`);
+
+      // FAIL-CLOSED: Block withdrawal on ANY API error
+      this.logger.error(`Wagering check failed, blocking withdrawal: ${error.message}`);
+
+      // Release reserved funds since we can't proceed
+      await this.walletsService.releaseFunds(walletId!, dto.amount);
+
+      // Update transaction status
+      await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+
+      throw new ServiceUnavailableException(
+        'Unable to verify wagering requirements. Please try again later.',
+      );
     }
 
     // 10. Process the transaction (only if wagering check passed)
