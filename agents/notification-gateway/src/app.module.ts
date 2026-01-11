@@ -13,6 +13,8 @@ import { RGMessagingModule } from './responsible-gaming/rg-messaging.module';
 import { KafkaModule } from './kafka/kafka.module';
 import { AuditModule } from './audit/audit.module';
 import { HealthModule } from './health/health.module';
+import { KnockModule } from './knock/knock.module';
+import { VerificationModule } from './verification/verification.module';
 
 @Module({
   imports: [
@@ -46,6 +48,10 @@ import { HealthModule } from './health/health.module';
         poolSize: 20,
       }),
     }),
+
+    // Core infrastructure
+    KnockModule, // Notification delivery via Knock
+    VerificationModule, // OTP verification via Twilio Verify
 
     // Feature modules
     NotificationsModule,

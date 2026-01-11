@@ -1,0 +1,156 @@
+# Default values for Schema Registry
+replicaCount: 2
+
+image:
+  repository: confluentinc/cp-schema-registry
+  tag: "7.5.3"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Kafka configuration
+kafka:
+  bootstrapServers: "kafka.messaging.svc.cluster.local:9092"
+  # For MSK/Confluent Cloud:
+  # bootstrapServers: "pkc-xxxxx.region.aws.confluent.cloud:9092"
+  securityProtocol: "PLAINTEXT"
+  # For SASL:
+  # securityProtocol: "SASL_SSL"
+  # saslMechanism: "PLAIN"
+
+# Schema Registry configuration
+schemaRegistry:
+  # Topic for storing schemas
+  topic: "_schemas"
+  topicReplicationFactor: 3
+  # Compatibility level: NONE, BACKWARD, BACKWARD_TRANSITIVE, FORWARD, FORWARD_TRANSITIVE, FULL, FULL_TRANSITIVE
+  compatibilityLevel: "BACKWARD"
+  # Leader eligibility
+  masterEligibility: true
+  # Heap settings
+  heapOpts: "-Xms512m -Xmx1g"
+
+# Authentication (optional)
+authentication:
+  enabled: false
+  # Basic auth credentials
+  credentials:
+    admin: ""
+    developer: ""
+    readonly: ""
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 8081
+  annotations: {}
+
+# Ingress configuration (for internal access)
+ingress:
+  enabled: false
+  className: "nginx-internal"
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  hosts:
+    - host: schema-registry.internal.nexusgames.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Resources
+resources:
+  requests:
+    cpu: "250m"
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 2Gi
+
+# Autoscaling
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Service account
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+    # azure.workload.identity/client-id: ""
+
+# Pod security
+podSecurityContext:
+  fsGroup: 1000
+  runAsUser: 1000
+  runAsNonRoot: true
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  runAsNonRoot: true
+  runAsUser: 1000
+
+# Node selector
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Affinity
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: schema-registry
+          topologyKey: kubernetes.io/hostname
+
+# Probes
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# Prometheus metrics
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: false
+    namespace: monitoring
+    interval: 30s
+
+# Extra environment variables
+extraEnv: []
+#  - name: SCHEMA_REGISTRY_DEBUG
+#    value: "true"
+
+# Extra volumes
+extraVolumes: []
+
+# Extra volume mounts
+extraVolumeMounts: []

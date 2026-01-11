@@ -1,0 +1,82 @@
+# infrastructure/argocd/applicationsets/platform-services.yaml
+# ApplicationSet for Platform Services (PostHog, RudderStack, Schema Registry)
+# These are self-hosted services for analytics and event routing
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-services
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          # Internal NGINX Ingress Controller
+          - name: nginx-ingress-internal
+            namespace: ingress-internal
+            syncWave: "1"
+            chartRepo: https://kubernetes.github.io/ingress-nginx
+            chart: ingress-nginx
+            chartVersion: "4.9.0"
+            valuesFile: ""
+
+          # Platform Services Secrets (External Secrets)
+          - name: platform-services-secrets
+            namespace: platform-services
+            syncWave: "5"
+            chartRepo: ""  # Local chart
+            chart: ""
+            chartVersion: ""
+            valuesFile: ""
+
+          # Schema Registry
+          - name: schema-registry
+            namespace: platform-services
+            syncWave: "9"
+            chartRepo: ""  # Local chart
+            chart: ""
+            chartVersion: ""
+            valuesFile: values-production.yaml
+
+          # PostHog - Product Analytics
+          - name: posthog
+            namespace: platform-services
+            syncWave: "10"
+            chartRepo: https://posthog.github.io/charts-clickhouse
+            chart: posthog
+            chartVersion: "30.0.0"
+            valuesFile: ""
+
+          # RudderStack - Customer Data Platform
+          - name: rudderstack
+            namespace: platform-services
+            syncWave: "11"
+            chartRepo: https://rudderlabs.github.io/rudderstack-helm
+            chart: rudderstack
+            chartVersion: "2.3.0"
+            valuesFile: ""
+
+  template:
+    metadata:
+      name: '{{name}}'
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{syncWave}}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: prod
+        path: infrastructure/argocd/environments/prod
+        # Note: This ApplicationSet references individual Application YAMLs
+        # Each service has its own Application YAML with full configuration
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

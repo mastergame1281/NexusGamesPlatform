@@ -10,14 +10,16 @@ import (
 
 // Config holds all configuration for the data-hub service
 type Config struct {
-	Server    ServerConfig    `mapstructure:"server"`
-	Kafka     KafkaConfig     `mapstructure:"kafka"`
-	Redis     RedisConfig     `mapstructure:"redis"`
-	Timescale TimescaleConfig `mapstructure:"timescale"`
-	DataLake  DataLakeConfig  `mapstructure:"datalake"`
-	GDPR      GDPRConfig      `mapstructure:"gdpr"`
-	Metrics   MetricsConfig   `mapstructure:"metrics"`
-	Logging   LoggingConfig   `mapstructure:"logging"`
+	Server         ServerConfig         `mapstructure:"server"`
+	Kafka          KafkaConfig          `mapstructure:"kafka"`
+	Redis          RedisConfig          `mapstructure:"redis"`
+	Timescale      TimescaleConfig      `mapstructure:"timescale"`
+	DataLake       DataLakeConfig       `mapstructure:"datalake"`
+	GDPR           GDPRConfig           `mapstructure:"gdpr"`
+	Metrics        MetricsConfig        `mapstructure:"metrics"`
+	Logging        LoggingConfig        `mapstructure:"logging"`
+	RudderStack    RudderStackConfig    `mapstructure:"rudderstack"`
+	SchemaRegistry SchemaRegistryConfig `mapstructure:"schema_registry"`
 }
 
 // ServerConfig holds HTTP server settings
@@ -103,6 +105,28 @@ type LoggingConfig struct {
 	Level      string `mapstructure:"level"`
 	Format     string `mapstructure:"format"`
 	OutputPath string `mapstructure:"output_path"`
+}
+
+// RudderStackConfig holds RudderStack CDP configuration
+type RudderStackConfig struct {
+	Enabled       bool          `mapstructure:"enabled"`
+	DataPlaneURL  string        `mapstructure:"data_plane_url"`
+	WriteKey      string        `mapstructure:"write_key"`
+	BatchSize     int           `mapstructure:"batch_size"`
+	FlushInterval time.Duration `mapstructure:"flush_interval"`
+	MaxRetries    int           `mapstructure:"max_retries"`
+	Timeout       time.Duration `mapstructure:"timeout"`
+	BufferSize    int           `mapstructure:"buffer_size"`
+}
+
+// SchemaRegistryConfig holds Confluent Schema Registry configuration
+type SchemaRegistryConfig struct {
+	Enabled  bool          `mapstructure:"enabled"`
+	URL      string        `mapstructure:"url"`
+	Username string        `mapstructure:"username"`
+	Password string        `mapstructure:"password"`
+	Timeout  time.Duration `mapstructure:"timeout"`
+	CacheTTL time.Duration `mapstructure:"cache_ttl"`
 }
 
 // Load reads configuration from file and environment variables
@@ -208,6 +232,24 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("logging.level", "info")
 	v.SetDefault("logging.format", "json")
 	v.SetDefault("logging.output_path", "stdout")
+
+	// RudderStack defaults (disabled by default)
+	v.SetDefault("rudderstack.enabled", false)
+	v.SetDefault("rudderstack.data_plane_url", "https://hosted.rudderlabs.com")
+	v.SetDefault("rudderstack.write_key", "")
+	v.SetDefault("rudderstack.batch_size", 100)
+	v.SetDefault("rudderstack.flush_interval", 5*time.Second)
+	v.SetDefault("rudderstack.max_retries", 3)
+	v.SetDefault("rudderstack.timeout", 10*time.Second)
+	v.SetDefault("rudderstack.buffer_size", 10000)
+
+	// Schema Registry defaults (disabled by default)
+	v.SetDefault("schema_registry.enabled", false)
+	v.SetDefault("schema_registry.url", "http://localhost:8081")
+	v.SetDefault("schema_registry.username", "")
+	v.SetDefault("schema_registry.password", "")
+	v.SetDefault("schema_registry.timeout", 10*time.Second)
+	v.SetDefault("schema_registry.cache_ttl", 5*time.Minute)
 }
 
 // Validate checks the configuration for required fields and valid values

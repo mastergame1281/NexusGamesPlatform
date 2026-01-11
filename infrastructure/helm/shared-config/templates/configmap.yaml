@@ -9,3 +9,12 @@ data:
   ENVIRONMENT: {{ .Values.environment | quote }}
   # Payment provider webhook IP whitelists (CIDR notation supported)
   PAY2LOCAL_WEBHOOK_IPS: {{ .Values.webhookSecurity.pay2localIps | quote }}
+  # Platform Services URLs (self-hosted in private VNet)
+  POSTHOG_ENABLED: {{ .Values.platformServices.posthogEnabled | quote }}
+  POSTHOG_HOST: {{ .Values.platformServices.posthogHost | quote }}
+  RUDDERSTACK_ENABLED: {{ .Values.platformServices.rudderstackEnabled | quote }}
+  RUDDERSTACK_DATA_PLANE_URL: {{ .Values.platformServices.rudderstackDataPlaneUrl | quote }}
+  SCHEMA_REGISTRY_ENABLED: {{ .Values.platformServices.schemaRegistryEnabled | quote }}
+  SCHEMA_REGISTRY_URL: {{ .Values.platformServices.schemaRegistryUrl | quote }}
+  KNOCK_ENABLED: {{ .Values.platformServices.knockEnabled | quote }}
+  TWILIO_VERIFY_ENABLED: {{ .Values.platformServices.twilioVerifyEnabled | quote }}

@@ -34,4 +34,19 @@ export const validationSchema = Joi.object({
   // Notifications
   MAX_UNREAD_NOTIFICATIONS: Joi.number().default(100),
   NOTIFICATION_RETENTION_DAYS: Joi.number().default(90),
+
+  // Knock - Notification Infrastructure
+  KNOCK_API_KEY: Joi.string().allow('').default(''),
+  KNOCK_SIGNING_KEY: Joi.string().allow('').default(''),
+  KNOCK_FEED_ID: Joi.string().default('in-app-feed'),
+
+  // Twilio Verify - OTP Verification
+  TWILIO_ACCOUNT_SID: Joi.string().allow('').default(''),
+  TWILIO_AUTH_TOKEN: Joi.string().allow('').default(''),
+  TWILIO_VERIFY_SERVICE_SID: Joi.string().allow('').default(''),
+
+  // Verification Settings
+  OTP_EXPIRY_MINUTES: Joi.number().min(1).max(30).default(10),
+  MAX_DAILY_OTP_ATTEMPTS: Joi.number().min(1).max(20).default(5),
+  OTP_COOLDOWN_MINUTES: Joi.number().min(0).max(10).default(1),
 });

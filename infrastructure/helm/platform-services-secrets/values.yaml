@@ -1,0 +1,13 @@
+# Platform Services Secrets Configuration
+# Uses External Secrets Operator to sync from Azure Key Vault
+
+# Azure Key Vault configuration
+azureKeyVault:
+  name: nexusgames-prod-kv
+  tenantId: ""  # Azure Tenant ID
+
+# Refresh interval for secrets
+refreshInterval: 1h
+
+# Namespace for secrets
+namespace: platform-services

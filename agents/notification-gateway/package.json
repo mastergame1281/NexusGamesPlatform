@@ -16,6 +16,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
+    "@knocklabs/node": "^0.6.0",
     "@nestjs/common": "^10.3.0",
     "@nestjs/config": "^3.1.1",
     "@nestjs/core": "^10.3.0",
@@ -36,6 +37,7 @@
     "reflect-metadata": "^0.1.14",
     "rxjs": "^7.8.1",
     "socket.io": "^4.6.0",
+    "twilio": "^5.0.0",
     "typeorm": "^0.3.19",
     "uuid": "^9.0.0"
   },

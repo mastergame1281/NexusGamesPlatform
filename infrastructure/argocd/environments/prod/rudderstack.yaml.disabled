@@ -1,0 +1,146 @@
+# ArgoCD Application for RudderStack - Self-hosted Customer Data Platform
+# Routes events to PostHog, data warehouses, and other destinations
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rudderstack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://rudderlabs.github.io/rudderstack-helm
+    chart: rudderstack
+    targetRevision: "2.3.0"  # Check for latest: helm search repo rudderstack/rudderstack
+    helm:
+      releaseName: rudderstack
+      values: |
+        # Backend (main processing service)
+        backend:
+          replicaCount: 2
+          image:
+            repository: rudderlabs/rudder-server
+            tag: v1.26.0
+            pullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          extraEnvVars:
+            - name: DEPLOYMENT_TYPE
+              value: kubernetes
+            - name: RECOVERY_ENABLED
+              value: "true"
+            - name: ROUTER_THROTTLER
+              value: "true"
+          persistence:
+            enabled: true
+            storageClass: managed-premium
+            size: 50Gi
+          autoscaling:
+            enabled: true
+            minReplicas: 2
+            maxReplicas: 10
+            targetCPUUtilizationPercentage: 70
+
+        # Transformer
+        transformer:
+          replicaCount: 2
+          image:
+            repository: rudderlabs/rudder-transformer
+            tag: v1.60.0
+            pullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          autoscaling:
+            enabled: true
+            minReplicas: 2
+            maxReplicas: 8
+            targetCPUUtilizationPercentage: 70
+
+        # PostgreSQL
+        postgresql:
+          enabled: true
+          architecture: replication
+          primary:
+            persistence:
+              enabled: true
+              storageClass: managed-premium
+              size: 20Gi
+          auth:
+            existingSecret: rudderstack-postgresql-secret
+            secretKeys:
+              adminPasswordKey: postgres-password
+              userPasswordKey: password
+            database: rudderstack
+            username: rudderstack
+
+        # Ingress - internal only
+        ingress:
+          enabled: true
+          className: nginx-internal
+          annotations:
+            kubernetes.io/ingress.class: nginx-internal
+            nginx.ingress.kubernetes.io/ssl-redirect: "false"
+            service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+            nginx.ingress.kubernetes.io/proxy-body-size: 100m
+          hosts:
+            - host: rudderstack.internal.nexusgames.local
+              paths:
+                - path: /
+                  pathType: Prefix
+
+        # Service account
+        serviceAccount:
+          create: true
+          name: rudderstack
+
+        # Pod security
+        podSecurityContext:
+          fsGroup: 1000
+          runAsUser: 1000
+          runAsNonRoot: true
+
+        # Workspace token
+        workspaceToken:
+          existingSecret: rudderstack-workspace-secret
+          existingSecretKey: token
+
+        # Health checks
+        livenessProbe:
+          enabled: true
+          initialDelaySeconds: 30
+          periodSeconds: 10
+
+        readinessProbe:
+          enabled: true
+          initialDelaySeconds: 10
+          periodSeconds: 10
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform-services
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
