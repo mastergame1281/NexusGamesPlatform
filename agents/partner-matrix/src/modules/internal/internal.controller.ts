@@ -15,10 +15,12 @@ import { ApiTags, ApiOperation, ApiResponse, ApiSecurity } from '@nestjs/swagger
 import { InternalApiKeyGuard } from './guards/internal-api-key.guard';
 import { InternalService } from './internal.service';
 import { CreateAffiliateFromAuthDto } from './dto/create-affiliate.dto';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('Internal API')
 @ApiSecurity('internal-api-key')
 @Controller('internal')
+@Public() // Skip global JWT guard - internal routes use API key auth
 @UseGuards(InternalApiKeyGuard)
 export class InternalController {
   private readonly logger = new Logger(InternalController.name);
