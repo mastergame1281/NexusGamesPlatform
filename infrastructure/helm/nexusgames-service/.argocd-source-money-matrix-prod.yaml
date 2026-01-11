@@ -4,7 +4,7 @@ helm:
     value: nexusgamesprodacr.azurecr.io/money-matrix
     forcestring: true
   - name: image.tag
-    value: 1.1.10
+    value: 1.1.11
     forcestring: true
   - name: ingress.enabled
     value: "false"
