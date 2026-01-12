@@ -1,4 +1,6 @@
-# NexusGames Data Hub Configuration
+# ===========================================
+# NexusGames Data Hub Configuration (Production)
+# ===========================================
 # Copy this file to config.yaml and update values for your environment
 
 server:
@@ -8,27 +10,40 @@ server:
   write_timeout: 30s
   idle_timeout: 60s
 
+# ===========================================
+# Kafka (Event Streaming)
+# ===========================================
 kafka:
   brokers:
-    - localhost:9092
-  consumer_group: datahub-consumer
+    - kafka.messaging.svc.cluster.local:9092
+  consumer_group: datahub-consumer-prod
   topics:
     - nexusgames.events.game
     - nexusgames.events.transaction
     - nexusgames.events.rg
     - nexusgames.events.kyc
     - nexusgames.events.aml
+    - nexusgames.events.player
+    - nexusgames.events.session
   min_bytes: 10000       # 10KB
   max_bytes: 10000000    # 10MB
   max_wait: 1s
-  start_offset: -2       # -2 = Earliest, -1 = Latest
+  start_offset: -1       # -1 = Latest (production)
   retries: 3
+  sasl:
+    enabled: false
+    mechanism: ""
+    username: ""
+    password: ""
 
+# ===========================================
+# Redis (Caching & Deduplication)
+# ===========================================
 redis:
   addresses:
-    - localhost:6379
+    - redis-prod.infrastructure.svc.cluster.local:6379
   password: ""
-  db: 0
+  db: 1
   max_retries: 3
   dial_timeout: 5s
   read_timeout: 3s
@@ -36,71 +51,99 @@ redis:
   pool_size: 100
   ttl: 24h
 
+# ===========================================
+# PostgreSQL/TimescaleDB (Time-series storage)
+# ===========================================
 timescale:
-  host: localhost
+  host: nexusgames-prod-psql.postgres.database.azure.com
   port: 5432
   database: datahub
-  user: datahub
-  password: changeme
-  ssl_mode: prefer
+  user: pgadmin
+  password: ${DB_PASSWORD}
+  ssl_mode: require
   max_conns: 25
   min_conns: 5
   max_conn_lifetime: 1h
   max_conn_idle_time: 30m
 
+# ===========================================
+# Azure Blob Storage (Data Lake)
+# ===========================================
 datalake:
-  endpoint: localhost:9000    # MinIO endpoint
-  access_key: minioadmin
-  secret_key: minioadmin
+  provider: azure                    # azure | minio | s3
+  endpoint: ${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net
+  access_key: ${AZURE_STORAGE_ACCOUNT}
+  secret_key: ${AZURE_STORAGE_KEY}
   bucket: datahub-events
-  region: us-east-1
-  use_ssl: false
+  region: eastasia
+  use_ssl: true
   batch_size: 10000
   flush_interval: 1m
   partition_format: "year=%Y/month=%m/day=%d/hour=%H"
 
+# ===========================================
+# GDPR Compliance
+# ===========================================
 gdpr:
-  salt: your-gdpr-salt-change-in-production
+  salt: ${GDPR_SALT}
   retention_period: 17520h    # 2 years
   audit_retention: 61320h     # 7 years
   anonymize_fields:
     - player_id
     - session_id
     - ip_address
+    - email
+    - phone
   export_rate_limit: 10
   deletion_grace_period: 720h  # 30 days
 
+# ===========================================
+# Inter-service URLs
+# ===========================================
+services:
+  auth_service_url: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000
+  analytics_platform_url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:8000
+  notification_gateway_url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+
+# ===========================================
+# Metrics & Health
+# ===========================================
 metrics:
   enabled: true
   port: 9090
   path: /metrics
 
+health:
+  path: /health
+  liveness_path: /health/live
+  readiness_path: /health/ready
+
+# ===========================================
+# Logging
+# ===========================================
 logging:
-  level: info
+  level: warn
   format: json
   output_path: stdout
 
-# ============================================
+# ===========================================
 # RudderStack - Customer Data Platform (SaaS)
 # https://www.rudderstack.com/
-# FREE tier: 500K events/month - sufficient for <50 users
-# Route events to PostHog, Mixpanel, data warehouses, etc.
-# ============================================
+# FREE tier: 500K events/month
+# ===========================================
 rudderstack:
   enabled: true
-  data_plane_url: https://hosted.rudderlabs.com  # SaaS (FREE tier)
-  write_key: your-write-key  # Get from RudderStack dashboard
+  data_plane_url: https://hosted.rudderlabs.com
+  write_key: ${RUDDERSTACK_WRITE_KEY}
   batch_size: 100
   flush_interval: 5s
   max_retries: 3
   timeout: 10s
   buffer_size: 10000
 
-# ============================================
-# Confluent Schema Registry (Self-hosted - minimal)
-# https://docs.confluent.io/platform/current/schema-registry/
-# Schema validation and evolution for Kafka events
-# ============================================
+# ===========================================
+# Schema Registry (Self-hosted)
+# ===========================================
 schema_registry:
   enabled: true
   url: http://schema-registry.platform-services.svc.cluster.local:8081
@@ -108,3 +151,11 @@ schema_registry:
   password: ""
   timeout: 10s
   cache_ttl: 5m
+
+# ===========================================
+# Rate Limiting
+# ===========================================
+rate_limiting:
+  enabled: true
+  requests_per_second: 1000
+  burst_size: 2000
