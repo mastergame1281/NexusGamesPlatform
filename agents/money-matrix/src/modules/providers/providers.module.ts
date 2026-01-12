@@ -4,6 +4,7 @@ import { HttpModule, HttpService } from '@nestjs/axios';
 import { PaymentProvider } from './entities/provider.entity';
 import { PaymentMethod } from './entities/payment-method.entity';
 import { TenantPaymentProvider } from './entities/tenant-provider.entity';
+import { APayProjectMapping } from './entities/apay-project-mapping.entity';
 import { ProviderService } from './services/provider.service';
 import { PaymentMethodService } from './services/payment-method.service';
 import { TenantProviderService } from './services/tenant-provider.service';
@@ -12,6 +13,7 @@ import { StripeProvider } from './integrations/stripe.provider';
 import { PayPalProvider } from './integrations/paypal.provider';
 import { CryptoProvider } from './integrations/crypto.provider';
 import { Pay2LocalProvider } from './integrations/pay2local.provider';
+import { APayProvider } from './integrations/apay.provider';
 import { ProvidersController, PaymentMethodsController } from './providers.controller';
 import { TenantProviderController } from './controllers/tenant-provider.controller';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
@@ -19,7 +21,7 @@ import { EncryptionService } from '@common/services/encryption.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PaymentProvider, PaymentMethod, TenantPaymentProvider]),
+    TypeOrmModule.forFeature([PaymentProvider, PaymentMethod, TenantPaymentProvider, APayProjectMapping]),
     HttpModule.register({
       timeout: 30000,
       maxRedirects: 5,
@@ -50,9 +52,25 @@ import { EncryptionService } from '@common/services/encryption.service';
       },
       inject: [HttpService, CircuitBreakerService],
     },
+    // APayProvider requires config - use factory with placeholder config
+    // Actual tenant-specific instances are created via PaymentProviderFactory
+    {
+      provide: APayProvider,
+      useFactory: (httpService: HttpService, circuitBreaker: CircuitBreakerService) => {
+        const placeholderConfig = {
+          apiKey: '',
+          projectId: '',
+          baseUrl: process.env.APAY_BASE_URL || 'https://api.a-pay.one',
+          returnUrl: process.env.APAY_RETURN_URL || '',
+          webhookSecret: process.env.APAY_WEBHOOK_SECRET,
+        };
+        return new APayProvider(placeholderConfig, httpService, circuitBreaker);
+      },
+      inject: [HttpService, CircuitBreakerService],
+    },
     CircuitBreakerService,
     EncryptionService,
   ],
-  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider],
+  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider, APayProvider],
 })
 export class ProvidersModule {}

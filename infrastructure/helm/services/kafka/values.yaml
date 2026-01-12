@@ -1,4 +1,4 @@
-# Kafka configuration - Lightweight for staging
+# Kafka configuration - Optimized for 3x Standard_B2ms (20-200 users)
 replicaCount: 1
 
 image:
@@ -8,11 +8,11 @@ image:
 
 resources:
   requests:
-    memory: "1024Mi"
-    cpu: "250m"
+    memory: "1Gi"
+    cpu: "500m"
   limits:
-    memory: "1536Mi"
-    cpu: "1000m"
+    memory: "2Gi"
+    cpu: "2000m"
 
 service:
   type: ClusterIP

@@ -8,15 +8,17 @@ import { StripeWebhookHandler } from './services/handlers/stripe-webhook.handler
 import { PayPalWebhookHandler } from './services/handlers/paypal-webhook.handler';
 import { Pay2LocalWebhookHandler } from './services/handlers/pay2local-webhook.handler';
 import { CryptoWebhookHandler } from './services/handlers/crypto-webhook.handler';
+import { APayWebhookHandler } from './services/handlers/apay-webhook.handler';
 import { WebhookLog } from './entities/webhook-log.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { TenantPaymentProvider } from '../providers/entities/tenant-provider.entity';
+import { APayProjectMapping } from '../providers/entities/apay-project-mapping.entity';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([WebhookLog, Transaction, TenantPaymentProvider]),
+    TypeOrmModule.forFeature([WebhookLog, Transaction, TenantPaymentProvider, APayProjectMapping]),
     TransactionsModule,
   ],
   controllers: [WebhooksController],
@@ -26,6 +28,7 @@ import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
     PayPalWebhookHandler,
     Pay2LocalWebhookHandler,
     CryptoWebhookHandler,
+    APayWebhookHandler,
     WebhookVerifierService,
     WebhookProcessorService,
     WebhookIpGuard,

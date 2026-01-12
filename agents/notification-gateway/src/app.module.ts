@@ -1,0 +1,67 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { TerminusModule } from '@nestjs/terminus';
+
+import configuration from './config/configuration';
+import { validationSchema } from './config/validation.schema';
+
+import { NotificationsModule } from './notifications/notifications.module';
+import { ConsentModule } from './consent/consent.module';
+import { QuietHoursModule } from './quiet-hours/quiet-hours.module';
+import { RGMessagingModule } from './responsible-gaming/rg-messaging.module';
+import { KafkaModule } from './kafka/kafka.module';
+import { AuditModule } from './audit/audit.module';
+import { HealthModule } from './health/health.module';
+import { KnockModule } from './knock/knock.module';
+import { VerificationModule } from './verification/verification.module';
+
+@Module({
+  imports: [
+    // Configuration
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [configuration],
+      validationSchema,
+      validationOptions: {
+        abortEarly: true,
+      },
+    }),
+
+    // Database
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get<string>('database.host'),
+        port: config.get<number>('database.port'),
+        username: config.get<string>('database.username'),
+        password: config.get<string>('database.password'),
+        database: config.get<string>('database.name'),
+        ssl: config.get<boolean>('database.ssl')
+          ? { rejectUnauthorized: false }
+          : false,
+        autoLoadEntities: true,
+        synchronize: config.get<string>('NODE_ENV') !== 'production',
+        logging: config.get<string>('NODE_ENV') === 'development',
+        poolSize: 20,
+      }),
+    }),
+
+    // Core infrastructure
+    KnockModule, // Notification delivery via Knock
+    VerificationModule, // OTP verification via Twilio Verify
+
+    // Feature modules
+    NotificationsModule,
+    ConsentModule,
+    QuietHoursModule,
+    RGMessagingModule,
+    KafkaModule,
+    AuditModule,
+    HealthModule,
+    TerminusModule,
+  ],
+})
+export class AppModule {}

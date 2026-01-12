@@ -2,15 +2,16 @@ kong:
   image:
     tag: "3.4"
 
+  # Resources optimized for 3x Standard_B2ms (20-200 users)
   resources:
     limits:
-      cpu: 500m
-      memory: 512Mi
+      cpu: 1000m
+      memory: 1Gi
     requests:
-      cpu: 250m
+      cpu: 200m
       memory: 256Mi
 
-  replicaCount: 1
+  replicaCount: 2
 
   affinity:
     podAntiAffinity:

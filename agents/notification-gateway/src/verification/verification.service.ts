@@ -1,0 +1,481 @@
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ConflictException,
+  GoneException,
+  TooManyRequestsException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, LessThan, MoreThan } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
+
+import { TwilioVerifyService } from './twilio-verify.service';
+import {
+  VerificationAttempt,
+  VerificationType,
+  VerificationStatus,
+  VerificationPurpose,
+} from './entities/verification-attempt.entity';
+import { VerifiedContact } from './entities/verified-contact.entity';
+import { AuditService } from '../audit/audit.service';
+
+export interface SendOtpRequest {
+  userId?: string;
+  contact: string;
+  type: VerificationType;
+  purpose: VerificationPurpose;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface VerifyOtpRequest {
+  contact: string;
+  code: string;
+  purpose: VerificationPurpose;
+  userId?: string;
+}
+
+export interface VerificationResult {
+  success: boolean;
+  message: string;
+  attemptsRemaining?: number;
+  expiresAt?: Date;
+}
+
+@Injectable()
+export class VerificationService {
+  private readonly logger = new Logger(VerificationService.name);
+  private readonly otpExpiryMinutes: number;
+  private readonly maxDailyAttempts: number;
+  private readonly cooldownMinutes: number;
+
+  constructor(
+    @InjectRepository(VerificationAttempt)
+    private readonly attemptRepo: Repository<VerificationAttempt>,
+    @InjectRepository(VerifiedContact)
+    private readonly verifiedRepo: Repository<VerifiedContact>,
+    private readonly twilio: TwilioVerifyService,
+    private readonly audit: AuditService,
+    private readonly config: ConfigService,
+  ) {
+    this.otpExpiryMinutes = this.config.get<number>('verification.otpExpiryMinutes') || 10;
+    this.maxDailyAttempts = this.config.get<number>('verification.maxDailyAttempts') || 5;
+    this.cooldownMinutes = this.config.get<number>('verification.cooldownMinutes') || 1;
+  }
+
+  /**
+   * Send OTP verification code
+   */
+  async sendOtp(request: SendOtpRequest): Promise<VerificationResult> {
+    const normalizedContact = this.normalizeContact(request.contact, request.type);
+
+    // Check rate limits
+    await this.checkRateLimits(normalizedContact);
+
+    // Cancel any pending verifications for this contact/purpose
+    await this.cancelPendingVerifications(normalizedContact, request.purpose);
+
+    // Send via Twilio
+    const result = await this.twilio.sendVerification(normalizedContact, request.type);
+
+    // Create attempt record
+    const expiresAt = new Date(Date.now() + this.otpExpiryMinutes * 60 * 1000);
+    const attempt = this.attemptRepo.create({
+      userId: request.userId,
+      contact: normalizedContact,
+      type: request.type,
+      purpose: request.purpose,
+      status: VerificationStatus.PENDING,
+      externalId: result.sid,
+      expiresAt,
+      ipAddress: request.ipAddress,
+      userAgent: request.userAgent,
+    });
+
+    await this.attemptRepo.save(attempt);
+
+    // Audit log
+    await this.audit.log({
+      action: 'VERIFICATION_SENT',
+      userId: request.userId,
+      resourceType: 'verification',
+      resourceId: attempt.id,
+      details: {
+        type: request.type,
+        purpose: request.purpose,
+        contact: this.maskContact(normalizedContact),
+      },
+      ipAddress: request.ipAddress,
+    });
+
+    this.logger.log(
+      `OTP sent to ${this.maskContact(normalizedContact)} for ${request.purpose}`,
+    );
+
+    return {
+      success: true,
+      message: `Verification code sent to ${this.maskContact(normalizedContact)}`,
+      expiresAt,
+    };
+  }
+
+  /**
+   * Verify OTP code
+   */
+  async verifyOtp(request: VerifyOtpRequest): Promise<VerificationResult> {
+    const normalizedContact = this.normalizeContact(
+      request.contact,
+      this.detectContactType(request.contact),
+    );
+
+    // Find pending attempt
+    const attempt = await this.attemptRepo.findOne({
+      where: {
+        contact: normalizedContact,
+        purpose: request.purpose,
+        status: VerificationStatus.PENDING,
+        expiresAt: MoreThan(new Date()),
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (!attempt) {
+      throw new GoneException('No pending verification found or code expired');
+    }
+
+    // Check max attempts
+    if (attempt.attemptsCount >= attempt.maxAttempts) {
+      attempt.status = VerificationStatus.MAX_ATTEMPTS;
+      await this.attemptRepo.save(attempt);
+      throw new TooManyRequestsException('Maximum verification attempts reached');
+    }
+
+    // Increment attempt count
+    attempt.attemptsCount += 1;
+    await this.attemptRepo.save(attempt);
+
+    // Verify with Twilio
+    const result = await this.twilio.checkVerification(normalizedContact, request.code);
+
+    if (!result.valid) {
+      const remaining = attempt.maxAttempts - attempt.attemptsCount;
+
+      // Audit failed attempt
+      await this.audit.log({
+        action: 'VERIFICATION_FAILED',
+        userId: request.userId,
+        resourceType: 'verification',
+        resourceId: attempt.id,
+        details: {
+          attemptsRemaining: remaining,
+          status: result.status,
+        },
+      });
+
+      if (result.status === 'max_attempts_reached' || remaining <= 0) {
+        attempt.status = VerificationStatus.MAX_ATTEMPTS;
+        await this.attemptRepo.save(attempt);
+        throw new TooManyRequestsException('Maximum verification attempts reached');
+      }
+
+      if (result.status === 'expired') {
+        attempt.status = VerificationStatus.EXPIRED;
+        await this.attemptRepo.save(attempt);
+        throw new GoneException('Verification code expired');
+      }
+
+      return {
+        success: false,
+        message: 'Invalid verification code',
+        attemptsRemaining: remaining,
+      };
+    }
+
+    // Success! Update attempt and create/update verified contact
+    attempt.status = VerificationStatus.APPROVED;
+    attempt.verifiedAt = new Date();
+    await this.attemptRepo.save(attempt);
+
+    // Save verified contact
+    await this.saveVerifiedContact(
+      request.userId || attempt.userId,
+      normalizedContact,
+      attempt.type,
+    );
+
+    // Audit success
+    await this.audit.log({
+      action: 'VERIFICATION_SUCCESS',
+      userId: request.userId || attempt.userId,
+      resourceType: 'verification',
+      resourceId: attempt.id,
+      details: {
+        type: attempt.type,
+        purpose: attempt.purpose,
+      },
+    });
+
+    this.logger.log(
+      `OTP verified for ${this.maskContact(normalizedContact)} (${request.purpose})`,
+    );
+
+    return {
+      success: true,
+      message: 'Verification successful',
+    };
+  }
+
+  /**
+   * Cancel a pending verification
+   */
+  async cancelVerification(
+    contact: string,
+    purpose: VerificationPurpose,
+  ): Promise<void> {
+    const normalizedContact = this.normalizeContact(
+      contact,
+      this.detectContactType(contact),
+    );
+
+    await this.cancelPendingVerifications(normalizedContact, purpose);
+  }
+
+  /**
+   * Check if a contact is verified for a user
+   */
+  async isContactVerified(userId: string, contact: string): Promise<boolean> {
+    const normalizedContact = this.normalizeContact(
+      contact,
+      this.detectContactType(contact),
+    );
+
+    const verified = await this.verifiedRepo.findOne({
+      where: { userId, contact: normalizedContact },
+    });
+
+    return !!verified;
+  }
+
+  /**
+   * Get all verified contacts for a user
+   */
+  async getVerifiedContacts(userId: string): Promise<VerifiedContact[]> {
+    return this.verifiedRepo.find({ where: { userId } });
+  }
+
+  /**
+   * Remove a verified contact
+   */
+  async removeVerifiedContact(
+    userId: string,
+    contact: string,
+  ): Promise<boolean> {
+    const normalizedContact = this.normalizeContact(
+      contact,
+      this.detectContactType(contact),
+    );
+
+    const result = await this.verifiedRepo.delete({
+      userId,
+      contact: normalizedContact,
+    });
+
+    if ((result.affected ?? 0) > 0) {
+      await this.audit.log({
+        action: 'VERIFIED_CONTACT_REMOVED',
+        userId,
+        resourceType: 'verified_contact',
+        details: { contact: this.maskContact(normalizedContact) },
+      });
+    }
+
+    return (result.affected ?? 0) > 0;
+  }
+
+  /**
+   * Set a contact as primary
+   */
+  async setPrimaryContact(
+    userId: string,
+    contact: string,
+    type: VerificationType,
+  ): Promise<void> {
+    const normalizedContact = this.normalizeContact(contact, type);
+
+    // Unset current primary
+    await this.verifiedRepo.update(
+      { userId, type, isPrimary: true },
+      { isPrimary: false },
+    );
+
+    // Set new primary
+    await this.verifiedRepo.update(
+      { userId, contact: normalizedContact },
+      { isPrimary: true },
+    );
+  }
+
+  /**
+   * Resend OTP for pending verification
+   */
+  async resendOtp(
+    contact: string,
+    purpose: VerificationPurpose,
+    ipAddress?: string,
+  ): Promise<VerificationResult> {
+    const normalizedContact = this.normalizeContact(
+      contact,
+      this.detectContactType(contact),
+    );
+
+    // Find the most recent attempt
+    const attempt = await this.attemptRepo.findOne({
+      where: {
+        contact: normalizedContact,
+        purpose,
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (!attempt) {
+      throw new BadRequestException('No verification found to resend');
+    }
+
+    // Check cooldown
+    const timeSinceLastSend = Date.now() - attempt.createdAt.getTime();
+    const cooldownMs = this.cooldownMinutes * 60 * 1000;
+
+    if (timeSinceLastSend < cooldownMs) {
+      const waitSeconds = Math.ceil((cooldownMs - timeSinceLastSend) / 1000);
+      throw new TooManyRequestsException(
+        `Please wait ${waitSeconds} seconds before requesting a new code`,
+      );
+    }
+
+    // Send new OTP
+    return this.sendOtp({
+      userId: attempt.userId,
+      contact: normalizedContact,
+      type: attempt.type,
+      purpose,
+      ipAddress,
+    });
+  }
+
+  // ============ Private Methods ============
+
+  private async checkRateLimits(contact: string): Promise<void> {
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const dailyCount = await this.attemptRepo.count({
+      where: {
+        contact,
+        createdAt: MoreThan(oneDayAgo),
+      },
+    });
+
+    if (dailyCount >= this.maxDailyAttempts) {
+      throw new TooManyRequestsException(
+        'Daily verification limit reached. Please try again tomorrow.',
+      );
+    }
+
+    // Check cooldown from last send
+    const lastAttempt = await this.attemptRepo.findOne({
+      where: { contact },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (lastAttempt) {
+      const timeSinceLastSend = Date.now() - lastAttempt.createdAt.getTime();
+      const cooldownMs = this.cooldownMinutes * 60 * 1000;
+
+      if (timeSinceLastSend < cooldownMs) {
+        const waitSeconds = Math.ceil((cooldownMs - timeSinceLastSend) / 1000);
+        throw new TooManyRequestsException(
+          `Please wait ${waitSeconds} seconds before requesting a new code`,
+        );
+      }
+    }
+  }
+
+  private async cancelPendingVerifications(
+    contact: string,
+    purpose: VerificationPurpose,
+  ): Promise<void> {
+    const pending = await this.attemptRepo.find({
+      where: {
+        contact,
+        purpose,
+        status: VerificationStatus.PENDING,
+      },
+    });
+
+    for (const attempt of pending) {
+      attempt.status = VerificationStatus.CANCELLED;
+      await this.attemptRepo.save(attempt);
+      await this.twilio.cancelVerification(attempt.externalId);
+    }
+  }
+
+  private async saveVerifiedContact(
+    userId: string | undefined,
+    contact: string,
+    type: VerificationType,
+  ): Promise<void> {
+    if (!userId) return;
+
+    let verified = await this.verifiedRepo.findOne({
+      where: { userId, contact },
+    });
+
+    if (verified) {
+      verified.lastVerifiedAt = new Date();
+      verified.verificationCount += 1;
+    } else {
+      // Check if this is the first contact of this type
+      const existingCount = await this.verifiedRepo.count({
+        where: { userId, type },
+      });
+
+      verified = this.verifiedRepo.create({
+        userId,
+        contact,
+        type,
+        isPrimary: existingCount === 0, // First one is primary
+        verifiedAt: new Date(),
+        lastVerifiedAt: new Date(),
+      });
+    }
+
+    await this.verifiedRepo.save(verified);
+  }
+
+  private normalizeContact(contact: string, type: VerificationType): string {
+    if (type === VerificationType.EMAIL) {
+      return contact.toLowerCase().trim();
+    }
+    // Phone number - remove spaces and ensure + prefix
+    let phone = contact.replace(/\s+/g, '').trim();
+    if (!phone.startsWith('+')) {
+      phone = '+' + phone;
+    }
+    return phone;
+  }
+
+  private detectContactType(contact: string): VerificationType {
+    if (contact.includes('@')) {
+      return VerificationType.EMAIL;
+    }
+    return VerificationType.SMS;
+  }
+
+  private maskContact(contact: string): string {
+    if (contact.includes('@')) {
+      const [local, domain] = contact.split('@');
+      return `${local.slice(0, 2)}***@${domain}`;
+    }
+    return `${contact.slice(0, 4)}****${contact.slice(-2)}`;
+  }
+}
