@@ -1,8 +1,8 @@
 # Kong API Gateway Routes - NexusGames Platform
 
-**Environment:** Staging AKS
-**Kong Admin:** `kong-gateway-staging-kong-admin:8001`
-**Kong Proxy:** `https://api.staging.nexusgames.xyz`
+**Environments:**
+- **Staging:** `https://api.staging.nexusgames.xyz` (Kong Admin: `kong-gateway-kong-admin:8001`)
+- **Production:** `https://api.prod.nexusgames.xyz` (Kong Admin: `kong-gateway-kong-admin:8001`)
 
 ---
 
@@ -20,6 +20,7 @@
 | aggregator-integration | aggregator-integration-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 | analytics-platform | analytics-platform-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 | compliance-engine | compliance-engine-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
+| notification-gateway | notification-gateway-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 
 ---
 
@@ -78,7 +79,6 @@
 | player-loyalty | `/bonus/loyalty/(.*)` | GET, POST | Loyalty program |
 | player-gamification | `/bonus/gamification/.*` | GET, POST | Gamification |
 | player-wagering | `/bonus/wagering/(.*)` | GET | Player wagering status |
-| player-notifications | `/notifications/(.*)` | GET, PATCH, DELETE | Notifications |
 | admin-api-bonus-templates | `/api/v1/admin/bonus-templates(/.*)?` | GET, POST, PUT, DELETE | Admin bonus templates |
 | admin-api-campaigns | `/api/v1/admin/campaigns(/.*)?` | GET, POST, PUT, DELETE | Admin campaigns |
 | admin-api-bonuses | `/api/v1/admin/bonuses(/.*)?` | GET, POST, PUT, DELETE | Admin bonuses |
@@ -148,6 +148,12 @@
 |------------|------|---------|-------------|
 | admin-compliance-api | `/compliance/.*` | GET, POST, PUT | Compliance |
 | admin-compliance-kyc | `/gammatrix/api/v1/compliance/.*` | GET, POST, PUT | KYC |
+
+### 11. Notification Gateway
+
+| Route Name | Path | Methods | Description |
+|------------|------|---------|-------------|
+| player-notifications | `/notifications/(.*)` | GET, PATCH, DELETE | Player notifications |
 
 ---
 
@@ -1632,8 +1638,11 @@ All API endpoints return consistent error responses following this structure:
 ## Quick Reference
 
 ```bash
-# Port forward to Kong Admin
-kubectl port-forward svc/kong-gateway-staging-kong-admin 8001:8001 -n applications
+# Port forward to Kong Admin (Staging)
+kubectl port-forward svc/kong-gateway-kong-admin 8001:8001 -n applications --context nexusgames-staging-aks
+
+# Port forward to Kong Admin (Production)
+kubectl port-forward svc/kong-gateway-kong-admin 8001:8001 -n applications --context nexusgames-prod-aks
 
 # List routes
 curl http://localhost:8001/routes
