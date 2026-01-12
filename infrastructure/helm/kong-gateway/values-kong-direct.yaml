@@ -1139,21 +1139,22 @@ dblessConfig:
       - name: cors
         config:
           origins:
-            - "https://affiliate.staging.mmmbet.xyz"
-            - "https://staging.mmmbet.xyz"
-            - "https://mmmbet.admin.staging.nexusgames.xyz"
+            # Wildcard backoffice support (regex with ~ prefix)
+            - "~https://([a-z0-9-]+\\.)?backoffice\\.nexusgames\\.xyz$"
+            # Production player portals
             - "https://goldplay.net"
             - "https://www.goldplay.net"
             - "https://affiliate.goldplay.net"
-            - "https://goldplay.backoffice.nexusgames.xyz"
             - "https://jb007.live"
             - "https://www.jb007.live"
             - "https://affiliate.jb007.live"
-            - "https://jb007.backoffice.nexusgames.xyz"
-            - "https://playerportal.salmontree-ad80c31d.westus2.azurecontainerapps.io"
-            - "https://playerportal-jb007.salmontree-ad80c31d.westus2.azurecontainerapps.io"
-            - "https://playerportal-goldplay.delightfulmoss-c5e9f6e1.centralindia.azurecontainerapps.io"
-            - "https://playerportal-jb007-prod.delightfulmoss-c5e9f6e1.centralindia.azurecontainerapps.io"
+            # Azure Container Apps (staging/prod portals)
+            - "~https://playerportal[a-z0-9-]*\\.[a-z0-9-]+\\.azurecontainerapps\\.io$"
+            # Staging
+            - "https://affiliate.staging.mmmbet.xyz"
+            - "https://staging.mmmbet.xyz"
+            - "https://mmmbet.admin.staging.nexusgames.xyz"
+            # Local development
             - "http://localhost:5173"
             - "http://localhost:3000"
             - "http://localhost:8080"
