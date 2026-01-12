@@ -22,10 +22,12 @@ spec:
         controller:
           replicaCount: 2
 
-          # Use LoadBalancer for Azure AKS
+          # Use LoadBalancer for Azure AKS with Static IP
           service:
             type: LoadBalancer
+            loadBalancerIP: "74.225.214.98"
             annotations:
+              service.beta.kubernetes.io/azure-load-balancer-resource-group: "nexusgames-prod-aks-nodes-rg"
               service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: /healthz
 
           # Resource limits
