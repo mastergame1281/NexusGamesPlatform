@@ -1,16 +1,20 @@
+# Notification Gateway Service Dockerfile
+# Build context: repository root (.)
+
 # Build stage
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+# Copy package files (paths relative to repo root)
+COPY agents/notification-gateway/package*.json ./
 
 # Install all dependencies (including devDependencies for build)
 RUN npm ci
 
 # Copy source code
-COPY . .
+COPY agents/notification-gateway/src ./src
+COPY agents/notification-gateway/tsconfig*.json ./
 
 # Build the application
 RUN npm run build
@@ -25,7 +29,7 @@ RUN addgroup -g 1000 nodeapp && \
     adduser -u 1000 -G nodeapp -s /bin/sh -D nodeapp
 
 # Copy package files
-COPY --from=builder /app/package*.json ./
+COPY agents/notification-gateway/package*.json ./
 
 # Install production dependencies only
 RUN npm ci --only=production

@@ -1,5 +1,6 @@
 # Analytics Platform Service Dockerfile
 # Multi-stage build for optimized production image
+# Build context: repository root (.)
 
 # Stage 1: Builder
 FROM python:3.12-slim AS builder
@@ -15,15 +16,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install poetry
 RUN pip install --no-cache-dir poetry==1.7.1
 
-# Copy dependency files
-COPY pyproject.toml poetry.lock* ./
+# Copy dependency files (paths relative to repo root)
+COPY agents/analytics-platform/pyproject.toml agents/analytics-platform/poetry.lock* ./
 
 # Configure poetry to not create virtualenv and install dependencies
 RUN poetry config virtualenvs.create false \
     && poetry install --no-dev --no-interaction --no-ansi
 
 # Copy application code
-COPY . .
+COPY agents/analytics-platform/app ./app
+COPY agents/analytics-platform/tests ./tests
 
 # Stage 2: Production
 FROM python:3.12-slim
@@ -38,7 +40,7 @@ COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/pytho
 COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 
 # Copy application code
-COPY --from=builder /app .
+COPY --from=builder /app/app ./app
 
 # Set ownership to non-root user
 RUN chown -R appuser:appgroup /app
