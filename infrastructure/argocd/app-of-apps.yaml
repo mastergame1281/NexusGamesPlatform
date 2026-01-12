@@ -28,7 +28,7 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
-      prune: true
+      prune: false  # CRITICAL: Prevent accidental deletion of child applications
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
