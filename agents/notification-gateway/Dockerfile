@@ -1,40 +1,50 @@
+# Build stage
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files from monorepo path
-COPY agents/notification-gateway/package*.json ./
+# Copy package files
+COPY package*.json ./
 
-# Install dependencies
+# Install all dependencies (including devDependencies for build)
 RUN npm ci
 
 # Copy source code
-COPY agents/notification-gateway/src ./src
-COPY agents/notification-gateway/tsconfig.json ./
+COPY . .
 
-# Build application
+# Build the application
 RUN npm run build
 
-# Production image
+# Production stage
 FROM node:20-alpine
 
 WORKDIR /app
 
+# Create non-root user for security
+RUN addgroup -g 1000 nodeapp && \
+    adduser -u 1000 -G nodeapp -s /bin/sh -D nodeapp
+
 # Copy package files
-COPY agents/notification-gateway/package*.json ./
+COPY --from=builder /app/package*.json ./
 
 # Install production dependencies only
 RUN npm ci --only=production
 
-# Copy built application from builder
+# Copy built application
 COPY --from=builder /app/dist ./dist
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Set ownership
+RUN chown -R nodeapp:nodeapp /app
 
-USER nodejs
+# Switch to non-root user
+USER nodeapp
 
-EXPOSE 3007
+# Expose port
+EXPOSE 8000
 
-CMD ["node", "dist/index.js"]
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8000/api/v1/health/live || exit 1
+
+# Start the application
+CMD ["node", "dist/main.js"]

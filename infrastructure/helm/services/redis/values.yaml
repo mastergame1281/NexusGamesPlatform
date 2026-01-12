@@ -1,4 +1,4 @@
-# Redis configuration - Lightweight for staging
+# Redis configuration - Optimized for 3x Standard_B2ms (20-200 users)
 replicaCount: 1
 
 image:
@@ -8,11 +8,11 @@ image:
 
 resources:
   requests:
-    memory: "64Mi"
-    cpu: "50m"
-  limits:
     memory: "128Mi"
     cpu: "100m"
+  limits:
+    memory: "512Mi"
+    cpu: "500m"
 
 service:
   type: ClusterIP
