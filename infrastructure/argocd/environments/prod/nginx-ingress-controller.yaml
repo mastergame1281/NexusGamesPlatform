@@ -89,7 +89,7 @@ spec:
 
   syncPolicy:
     automated:
-      prune: true
+      prune: false  # CRITICAL: Prevent LB IP changes
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
