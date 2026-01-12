@@ -162,6 +162,31 @@ dblessConfig:
           - DELETE
         strip_path: false
 
+      - name: player-health
+        service: gammatrix-core
+        paths:
+          - /api/v1/health/.*
+        methods:
+          - GET
+        strip_path: false
+
+      - name: player-betting
+        service: gammatrix-core
+        paths:
+          - /api/v1/betting/.*
+        methods:
+          - GET
+        strip_path: false
+
+      - name: player-referrals
+        service: gammatrix-core
+        paths:
+          - /api/v1/referral/.*
+        methods:
+          - GET
+          - POST
+        strip_path: false
+
       - name: admin-transactions
         service: gammatrix-core
         paths:
@@ -297,6 +322,86 @@ dblessConfig:
               replace:
                 uri: /api/v1/bonus
 
+      - name: admin-campaigns
+        service: bonus-engine
+        paths:
+          - /bonus/campaigns(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        regex_priority: 10
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/bonus/campaigns$(uri_captures[1])
+
+      - name: player-notifications
+        service: notification-gateway
+        paths:
+          - /notifications/(.*)
+        methods:
+          - GET
+          - PATCH
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/notifications/$(uri_captures[1])
+
+      - name: admin-api-bonus-templates
+        service: bonus-engine
+        paths:
+          - /api/v1/admin/bonus-templates(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/bonus/templates$(uri_captures[1])
+
+      - name: admin-api-campaigns
+        service: bonus-engine
+        paths:
+          - /api/v1/admin/campaigns(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/bonus/campaigns$(uri_captures[1])
+
+      - name: admin-api-bonuses
+        service: bonus-engine
+        paths:
+          - /api/v1/admin/bonuses(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/bonus$(uri_captures[1])
+
       - name: admin-payment-methods
         service: money-matrix
         paths:
@@ -312,6 +417,80 @@ dblessConfig:
             config:
               replace:
                 uri: /api/v1/payments/methods$(uri_captures[1])
+
+      - name: admin-disputes
+        service: money-matrix
+        paths:
+          - /money/api/v1/disputes(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/disputes$(uri_captures[1])
+
+      - name: admin-provider-health
+        service: money-matrix
+        paths:
+          - /money/api/v1/provider-health(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/provider-health$(uri_captures[1])
+
+      - name: admin-approval-queue
+        service: money-matrix
+        paths:
+          - /money/api/v1/approval-queue(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/approval-queue$(uri_captures[1])
+
+      - name: admin-approval-rules
+        service: money-matrix
+        paths:
+          - /money/api/v1/approval-rules(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/approval-rules$(uri_captures[1])
+
+      - name: admin-money-reports
+        service: money-matrix
+        paths:
+          - /money/reports(/.*)?
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports$(uri_captures[1])
 
       - name: money-h2h-submit
         service: money-matrix
@@ -343,6 +522,257 @@ dblessConfig:
             config:
               replace:
                 uri: /api/v1/analytics$(uri_captures[1])
+
+      # Partner Matrix (Affiliate) Routes
+      - name: affiliate-auth
+        service: partner-matrix
+        paths:
+          - /partner/auth/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/auth/$(uri_captures[1])
+
+      - name: affiliate-dashboard
+        service: partner-matrix
+        paths:
+          - /partner/partners/dashboard/(.*)
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/partners/dashboard/$(uri_captures[1])
+
+      - name: affiliate-campaigns
+        service: partner-matrix
+        paths:
+          - /partner/campaigns/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/campaigns/$(uri_captures[1])
+
+      - name: affiliate-commissions
+        service: partner-matrix
+        paths:
+          - /partner/commissions/(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/commissions/$(uri_captures[1])
+
+      - name: affiliate-payouts
+        service: partner-matrix
+        paths:
+          - /partner/payouts/(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/payouts/$(uri_captures[1])
+
+      - name: affiliate-reports
+        service: partner-matrix
+        paths:
+          - /partner/reports/(.*)
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/reports/$(uri_captures[1])
+
+      - name: affiliate-analytics
+        service: partner-matrix
+        paths:
+          - /partner/analytics/(.*)
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/analytics/$(uri_captures[1])
+
+      - name: affiliate-marketing
+        service: partner-matrix
+        paths:
+          - /partner/marketing/(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/marketing/$(uri_captures[1])
+
+      - name: affiliate-fraud
+        service: partner-matrix
+        paths:
+          - /partner/fraud/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/fraud/$(uri_captures[1])
+
+      - name: affiliate-tenants
+        service: partner-matrix
+        paths:
+          - /partner/tenants/(.*)
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/tenants/$(uri_captures[1])
+
+      - name: affiliate-tiers
+        service: partner-matrix
+        paths:
+          - /partner/api/v1/tiers(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/tiers$(uri_captures[1])
+
+      - name: affiliate-self-service
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/affiliates/$(uri_captures[1])
+
+      - name: affiliate-tracking
+        service: partner-matrix
+        paths:
+          - /partner/tracking/(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/tracking/$(uri_captures[1])
+
+      - name: admin-partners
+        service: partner-matrix
+        paths:
+          - /partners(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/partners$(uri_captures[1])
+
+      - name: admin-commissions
+        service: partner-matrix
+        paths:
+          - /commissions/.*
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/commissions
+
+      - name: admin-reports
+        service: partner-matrix
+        paths:
+          - /reports/.*
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/reports
+
+      - name: admin-partner-fraud
+        service: partner-matrix
+        paths:
+          - /partner/admin/fraud(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/fraud$(uri_captures[1])
 
       - name: admin-money-payments
         service: money-matrix
@@ -493,6 +923,154 @@ dblessConfig:
               replace:
                 uri: /providers$(uri_captures[1])
 
+      - name: casino-categories
+        service: game-catalog
+        paths:
+          - /casino/categories(/.*)?
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /categories$(uri_captures[1])
+
+      - name: casino-recommendations
+        service: game-catalog
+        paths:
+          - /casino/recommendations(/.*)?
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /recommendations$(uri_captures[1])
+
+      # White Label Engine Routes
+      - name: admin-tenants
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/$(uri_captures[1])
+
+      - name: admin-api-tenants
+        service: white-label-engine
+        paths:
+          - /api/v1/admin/tenants(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/tenants$(uri_captures[1])
+
+      - name: admin-tenant-batch
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/tenants/batch/(.*)
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/tenants/batch/$(uri_captures[1])
+
+      - name: admin-tenant-domains
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/tenants/(.*)/domains(.*)
+        methods:
+          - GET
+          - POST
+          - DELETE
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/tenants/$(uri_captures[1])/domains$(uri_captures[2])
+
+      - name: admin-tenant-webhooks-dynamic
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/tenants/(.*)/webhooks(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/tenants/$(uri_captures[1])/webhooks$(uri_captures[2])
+
+      - name: admin-tenant-webhooks-static
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/tenants/webhooks/(.*)
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 10
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/tenants/webhooks/$(uri_captures[1])
+
+      - name: admin-api-keys
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/admin/api-keys(.*)
+        methods:
+          - GET
+          - POST
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/admin/api-keys$(uri_captures[1])
+
+      - name: player-tenant
+        service: white-label-engine
+        paths:
+          - /tenants/(.*)
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/tenants/$(uri_captures[1])
+
       - name: game-launch
         service: aggregator-integration
         paths:
@@ -530,6 +1108,32 @@ dblessConfig:
             config:
               replace:
                 uri: /api/v1/bonus$(uri_captures[1])
+
+      # Compliance Engine Routes
+      - name: admin-compliance-api
+        service: compliance-engine
+        paths:
+          - /compliance/.*
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+
+      - name: admin-compliance-kyc
+        service: compliance-engine
+        paths:
+          - /gammatrix/api/v1/compliance/.*
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/compliance
 
     plugins:
       - name: cors
