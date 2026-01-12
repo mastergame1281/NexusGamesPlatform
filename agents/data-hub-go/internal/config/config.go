@@ -13,7 +13,7 @@ type Config struct {
 	Server         ServerConfig         `mapstructure:"server"`
 	Kafka          KafkaConfig          `mapstructure:"kafka"`
 	Redis          RedisConfig          `mapstructure:"redis"`
-	Timescale      TimescaleConfig      `mapstructure:"timescale"`
+	Postgres      PostgresConfig      `mapstructure:"postgres"`
 	DataLake       DataLakeConfig       `mapstructure:"datalake"`
 	GDPR           GDPRConfig           `mapstructure:"gdpr"`
 	Metrics        MetricsConfig        `mapstructure:"metrics"`
@@ -56,8 +56,8 @@ type RedisConfig struct {
 	TTL          time.Duration `mapstructure:"ttl"`
 }
 
-// TimescaleConfig holds TimescaleDB connection settings
-type TimescaleConfig struct {
+// PostgresConfig holds PostgresDB connection settings
+type PostgresConfig struct {
 	Host            string        `mapstructure:"host"`
 	Port            int           `mapstructure:"port"`
 	Database        string        `mapstructure:"database"`
@@ -192,17 +192,17 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("redis.pool_size", 100)
 	v.SetDefault("redis.ttl", 24*time.Hour)
 
-	// TimescaleDB defaults
-	v.SetDefault("timescale.host", "localhost")
-	v.SetDefault("timescale.port", 5432)
-	v.SetDefault("timescale.database", "datahub")
-	v.SetDefault("timescale.user", "datahub")
-	v.SetDefault("timescale.password", "")
-	v.SetDefault("timescale.ssl_mode", "prefer")
-	v.SetDefault("timescale.max_conns", 25)
-	v.SetDefault("timescale.min_conns", 5)
-	v.SetDefault("timescale.max_conn_lifetime", 1*time.Hour)
-	v.SetDefault("timescale.max_conn_idle_time", 30*time.Minute)
+	// PostgresDB defaults
+	v.SetDefault("postgres.host", "localhost")
+	v.SetDefault("postgres.port", 5432)
+	v.SetDefault("postgres.database", "datahub")
+	v.SetDefault("postgres.user", "datahub")
+	v.SetDefault("postgres.password", "")
+	v.SetDefault("postgres.ssl_mode", "prefer")
+	v.SetDefault("postgres.max_conns", 25)
+	v.SetDefault("postgres.min_conns", 5)
+	v.SetDefault("postgres.max_conn_lifetime", 1*time.Hour)
+	v.SetDefault("postgres.max_conn_idle_time", 30*time.Minute)
 
 	// DataLake defaults
 	v.SetDefault("datalake.endpoint", "localhost:9000")
@@ -277,16 +277,16 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// GetTimescaleDSN returns the PostgreSQL connection string for TimescaleDB
-func (c *Config) GetTimescaleDSN() string {
+// GetPostgresDSN returns the PostgreSQL connection string for PostgresDB
+func (c *Config) GetPostgresDSN() string {
 	return fmt.Sprintf(
 		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s",
-		c.Timescale.Host,
-		c.Timescale.Port,
-		c.Timescale.Database,
-		c.Timescale.User,
-		c.Timescale.Password,
-		c.Timescale.SSLMode,
+		c.Postgres.Host,
+		c.Postgres.Port,
+		c.Postgres.Database,
+		c.Postgres.User,
+		c.Postgres.Password,
+		c.Postgres.SSLMode,
 	)
 }
 

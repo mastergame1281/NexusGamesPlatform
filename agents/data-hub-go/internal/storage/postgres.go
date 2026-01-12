@@ -12,22 +12,26 @@ import (
 	"go.uber.org/zap"
 )
 
-// TimescaleWriter interface for TimescaleDB operations (for mockability)
-type TimescaleWriter interface {
+// PostgresWriter interface for PostgresDB operations (for mockability)
+type PostgresWriter interface {
 	Insert(ctx context.Context, event interface{}) error
 	BatchInsert(ctx context.Context, events []interface{}) error
 	Query(ctx context.Context, query string, args ...interface{}) ([]map[string]interface{}, error)
 	Close() error
 }
 
-// TimescaleDB implements TimescaleWriter for time-series data
-type TimescaleDB struct {
+// TimescaleWriter is an alias for backward compatibility
+// Deprecated: Use PostgresWriter instead
+type TimescaleWriter = PostgresWriter
+
+// PostgresDB implements PostgresWriter for event data storage
+type PostgresDB struct {
 	pool   *pgxpool.Pool
 	logger *zap.Logger
 }
 
-// NewTimescaleDB creates a new TimescaleDB connection pool
-func NewTimescaleDB(cfg *config.TimescaleConfig, logger *zap.Logger) (*TimescaleDB, error) {
+// NewPostgresDB creates a new PostgresDB connection pool
+func NewPostgresDB(cfg *config.PostgresConfig, logger *zap.Logger) (*PostgresDB, error) {
 	dsn := fmt.Sprintf(
 		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s pool_max_conns=%d pool_min_conns=%d pool_max_conn_lifetime=%s pool_max_conn_idle_time=%s",
 		cfg.Host,
@@ -58,7 +62,7 @@ func NewTimescaleDB(cfg *config.TimescaleConfig, logger *zap.Logger) (*Timescale
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	return &TimescaleDB{
+	return &PostgresDB{
 		pool:   pool,
 		logger: logger,
 	}, nil
@@ -78,8 +82,8 @@ type AnonymizedEvent struct {
 	ProcessedAt time.Time              `json:"processed_at"`
 }
 
-// Insert inserts a single event into TimescaleDB
-func (ts *TimescaleDB) Insert(ctx context.Context, event interface{}) error {
+// Insert inserts a single event into PostgresDB
+func (ts *PostgresDB) Insert(ctx context.Context, event interface{}) error {
 	// Convert event to AnonymizedEvent
 	data, err := json.Marshal(event)
 	if err != nil {
@@ -127,7 +131,7 @@ func (ts *TimescaleDB) Insert(ctx context.Context, event interface{}) error {
 }
 
 // BatchInsert inserts multiple events in a batch
-func (ts *TimescaleDB) BatchInsert(ctx context.Context, events []interface{}) error {
+func (ts *PostgresDB) BatchInsert(ctx context.Context, events []interface{}) error {
 	if len(events) == 0 {
 		return nil
 	}
@@ -186,7 +190,7 @@ func (ts *TimescaleDB) BatchInsert(ctx context.Context, events []interface{}) er
 }
 
 // Query executes a query and returns results as a slice of maps
-func (ts *TimescaleDB) Query(ctx context.Context, query string, args ...interface{}) ([]map[string]interface{}, error) {
+func (ts *PostgresDB) Query(ctx context.Context, query string, args ...interface{}) ([]map[string]interface{}, error) {
 	rows, err := ts.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute query: %w", err)
@@ -217,7 +221,7 @@ func (ts *TimescaleDB) Query(ctx context.Context, query string, args ...interfac
 }
 
 // GetEventsByPlayer retrieves events for a specific player hash
-func (ts *TimescaleDB) GetEventsByPlayer(ctx context.Context, playerHash string, start, end time.Time, limit int) ([]AnonymizedEvent, error) {
+func (ts *PostgresDB) GetEventsByPlayer(ctx context.Context, playerHash string, start, end time.Time, limit int) ([]AnonymizedEvent, error) {
 	query := `
 		SELECT timestamp, player_hash, session_hash, ip_country,
 		       event_type, amount, currency, game_id, metadata, processed_at
@@ -265,9 +269,12 @@ func (ts *TimescaleDB) GetEventsByPlayer(ctx context.Context, playerHash string,
 }
 
 // GetAggregatedStats retrieves aggregated statistics
-func (ts *TimescaleDB) GetAggregatedStats(ctx context.Context, interval, eventType string, start, end time.Time) ([]map[string]interface{}, error) {
+// Uses standard PostgreSQL date_trunc instead of TimescaleDB time_bucket
+func (ts *PostgresDB) GetAggregatedStats(ctx context.Context, interval, eventType string, start, end time.Time) ([]map[string]interface{}, error) {
+	// Map interval formats to PostgreSQL date_trunc precision
+	// Supported: 'hour', 'day', 'week', 'month'
 	query := fmt.Sprintf(`
-		SELECT time_bucket('%s', timestamp) AS bucket,
+		SELECT date_trunc('%s', timestamp) AS bucket,
 		       event_type,
 		       COUNT(*) as event_count,
 		       SUM(amount) as total_amount,
@@ -284,7 +291,7 @@ func (ts *TimescaleDB) GetAggregatedStats(ctx context.Context, interval, eventTy
 }
 
 // DeleteByPlayerHash deletes all events for a player (GDPR deletion)
-func (ts *TimescaleDB) DeleteByPlayerHash(ctx context.Context, playerHash string) (int64, error) {
+func (ts *PostgresDB) DeleteByPlayerHash(ctx context.Context, playerHash string) (int64, error) {
 	result, err := ts.pool.Exec(ctx,
 		"DELETE FROM events WHERE player_hash = $1",
 		playerHash,
@@ -297,7 +304,7 @@ func (ts *TimescaleDB) DeleteByPlayerHash(ctx context.Context, playerHash string
 }
 
 // DeleteOlderThan deletes events older than the specified time (retention)
-func (ts *TimescaleDB) DeleteOlderThan(ctx context.Context, before time.Time) (int64, error) {
+func (ts *PostgresDB) DeleteOlderThan(ctx context.Context, before time.Time) (int64, error) {
 	result, err := ts.pool.Exec(ctx,
 		"DELETE FROM events WHERE timestamp < $1",
 		before,
@@ -310,17 +317,17 @@ func (ts *TimescaleDB) DeleteOlderThan(ctx context.Context, before time.Time) (i
 }
 
 // Ping checks database connectivity
-func (ts *TimescaleDB) Ping(ctx context.Context) error {
+func (ts *PostgresDB) Ping(ctx context.Context) error {
 	return ts.pool.Ping(ctx)
 }
 
 // Close closes the connection pool
-func (ts *TimescaleDB) Close() error {
+func (ts *PostgresDB) Close() error {
 	ts.pool.Close()
 	return nil
 }
 
 // Stats returns connection pool statistics
-func (ts *TimescaleDB) Stats() *pgxpool.Stat {
+func (ts *PostgresDB) Stats() *pgxpool.Stat {
 	return ts.pool.Stat()
 }

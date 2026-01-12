@@ -145,7 +145,7 @@ type App struct {
 	kafkaConsumer *kafka.Consumer
 	redis         *storage.Redis
 	dataLake      *storage.DataLake
-	timescale     *storage.TimescaleDB
+	postgres      *storage.PostgresDB
 	gdprProcessor *gdpr.Processor
 	exportManager *gdpr.ExportManager
 	retentionMgr  *gdpr.RetentionManager
@@ -236,13 +236,13 @@ func initializeApp(ctx context.Context, cfg *config.Config, logger *zap.Logger) 
 		logger.Info("DataLake client initialized")
 	}
 
-	// Initialize TimescaleDB (optional)
-	app.timescale, err = storage.NewTimescaleDB(&cfg.Timescale, logger)
+	// Initialize PostgresDB (optional)
+	app.postgres, err = storage.NewPostgresDB(&cfg.Postgres, logger)
 	if err != nil {
-		logger.Warn("failed to create TimescaleDB client - running without TimescaleDB", zap.Error(err))
-		app.timescale = nil
+		logger.Warn("failed to create PostgresDB client - running without PostgresDB", zap.Error(err))
+		app.postgres = nil
 	} else {
-		logger.Info("TimescaleDB client initialized")
+		logger.Info("PostgresDB client initialized")
 	}
 
 	// Initialize window manager
@@ -267,18 +267,18 @@ func initializeApp(ctx context.Context, cfg *config.Config, logger *zap.Logger) 
 			aggregator,
 			app.redis,
 			app.dataLake,
-			app.timescale,
+			app.postgres,
 			app.gdprProcessor,
 			app.auditLogger,
 			app.metrics,
 			logger,
 			processor.PipelineConfig{
-				Workers:         4,
-				BufferSize:      10000,
-				ProcessTimeout:  30 * time.Second,
-				EnableRedis:     app.redis != nil,
-				EnableDataLake:  app.dataLake != nil,
-				EnableTimescale: app.timescale != nil,
+				Workers:        4,
+				BufferSize:     10000,
+				ProcessTimeout: 30 * time.Second,
+				EnableRedis:    app.redis != nil,
+				EnableDataLake: app.dataLake != nil,
+				EnablePostgres: app.postgres != nil,
 			},
 		)
 
@@ -345,9 +345,9 @@ func (app *App) shutdown() error {
 		}
 	}
 
-	if app.timescale != nil {
-		if err := app.timescale.Close(); err != nil {
-			app.logger.Error("failed to close TimescaleDB", zap.Error(err))
+	if app.postgres != nil {
+		if err := app.postgres.Close(); err != nil {
+			app.logger.Error("failed to close PostgresDB", zap.Error(err))
 		}
 	}
 

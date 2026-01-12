@@ -52,9 +52,11 @@ redis:
   ttl: 24h
 
 # ===========================================
-# PostgreSQL/TimescaleDB (Time-series storage)
+# PostgreSQL (Event Storage)
+# Standard PostgreSQL - uses date_trunc for time aggregation
+# Consider TimescaleDB extension when >500 active users
 # ===========================================
-timescale:
+postgres:
   host: nexusgames-prod-psql.postgres.database.azure.com
   port: 5432
   database: datahub
@@ -65,6 +67,10 @@ timescale:
   min_conns: 5
   max_conn_lifetime: 1h
   max_conn_idle_time: 30m
+  # Recommended indexes (run once):
+  # CREATE INDEX idx_events_timestamp ON events (timestamp DESC);
+  # CREATE INDEX idx_events_player_time ON events (player_id, timestamp DESC);
+  # CREATE INDEX idx_events_type_time ON events (event_type, timestamp DESC);
 
 # ===========================================
 # Azure Blob Storage (Data Lake)
