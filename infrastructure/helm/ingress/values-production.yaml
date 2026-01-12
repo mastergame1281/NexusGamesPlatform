@@ -155,7 +155,7 @@ kong:
     nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
 
     # Specific CORS origins for production
-    nginx.ingress.kubernetes.io/cors-allow-origin: "https://play.nexusgames.xyz,https://admin.nexusgames.xyz,https://goldplay.net,https://affiliate.goldplay.net,https://goldplay.backoffice.nexusgames.xyz,https://jb007.live,http://affiliate.jb007.live,http://localhost:3000/,http://localhost:3100/,https://goldplay.backoffice.nexusgames.xyz,https://jb007.backoffice.nexusgames.xyz,https://backoffice.nexusgames.xyz"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://play.nexusgames.xyz,https://admin.nexusgames.xyz,https://goldplay.net,https://www.goldplay.net,https://affiliate.goldplay.net,https://goldplay.backoffice.nexusgames.xyz,https://jb007.live,https://www.jb007.live,https://affiliate.jb007.live,https://jb007.backoffice.nexusgames.xyz,https://backoffice.nexusgames.xyz,http://localhost:3000,http://localhost:3100"
 
     nginx.ingress.kubernetes.io/server-snippet: |
       # Production access logging
