@@ -67,18 +67,21 @@
 | admin-approval-rules | `/money/api/v1/approval-rules(.*)` | GET, POST, PUT, DELETE | Approval rules |
 | admin-payment-methods | `/money/api/v1/payments/methods(/.*)?` | GET, POST, PUT, DELETE | Payment methods |
 | admin-money-reports | `/money/reports(/.*)?` | GET | Money reports |
+| money-h2h-submit | `/money/api/v1/payments/h2h-submit` | POST | H2H payment submission |
 
 ### 4. Bonus Engine
 
 | Route Name | Path | Methods | Description |
 |------------|------|---------|-------------|
 | player-bonuses | `/bonus(/.*)?` | GET, POST, PUT, DELETE | Player bonuses |
-| admin-bonus-api | `/bonus$`, `/bonus/available.*`, `/bonus/claim.*` | GET, POST, PUT, DELETE | Bonus API |
+| admin-bonus-api | `/bonus$` | GET, POST, PUT, DELETE | Bonus API |
 | admin-bonus-templates | `/bonus/templates(/.*)?` | GET, POST, PUT, DELETE | Bonus templates |
 | admin-campaigns | `/bonus/campaigns(/.*)?` | GET, POST, PUT, DELETE | Campaign management |
-| player-loyalty | `/bonus/loyalty/(.*)` | GET, POST | Loyalty program |
-| player-gamification | `/bonus/gamification/.*` | GET, POST | Gamification |
+| player-loyalty | `/bonus/loyalty/(.*)` | GET, POST, PATCH, DELETE | Loyalty program |
+| player-gamification | `/bonus/gamification/(.*)` | GET, POST, PATCH, DELETE | Gamification |
 | player-wagering | `/bonus/wagering/(.*)` | GET | Player wagering status |
+| player-bonus-claim | `/bonus/claim` | POST | Claim bonus |
+| player-bonus-available | `/bonus/available` | GET | Get available bonuses |
 | admin-api-bonus-templates | `/api/v1/admin/bonus-templates(/.*)?` | GET, POST, PUT, DELETE | Admin bonus templates |
 | admin-api-campaigns | `/api/v1/admin/campaigns(/.*)?` | GET, POST, PUT, DELETE | Admin campaigns |
 | admin-api-bonuses | `/api/v1/admin/bonuses(/.*)?` | GET, POST, PUT, DELETE | Admin bonuses |
