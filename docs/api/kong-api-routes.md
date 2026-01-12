@@ -1,8 +1,8 @@
 # Kong API Gateway Routes - NexusGames Platform
 
-**Environments:**
-- **Staging:** `https://api.staging.nexusgames.xyz` (Kong Admin: `kong-gateway-kong-admin:8001`)
-- **Production:** `https://api.prod.nexusgames.xyz` (Kong Admin: `kong-gateway-kong-admin:8001`)
+**Environment:** Staging AKS
+**Kong Admin:** `kong-gateway-staging-kong-admin:8001`
+**Kong Proxy:** `https://api.staging.nexusgames.xyz`
 
 ---
 
@@ -20,7 +20,6 @@
 | aggregator-integration | aggregator-integration-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 | analytics-platform | analytics-platform-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 | compliance-engine | compliance-engine-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
-| notification-gateway | notification-gateway-nexusgames-service.applications.svc.cluster.local | 3000 | 30s |
 
 ---
 
@@ -67,21 +66,19 @@
 | admin-approval-rules | `/money/api/v1/approval-rules(.*)` | GET, POST, PUT, DELETE | Approval rules |
 | admin-payment-methods | `/money/api/v1/payments/methods(/.*)?` | GET, POST, PUT, DELETE | Payment methods |
 | admin-money-reports | `/money/reports(/.*)?` | GET | Money reports |
-| money-h2h-submit | `/money/api/v1/payments/h2h-submit` | POST | H2H payment submission |
 
 ### 4. Bonus Engine
 
 | Route Name | Path | Methods | Description |
 |------------|------|---------|-------------|
 | player-bonuses | `/bonus(/.*)?` | GET, POST, PUT, DELETE | Player bonuses |
-| admin-bonus-api | `/bonus$` | GET, POST, PUT, DELETE | Bonus API |
+| admin-bonus-api | `/bonus$`, `/bonus/available.*`, `/bonus/claim.*` | GET, POST, PUT, DELETE | Bonus API |
 | admin-bonus-templates | `/bonus/templates(/.*)?` | GET, POST, PUT, DELETE | Bonus templates |
 | admin-campaigns | `/bonus/campaigns(/.*)?` | GET, POST, PUT, DELETE | Campaign management |
-| player-loyalty | `/bonus/loyalty/(.*)` | GET, POST, PATCH, DELETE | Loyalty program |
-| player-gamification | `/bonus/gamification/(.*)` | GET, POST, PATCH, DELETE | Gamification |
+| player-loyalty | `/bonus/loyalty/(.*)` | GET, POST | Loyalty program |
+| player-gamification | `/bonus/gamification/.*` | GET, POST | Gamification |
 | player-wagering | `/bonus/wagering/(.*)` | GET | Player wagering status |
-| player-bonus-claim | `/bonus/claim` | POST | Claim bonus |
-| player-bonus-available | `/bonus/available` | GET | Get available bonuses |
+| player-notifications | `/notifications/(.*)` | GET, PATCH, DELETE | Notifications |
 | admin-api-bonus-templates | `/api/v1/admin/bonus-templates(/.*)?` | GET, POST, PUT, DELETE | Admin bonus templates |
 | admin-api-campaigns | `/api/v1/admin/campaigns(/.*)?` | GET, POST, PUT, DELETE | Admin campaigns |
 | admin-api-bonuses | `/api/v1/admin/bonuses(/.*)?` | GET, POST, PUT, DELETE | Admin bonuses |
@@ -151,12 +148,6 @@
 |------------|------|---------|-------------|
 | admin-compliance-api | `/compliance/.*` | GET, POST, PUT | Compliance |
 | admin-compliance-kyc | `/gammatrix/api/v1/compliance/.*` | GET, POST, PUT | KYC |
-
-### 11. Notification Gateway
-
-| Route Name | Path | Methods | Description |
-|------------|------|---------|-------------|
-| player-notifications | `/notifications/(.*)` | GET, PATCH, DELETE | Player notifications |
 
 ---
 
@@ -1641,11 +1632,8 @@ All API endpoints return consistent error responses following this structure:
 ## Quick Reference
 
 ```bash
-# Port forward to Kong Admin (Staging)
-kubectl port-forward svc/kong-gateway-kong-admin 8001:8001 -n applications --context nexusgames-staging-aks
-
-# Port forward to Kong Admin (Production)
-kubectl port-forward svc/kong-gateway-kong-admin 8001:8001 -n applications --context nexusgames-prod-aks
+# Port forward to Kong Admin
+kubectl port-forward svc/kong-gateway-staging-kong-admin 8001:8001 -n applications
 
 # List routes
 curl http://localhost:8001/routes
