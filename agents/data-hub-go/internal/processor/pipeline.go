@@ -30,19 +30,8 @@ type Event struct {
 	Metadata   map[string]interface{} `json:"metadata,omitempty"`
 }
 
-// AnonymizedEvent represents a GDPR-compliant event
-type AnonymizedEvent struct {
-	PlayerHash  string                 `json:"player_hash"`
-	SessionHash string                 `json:"session_hash"`
-	IPCountry   string                 `json:"ip_country"`
-	EventType   string                 `json:"event_type"`
-	Amount      float64                `json:"amount"`
-	Currency    string                 `json:"currency"`
-	GameID      string                 `json:"game_id"`
-	Timestamp   time.Time              `json:"timestamp"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
-	ProcessedAt time.Time              `json:"processed_at"`
-}
+// AnonymizedEvent is an alias for gdpr.AnonymizedEvent
+type AnonymizedEvent = gdpr.AnonymizedEvent
 
 // PipelineConfig holds pipeline configuration
 type PipelineConfig struct {

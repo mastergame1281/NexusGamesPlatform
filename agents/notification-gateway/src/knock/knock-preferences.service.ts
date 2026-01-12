@@ -39,6 +39,8 @@ export class KnockPreferencesService {
 
     try {
       const client = this.knock.getClient();
+      if (!client) return DEFAULT_PREFERENCES;
+
       const prefs = await client.users.getPreferences(userId);
 
       // Map Knock preferences to our category structure
@@ -63,6 +65,7 @@ export class KnockPreferencesService {
 
     try {
       const client = this.knock.getClient();
+      if (!client) return;
 
       // Map our preferences to Knock format
       const knockPrefs = this.mapToKnockFormat(preferences);
@@ -139,7 +142,7 @@ export class KnockPreferencesService {
   /**
    * Get a user token for Knock client-side SDK
    */
-  getUserToken(userId: string): string {
+  async getUserToken(userId: string): Promise<string> {
     return this.knock.generateUserToken(userId);
   }
 

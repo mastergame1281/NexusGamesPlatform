@@ -8,11 +8,12 @@ WORKDIR /app
 
 # Copy package files (paths relative to repo root)
 COPY agents/notification-gateway/package*.json ./
+COPY agents/notification-gateway/nest-cli.json ./
 
 # Install all dependencies (including devDependencies for build)
-RUN npm ci
+RUN npm install
 
-# Copy source code
+# Copy source code and config
 COPY agents/notification-gateway/src ./src
 COPY agents/notification-gateway/tsconfig*.json ./
 
@@ -24,24 +25,17 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Create non-root user for security
-RUN addgroup -g 1000 nodeapp && \
-    adduser -u 1000 -G nodeapp -s /bin/sh -D nodeapp
-
 # Copy package files
-COPY agents/notification-gateway/package*.json ./
+COPY --chown=node:node agents/notification-gateway/package*.json ./
 
 # Install production dependencies only
-RUN npm ci --only=production
+RUN npm install --omit=dev
 
 # Copy built application
-COPY --from=builder /app/dist ./dist
-
-# Set ownership
-RUN chown -R nodeapp:nodeapp /app
+COPY --chown=node:node --from=builder /app/dist ./dist
 
 # Switch to non-root user
-USER nodeapp
+USER node
 
 # Expose port
 EXPOSE 8000

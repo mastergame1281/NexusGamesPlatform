@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Knock from '@knocklabs/node';
+import { Knock } from '@knocklabs/node';
 
 export interface KnockUser {
   id: string;
@@ -20,7 +20,7 @@ export interface KnockTriggerResult {
 @Injectable()
 export class KnockService implements OnModuleInit {
   private readonly logger = new Logger(KnockService.name);
-  private client: Knock;
+  private client: Knock | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -31,11 +31,11 @@ export class KnockService implements OnModuleInit {
       return;
     }
 
-    this.client = new Knock({ apiKey });
+    this.client = new Knock(apiKey);
     this.logger.log('Knock client initialized');
   }
 
-  getClient(): Knock {
+  getClient(): Knock | null {
     return this.client;
   }
 
@@ -53,7 +53,7 @@ export class KnockService implements OnModuleInit {
     }
 
     try {
-      await this.client.users.identify(user.id, {
+      await this.client!.users.identify(user.id, {
         email: user.email,
         phone_number: user.phone,
         name: user.name,
@@ -76,7 +76,7 @@ export class KnockService implements OnModuleInit {
     if (!this.isEnabled()) return;
 
     try {
-      await this.client.users.delete(userId);
+      await this.client!.users.delete(userId);
       this.logger.debug(`Deleted user ${userId} from Knock`);
     } catch (error) {
       this.logger.error(`Failed to delete user ${userId}: ${error.message}`);
@@ -103,12 +103,12 @@ export class KnockService implements OnModuleInit {
     }
 
     try {
-      const result = await this.client.workflows.trigger(workflowKey, {
+      const result = await this.client!.workflows.trigger(workflowKey, {
         recipients,
         data,
         actor: options?.actor,
         tenant: options?.tenant,
-        cancellation_key: options?.cancellationKey,
+        cancellationKey: options?.cancellationKey,
       });
 
       this.logger.debug(
@@ -135,8 +135,7 @@ export class KnockService implements OnModuleInit {
     if (!this.isEnabled()) return;
 
     try {
-      await this.client.workflows.cancel(workflowKey, {
-        cancellation_key: cancellationKey,
+      await this.client!.workflows.cancel(workflowKey, cancellationKey, {
         recipients,
       });
       this.logger.debug(`Cancelled workflow ${workflowKey} with key ${cancellationKey}`);
@@ -156,13 +155,13 @@ export class KnockService implements OnModuleInit {
       pageSize?: number;
       after?: string;
       before?: string;
-      status?: 'unread' | 'read' | 'unseen' | 'seen' | 'all';
+      status?: 'unread' | 'unseen' | 'all';
     },
   ): Promise<unknown> {
     if (!this.isEnabled()) return { entries: [] };
 
     try {
-      const result = await this.client.users.feeds.listItems(userId, feedId, {
+      const result = await this.client!.users.getFeed(userId, feedId, {
         page_size: options?.pageSize || 50,
         after: options?.after,
         before: options?.before,
@@ -177,35 +176,19 @@ export class KnockService implements OnModuleInit {
   }
 
   /**
-   * Mark feed items as read/seen
-   */
-  async markFeedItemsRead(
-    userId: string,
-    feedId: string,
-    itemIds: string[],
-  ): Promise<void> {
-    if (!this.isEnabled()) return;
-
-    try {
-      await this.client.users.feeds.update(userId, feedId, {
-        message_ids: itemIds,
-        status: 'read',
-      });
-    } catch (error) {
-      this.logger.error(`Failed to mark items as read: ${error.message}`);
-      throw error;
-    }
-  }
-
-  /**
    * Get unread count for user's feed
+   * Note: Returns count from the feed entries
    */
   async getUnreadCount(userId: string, feedId: string): Promise<number> {
     if (!this.isEnabled()) return 0;
 
     try {
-      const result = await this.client.users.feeds.getCounts(userId, feedId);
-      return result.unread_count || 0;
+      const result = await this.client!.users.getFeed(userId, feedId, {
+        status: 'unread',
+        page_size: 1,
+      });
+      // The paginated response should have meta info
+      return (result as { meta?: { total_count?: number } }).meta?.total_count || 0;
     } catch (error) {
       this.logger.error(`Failed to get unread count: ${error.message}`);
       return 0;
@@ -215,7 +198,7 @@ export class KnockService implements OnModuleInit {
   /**
    * Generate a user token for client-side SDK
    */
-  generateUserToken(userId: string, expiresInSeconds = 3600): string {
+  async generateUserToken(userId: string, expiresInSeconds = 3600): Promise<string> {
     if (!this.isEnabled()) return '';
 
     const signingKey = this.config.get<string>('knock.signingKey');
@@ -224,8 +207,10 @@ export class KnockService implements OnModuleInit {
       return '';
     }
 
-    // Note: In production, use @knocklabs/node signUserToken
-    // This is a placeholder - actual implementation depends on Knock SDK version
-    return this.client.signUserToken(userId, { expiresInSeconds });
+    // signUserToken is a static method that returns a Promise
+    return Knock.signUserToken(userId, {
+      signingKey,
+      expiresInSeconds,
+    });
   }
 }

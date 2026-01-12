@@ -10,14 +10,17 @@ RUN apk --no-cache add ca-certificates git tzdata
 # Set working directory
 WORKDIR /app
 
-# Copy go mod files first for better caching (paths relative to repo root)
-COPY agents/data-hub-go/go.mod agents/data-hub-go/go.sum ./
+# Copy go mod file first (go.sum is optional)
+COPY agents/data-hub-go/go.mod ./
 
-# Download dependencies
+# Download dependencies and generate go.sum
 RUN go mod download
 
 # Copy source code
 COPY agents/data-hub-go/ .
+
+# Tidy modules to ensure go.sum is correct
+RUN go mod tidy
 
 # Build the binary with optimizations
 ARG VERSION=1.0.2
