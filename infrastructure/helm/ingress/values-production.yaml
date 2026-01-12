@@ -138,7 +138,7 @@ kong:
   paths:
     - path: /
       pathType: Prefix
-      serviceName: kong-gateway-prod-kong-proxy
+      serviceName: kong-gateway-kong-proxy
       servicePort: 8000
 
   maxBodySize: "50m"
