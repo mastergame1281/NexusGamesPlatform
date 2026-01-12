@@ -94,7 +94,7 @@ spec:
                 # ============================================
                 # SUPPORT SERVICES (1 replica each)
                 # ============================================
-                - name: analytics-platform-py
+                - name: analytics-platform
                   syncWave: "4"
                   replicas: "1"
                   cpuRequest: "100m"
@@ -297,7 +297,7 @@ spec:
               - name: DATA_HUB_URL
                 value: http://data-hub-go-nexusgames-service.{{namespace}}.svc.cluster.local:8000
               - name: ANALYTICS_PLATFORM_URL
-                value: http://analytics-platform-py-nexusgames-service.{{namespace}}.svc.cluster.local:8000
+                value: http://analytics-platform-nexusgames-service.{{namespace}}.svc.cluster.local:8000
               - name: NOTIFICATION_GATEWAY_URL
                 value: http://notification-gateway-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               # Kong Gateway trust configuration (for services with JWT guards)
