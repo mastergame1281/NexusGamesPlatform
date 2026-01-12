@@ -72,6 +72,13 @@ dblessConfig:
         read_timeout: 30000
         write_timeout: 30000
 
+      - name: notification-gateway
+        url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+        retries: 3
+        connect_timeout: 5000
+        read_timeout: 30000
+        write_timeout: 30000
+
       - name: game-catalog
         url: http://game-catalog-nexusgames-service.applications.svc.cluster.local:3000
         retries: 3
@@ -333,7 +340,7 @@ dblessConfig:
                 uri: /api/v1/bonus/campaigns$(uri_captures[1])
 
       - name: player-notifications
-        service: bonus-engine
+        service: notification-gateway
         paths:
           - /notifications/(.*)
         methods:
