@@ -1,5 +1,6 @@
 # infrastructure/argocd/applicationsets/nexusgames-services.yaml
 # ApplicationSet for all NexusGames backend services - staging and production
+# Resource allocation optimized for 3x Standard_B2ms (6 cores, 24GB)
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -16,134 +17,166 @@ spec:
                   branch: prod
                   namespace: applications
                   acr: nexusgamesprodacr
-                  envReplicas: "1"
                   gscApiUrl: "https://production.gsimw.com"
                   gscCallbackUrl: "https://api.nexusgames.xyz/aggregator/gsc/callback"
                   gscEnvironment: "production"
-          # Service definitions with database names
+          # Service definitions with optimized resources
+          # Core services: 2 replicas | Support services: 1 replica
           - list:
               elements:
-                # REMOVED: api-gateway replaced by Kong Gateway (see infrastructure/argocd/applications/kong-gateway-staging.yaml)
-                # - name: api-gateway
-                #   syncWave: "1"
-                #   replicas: "2"
-                #   cpu: "500m"
-                #   memory: "512Mi"
-                #   dbName: apigateway
+                # ============================================
+                # CORE SERVICES (2 replicas each)
+                # ============================================
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  cpuRequest: "100m"
+                  cpuLimit: "250m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
                   dbName: authservice
-                # DISABLED: Missing argocd-source file - needs investigation
-                # - name: data-hub
-                #   syncWave: "2"
-                #   replicas: "2"
-                #   cpu: "500m"
-                #   memory: "512Mi"
-                #   dbName: datahub
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
-                  cpu: "1000m"
-                  memory: "1Gi"
+                  cpuRequest: "200m"
+                  cpuLimit: "500m"
+                  memRequest: "256Mi"
+                  memLimit: "512Mi"
                   dbName: gammatrix
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
-                  cpu: "1000m"
-                  memory: "1Gi"
+                  cpuRequest: "200m"
+                  cpuLimit: "500m"
+                  memRequest: "256Mi"
+                  memLimit: "512Mi"
                   dbName: moneymatrix
+                - name: data-hub-go
+                  syncWave: "2"
+                  replicas: "2"
+                  cpuRequest: "100m"
+                  cpuLimit: "300m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
+                  dbName: datahub
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  cpuRequest: "100m"
+                  cpuLimit: "250m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
                   dbName: bonusengine
-                # Casino-engine sub-services (all share casinoengine database)
                 - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  cpuRequest: "100m"
+                  cpuLimit: "250m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
                   dbName: casinoengine
                 - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: casinoengine
-                - name: lobby-service
-                  syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: casinoengine
-                - name: session-service
-                  syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: casinoengine
-                - name: free-rounds
-                  syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
-                  dbName: casinoengine
-                - name: content-service
-                  syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  cpuRequest: "100m"
+                  cpuLimit: "300m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
                   dbName: casinoengine
                 - name: aggregator-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  cpuRequest: "100m"
+                  cpuLimit: "300m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
                   dbName: casinoengine
-                # DISABLED: Not ready for production
-                # - name: odds-matrix
-                #   syncWave: "3"
-                #   replicas: "2"
-                #   cpu: "500m"
-                #   memory: "512Mi"
-                #   dbName: oddsmatrix
+                # ============================================
+                # SUPPORT SERVICES (1 replica each)
+                # ============================================
+                - name: analytics-platform-py
+                  syncWave: "4"
+                  replicas: "1"
+                  cpuRequest: "100m"
+                  cpuLimit: "500m"
+                  memRequest: "256Mi"
+                  memLimit: "512Mi"
+                  dbName: analyticsplatform
+                - name: notification-gateway
+                  syncWave: "4"
+                  replicas: "1"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
+                  memRequest: "64Mi"
+                  memLimit: "256Mi"
+                  dbName: notifications
+                - name: lobby-service
+                  syncWave: "3"
+                  replicas: "1"
+                  cpuRequest: "100m"
+                  cpuLimit: "250m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
+                  dbName: casinoengine
+                - name: session-service
+                  syncWave: "3"
+                  replicas: "1"
+                  cpuRequest: "100m"
+                  cpuLimit: "250m"
+                  memRequest: "128Mi"
+                  memLimit: "256Mi"
+                  dbName: casinoengine
+                - name: free-rounds
+                  syncWave: "3"
+                  replicas: "1"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
+                  memRequest: "64Mi"
+                  memLimit: "256Mi"
+                  dbName: casinoengine
+                - name: content-service
+                  syncWave: "3"
+                  replicas: "1"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
+                  memRequest: "64Mi"
+                  memLimit: "256Mi"
+                  dbName: casinoengine
                 - name: partner-matrix
                   syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  replicas: "1"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
+                  memRequest: "64Mi"
+                  memLimit: "256Mi"
                   dbName: partnermatrix
                 - name: white-label-engine
                   syncWave: "3"
-                  replicas: "2"
-                  cpu: "500m"
-                  memory: "512Mi"
+                  replicas: "1"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
+                  memRequest: "64Mi"
+                  memLimit: "256Mi"
                   dbName: whitelabelengine
-                # DISABLED: Not needed for initial release
-                # - name: analytics-platform
+                # ============================================
+                # DISABLED SERVICES
+                # ============================================
+                # - name: compliance-engine  # AML not required now
                 #   syncWave: "4"
                 #   replicas: "1"
-                #   cpu: "500m"
-                #   memory: "512Mi"
-                #   dbName: analyticsplatform
-                # DISABLED: Not ready for production
-                # - name: compliance-engine
-                #   syncWave: "4"
-                #   replicas: "2"
-                #   cpu: "500m"
-                #   memory: "512Mi"
+                #   cpuRequest: "100m"
+                #   cpuLimit: "300m"
+                #   memRequest: "128Mi"
+                #   memLimit: "512Mi"
                 #   dbName: complianceengine
-                # DISABLED: Not needed for initial release
-                # - name: notification-gateway
-                #   syncWave: "4"
+                # - name: odds-matrix  # Not ready for production
+                #   syncWave: "3"
                 #   replicas: "1"
-                #   cpu: "200m"
-                #   memory: "256Mi"
-                #   dbName: notifications
+                #   cpuRequest: "100m"
+                #   cpuLimit: "250m"
+                #   memRequest: "128Mi"
+                #   memLimit: "256Mi"
+                #   dbName: oddsmatrix
   template:
     metadata:
       name: '{{name}}-{{env}}'
@@ -167,7 +200,7 @@ spec:
           valueFiles:
             - $values/infrastructure/helm/nexusgames-service/.argocd-source-{{name}}-{{env}}.yaml
           values: |
-            replicaCount: {{envReplicas}}
+            replicaCount: {{replicas}}
 
             image:
               repository: {{acr}}.azurecr.io/{{name}}
@@ -184,15 +217,15 @@ spec:
 
             resources:
               limits:
-                cpu: {{cpu}}
-                memory: {{memory}}
+                cpu: {{cpuLimit}}
+                memory: {{memLimit}}
               requests:
-                cpu: 100m
-                memory: 256Mi
+                cpu: {{cpuRequest}}
+                memory: {{memRequest}}
 
             autoscaling:
               enabled: false
-              minReplicas: {{envReplicas}}
+              minReplicas: {{replicas}}
               maxReplicas: 10
               targetCPUUtilizationPercentage: 70
 
@@ -262,7 +295,11 @@ spec:
               - name: PARTNER_MATRIX_URL
                 value: http://partner-matrix-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               - name: DATA_HUB_URL
-                value: http://data-hub-nexusgames-service.{{namespace}}.svc.cluster.local:3000
+                value: http://data-hub-go-nexusgames-service.{{namespace}}.svc.cluster.local:8000
+              - name: ANALYTICS_PLATFORM_URL
+                value: http://analytics-platform-py-nexusgames-service.{{namespace}}.svc.cluster.local:8000
+              - name: NOTIFICATION_GATEWAY_URL
+                value: http://notification-gateway-nexusgames-service.{{namespace}}.svc.cluster.local:3000
               # Kong Gateway trust configuration (for services with JWT guards)
               - name: KONG_INTERNAL_IPS
                 value: "172.16.0.0/12,10.0.0.0/8"
