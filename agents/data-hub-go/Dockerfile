@@ -20,7 +20,7 @@ RUN go mod download
 COPY agents/data-hub-go/ .
 
 # Build the binary with optimizations
-ARG VERSION=1.0.1
+ARG VERSION=1.0.2
 ARG BUILD_TIME
 ARG GIT_COMMIT
 
@@ -35,7 +35,7 @@ FROM alpine:3.19
 # Add labels
 LABEL maintainer="NexusGames Platform Team"
 LABEL description="Data Hub - High-throughput stream processing with GDPR compliance"
-LABEL version="1.0.1"
+LABEL version="1.0.2"
 
 # Install runtime dependencies
 RUN apk --no-cache add ca-certificates tzdata
