@@ -8,11 +8,13 @@ export default () => ({
   },
 
   database: {
+    // Support DATABASE_URL or individual connection params
+    url: process.env.DATABASE_URL,
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),
-    username: process.env.DB_USER || 'postgres',
+    username: process.env.DB_USERNAME || process.env.POSTGRES_USER || 'postgres',
     password: process.env.DB_PASSWORD || '',
-    name: process.env.DB_NAME || 'notifications',
+    name: process.env.DB_NAME || process.env.DB_DATABASE || 'notifications',
     ssl: process.env.DB_SSL === 'true',
   },
 

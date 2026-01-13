@@ -28,25 +28,42 @@ import { VerificationModule } from './verification/verification.module';
       },
     }),
 
-    // Database
+    // Database - prefer DATABASE_URL if available, otherwise use individual params
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get<string>('database.host'),
-        port: config.get<number>('database.port'),
-        username: config.get<string>('database.username'),
-        password: config.get<string>('database.password'),
-        database: config.get<string>('database.name'),
-        ssl: config.get<boolean>('database.ssl')
-          ? { rejectUnauthorized: false }
-          : false,
-        autoLoadEntities: true,
-        synchronize: config.get<string>('NODE_ENV') !== 'production',
-        logging: config.get<string>('NODE_ENV') === 'development',
-        poolSize: 20,
-      }),
+      useFactory: (config: ConfigService) => {
+        const databaseUrl = config.get<string>('database.url');
+        const sslEnabled = config.get<boolean>('database.ssl');
+
+        // Use DATABASE_URL if available (includes all connection params)
+        if (databaseUrl) {
+          return {
+            type: 'postgres',
+            url: databaseUrl,
+            ssl: sslEnabled ? { rejectUnauthorized: false } : false,
+            autoLoadEntities: true,
+            synchronize: false, // Always false - use migrations
+            logging: config.get<string>('NODE_ENV') === 'development',
+            poolSize: 20,
+          };
+        }
+
+        // Fallback to individual connection params
+        return {
+          type: 'postgres',
+          host: config.get<string>('database.host'),
+          port: config.get<number>('database.port'),
+          username: config.get<string>('database.username'),
+          password: config.get<string>('database.password'),
+          database: config.get<string>('database.name'),
+          ssl: sslEnabled ? { rejectUnauthorized: false } : false,
+          autoLoadEntities: true,
+          synchronize: false, // Always false - use migrations
+          logging: config.get<string>('NODE_ENV') === 'development',
+          poolSize: 20,
+        };
+      },
     }),
 
     // Core infrastructure
