@@ -253,8 +253,8 @@ spec:
 
             service:
               type: ClusterIP
-              port: '{{default "3000" .servicePort}}'
-              targetPort: '{{default "3000" .servicePort}}'
+              port: 3000
+              targetPort: 3000
 
             resources:
               limits:
