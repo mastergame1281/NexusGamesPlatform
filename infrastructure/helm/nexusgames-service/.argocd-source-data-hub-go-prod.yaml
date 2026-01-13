@@ -9,3 +9,66 @@ helm:
   - name: ingress.enabled
     value: "false"
     forcestring: true
+  # Go service uses port 8000
+  - name: service.port
+    value: "8000"
+    forcestring: true
+  - name: service.targetPort
+    value: "8000"
+    forcestring: true
+  - name: livenessProbe.httpGet.port
+    value: "8000"
+  - name: livenessProbe.httpGet.path
+    value: "/health"
+    forcestring: true
+  - name: readinessProbe.httpGet.port
+    value: "8000"
+  - name: readinessProbe.httpGet.path
+    value: "/health"
+    forcestring: true
+  - name: startupProbe.httpGet.port
+    value: "8000"
+  - name: startupProbe.httpGet.path
+    value: "/health"
+    forcestring: true
+  # ========================================
+  # data-hub-go Viper config env vars
+  # Viper uses DATAHUB_ prefix (SetEnvPrefix)
+  # ========================================
+  # Postgres configuration
+  - name: env[50].name
+    value: DATAHUB_POSTGRES_HOST
+  - name: env[50].value
+    value: nexusgames-prod-psql.postgres.database.azure.com
+  - name: env[51].name
+    value: DATAHUB_POSTGRES_PORT
+  - name: env[51].value
+    value: "5432"
+  - name: env[52].name
+    value: DATAHUB_POSTGRES_DATABASE
+  - name: env[52].value
+    value: datahub
+  - name: env[53].name
+    value: DATAHUB_POSTGRES_USER
+  - name: env[53].value
+    value: pgadmin
+  - name: env[54].name
+    value: DATAHUB_POSTGRES_PASSWORD
+  - name: env[54].valueFrom.secretKeyRef.name
+    value: nexusgames-shared-secrets
+  - name: env[54].valueFrom.secretKeyRef.key
+    value: DB_PASSWORD
+  - name: env[55].name
+    value: DATAHUB_POSTGRES_SSL_MODE
+  - name: env[55].value
+    value: require
+  # Kafka configuration
+  - name: env[56].name
+    value: DATAHUB_KAFKA_BROKERS
+  - name: env[56].value
+    value: kafka.messaging.svc.cluster.local:9092
+  # Redis configuration
+  - name: env[57].name
+    value: DATAHUB_REDIS_ADDRESSES
+  - name: env[57].value
+    value: redis-prod.infrastructure.svc.cluster.local:6379
