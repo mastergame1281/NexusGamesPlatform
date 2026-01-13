@@ -18,10 +18,8 @@ helm:
     forcestring: true
   - name: livenessProbe.httpGet.port
     value: "8000"
-    forcestring: true
   - name: readinessProbe.httpGet.port
     value: "8000"
-    forcestring: true
   - name: livenessProbe.httpGet.path
     value: "/health"
     forcestring: true
