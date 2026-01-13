@@ -675,11 +675,7 @@ dblessConfig:
           - PUT
           - DELETE
         strip_path: false
-        plugins:
-          - name: request-transformer
-            config:
-              replace:
-                uri: /tiers$(uri_captures[1])
+        # No request-transformer - path passes through as-is to /partner/api/v1/tiers
 
       - name: affiliate-self-service
         service: partner-matrix
