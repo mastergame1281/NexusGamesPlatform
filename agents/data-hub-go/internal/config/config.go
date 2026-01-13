@@ -152,8 +152,9 @@ func bindEnvVars(v *viper.Viper) {
 	// GDPR bindings (from data-hub-go-secrets)
 	v.BindEnv("gdpr.salt", "DATAHUB_GDPR_SALT", "GDPR_SALT")
 
-	// Server port (from applicationset PORT env var)
-	v.BindEnv("server.port", "PORT")
+	// Note: NOT binding server.port to PORT because the platform sets PORT=3000
+	// (Node.js convention) but data-hub-go defaults to 8000. Use DATAHUB_SERVER_PORT
+	// if you need to override the port.
 }
 
 // Load reads configuration from file and environment variables
