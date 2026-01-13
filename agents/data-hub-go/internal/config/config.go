@@ -129,6 +129,33 @@ type SchemaRegistryConfig struct {
 	CacheTTL time.Duration `mapstructure:"cache_ttl"`
 }
 
+// bindEnvVars binds standard K8s environment variables to Viper config keys.
+// This enables compatibility with the NexusGames platform's standard env var naming
+// (DB_HOST, KAFKA_BROKERS, etc.) while still supporting DATAHUB_ prefixed vars.
+func bindEnvVars(v *viper.Viper) {
+	// PostgreSQL bindings (standard platform env vars)
+	v.BindEnv("postgres.host", "DB_HOST")
+	v.BindEnv("postgres.port", "DB_PORT")
+	v.BindEnv("postgres.database", "DB_NAME", "DB_DATABASE")
+	v.BindEnv("postgres.user", "DB_USERNAME")
+	v.BindEnv("postgres.password", "DB_PASSWORD")
+	v.BindEnv("postgres.ssl_mode", "DB_SSL_MODE")
+
+	// Kafka bindings
+	v.BindEnv("kafka.brokers", "KAFKA_BROKERS")
+	v.BindEnv("kafka.client_id", "KAFKA_CLIENT_ID")
+
+	// Redis bindings
+	v.BindEnv("redis.addresses", "REDIS_URL", "REDIS_HOST")
+	v.BindEnv("redis.password", "REDIS_PASSWORD")
+
+	// GDPR bindings (from data-hub-go-secrets)
+	v.BindEnv("gdpr.salt", "DATAHUB_GDPR_SALT", "GDPR_SALT")
+
+	// Server port (from applicationset PORT env var)
+	v.BindEnv("server.port", "PORT")
+}
+
 // Load reads configuration from file and environment variables
 func Load(configPath string) (*Config, error) {
 	v := viper.New()
@@ -141,6 +168,10 @@ func Load(configPath string) (*Config, error) {
 	v.SetEnvPrefix("DATAHUB")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
+
+	// Bind standard K8s env vars to Viper config keys
+	// This allows reading both DATAHUB_* vars and standard platform env vars
+	bindEnvVars(v)
 
 	// Read config file if provided
 	if configPath != "" {
