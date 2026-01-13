@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -145,8 +146,8 @@ func bindEnvVars(v *viper.Viper) {
 	v.BindEnv("kafka.brokers", "KAFKA_BROKERS")
 	v.BindEnv("kafka.client_id", "KAFKA_CLIENT_ID")
 
-	// Redis bindings
-	v.BindEnv("redis.addresses", "REDIS_URL", "REDIS_HOST")
+	// Redis bindings (use REDIS_HOST not REDIS_URL which has redis:// prefix)
+	v.BindEnv("redis.addresses", "REDIS_HOST")
 	v.BindEnv("redis.password", "REDIS_PASSWORD")
 
 	// GDPR bindings (from data-hub-go-secrets)
@@ -187,11 +188,31 @@ func Load(configPath string) (*Config, error) {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
+	// Post-process Redis config: construct address from REDIS_HOST:REDIS_PORT if needed
+	cfg.processRedisConfig()
+
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 
 	return &cfg, nil
+}
+
+// processRedisConfig constructs Redis addresses from REDIS_HOST and REDIS_PORT env vars
+// if the addresses are still at default localhost values
+func (c *Config) processRedisConfig() {
+	// Check if Redis addresses are still at default (localhost)
+	if len(c.Redis.Addresses) == 1 && c.Redis.Addresses[0] == "localhost:6379" {
+		// Try to construct from REDIS_HOST
+		host := os.Getenv("REDIS_HOST")
+		if host != "" {
+			port := os.Getenv("REDIS_PORT")
+			if port == "" {
+				port = "6379"
+			}
+			c.Redis.Addresses = []string{fmt.Sprintf("%s:%s", host, port)}
+		}
+	}
 }
 
 // setDefaults sets default configuration values

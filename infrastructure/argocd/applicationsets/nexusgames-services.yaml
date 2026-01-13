@@ -59,6 +59,10 @@ spec:
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: datahub
+                  # Go service uses port 8000 and /health endpoint
+                  servicePort: "8000"
+                  probePort: "8000"
+                  healthPath: "/health"
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
@@ -102,6 +106,10 @@ spec:
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: analyticsplatform
+                  # Python FastAPI service uses port 8000
+                  servicePort: "8000"
+                  probePort: "8000"
+                  healthPath: "/api/v1/health"
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "1"
@@ -212,8 +220,8 @@ spec:
 
             service:
               type: ClusterIP
-              port: 3000
-              targetPort: 3000
+              port: '{{default "3000" .servicePort}}'
+              targetPort: '{{default "3000" .servicePort}}'
 
             resources:
               limits:
@@ -350,15 +358,15 @@ spec:
 
             livenessProbe:
               httpGet:
-                path: /api/v1/health
-                port: 3000
+                path: '{{default "/api/v1/health" .healthPath}}'
+                port: {{default "3000" .probePort}}
               initialDelaySeconds: 30
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
-                path: /api/v1/health
-                port: 3000
+                path: '{{default "/api/v1/health" .healthPath}}'
+                port: {{default "3000" .probePort}}
               initialDelaySeconds: 10
               periodSeconds: 5
       destination:
