@@ -62,8 +62,8 @@ export class IdentityService {
     private readonly httpService: HttpService,
     private readonly roleService: RoleService,
   ) {
-    this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core:3000');
-    this.partnerMatrixUrl = this.configService.get('PARTNER_MATRIX_URL', 'http://partner-matrix:3000');
+    this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
+    this.partnerMatrixUrl = this.configService.get('PARTNER_MATRIX_URL', 'http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000');
     this.internalApiKey = this.configService.get('INTERNAL_API_KEY', 'internal-api-key');
   }
 
