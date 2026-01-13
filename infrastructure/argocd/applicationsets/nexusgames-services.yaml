@@ -268,9 +268,9 @@ spec:
                 value: "false"  # CRITICAL: Must be false in production - use migrations
               - name: DB_DROP_SCHEMA
                 value: "false"  # CRITICAL: Never set to true - will erase all data
-              # Override shared DATABASE_URL with service-specific database
-              - name: DATABASE_URL
-                value: postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)
+              # DATABASE_URL: Removed broken $(VAR) substitution.
+              # Services get DATABASE_URL from envFrom (nexusgames-app-secrets or {{name}}-secrets).
+              # Service-specific secrets (e.g., notification-gateway-secrets) override the shared one.
               # Redis configuration
               - name: REDIS_HOST
                 value: redis-prod.infrastructure.svc.cluster.local

@@ -552,7 +552,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/partners/dashboard/$(uri_captures[1])
+                uri: /partners/dashboard/$(uri_captures[1])
 
       - name: affiliate-campaigns
         service: partner-matrix
@@ -567,7 +567,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/campaigns/$(uri_captures[1])
+                uri: /campaigns/$(uri_captures[1])
 
       - name: affiliate-commissions
         service: partner-matrix
@@ -581,7 +581,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/commissions/$(uri_captures[1])
+                uri: /commissions/$(uri_captures[1])
 
       - name: affiliate-payouts
         service: partner-matrix
@@ -595,7 +595,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/payouts/$(uri_captures[1])
+                uri: /payouts/$(uri_captures[1])
 
       - name: affiliate-reports
         service: partner-matrix
@@ -608,7 +608,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/reports/$(uri_captures[1])
+                uri: /reports/$(uri_captures[1])
 
       - name: affiliate-analytics
         service: partner-matrix
@@ -621,7 +621,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/analytics/$(uri_captures[1])
+                uri: /analytics/$(uri_captures[1])
 
       - name: affiliate-marketing
         service: partner-matrix
@@ -635,7 +635,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/marketing/$(uri_captures[1])
+                uri: /marketing/$(uri_captures[1])
 
       - name: affiliate-fraud
         service: partner-matrix
@@ -650,7 +650,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/fraud/$(uri_captures[1])
+                uri: /fraud/$(uri_captures[1])
 
       - name: affiliate-tenants
         service: partner-matrix
@@ -663,7 +663,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/tenants/$(uri_captures[1])
+                uri: /tenants/$(uri_captures[1])
 
       - name: affiliate-tiers
         service: partner-matrix
@@ -679,7 +679,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/tiers$(uri_captures[1])
+                uri: /tiers$(uri_captures[1])
 
       - name: affiliate-self-service
         service: partner-matrix
@@ -696,7 +696,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/affiliates/$(uri_captures[1])
+                uri: /affiliates/$(uri_captures[1])
 
       - name: affiliate-tracking
         service: partner-matrix
@@ -710,7 +710,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/tracking/$(uri_captures[1])
+                uri: /tracking/$(uri_captures[1])
 
       - name: admin-partners
         service: partner-matrix
@@ -726,7 +726,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/partners$(uri_captures[1])
+                uri: /partners$(uri_captures[1])
 
       - name: admin-commissions
         service: partner-matrix
@@ -743,7 +743,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/commissions
+                uri: /commissions
 
       - name: admin-reports
         service: partner-matrix
@@ -756,7 +756,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/reports
+                uri: /reports
 
       - name: admin-partner-fraud
         service: partner-matrix
@@ -772,7 +772,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/admin/fraud$(uri_captures[1])
+                uri: /admin/fraud$(uri_captures[1])
 
       - name: admin-money-payments
         service: money-matrix
