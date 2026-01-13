@@ -39,8 +39,7 @@ infrastructure/k8s/scripts/azure-credentials.env
 
 # Documentation backup
 docs_backup/
-docs/
-infrastructure/docs/
+
 
 # Scripts
 scripts/

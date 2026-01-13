@@ -89,6 +89,15 @@ class Settings(BaseSettings):
     REPORT_RETENTION_DAYS: int = 2555  # 7 years for compliance
 
     @property
+    def async_database_url(self) -> str:
+        """Get DATABASE_URL with async driver scheme."""
+        url = self.DATABASE_URL
+        # Convert postgresql:// to postgresql+asyncpg:// if needed
+        if url.startswith("postgresql://") and "+asyncpg" not in url:
+            url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return url
+
+    @property
     def is_production(self) -> bool:
         """Check if running in production environment."""
         return self.ENVIRONMENT.lower() == "production"
