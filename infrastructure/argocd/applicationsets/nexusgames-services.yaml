@@ -406,14 +406,14 @@ spec:
             livenessProbe:
               httpGet:
                 path: '{{default "/api/v1/health" .healthPath}}'
-                port: '{{default "3000" .probePort}}'
+                port: {{ default 3000 .probePort }}
               initialDelaySeconds: 30
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
                 path: '{{default "/api/v1/health" .healthPath}}'
-                port: '{{default "3000" .probePort}}'
+                port: {{ default 3000 .probePort }}
               initialDelaySeconds: 10
               periodSeconds: 5
       destination:
