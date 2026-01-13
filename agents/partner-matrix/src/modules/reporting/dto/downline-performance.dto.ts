@@ -1,5 +1,5 @@
 import { IsOptional, IsDateString, IsNumber, Min, Max, IsString, IsUUID } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class DownlinePerformanceQueryDto {
@@ -15,6 +15,7 @@ export class DownlinePerformanceQueryDto {
 
   @ApiPropertyOptional({ description: 'Filter to specific sub-affiliate ID' })
   @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsUUID()
   downlineId?: string;
 

@@ -1,0 +1,188 @@
+# ArgoCD Application for PostHog - Self-hosted Product Analytics
+# Uses official PostHog Helm chart from https://posthog.github.io/charts-clickhouse
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: posthog
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://posthog.github.io/charts-clickhouse
+    chart: posthog
+    targetRevision: "30.0.0"  # Check for latest: helm search repo posthog/posthog
+    helm:
+      releaseName: posthog
+      values: |
+        # Cloud provider
+        cloud: azure
+
+        # Ingress - internal only (no public exposure)
+        ingress:
+          enabled: true
+          type: nginx
+          hostname: posthog.internal.nexusgames.local
+          annotations:
+            kubernetes.io/ingress.class: nginx-internal
+            nginx.ingress.kubernetes.io/ssl-redirect: "false"
+            service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+          tls:
+            enabled: false
+
+        # Web/API
+        web:
+          replicaCount: 2
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+
+        # Worker
+        worker:
+          replicaCount: 2
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+
+        # Events ingestion
+        events:
+          replicaCount: 2
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+
+        # ClickHouse - analytics database
+        clickhouse:
+          enabled: true
+          replicaCount: 3
+          shards: 1
+          persistence:
+            enabled: true
+            storageClass: managed-premium
+            size: 100Gi
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              cpu: "4"
+              memory: 16Gi
+
+        # PostgreSQL - metadata
+        postgresql:
+          enabled: true
+          architecture: replication
+          primary:
+            persistence:
+              enabled: true
+              storageClass: managed-premium
+              size: 20Gi
+          auth:
+            existingSecret: posthog-postgresql-secret
+            secretKeys:
+              adminPasswordKey: postgres-password
+              userPasswordKey: password
+
+        # Redis - caching
+        redis:
+          enabled: true
+          architecture: replication
+          master:
+            persistence:
+              enabled: true
+              storageClass: managed-premium
+              size: 8Gi
+          auth:
+            existingSecret: posthog-redis-secret
+            existingSecretPasswordKey: redis-password
+
+        # Kafka - event streaming
+        kafka:
+          enabled: true
+          replicaCount: 3
+          persistence:
+            enabled: true
+            storageClass: managed-premium
+            size: 50Gi
+
+        # Disable MinIO - use Azure Blob Storage instead
+        minio:
+          enabled: false
+
+        # Azure Blob Storage
+        externalObjectStorage:
+          enabled: true
+          provider: azure
+          azure:
+            container: posthog-data
+            existingSecret: posthog-azure-storage-secret
+            existingSecretAccountNameKey: account-name
+            existingSecretAccountKeyKey: account-key
+
+        # Secret key
+        existingSecret: posthog-secret
+        existingSecretKey: posthog-secret
+
+        # Service account
+        serviceAccount:
+          create: true
+          name: posthog
+
+        # Pod security
+        podSecurityContext:
+          fsGroup: 1000
+          runAsUser: 1000
+          runAsNonRoot: true
+
+        # Autoscaling
+        autoscaling:
+          web:
+            enabled: true
+            minReplicas: 2
+            maxReplicas: 10
+            targetCPUUtilizationPercentage: 70
+          worker:
+            enabled: true
+            minReplicas: 2
+            maxReplicas: 8
+            targetCPUUtilizationPercentage: 70
+
+        # Feature flags
+        featureFlags:
+          enabled: true
+
+        # Session recording
+        sessionRecording:
+          enabled: true
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform-services
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

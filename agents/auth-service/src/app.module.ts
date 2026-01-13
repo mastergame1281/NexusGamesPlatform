@@ -56,7 +56,7 @@ import { HealthController } from './health.controller';
       useFactory: (config: ConfigService) => ({
         secret: config.get<string>('JWT_SECRET'),
         signOptions: {
-          expiresIn: config.get<string>('JWT_ACCESS_EXPIRY', '15m'),
+          expiresIn: config.get<string>('JWT_ACCESS_EXPIRY', '1h'),
         },
       }),
     }),

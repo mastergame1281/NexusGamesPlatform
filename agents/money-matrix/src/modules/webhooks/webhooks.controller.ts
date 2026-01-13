@@ -197,21 +197,6 @@ export class WebhooksController {
   }
 
   /**
-   * A-Pay webhook endpoint
-   * Handles deposit/withdrawal callbacks from A-Pay payment gateway
-   */
-  @Post('apay')
-  @Public()
-  @HttpCode(HttpStatus.OK)
-  async handleAPayWebhook(
-    @Body() payload: any,
-    @Headers() headers: Record<string, string>,
-    @Req() req: RawBodyRequest<Request>,
-  ) {
-    return this.handleWebhook('apay', payload, headers, req);
-  }
-
-  /**
    * Get signature from headers based on provider
    */
   private getSignature(
@@ -226,8 +211,6 @@ export class WebhooksController {
       case 'crypto':
         return headers['x-signature'] || headers['x-webhook-signature'] || null;
       case 'pay2local':
-        return headers['x-signature'] || null;
-      case 'apay':
         return headers['x-signature'] || null;
       default:
         return (
@@ -251,13 +234,15 @@ export class WebhooksController {
       case 'crypto':
         return payload.type || payload.event || 'unknown';
       case 'pay2local':
-        return payload.status === 'Success' ? 'deposit.success' :
-               payload.status === 'Failed' ? 'deposit.failed' :
-               'deposit.callback';
-      case 'apay':
-        return payload.status === 'Success' ? 'payment.success' :
-               payload.status === 'Failed' ? 'payment.failed' :
-               'payment.callback';
+        // Determine if deposit or withdrawal based on merchant_payment_id prefix
+        const isWithdrawal = payload.merchant_payment_id?.startsWith('WD_');
+        const eventPrefix = isWithdrawal ? 'withdrawal' : 'deposit';
+        const status = payload.request_status || payload.status;
+        return status === 'Success' || status === 'Completed' || status === 'Approved'
+          ? `${eventPrefix}.success`
+          : status === 'Failed' || status === 'Cancelled' || status === 'Rejected'
+          ? `${eventPrefix}.failed`
+          : `${eventPrefix}.callback`;
       default:
         return payload.type || payload.event_type || payload.event || 'unknown';
     }
@@ -280,8 +265,6 @@ export class WebhooksController {
         return payload.id || payload.event_id || '';
       case 'pay2local':
         return payload.request_id || payload.merchant_payment_id || '';
-      case 'apay':
-        return payload.order_id || payload.custom_transaction_id || '';
       default:
         return payload.id || payload.event_id || '';
     }

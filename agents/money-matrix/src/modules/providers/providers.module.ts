@@ -45,7 +45,7 @@ import { EncryptionService } from '@common/services/encryption.service';
         const placeholderConfig = {
           accessKey: '',
           publicKey: '',
-          baseUrl: process.env.PAY2LOCAL_BASE_URL || 'https://api.pay2local.com',
+          baseUrl: process.env.PAY2LOCAL_BASE_URL || 'https://api.pay2local.site',
           redirectUrl: process.env.PAY2LOCAL_REDIRECT_URL || '',
         };
         return new Pay2LocalProvider(placeholderConfig, httpService, circuitBreaker);

@@ -1,0 +1,17 @@
+# infrastructure/argocd/applicationsets/platform-services.yaml
+# DEPRECATED: This ApplicationSet has been disabled to prevent sync conflicts.
+#
+# PROBLEM: This ApplicationSet was creating multiple Applications that all
+# pointed to the same directory (infrastructure/argocd/environments/prod),
+# causing ArgoCD sync loops and resource conflicts with kong-gateway-prod
+# and other critical infrastructure.
+#
+# SOLUTION: Individual Application YAMLs in environments/prod/ are now
+# managed directly by the root app-of-apps.yaml. Each service has its own
+# dedicated Application YAML with proper configuration.
+#
+# DO NOT RE-ENABLE without restructuring to use per-service paths.
+#
+# See: https://github.com/hasansg1980/NexusGamesPlatform/issues/XXX
+---
+# Intentionally empty - ApplicationSet disabled to prevent conflicts

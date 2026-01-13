@@ -169,16 +169,18 @@ export class TransactionPostProcessor {
     walletId: string,
     tenantId: string,
   ): Promise<void> {
-    // Credit wallet in Gammatrix Core
-    await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+    // Credit wallet with FULL amount (operator absorbs fee)
+    // Fee is still recorded in transaction for partner-matrix affiliate commission calculation
+    await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.amount), {
       transactionId: transaction.id,
       source: 'DEPOSIT',
       providerCode: transaction.provider?.code || 'unknown',
       externalTransactionId: transaction.externalTransactionId,
       description: `Deposit via ${transaction.paymentMethod}`,
+      fee: parseFloat(transaction.fee), // Include fee in metadata for tracking
     });
 
-    this.logger.log(`Wallet ${walletId} credited with ${transaction.netAmount}`);
+    this.logger.log(`Wallet ${walletId} credited with ${transaction.amount} (fee ${transaction.fee} absorbed by operator)`);
 
     // Emit Kafka deposit event
     await this.kafkaProducer.emitDepositEvent({

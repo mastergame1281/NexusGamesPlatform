@@ -1,0 +1,167 @@
+# ===========================================
+# NexusGames Data Hub Configuration (Production)
+# ===========================================
+# Copy this file to config.yaml and update values for your environment
+
+server:
+  host: 0.0.0.0
+  port: 8000
+  read_timeout: 30s
+  write_timeout: 30s
+  idle_timeout: 60s
+
+# ===========================================
+# Kafka (Event Streaming)
+# ===========================================
+kafka:
+  brokers:
+    - kafka.messaging.svc.cluster.local:9092
+  consumer_group: datahub-consumer-prod
+  topics:
+    - nexusgames.events.game
+    - nexusgames.events.transaction
+    - nexusgames.events.rg
+    - nexusgames.events.kyc
+    - nexusgames.events.aml
+    - nexusgames.events.player
+    - nexusgames.events.session
+  min_bytes: 10000       # 10KB
+  max_bytes: 10000000    # 10MB
+  max_wait: 1s
+  start_offset: -1       # -1 = Latest (production)
+  retries: 3
+  sasl:
+    enabled: false
+    mechanism: ""
+    username: ""
+    password: ""
+
+# ===========================================
+# Redis (Caching & Deduplication)
+# ===========================================
+redis:
+  addresses:
+    - redis-prod.infrastructure.svc.cluster.local:6379
+  password: ""
+  db: 1
+  max_retries: 3
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+  pool_size: 100
+  ttl: 24h
+
+# ===========================================
+# PostgreSQL (Event Storage)
+# Standard PostgreSQL - uses date_trunc for time aggregation
+# Consider TimescaleDB extension when >500 active users
+# ===========================================
+postgres:
+  host: nexusgames-prod-psql.postgres.database.azure.com
+  port: 5432
+  database: datahub
+  user: pgadmin
+  password: ${DB_PASSWORD}
+  ssl_mode: require
+  max_conns: 25
+  min_conns: 5
+  max_conn_lifetime: 1h
+  max_conn_idle_time: 30m
+  # Recommended indexes (run once):
+  # CREATE INDEX idx_events_timestamp ON events (timestamp DESC);
+  # CREATE INDEX idx_events_player_time ON events (player_id, timestamp DESC);
+  # CREATE INDEX idx_events_type_time ON events (event_type, timestamp DESC);
+
+# ===========================================
+# Azure Blob Storage (Data Lake)
+# ===========================================
+datalake:
+  provider: azure                    # azure | minio | s3
+  endpoint: ${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net
+  access_key: ${AZURE_STORAGE_ACCOUNT}
+  secret_key: ${AZURE_STORAGE_KEY}
+  bucket: datahub-events
+  region: eastasia
+  use_ssl: true
+  batch_size: 10000
+  flush_interval: 1m
+  partition_format: "year=%Y/month=%m/day=%d/hour=%H"
+
+# ===========================================
+# GDPR Compliance
+# ===========================================
+gdpr:
+  salt: ${GDPR_SALT}
+  retention_period: 17520h    # 2 years
+  audit_retention: 61320h     # 7 years
+  anonymize_fields:
+    - player_id
+    - session_id
+    - ip_address
+    - email
+    - phone
+  export_rate_limit: 10
+  deletion_grace_period: 720h  # 30 days
+
+# ===========================================
+# Inter-service URLs
+# ===========================================
+services:
+  auth_service_url: http://auth-service-nexusgames-service.applications.svc.cluster.local:3000
+  analytics_platform_url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:8000
+  notification_gateway_url: http://notification-gateway-nexusgames-service.applications.svc.cluster.local:3000
+
+# ===========================================
+# Metrics & Health
+# ===========================================
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+
+health:
+  path: /health
+  liveness_path: /health/live
+  readiness_path: /health/ready
+
+# ===========================================
+# Logging
+# ===========================================
+logging:
+  level: warn
+  format: json
+  output_path: stdout
+
+# ===========================================
+# RudderStack - Customer Data Platform (SaaS)
+# https://www.rudderstack.com/
+# FREE tier: 500K events/month
+# ===========================================
+rudderstack:
+  enabled: true
+  data_plane_url: https://hosted.rudderlabs.com
+  write_key: ${RUDDERSTACK_WRITE_KEY}
+  batch_size: 100
+  flush_interval: 5s
+  max_retries: 3
+  timeout: 10s
+  buffer_size: 10000
+
+# ===========================================
+# Schema Registry (Self-hosted)
+# ===========================================
+schema_registry:
+  enabled: true
+  url: http://schema-registry.platform-services.svc.cluster.local:8081
+  username: ""
+  password: ""
+  timeout: 10s
+  cache_ttl: 5m
+
+# ===========================================
+# Rate Limiting
+# ===========================================
+rate_limiting:
+  enabled: true
+  requests_per_second: 1000
+  burst_size: 2000

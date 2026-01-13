@@ -32,6 +32,7 @@ export interface CreditMetadata {
   externalTransactionId?: string;
   description?: string;
   fromReserved?: boolean; // Debit from reserved balance instead of available
+  fee?: number; // Provider fee (for tracking, not deducted from player)
 }
 
 export interface DebitMetadata {

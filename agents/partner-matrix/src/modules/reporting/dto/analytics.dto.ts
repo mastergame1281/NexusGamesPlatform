@@ -96,10 +96,10 @@ export class CohortDataResponse {
   @ApiProperty({ description: 'Number of players in cohort' })
   playerCount: number;
 
-  @ApiProperty({ description: 'Revenue by month index', type: 'object' })
+  @ApiProperty({ description: 'Revenue by month index', type: 'object', additionalProperties: { type: 'number' } })
   monthlyRevenue: Record<number, number>;
 
-  @ApiProperty({ description: 'Retention rate by month index (%)', type: 'object' })
+  @ApiProperty({ description: 'Retention rate by month index (%)', type: 'object', additionalProperties: { type: 'number' } })
   retentionRate: Record<number, number>;
 
   @ApiProperty({ description: 'Total revenue from cohort' })

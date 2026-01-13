@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { Transaction } from '@modules/transactions/entities/transaction.entity';
@@ -16,6 +16,7 @@ import {
 import { PlayerContextBuilder, PlayerContext } from './player-context.builder';
 import { WithdrawalRuleEvaluator, RuleEvaluationResult } from './withdrawal-rule.evaluator';
 import { RiskAssessmentService, RiskAssessment } from './risk-assessment.service';
+import { BonusEngineClient, WageringCheckResult } from '@clients/bonus-engine.client';
 
 interface ApprovalDecision {
   status: ApprovalStatus;
@@ -24,6 +25,8 @@ interface ApprovalDecision {
   riskAssessment: RiskAssessment;
   priority: number;
   slaMinutes: number;
+  wageringCheck?: WageringCheckResult;
+  rejectionReason?: string;
 }
 
 @Injectable()
@@ -38,6 +41,7 @@ export class ApprovalEngineService {
     private readonly playerContextBuilder: PlayerContextBuilder,
     private readonly ruleEvaluator: WithdrawalRuleEvaluator,
     private readonly riskAssessmentService: RiskAssessmentService,
+    @Optional() private readonly bonusEngineClient?: BonusEngineClient,
   ) {}
 
   /**
@@ -45,6 +49,36 @@ export class ApprovalEngineService {
    */
   async evaluateWithdrawal(transaction: Transaction): Promise<ApprovalDecision> {
     this.logger.log(`Evaluating withdrawal ${transaction.id} for user ${transaction.userId}`);
+
+    // CRITICAL: Check wagering requirements FIRST before any other evaluation
+    // This prevents withdrawals while player has active bonus with incomplete wagering
+    const wageringCheck = await this.checkWageringRequirements(transaction);
+    if (wageringCheck.hasIncompleteWagering) {
+      this.logger.warn(
+        `Withdrawal ${transaction.id} rejected: incomplete wagering. ` +
+        `Remaining: ${wageringCheck.totalRemaining} across ${wageringCheck.activeBonuses.length} bonus(es)`,
+      );
+
+      return {
+        status: ApprovalStatus.REJECTED,
+        tier: ApprovalTier.TIER_1_AUTO,
+        triggeredRules: [],
+        riskAssessment: {
+          overallRisk: 'critical',
+          factors: [{
+            factor: 'wagering_incomplete',
+            score: 100,
+            weight: 1,
+            details: `Active bonus with ${wageringCheck.totalRemaining} wagering remaining`,
+          }],
+          recommendation: 'Withdrawal rejected due to incomplete wagering requirements',
+        },
+        priority: 0,
+        slaMinutes: 0,
+        wageringCheck,
+        rejectionReason: `Incomplete wagering requirements. Total remaining: ${wageringCheck.totalRemaining.toFixed(2)}`,
+      };
+    }
 
     // Get player context using the builder
     const playerContext = await this.playerContextBuilder.build(transaction);
@@ -59,6 +93,27 @@ export class ApprovalEngineService {
     const decision = this.determineDecision(evaluationResults, playerContext, transaction);
 
     return decision;
+  }
+
+  /**
+   * Check if player has incomplete wagering requirements
+   */
+  private async checkWageringRequirements(transaction: Transaction): Promise<WageringCheckResult> {
+    if (!this.bonusEngineClient) {
+      this.logger.warn('BonusEngineClient not available, skipping wagering check');
+      return { hasIncompleteWagering: false, activeBonuses: [], totalRemaining: 0 };
+    }
+
+    try {
+      return await this.bonusEngineClient.checkWageringRequirements(
+        transaction.userId,
+        transaction.tenantId,
+      );
+    } catch (error) {
+      this.logger.error(`Wagering check failed: ${error.message}`, error.stack);
+      // Fail open to avoid blocking withdrawals when bonus-engine is unavailable
+      return { hasIncompleteWagering: false, activeBonuses: [], totalRemaining: 0 };
+    }
   }
 
   /**

@@ -108,6 +108,9 @@ webhooks:
       # Pay2Local Production IPs
       - "13.203.62.247/32"
       - "139.59.37.176/32"
+      - "198.177.124.165/32"
+      - "45.120.98.33/32"
+      - "20.244.10.217/32"
 
   annotations:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
@@ -135,7 +138,7 @@ kong:
   paths:
     - path: /
       pathType: Prefix
-      serviceName: kong-gateway-prod-kong-proxy
+      serviceName: kong-gateway-kong-proxy
       servicePort: 8000
 
   maxBodySize: "50m"
@@ -151,8 +154,14 @@ kong:
     nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
     nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
 
-    # Specific CORS origins for production
-    nginx.ingress.kubernetes.io/cors-allow-origin: "https://play.nexusgames.xyz,https://admin.nexusgames.xyz,https://goldplay.net,https://affiliate.goldplay.net,https://goldplay.backoffice.nexusgames.xyz,https://jb007.live,http://affiliate.jb007.live,http://localhost:3000/,http://localhost:3100/,https://goldplay.backoffice.nexusgames.xyz,https://jb007.backoffice.nexusgames.xyz,https://backoffice.nexusgames.xyz"
+    # CORS origins for production (using regex for wildcard backoffice support)
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,X-Auth-Token,X-Tenant-ID,X-Player-Id,X-Request-ID,X-Correlation-ID"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+    nginx.ingress.kubernetes.io/cors-max-age: "3600"
+    # Wildcard support: *.backoffice.nexusgames.xyz, player portals, localhost
+    nginx.ingress.kubernetes.io/cors-allow-origin-regex: "https://([a-z0-9-]+\\.)?backoffice\\.nexusgames\\.xyz|https://(play|admin)\\.nexusgames\\.xyz|https://(www\\.)?goldplay\\.net|https://affiliate\\.goldplay\\.net|https://(www\\.)?jb007\\.live|https://affiliate\\.jb007\\.live|https://playerportal[a-z0-9-]*\\.[a-z0-9-]+\\.azurecontainerapps\\.io|http://localhost:(3000|3100|5173|8080)"
 
     nginx.ingress.kubernetes.io/server-snippet: |
       # Production access logging

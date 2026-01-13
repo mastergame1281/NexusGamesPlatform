@@ -1,48 +1,64 @@
-# Multi-stage build for Analytics Platform Service
-FROM node:20-alpine AS builder
+# Analytics Platform Service Dockerfile
+# Multi-stage build for optimized production image
+# Build context: repository root (.)
+
+# Stage 1: Builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
 # Install build dependencies
-RUN apk add --no-cache python3 make g++
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy package files
-COPY agents/analytics-platform/package*.json ./
+# Install poetry
+RUN pip install --no-cache-dir poetry==1.7.1
 
-# Install ALL dependencies (including devDependencies for TypeScript build)
-RUN npm install --no-package-lock
+# Copy dependency files (paths relative to repo root)
+COPY agents/analytics-platform/pyproject.toml ./
 
-# Copy source code and config
-COPY agents/analytics-platform/tsconfig.json ./
-COPY agents/analytics-platform/src ./src
+# Configure poetry and install dependencies (--only main for prod deps)
+# --no-root skips installing the project itself (app dir copied later)
+RUN poetry config virtualenvs.create false \
+    && poetry install --only main --no-root --no-interaction --no-ansi
 
-# Build TypeScript
-RUN npm run build
+# Copy application code
+COPY agents/analytics-platform/app ./app
 
-# Production stage
-FROM node:20-alpine
+# Stage 2: Production
+FROM python:3.12-slim
 
 WORKDIR /app
 
-# Install curl for health checks
-RUN apk add --no-cache curl
+# Create non-root user for security (PCI DSS compliance)
+RUN groupadd -r appgroup && useradd -r -g appgroup -u 1001 appuser
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Copy installed packages from builder
+COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 
-# Copy package files and install production dependencies only
-COPY agents/analytics-platform/package.json ./
-RUN npm install --omit=dev --no-package-lock && npm cache clean --force
+# Copy application code
+COPY --from=builder /app/app ./app
 
-# Copy built application from builder
-COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+# Set ownership to non-root user
+RUN chown -R appuser:appgroup /app
 
-USER nodejs
+# Switch to non-root user
+USER appuser
 
-EXPOSE 8009
+# Expose port
+EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8009/health || exit 1
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
 
-CMD ["node", "dist/main.js"]
+# Environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PORT=8000
+
+# Run the application
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

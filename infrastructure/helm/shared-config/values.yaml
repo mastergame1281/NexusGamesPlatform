@@ -19,6 +19,22 @@ appConfig:
   logLevel: info
   enableMetrics: true
 
+# Platform Services URLs
+platformServices:
+  # PostHog - Product Analytics (SaaS Cloud - FREE tier: 1M events/month)
+  posthogEnabled: true
+  posthogHost: "https://app.posthog.com"  # SaaS - no self-hosting needed for <50 users
+  # RudderStack - Customer Data Platform (SaaS Cloud - FREE tier: 500K events/month)
+  rudderstackEnabled: true
+  rudderstackDataPlaneUrl: "https://hosted.rudderlabs.com"  # SaaS - no self-hosting needed
+  # Schema Registry - Confluent Schema Registry (self-hosted - lightweight)
+  schemaRegistryEnabled: true
+  schemaRegistryUrl: "http://schema-registry.platform-services.svc.cluster.local:8081"
+  # Knock - Notification Infrastructure (SaaS via NAT Gateway)
+  knockEnabled: true
+  # Twilio Verify - OTP Verification (SaaS via NAT Gateway)
+  twilioVerifyEnabled: true
+
 # Payment provider webhook security (used by money-matrix)
 webhookSecurity:
   # Pay2Local IP whitelist (CIDR notation supported)

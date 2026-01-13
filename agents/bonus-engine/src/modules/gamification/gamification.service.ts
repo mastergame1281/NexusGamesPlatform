@@ -30,12 +30,41 @@ export class GamificationService {
     @Optional() private kafkaService?: KafkaService,
   ) {}
 
-  async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLevel> {
+  async awardPoints(
+    playerId: string,
+    tenantIdOrPoints: string | number,
+    pointsOrReason?: number | string,
+    reason?: string,
+  ): Promise<PlayerLevel | null> {
+    // Handle backward compatible signature: awardPoints(playerId, points, reason)
+    // and new signature: awardPoints(playerId, tenantId, points, reason)
+    let tenantId: string | undefined;
+    let points: number;
+    let actualReason: string;
+
+    if (typeof tenantIdOrPoints === 'number') {
+      // Old signature: (playerId, points, reason)
+      points = tenantIdOrPoints;
+      actualReason = pointsOrReason as string;
+      tenantId = undefined;
+    } else {
+      // New signature: (playerId, tenantId, points, reason)
+      tenantId = tenantIdOrPoints;
+      points = pointsOrReason as number;
+      actualReason = reason as string;
+    }
+
+    // Try to find existing player level
     let playerLevel = await this.playerLevelRepo.findOne({ where: { playerId } });
 
     if (!playerLevel) {
+      if (!tenantId) {
+        this.logger.warn(`Cannot create player level for ${playerId}: tenantId required for new records`);
+        return null;
+      }
       playerLevel = this.playerLevelRepo.create({
         playerId,
+        tenantId,
         currentLevel: 1,
         totalPoints: 0,
         currentLevelPoints: 0,
@@ -62,7 +91,7 @@ export class GamificationService {
     this.eventEmitter.emit('player.pointsAwarded', {
       playerId,
       points,
-      reason,
+      reason: actualReason,
       currentLevel: playerLevel.currentLevel,
     });
 
@@ -125,12 +154,14 @@ export class GamificationService {
   /**
    * Get or create player level (for Kafka listener)
    */
-  async getOrCreatePlayerLevel(playerId: string): Promise<PlayerLevel> {
+  async getOrCreatePlayerLevel(playerId: string, tenantId?: string): Promise<PlayerLevel | null> {
+    // Try to find by playerId first (for backward compatibility)
     let playerLevel = await this.playerLevelRepo.findOne({ where: { playerId } });
 
-    if (!playerLevel) {
+    if (!playerLevel && tenantId) {
       playerLevel = this.playerLevelRepo.create({
         playerId,
+        tenantId,
         currentLevel: 1,
         totalPoints: 0,
         currentLevelPoints: 0,

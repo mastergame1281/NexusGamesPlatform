@@ -23,6 +23,7 @@ export interface RegisterDto {
   tenantId?: string;
   type?: 'PLAYER' | 'AFFILIATE' | 'ADMIN';
   currency?: string; // Allow currency at root level for convenience
+  affiliateCode?: string; // Allow affiliateCode at root level for convenience
   metadata?: {
     firstName?: string;
     lastName?: string;
@@ -216,7 +217,7 @@ export class IdentityService {
         lastName: dto.metadata?.lastName,
         country: dto.metadata?.country,
         currency: dto.currency || dto.metadata?.currency || 'USD',
-        affiliateCode: dto.metadata?.affiliateCode,
+        affiliateCode: dto.affiliateCode || dto.metadata?.affiliateCode,
         registrationIp: ip,
       };
 

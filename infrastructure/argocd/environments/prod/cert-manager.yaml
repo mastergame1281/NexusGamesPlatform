@@ -82,7 +82,7 @@ spec:
 
   syncPolicy:
     automated:
-      prune: true
+      prune: false  # Prevent accidental deletion
       selfHeal: true
     syncOptions:
       - CreateNamespace=true

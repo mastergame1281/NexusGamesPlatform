@@ -1,0 +1,12 @@
+apiVersion: v2
+name: platform-services-secrets
+description: External Secrets for NexusGames Platform Services (PostHog, RudderStack, Schema Registry)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - secrets
+  - external-secrets
+  - azure-keyvault
+maintainers:
+  - name: NexusGames Platform Team

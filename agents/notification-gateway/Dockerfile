@@ -1,40 +1,48 @@
+# Notification Gateway Service Dockerfile
+# Build context: repository root (.)
+
+# Build stage
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files from monorepo path
+# Copy package files (paths relative to repo root)
 COPY agents/notification-gateway/package*.json ./
+COPY agents/notification-gateway/nest-cli.json ./
 
-# Install dependencies
-RUN npm ci
+# Install all dependencies (including devDependencies for build)
+RUN npm install
 
-# Copy source code
+# Copy source code and config
 COPY agents/notification-gateway/src ./src
-COPY agents/notification-gateway/tsconfig.json ./
+COPY agents/notification-gateway/tsconfig*.json ./
 
-# Build application
+# Build the application
 RUN npm run build
 
-# Production image
+# Production stage
 FROM node:20-alpine
 
 WORKDIR /app
 
 # Copy package files
-COPY agents/notification-gateway/package*.json ./
+COPY --chown=node:node agents/notification-gateway/package*.json ./
 
 # Install production dependencies only
-RUN npm ci --only=production
+RUN npm install --omit=dev
 
-# Copy built application from builder
-COPY --from=builder /app/dist ./dist
+# Copy built application
+COPY --chown=node:node --from=builder /app/dist ./dist
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Switch to non-root user
+USER node
 
-USER nodejs
+# Expose port
+EXPOSE 8000
 
-EXPOSE 3007
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8000/api/v1/health/live || exit 1
 
-CMD ["node", "dist/index.js"]
+# Start the application
+CMD ["node", "dist/main.js"]
