@@ -1,9 +1,9 @@
 ---
 title: Kong API Gateway Routes
-version: 1.0.0
+version: 1.0.1
 last_updated: 2025-01-13
 environment: Staging/Production
-kong_proxy: https://api.staging.nexusgames.xyz
+kong_proxy: https://api.prod.nexusgames.xyz
 source_of_truth: Frontend API clients
 ---
 

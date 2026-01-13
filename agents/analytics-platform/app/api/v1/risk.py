@@ -32,7 +32,7 @@ from app.ml.player_segmentation import (
     SegmentationResult,
     PlayerMetrics,
 )
-from app.api.deps import get_current_user, require_role
+from app.api.deps import get_current_user, require_roles
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/risk", tags=["Risk Assessment"])

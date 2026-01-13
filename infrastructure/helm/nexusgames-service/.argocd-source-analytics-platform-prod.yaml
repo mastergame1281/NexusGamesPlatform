@@ -4,8 +4,30 @@ helm:
     value: nexusgamesprodacr.azurecr.io/analytics-platform
     forcestring: true
   - name: image.tag
-    value: 1.0.4
+    value: 1.0.8
     forcestring: true
   - name: ingress.enabled
     value: "false"
+    forcestring: true
+  # Python FastAPI service uses port 8000
+  - name: service.port
+    value: "8000"
+    forcestring: true
+  - name: service.targetPort
+    value: "8000"
+    forcestring: true
+  - name: livenessProbe.httpGet.port
+    value: "8000"
+  - name: livenessProbe.httpGet.path
+    value: "/api/v1/health"
+    forcestring: true
+  - name: readinessProbe.httpGet.port
+    value: "8000"
+  - name: readinessProbe.httpGet.path
+    value: "/api/v1/health"
+    forcestring: true
+  - name: startupProbe.httpGet.port
+    value: "8000"
+  - name: startupProbe.httpGet.path
+    value: "/api/v1/health"
     forcestring: true

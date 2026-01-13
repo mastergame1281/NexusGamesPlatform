@@ -1,6 +1,7 @@
 # infrastructure/argocd/applicationsets/nexusgames-services.yaml
 # ApplicationSet for all NexusGames backend services - staging and production
 # Resource allocation optimized for 3x Standard_B2ms (6 cores, 24GB)
+# CPU requests tuned to actual usage (Jan 2026): most services use 10-30m actual
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -25,28 +26,34 @@ spec:
           - list:
               elements:
                 # ============================================
-                # CORE SERVICES (2 replicas each)
+                # CORE SERVICES (HPA enabled, high traffic)
                 # ============================================
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  minReplicas: "2"
+                  maxReplicas: "4"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: authservice
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "200m"
-                  cpuLimit: "500m"
+                  minReplicas: "2"
+                  maxReplicas: "6"
+                  cpuRequest: "50m"
+                  cpuLimit: "300m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: gammatrix
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "200m"
+                  minReplicas: "2"
+                  maxReplicas: "6"
+                  cpuRequest: "100m"
                   cpuLimit: "500m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
@@ -54,107 +61,141 @@ spec:
                 - name: data-hub-go
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  minReplicas: "2"
+                  maxReplicas: "4"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: datahub
+                  # Go service uses port 8000 and /health endpoint
+                  servicePort: "8000"
+                  probePort: "8000"
+                  healthPath: "/health"
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "5"
                   cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuLimit: "400m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: bonusengine
                 - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  minReplicas: "2"
+                  maxReplicas: "4"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  minReplicas: "2"
+                  maxReplicas: "5"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: aggregator-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  minReplicas: "2"
+                  maxReplicas: "4"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 # ============================================
-                # SUPPORT SERVICES (1 replica each)
+                # SUPPORT SERVICES (HPA enabled, lower traffic)
                 # ============================================
                 - name: analytics-platform
                   syncWave: "4"
                   replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "500m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "50m"
+                  cpuLimit: "300m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: analyticsplatform
+                  # Python FastAPI service uses port 8000
+                  servicePort: "8000"
+                  probePort: "8000"
+                  healthPath: "/api/v1/health"
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: notifications
                 - name: lobby-service
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: session-service
                   syncWave: "3"
-                  replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: free-rounds
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  minReplicas: "1"
+                  maxReplicas: "4"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: content-service
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: partnermatrix
                 - name: white-label-engine
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  minReplicas: "1"
+                  maxReplicas: "3"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: whitelabelengine
@@ -212,8 +253,8 @@ spec:
 
             service:
               type: ClusterIP
-              port: 3000
-              targetPort: 3000
+              port: '{{default "3000" .servicePort}}'
+              targetPort: '{{default "3000" .servicePort}}'
 
             resources:
               limits:
@@ -224,10 +265,24 @@ spec:
                 memory: {{memRequest}}
 
             autoscaling:
-              enabled: false
-              minReplicas: {{replicas}}
-              maxReplicas: 10
+              enabled: true
+              minReplicas: {{minReplicas}}
+              maxReplicas: {{maxReplicas}}
               targetCPUUtilizationPercentage: 70
+              targetMemoryUtilizationPercentage: 80
+              behavior:
+                scaleUp:
+                  stabilizationWindowSeconds: 30
+                  policies:
+                    - type: Pods
+                      value: 2
+                      periodSeconds: 60
+                scaleDown:
+                  stabilizationWindowSeconds: 300
+                  policies:
+                    - type: Pods
+                      value: 1
+                      periodSeconds: 120
 
             # Use shared service account for Workload Identity
             serviceAccount:
@@ -268,9 +323,9 @@ spec:
                 value: "false"  # CRITICAL: Must be false in production - use migrations
               - name: DB_DROP_SCHEMA
                 value: "false"  # CRITICAL: Never set to true - will erase all data
-              # DATABASE_URL: Removed broken $(VAR) substitution.
-              # Services get DATABASE_URL from envFrom (nexusgames-app-secrets or {{name}}-secrets).
-              # Service-specific secrets (e.g., notification-gateway-secrets) override the shared one.
+              # DATABASE_URL constructed from individual DB_* vars (each service has different database)
+              - name: DATABASE_URL
+                value: "postgresql://$(DB_USERNAME):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSL_MODE)"
               # Redis configuration
               - name: REDIS_HOST
                 value: redis-prod.infrastructure.svc.cluster.local
@@ -350,15 +405,15 @@ spec:
 
             livenessProbe:
               httpGet:
-                path: /api/v1/health
-                port: 3000
+                path: '{{default "/api/v1/health" .healthPath}}'
+                port: {{default "3000" .probePort}}
               initialDelaySeconds: 30
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
-                path: /api/v1/health
-                port: 3000
+                path: '{{default "/api/v1/health" .healthPath}}'
+                port: {{default "3000" .probePort}}
               initialDelaySeconds: 10
               periodSeconds: 5
       destination:
