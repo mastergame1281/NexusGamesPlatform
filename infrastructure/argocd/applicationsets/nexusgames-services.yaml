@@ -26,11 +26,13 @@ spec:
           - list:
               elements:
                 # ============================================
-                # CORE SERVICES (2 replicas each)
+                # CORE SERVICES (HPA enabled, high traffic)
                 # ============================================
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
@@ -39,6 +41,8 @@ spec:
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "6"
                   cpuRequest: "50m"
                   cpuLimit: "300m"
                   memRequest: "256Mi"
@@ -47,6 +51,8 @@ spec:
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "6"
                   cpuRequest: "50m"
                   cpuLimit: "300m"
                   memRequest: "256Mi"
@@ -55,6 +61,8 @@ spec:
                 - name: data-hub-go
                   syncWave: "2"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
@@ -67,6 +75,8 @@ spec:
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "5"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
@@ -75,6 +85,8 @@ spec:
                 - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
@@ -83,6 +95,8 @@ spec:
                 - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "5"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
@@ -91,17 +105,21 @@ spec:
                 - name: aggregator-integration
                   syncWave: "3"
                   replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
                   cpuRequest: "50m"
                   cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 # ============================================
-                # SUPPORT SERVICES (1 replica each)
+                # SUPPORT SERVICES (HPA enabled, lower traffic)
                 # ============================================
                 - name: analytics-platform
                   syncWave: "4"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "50m"
                   cpuLimit: "300m"
                   memRequest: "256Mi"
@@ -114,6 +132,8 @@ spec:
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "64Mi"
@@ -122,6 +142,8 @@ spec:
                 - name: lobby-service
                   syncWave: "3"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "128Mi"
@@ -129,7 +151,9 @@ spec:
                   dbName: casinoengine
                 - name: session-service
                   syncWave: "3"
-                  replicas: "1"
+                  replicas: "2"
+                  minReplicas: "2"
+                  maxReplicas: "4"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "128Mi"
@@ -138,6 +162,8 @@ spec:
                 - name: free-rounds
                   syncWave: "3"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "4"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "64Mi"
@@ -146,6 +172,8 @@ spec:
                 - name: content-service
                   syncWave: "3"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "64Mi"
@@ -154,6 +182,8 @@ spec:
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "64Mi"
@@ -162,6 +192,8 @@ spec:
                 - name: white-label-engine
                   syncWave: "3"
                   replicas: "1"
+                  minReplicas: "1"
+                  maxReplicas: "3"
                   cpuRequest: "25m"
                   cpuLimit: "150m"
                   memRequest: "64Mi"
@@ -233,10 +265,24 @@ spec:
                 memory: {{memRequest}}
 
             autoscaling:
-              enabled: false
-              minReplicas: {{replicas}}
-              maxReplicas: 10
+              enabled: true
+              minReplicas: {{minReplicas}}
+              maxReplicas: {{maxReplicas}}
               targetCPUUtilizationPercentage: 70
+              targetMemoryUtilizationPercentage: 80
+              behavior:
+                scaleUp:
+                  stabilizationWindowSeconds: 30
+                  policies:
+                    - type: Pods
+                      value: 2
+                      periodSeconds: 60
+                scaleDown:
+                  stabilizationWindowSeconds: 300
+                  policies:
+                    - type: Pods
+                      value: 1
+                      periodSeconds: 120
 
             # Use shared service account for Workload Identity
             serviceAccount:
