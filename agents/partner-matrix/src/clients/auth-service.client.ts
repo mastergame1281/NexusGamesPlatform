@@ -80,10 +80,15 @@ export class AuthServiceClient {
         this.configService.get<string>('AUTH_SERVICE_URL') ||
         'http://auth-service-nexusgames-service.applications.svc.cluster.local:3000',
       apiKey:
+        this.configService.get<string>('INTERNAL_API_KEY') ||
         this.configService.get<string>('AUTH_SERVICE_API_KEY') ||
-        'internal-api-key',
+        '',
       timeout: this.configService.get<number>('AUTH_SERVICE_TIMEOUT') || 5000,
     };
+
+    if (!this.config.apiKey) {
+      this.logger.warn('INTERNAL_API_KEY not configured - auth-service calls will fail');
+    }
 
     this.logger.log(
       `Auth Service Client initialized: ${this.config.baseUrl}`,
