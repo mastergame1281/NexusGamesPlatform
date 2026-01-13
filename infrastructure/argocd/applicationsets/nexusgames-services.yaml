@@ -1,6 +1,7 @@
 # infrastructure/argocd/applicationsets/nexusgames-services.yaml
 # ApplicationSet for all NexusGames backend services - staging and production
 # Resource allocation optimized for 3x Standard_B2ms (6 cores, 24GB)
+# CPU requests tuned to actual usage (Jan 2026): most services use 10-30m actual
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -30,32 +31,32 @@ spec:
                 - name: auth-service
                   syncWave: "1"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: authservice
                 - name: gammatrix-core
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "200m"
-                  cpuLimit: "500m"
+                  cpuRequest: "50m"
+                  cpuLimit: "300m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: gammatrix
                 - name: money-matrix
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "200m"
-                  cpuLimit: "500m"
+                  cpuRequest: "50m"
+                  cpuLimit: "300m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: moneymatrix
                 - name: data-hub-go
                   syncWave: "2"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: datahub
@@ -66,32 +67,32 @@ spec:
                 - name: bonus-engine
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: bonusengine
                 - name: game-catalog
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: provider-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: aggregator-integration
                   syncWave: "3"
                   replicas: "2"
-                  cpuRequest: "100m"
-                  cpuLimit: "300m"
+                  cpuRequest: "50m"
+                  cpuLimit: "200m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
@@ -101,8 +102,8 @@ spec:
                 - name: analytics-platform
                   syncWave: "4"
                   replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "500m"
+                  cpuRequest: "50m"
+                  cpuLimit: "300m"
                   memRequest: "256Mi"
                   memLimit: "512Mi"
                   dbName: analyticsplatform
@@ -113,56 +114,56 @@ spec:
                 - name: notification-gateway
                   syncWave: "4"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: notifications
                 - name: lobby-service
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: session-service
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "100m"
-                  cpuLimit: "250m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "128Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: free-rounds
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: content-service
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: casinoengine
                 - name: partner-matrix
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: partnermatrix
                 - name: white-label-engine
                   syncWave: "3"
                   replicas: "1"
-                  cpuRequest: "50m"
-                  cpuLimit: "200m"
+                  cpuRequest: "25m"
+                  cpuLimit: "150m"
                   memRequest: "64Mi"
                   memLimit: "256Mi"
                   dbName: whitelabelengine
