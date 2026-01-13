@@ -187,7 +187,7 @@ export class TwilioVerifyService implements OnModuleInit {
       return {
         valid: lookup.valid,
         countryCode: lookup.countryCode,
-        carrier: lookup.callerName?.caller_name,
+        carrier: lookup.callerName?.callerName,
         type: lookup.lineTypeIntelligence?.type,
       };
     } catch (error) {

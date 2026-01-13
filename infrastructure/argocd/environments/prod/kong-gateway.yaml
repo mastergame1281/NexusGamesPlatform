@@ -1,5 +1,6 @@
 # infrastructure/argocd/applications/kong-gateway-prod.yaml
 # ArgoCD Application for Kong Gateway Production Deployment
+# Uses multi-source to resolve Kong chart dependency from official Helm repo
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,14 +15,21 @@ metadata:
 spec:
   project: default
 
-  source:
-    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
-    targetRevision: prod
-    path: infrastructure/helm/kong-gateway
-    helm:
-      valueFiles:
-        - values.yaml
-        - values-production.yaml
+  # Multi-source approach: Kong chart + our values from git
+  sources:
+    # Source 1: Official Kong Helm chart (values under kong: prefix stripped)
+    - repoURL: https://charts.konghq.com
+      chart: kong
+      targetRevision: 2.38.0
+      helm:
+        releaseName: kong-gateway
+        valueFiles:
+          - $values/infrastructure/helm/kong-gateway/values-kong-direct.yaml
+          - $values/infrastructure/helm/kong-gateway/values-production-direct.yaml
+    # Source 2: Our git repo for values files
+    - repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+      targetRevision: prod
+      ref: values
 
   destination:
     server: https://kubernetes.default.svc
@@ -29,7 +37,7 @@ spec:
 
   syncPolicy:
     automated:
-      prune: true
+      prune: false
       selfHeal: true
       allowEmpty: false
     syncOptions:

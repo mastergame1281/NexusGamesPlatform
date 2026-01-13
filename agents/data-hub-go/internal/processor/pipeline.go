@@ -30,28 +30,17 @@ type Event struct {
 	Metadata   map[string]interface{} `json:"metadata,omitempty"`
 }
 
-// AnonymizedEvent represents a GDPR-compliant event
-type AnonymizedEvent struct {
-	PlayerHash  string                 `json:"player_hash"`
-	SessionHash string                 `json:"session_hash"`
-	IPCountry   string                 `json:"ip_country"`
-	EventType   string                 `json:"event_type"`
-	Amount      float64                `json:"amount"`
-	Currency    string                 `json:"currency"`
-	GameID      string                 `json:"game_id"`
-	Timestamp   time.Time              `json:"timestamp"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
-	ProcessedAt time.Time              `json:"processed_at"`
-}
+// AnonymizedEvent is an alias for gdpr.AnonymizedEvent
+type AnonymizedEvent = gdpr.AnonymizedEvent
 
 // PipelineConfig holds pipeline configuration
 type PipelineConfig struct {
-	Workers         int
-	BufferSize      int
-	ProcessTimeout  time.Duration
-	EnableRedis     bool
-	EnableDataLake  bool
-	EnableTimescale bool
+	Workers        int
+	BufferSize     int
+	ProcessTimeout time.Duration
+	EnableRedis    bool
+	EnableDataLake bool
+	EnablePostgres bool
 }
 
 // Pipeline orchestrates event processing
@@ -61,7 +50,7 @@ type Pipeline struct {
 	aggregator *Aggregator
 	redis      storage.RedisClient
 	dataLake   storage.DataLakeWriter
-	timescale  storage.TimescaleWriter
+	postgres   storage.PostgresWriter
 	gdpr       *gdpr.Processor
 	audit      *audit.Logger
 	metrics    *metrics.Collector
@@ -83,8 +72,8 @@ type (
 	// DataLakeWriter interface for data lake operations
 	DataLakeWriter = storage.DataLakeWriter
 
-	// TimescaleWriter interface for TimescaleDB operations
-	TimescaleWriter = storage.TimescaleWriter
+	// PostgresWriter interface for PostgresDB operations
+	PostgresWriter = storage.PostgresWriter
 )
 
 // NewPipeline creates a new event processing pipeline
@@ -94,7 +83,7 @@ func NewPipeline(
 	aggregator *Aggregator,
 	redis storage.RedisClient,
 	dataLake storage.DataLakeWriter,
-	timescale storage.TimescaleWriter,
+	postgres storage.PostgresWriter,
 	gdprProcessor *gdpr.Processor,
 	auditLogger *audit.Logger,
 	metricsCollector *metrics.Collector,
@@ -117,7 +106,7 @@ func NewPipeline(
 		aggregator: aggregator,
 		redis:      redis,
 		dataLake:   dataLake,
-		timescale:  timescale,
+		postgres:   postgres,
 		gdpr:       gdprProcessor,
 		audit:      auditLogger,
 		metrics:    metricsCollector,
@@ -241,12 +230,12 @@ func (p *Pipeline) ProcessEvent(ctx context.Context, msg *kafka.Message) error {
 		}
 	}
 
-	// Insert into TimescaleDB
-	if p.config.EnableTimescale && p.timescale != nil {
-		if err := p.timescale.Insert(ctx, anonymizedEvent); err != nil {
-			p.logger.Warn("failed to insert event into timescale", zap.Error(err))
-			p.metrics.IncrementError("timescale_insert")
-			// Don't fail the pipeline for TimescaleDB errors
+	// Insert into PostgresDB
+	if p.config.EnablePostgres && p.postgres != nil {
+		if err := p.postgres.Insert(ctx, anonymizedEvent); err != nil {
+			p.logger.Warn("failed to insert event into postgres", zap.Error(err))
+			p.metrics.IncrementError("postgres_insert")
+			// Don't fail the pipeline for PostgresDB errors
 		}
 	}
 

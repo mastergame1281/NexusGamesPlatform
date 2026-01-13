@@ -1,3 +1,6 @@
+# Data Hub Go Service Dockerfile
+# Build context: repository root (.)
+
 # Build stage
 FROM golang:1.22-alpine AS builder
 
@@ -7,17 +10,20 @@ RUN apk --no-cache add ca-certificates git tzdata
 # Set working directory
 WORKDIR /app
 
-# Copy go mod files first for better caching
-COPY go.mod go.sum ./
+# Copy go mod file first (go.sum is optional)
+COPY agents/data-hub-go/go.mod ./
 
-# Download dependencies
+# Download dependencies and generate go.sum
 RUN go mod download
 
 # Copy source code
-COPY . .
+COPY agents/data-hub-go/ .
+
+# Tidy modules to ensure go.sum is correct
+RUN go mod tidy
 
 # Build the binary with optimizations
-ARG VERSION=1.0.0
+ARG VERSION=1.0.2
 ARG BUILD_TIME
 ARG GIT_COMMIT
 
@@ -32,7 +38,7 @@ FROM alpine:3.19
 # Add labels
 LABEL maintainer="NexusGames Platform Team"
 LABEL description="Data Hub - High-throughput stream processing with GDPR compliance"
-LABEL version="1.0.0"
+LABEL version="1.0.2"
 
 # Install runtime dependencies
 RUN apk --no-cache add ca-certificates tzdata

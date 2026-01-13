@@ -3,6 +3,8 @@ package processor
 import (
 	"sync"
 	"time"
+
+	"github.com/nexusgamesplatform/data-hub/internal/gdpr"
 )
 
 // WindowType represents the type of time window
@@ -19,7 +21,7 @@ const (
 
 // WindowedEvent represents an event with window metadata
 type WindowedEvent struct {
-	Event       *AnonymizedEvent
+	Event       *gdpr.AnonymizedEvent
 	WindowStart time.Time
 	WindowEnd   time.Time
 	WindowKey   string
@@ -40,7 +42,7 @@ type Window struct {
 	Key       string
 	Start     time.Time
 	End       time.Time
-	Events    []*AnonymizedEvent
+	Events    []*gdpr.AnonymizedEvent
 	CreatedAt time.Time
 	mu        sync.RWMutex
 }
@@ -80,7 +82,7 @@ func (wm *WindowManager) SetOnWindowClose(callback func(*Window)) {
 }
 
 // Add adds an event to the appropriate window(s)
-func (wm *WindowManager) Add(event *AnonymizedEvent) []string {
+func (wm *WindowManager) Add(event *gdpr.AnonymizedEvent) []string {
 	wm.mu.Lock()
 	defer wm.mu.Unlock()
 
@@ -99,7 +101,7 @@ func (wm *WindowManager) Add(event *AnonymizedEvent) []string {
 }
 
 // addToTumblingWindow adds event to a tumbling (fixed) window
-func (wm *WindowManager) addToTumblingWindow(event *AnonymizedEvent) []string {
+func (wm *WindowManager) addToTumblingWindow(event *gdpr.AnonymizedEvent) []string {
 	windowStart := event.Timestamp.Truncate(wm.config.Size)
 	windowEnd := windowStart.Add(wm.config.Size)
 	windowKey := windowStart.Format(time.RFC3339)
@@ -110,7 +112,7 @@ func (wm *WindowManager) addToTumblingWindow(event *AnonymizedEvent) []string {
 			Key:       windowKey,
 			Start:     windowStart,
 			End:       windowEnd,
-			Events:    make([]*AnonymizedEvent, 0),
+			Events:    make([]*gdpr.AnonymizedEvent, 0),
 			CreatedAt: time.Now(),
 		}
 		wm.windows[windowKey] = window
@@ -124,7 +126,7 @@ func (wm *WindowManager) addToTumblingWindow(event *AnonymizedEvent) []string {
 }
 
 // addToSlidingWindows adds event to all overlapping sliding windows
-func (wm *WindowManager) addToSlidingWindows(event *AnonymizedEvent) []string {
+func (wm *WindowManager) addToSlidingWindows(event *gdpr.AnonymizedEvent) []string {
 	var windowKeys []string
 
 	// Calculate all windows this event belongs to
@@ -150,7 +152,7 @@ func (wm *WindowManager) addToSlidingWindows(event *AnonymizedEvent) []string {
 					Key:       windowKey,
 					Start:     start,
 					End:       end,
-					Events:    make([]*AnonymizedEvent, 0),
+					Events:    make([]*gdpr.AnonymizedEvent, 0),
 					CreatedAt: time.Now(),
 				}
 				wm.windows[windowKey] = window
@@ -168,7 +170,7 @@ func (wm *WindowManager) addToSlidingWindows(event *AnonymizedEvent) []string {
 }
 
 // addToSessionWindow adds event to a session window
-func (wm *WindowManager) addToSessionWindow(event *AnonymizedEvent) []string {
+func (wm *WindowManager) addToSessionWindow(event *gdpr.AnonymizedEvent) []string {
 	sessionKey := event.SessionHash
 
 	window, exists := wm.sessionWindows[sessionKey]
@@ -178,7 +180,7 @@ func (wm *WindowManager) addToSessionWindow(event *AnonymizedEvent) []string {
 			Key:       sessionKey,
 			Start:     event.Timestamp,
 			End:       event.Timestamp.Add(wm.config.SessionGap),
-			Events:    make([]*AnonymizedEvent, 0),
+			Events:    make([]*gdpr.AnonymizedEvent, 0),
 			CreatedAt: time.Now(),
 		}
 		wm.sessionWindows[sessionKey] = window
@@ -199,7 +201,7 @@ func (wm *WindowManager) addToSessionWindow(event *AnonymizedEvent) []string {
 				Key:       sessionKey,
 				Start:     event.Timestamp,
 				End:       event.Timestamp.Add(wm.config.SessionGap),
-				Events:    make([]*AnonymizedEvent, 0),
+				Events:    make([]*gdpr.AnonymizedEvent, 0),
 				CreatedAt: time.Now(),
 			}
 			wm.sessionWindows[sessionKey] = window

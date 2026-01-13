@@ -3,6 +3,8 @@ package processor
 import (
 	"sync"
 	"time"
+
+	"github.com/nexusgamesplatform/data-hub/internal/gdpr"
 )
 
 // AggregationType defines the type of aggregation
@@ -68,7 +70,7 @@ func NewAggregator(config AggregatorConfig) *Aggregator {
 }
 
 // Update updates aggregations with a new event
-func (a *Aggregator) Update(event *AnonymizedEvent) {
+func (a *Aggregator) Update(event *gdpr.AnonymizedEvent) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -108,7 +110,7 @@ func (a *Aggregator) Update(event *AnonymizedEvent) {
 }
 
 // generateKeys generates aggregation keys for all configured dimensions
-func (a *Aggregator) generateKeys(event *AnonymizedEvent) []AggregationKey {
+func (a *Aggregator) generateKeys(event *gdpr.AnonymizedEvent) []AggregationKey {
 	timeKey := event.Timestamp.Truncate(a.config.TimeGranularity).Format(time.RFC3339)
 	keys := make([]AggregationKey, 0, len(a.config.Dimensions)+1)
 
@@ -306,7 +308,7 @@ func (ma *MultiAggregator) AddAggregator(name string, config AggregatorConfig) {
 }
 
 // Update updates all aggregators with an event
-func (ma *MultiAggregator) Update(event *AnonymizedEvent) {
+func (ma *MultiAggregator) Update(event *gdpr.AnonymizedEvent) {
 	ma.mu.RLock()
 	defer ma.mu.RUnlock()
 

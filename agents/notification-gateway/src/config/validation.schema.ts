@@ -2,20 +2,22 @@ import * as Joi from 'joi';
 
 export const validationSchema = Joi.object({
   NODE_ENV: Joi.string()
-    .valid('development', 'production', 'test')
+    .valid('development', 'production', 'prod', 'test')
     .default('development'),
   PORT: Joi.number().default(8000),
 
   // JWT
-  JWT_SECRET: Joi.string().required(),
+  JWT_SECRET: Joi.string().optional(), // Optional - may come from shared secrets
   JWT_EXPIRES_IN: Joi.string().default('24h'),
 
-  // Database
+  // Database - supports DATABASE_URL or individual params
+  DATABASE_URL: Joi.string().optional(),
   DB_HOST: Joi.string().default('localhost'),
   DB_PORT: Joi.number().default(5432),
-  DB_USER: Joi.string().default('postgres'),
+  DB_USERNAME: Joi.string().default('postgres'),
   DB_PASSWORD: Joi.string().allow('').default(''),
   DB_NAME: Joi.string().default('notifications'),
+  DB_DATABASE: Joi.string().optional(), // Alias for DB_NAME
   DB_SSL: Joi.string().valid('true', 'false').default('false'),
 
   // Kafka

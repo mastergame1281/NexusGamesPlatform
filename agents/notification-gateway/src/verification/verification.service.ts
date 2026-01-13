@@ -4,7 +4,8 @@ import {
   BadRequestException,
   ConflictException,
   GoneException,
-  TooManyRequestsException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThan } from 'typeorm';
@@ -98,10 +99,10 @@ export class VerificationService {
     // Audit log
     await this.audit.log({
       action: 'VERIFICATION_SENT',
-      userId: request.userId,
-      resourceType: 'verification',
-      resourceId: attempt.id,
-      details: {
+      playerId: request.userId,
+      metadata: {
+        resourceType: 'verification',
+        resourceId: attempt.id,
         type: request.type,
         purpose: request.purpose,
         contact: this.maskContact(normalizedContact),
@@ -148,7 +149,7 @@ export class VerificationService {
     if (attempt.attemptsCount >= attempt.maxAttempts) {
       attempt.status = VerificationStatus.MAX_ATTEMPTS;
       await this.attemptRepo.save(attempt);
-      throw new TooManyRequestsException('Maximum verification attempts reached');
+      throw new HttpException('Maximum verification attempts reached', HttpStatus.TOO_MANY_REQUESTS);
     }
 
     // Increment attempt count
@@ -164,10 +165,10 @@ export class VerificationService {
       // Audit failed attempt
       await this.audit.log({
         action: 'VERIFICATION_FAILED',
-        userId: request.userId,
-        resourceType: 'verification',
-        resourceId: attempt.id,
-        details: {
+        playerId: request.userId,
+        metadata: {
+          resourceType: 'verification',
+          resourceId: attempt.id,
           attemptsRemaining: remaining,
           status: result.status,
         },
@@ -176,7 +177,7 @@ export class VerificationService {
       if (result.status === 'max_attempts_reached' || remaining <= 0) {
         attempt.status = VerificationStatus.MAX_ATTEMPTS;
         await this.attemptRepo.save(attempt);
-        throw new TooManyRequestsException('Maximum verification attempts reached');
+        throw new HttpException('Maximum verification attempts reached', HttpStatus.TOO_MANY_REQUESTS);
       }
 
       if (result.status === 'expired') {
@@ -207,10 +208,10 @@ export class VerificationService {
     // Audit success
     await this.audit.log({
       action: 'VERIFICATION_SUCCESS',
-      userId: request.userId || attempt.userId,
-      resourceType: 'verification',
-      resourceId: attempt.id,
-      details: {
+      playerId: request.userId || attempt.userId,
+      metadata: {
+        resourceType: 'verification',
+        resourceId: attempt.id,
         type: attempt.type,
         purpose: attempt.purpose,
       },
@@ -284,9 +285,11 @@ export class VerificationService {
     if ((result.affected ?? 0) > 0) {
       await this.audit.log({
         action: 'VERIFIED_CONTACT_REMOVED',
-        userId,
-        resourceType: 'verified_contact',
-        details: { contact: this.maskContact(normalizedContact) },
+        playerId: userId,
+        metadata: {
+          resourceType: 'verified_contact',
+          contact: this.maskContact(normalizedContact),
+        },
       });
     }
 
@@ -348,8 +351,9 @@ export class VerificationService {
 
     if (timeSinceLastSend < cooldownMs) {
       const waitSeconds = Math.ceil((cooldownMs - timeSinceLastSend) / 1000);
-      throw new TooManyRequestsException(
+      throw new HttpException(
         `Please wait ${waitSeconds} seconds before requesting a new code`,
+        HttpStatus.TOO_MANY_REQUESTS,
       );
     }
 
@@ -376,8 +380,9 @@ export class VerificationService {
     });
 
     if (dailyCount >= this.maxDailyAttempts) {
-      throw new TooManyRequestsException(
+      throw new HttpException(
         'Daily verification limit reached. Please try again tomorrow.',
+        HttpStatus.TOO_MANY_REQUESTS,
       );
     }
 
@@ -393,8 +398,9 @@ export class VerificationService {
 
       if (timeSinceLastSend < cooldownMs) {
         const waitSeconds = Math.ceil((cooldownMs - timeSinceLastSend) / 1000);
-        throw new TooManyRequestsException(
+        throw new HttpException(
           `Please wait ${waitSeconds} seconds before requesting a new code`,
+          HttpStatus.TOO_MANY_REQUESTS,
         );
       }
     }
