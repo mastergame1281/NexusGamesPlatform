@@ -6,6 +6,7 @@ import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-gaming.dto';
 import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction, TransactionType } from '../transaction/entities/transaction.entity';
+import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 
 export interface PaginatedPlayers {
   data: Player[];
@@ -35,6 +36,7 @@ export class PlayerService {
     private walletRepo: Repository<Wallet>,
     @InjectRepository(Transaction)
     private transactionRepo: Repository<Transaction>,
+    private kafkaService: KafkaService,
   ) {}
 
   async findAll(tenantId: string): Promise<Player[]> {
@@ -166,7 +168,26 @@ export class PlayerService {
     await this.playerRepo.update(id, updates);
     this.logger.log(`Player ${id} manually verified (${verifications.join(', ')}) by admin ${adminId}`);
 
-    return this.findOne(id);
+    const updatedPlayer = await this.findOne(id);
+
+    // Publish Kafka event for money-matrix and other services
+    this.kafkaService.publish(
+      KafkaTopics.PLAYER_VERIFIED,
+      {
+        eventType: 'player.verified',
+        playerId: updatedPlayer.id,
+        tenantId: updatedPlayer.tenantId,
+        emailVerified: updatedPlayer.emailVerified,
+        phoneVerified: updatedPlayer.phoneVerified,
+        kycVerified: updatedPlayer.kycVerified,
+        verifiedBy: adminId,
+        verificationType: 'manual',
+        verifications,
+      },
+      updatedPlayer.id,
+    );
+
+    return updatedPlayer;
   }
 
   async delete(id: string): Promise<void> {
