@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { CircuitBreakerService } from '../common/resilience/circuit-breaker.service';
+import { GammatrixCoreClient } from './gammatrix-core.client';
 
 export interface AuthServiceConfig {
   baseUrl: string;
@@ -44,6 +45,8 @@ export class AuthServiceClient {
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
     private readonly circuitBreaker: CircuitBreakerService,
+    @Inject(forwardRef(() => GammatrixCoreClient))
+    private readonly gammatrixClient: GammatrixCoreClient,
   ) {
     this.config = {
       baseUrl:
@@ -213,12 +216,14 @@ export class AuthServiceClient {
   /**
    * Verify player is eligible for withdrawals
    * Withdrawals require email verification
+   * Note: Email verification status is fetched from gammatrix-core (source of truth)
    */
   async verifyWithdrawalEligibility(userId: string): Promise<{
     eligible: boolean;
     reason?: string;
   }> {
     try {
+      // Get player status from auth-service
       const profile = await this.getPlayerProfile(userId);
 
       if (!profile) {
@@ -232,7 +237,19 @@ export class AuthServiceClient {
         };
       }
 
-      if (!profile.emailVerified) {
+      // Get email verification status from gammatrix-core (source of truth)
+      const playerData = await this.gammatrixClient.getPlayerInternal(userId);
+
+      if (!playerData) {
+        this.logger.warn(`Player ${userId} not found in gammatrix-core, falling back to auth-service data`);
+        // Fallback to auth-service data if gammatrix-core is unavailable
+        if (!profile.emailVerified) {
+          return {
+            eligible: false,
+            reason: 'Email must be verified for withdrawals',
+          };
+        }
+      } else if (!playerData.emailVerified) {
         return {
           eligible: false,
           reason: 'Email must be verified for withdrawals',

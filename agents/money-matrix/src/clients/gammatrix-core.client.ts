@@ -25,6 +25,21 @@ export interface PlayerResponse {
   kycLevel: string;
 }
 
+export interface PlayerInternalResponse {
+  id: string;
+  email: string;
+  username: string;
+  tenantId: string;
+  firstName?: string;
+  lastName?: string;
+  vipTier?: string;
+  kycVerified: boolean;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  status: string;
+  currency: string;
+}
+
 export interface CreditMetadata {
   transactionId: string;
   source: 'DEPOSIT' | 'REFUND' | 'BONUS' | 'WIN' | 'REFUND_REVERSAL';
@@ -381,6 +396,37 @@ export class GammatrixCoreClient implements OnModuleInit {
     } catch (error) {
       this.logger.error(`getPlayer failed for ${playerId}`, error);
       throw error;
+    }
+  }
+
+  /**
+   * Get player details from internal API (includes emailVerified, phoneVerified)
+   * Use this for eligibility checks
+   */
+  async getPlayerInternal(playerId: string): Promise<PlayerInternalResponse | null> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService
+          .get<PlayerInternalResponse>(
+            `${this.baseUrl}/api/v1/internal/players/${playerId}`,
+            this.getServiceHeaders(),
+          )
+          .pipe(
+            retry({
+              count: this.maxRetries,
+              delay: (error, retryCount) => {
+                this.logger.warn(
+                  `Retry ${retryCount}/${this.maxRetries} for getPlayerInternal: ${error.message}`,
+                );
+                return timer(this.retryDelayMs * retryCount);
+              },
+            }),
+          ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`getPlayerInternal failed for ${playerId}`, error);
+      return null;
     }
   }
 
