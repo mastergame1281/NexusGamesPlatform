@@ -36,7 +36,7 @@ export class ReconciliationService {
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
   ) {
-    this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core:3000');
+    this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
     this.internalApiKey = this.configService.get('INTERNAL_API_KEY', 'internal-api-key');
   }
 

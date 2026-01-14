@@ -253,8 +253,8 @@ spec:
 
             service:
               type: ClusterIP
-              port: '{{default "3000" .servicePort}}'
-              targetPort: '{{default "3000" .servicePort}}'
+              port: 3000
+              targetPort: 3000
 
             resources:
               limits:
@@ -405,15 +405,15 @@ spec:
 
             livenessProbe:
               httpGet:
-                path: '{{default "/api/v1/health" .healthPath}}'
-                port: {{default "3000" .probePort}}
+                path: /api/v1/health
+                port: 3000
               initialDelaySeconds: 30
               periodSeconds: 10
 
             readinessProbe:
               httpGet:
-                path: '{{default "/api/v1/health" .healthPath}}'
-                port: {{default "3000" .probePort}}
+                path: /api/v1/health
+                port: 3000
               initialDelaySeconds: 10
               periodSeconds: 5
       destination:
