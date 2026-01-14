@@ -40,7 +40,7 @@ export class BonusEngineClient {
     this.config = {
       baseUrl:
         this.configService.get<string>('BONUS_ENGINE_URL') ||
-        'http://bonus-engine.applications.svc.cluster.local:3000',
+        'http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000',
       apiKey:
         this.configService.get<string>('AUTH_SERVICE_API_KEY') ||
         'internal-api-key',
