@@ -768,6 +768,28 @@ kong:
             - POST
           strip_path: false
 
+        # OTP Verification routes - route to gammatrix-core
+        # Must come before player-auth-api to avoid being caught by generic auth route
+        - name: auth-email-otp
+          service: gammatrix-core
+          paths:
+            - /api/v1/auth/email/send-otp
+            - /api/v1/auth/email/verify
+          methods:
+            - POST
+          strip_path: false
+          regex_priority: 10
+
+        - name: auth-phone-otp
+          service: gammatrix-core
+          paths:
+            - /api/v1/auth/phone/send-otp
+            - /api/v1/auth/phone/verify
+          methods:
+            - POST
+          strip_path: false
+          regex_priority: 10
+
         - name: player-auth-api
           service: auth-service
           paths:
