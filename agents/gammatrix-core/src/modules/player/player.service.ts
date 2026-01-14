@@ -6,7 +6,7 @@ import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-gaming.dto';
 import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction, TransactionType } from '../transaction/entities/transaction.entity';
-import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
+import { KafkaService } from '../../shared/kafka/kafka.service';
 
 export interface PaginatedPlayers {
   data: Player[];
@@ -171,8 +171,9 @@ export class PlayerService {
     const updatedPlayer = await this.findOne(id);
 
     // Publish Kafka event for money-matrix and other services
+    // Note: Using 'player.verified' to match money-matrix subscription
     this.kafkaService.publish(
-      KafkaTopics.PLAYER_VERIFIED,
+      'player.verified',
       {
         eventType: 'player.verified',
         playerId: updatedPlayer.id,
