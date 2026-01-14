@@ -134,6 +134,33 @@ export class PlayerController {
   }
 
   /**
+   * Manually verify player email/phone - Admin only
+   * Authorization:
+   * - Only admins can manually verify players
+   * - Tenant admins can only verify players in their tenant
+   */
+  @Put(':id/verify')
+  @UseGuards(PlayerAccessGuard)
+  @ApiOperation({ summary: 'Manually verify player email/phone (admin only)' })
+  @ApiResponse({ status: 200, description: 'Player verified' })
+  @ApiResponse({ status: 400, description: 'Must specify at least one verification type' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  verifyPlayer(
+    @Param('id') id: string,
+    @Body() dto: { emailVerified?: boolean; phoneVerified?: boolean },
+    @CurrentUser() user: any,
+  ) {
+    // Only admins can manually verify players
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to manually verify players');
+    }
+    const adminId = user.sub || user.id;
+    return this.playerService.verifyPlayer(id, dto.emailVerified || false, dto.phoneVerified || false, adminId);
+  }
+
+  /**
    * Suspend player (legacy) - Admin only
    * Authorization:
    * - Only admins can suspend players

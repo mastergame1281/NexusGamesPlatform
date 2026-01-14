@@ -16,6 +16,7 @@ import { PlayerModule } from '../player/player.module';
 import { SessionModule } from '../session/session.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { AuthServiceClient } from '../../clients/auth-service.client';
+import { NotificationGatewayClient } from '../../clients/notification-gateway.client';
 import { CircuitBreakerService } from '../../common/resilience/circuit-breaker.service';
 
 @Module({
@@ -44,6 +45,7 @@ import { CircuitBreakerService } from '../../common/resilience/circuit-breaker.s
     LocalStrategy,
     ServiceAuthGuard,
     AuthServiceClient,
+    NotificationGatewayClient,
     CircuitBreakerService,
   ],
   controllers: [AuthController],

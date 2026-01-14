@@ -14,6 +14,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { WalletType } from '../wallet/entities/wallet.entity';
 import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
 import { AuthServiceClient } from '../../clients/auth-service.client';
+import { NotificationGatewayClient } from '../../clients/notification-gateway.client';
 
 @Injectable()
 export class AuthService {
@@ -32,6 +33,7 @@ export class AuthService {
     private walletService: WalletService,
     @Optional() private kafkaService?: KafkaService,
     @Optional() private authServiceClient?: AuthServiceClient,
+    @Optional() private notificationGatewayClient?: NotificationGatewayClient,
   ) {
     this.useCentralizedAuth = this.config.get('USE_CENTRALIZED_AUTH', 'false') === 'true';
     this.logger.log(`Centralized auth mode: ${this.useCentralizedAuth ? 'ENABLED' : 'DISABLED (fallback)'}`);
@@ -395,5 +397,107 @@ export class AuthService {
     }
 
     return admin;
+  }
+
+  // ==================== OTP VERIFICATION ====================
+
+  /**
+   * Send email OTP for verification
+   */
+  async sendEmailOtp(email: string, playerId?: string) {
+    if (!this.notificationGatewayClient) {
+      throw new Error('Notification gateway not configured');
+    }
+
+    const purpose = playerId ? 'email_change' : 'registration';
+    const result = await this.notificationGatewayClient.sendEmailOtp(email, purpose, playerId);
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to send email OTP');
+    }
+
+    this.logger.log(`Email OTP sent for ${purpose}: ${email}`);
+    return result;
+  }
+
+  /**
+   * Verify email OTP and update player emailVerified flag
+   */
+  async verifyEmailOtp(email: string, otp: string, playerId?: string) {
+    if (!this.notificationGatewayClient) {
+      throw new Error('Notification gateway not configured');
+    }
+
+    const purpose = playerId ? 'email_change' : 'registration';
+    const result = await this.notificationGatewayClient.verifyEmailOtp(email, otp, purpose);
+
+    if (!result.success) {
+      return result;
+    }
+
+    // Update player emailVerified flag if playerId provided
+    if (playerId) {
+      await this.playerRepo.update(playerId, { emailVerified: true });
+      this.logger.log(`Player ${playerId} email verified: ${email}`);
+    } else {
+      // Find player by email and update
+      const player = await this.playerRepo.findOne({ where: { email } });
+      if (player) {
+        await this.playerRepo.update(player.id, { emailVerified: true });
+        this.logger.log(`Player ${player.id} email verified: ${email}`);
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Send phone OTP for verification
+   */
+  async sendPhoneOtp(phone: string, playerId?: string) {
+    if (!this.notificationGatewayClient) {
+      throw new Error('Notification gateway not configured');
+    }
+
+    const purpose = playerId ? 'phone_change' : 'registration';
+    const result = await this.notificationGatewayClient.sendPhoneOtp(phone, purpose, playerId);
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to send phone OTP');
+    }
+
+    this.logger.log(`Phone OTP sent for ${purpose}: ${phone}`);
+    return result;
+  }
+
+  /**
+   * Verify phone OTP and update player phoneVerified flag
+   */
+  async verifyPhoneOtp(phone: string, otp: string, playerId?: string) {
+    if (!this.notificationGatewayClient) {
+      throw new Error('Notification gateway not configured');
+    }
+
+    const purpose = playerId ? 'phone_change' : 'registration';
+    const result = await this.notificationGatewayClient.verifyPhoneOtp(phone, otp, purpose);
+
+    if (!result.success) {
+      return result;
+    }
+
+    // Update player phoneVerified flag if playerId provided
+    if (playerId) {
+      await this.playerRepo.update(playerId, { phoneVerified: true });
+      this.logger.log(`Player ${playerId} phone verified: ${phone}`);
+    } else {
+      // Find player by phone and update
+      const player = await this.playerRepo.findOne({ where: { phone } });
+      if (player) {
+        await this.playerRepo.update(player.id, { phoneVerified: true });
+        this.logger.log(`Player ${player.id} phone verified: ${phone}`);
+      }
+    }
+
+    return result;
   }
 }
