@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { AdminRegisterDto } from './dto/admin-register.dto';
+import { SendEmailOtpDto, VerifyEmailOtpDto, SendPhoneOtpDto, VerifyPhoneOtpDto } from './dto/otp.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthServiceClient } from '../../clients/auth-service.client';
@@ -156,5 +157,35 @@ export class AuthController {
 
     // For legacy admins in DB, use the old method
     return this.authService.getAdminProfile(req.user.sub || req.user.id);
+  }
+
+  // ==================== EMAIL/PHONE OTP VERIFICATION ====================
+
+  @Post('email/send-otp')
+  @Public()
+  @ApiOperation({ summary: 'Send OTP to email address' })
+  async sendEmailOtp(@Body() dto: SendEmailOtpDto) {
+    return this.authService.sendEmailOtp(dto.email);
+  }
+
+  @Post('email/verify')
+  @Public()
+  @ApiOperation({ summary: 'Verify email OTP' })
+  async verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
+    return this.authService.verifyEmailOtp(dto.email, dto.otp);
+  }
+
+  @Post('phone/send-otp')
+  @Public()
+  @ApiOperation({ summary: 'Send OTP to phone number' })
+  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto) {
+    return this.authService.sendPhoneOtp(dto.phone);
+  }
+
+  @Post('phone/verify')
+  @Public()
+  @ApiOperation({ summary: 'Verify phone OTP' })
+  async verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto) {
+    return this.authService.verifyPhoneOtp(dto.phone, dto.otp);
   }
 }

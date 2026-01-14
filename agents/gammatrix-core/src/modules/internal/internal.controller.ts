@@ -98,6 +98,8 @@ export class InternalController {
       lastName: player.lastName,
       vipTier: player.vipTier,
       kycVerified: player.kycVerified,
+      emailVerified: player.emailVerified,
+      phoneVerified: player.phoneVerified,
       status: player.status,
       currency: player.currency,
     };

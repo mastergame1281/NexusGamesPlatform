@@ -101,6 +101,8 @@ export class InternalService {
     return {
       vipTier: player.vipTier,
       kycVerified: player.kycVerified,
+      emailVerified: player.emailVerified,
+      phoneVerified: player.phoneVerified,
       currency: player.currency,
       status: player.status,
     };

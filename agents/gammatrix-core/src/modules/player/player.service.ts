@@ -126,6 +126,49 @@ export class PlayerService {
     return this.updateStatus(id, 'ACTIVE');
   }
 
+  /**
+   * Manually verify player email/phone (admin action)
+   */
+  async verifyPlayer(
+    id: string,
+    verifyEmail: boolean,
+    verifyPhone: boolean,
+    adminId: string,
+  ): Promise<Player> {
+    const player = await this.findOne(id);
+
+    const updates: Partial<Player> = {};
+    const verifications: string[] = [];
+
+    if (verifyEmail) {
+      updates.emailVerified = true;
+      verifications.push('email');
+    }
+    if (verifyPhone) {
+      updates.phoneVerified = true;
+      verifications.push('phone');
+    }
+
+    if (Object.keys(updates).length === 0) {
+      throw new BadRequestException('Must specify at least one verification type');
+    }
+
+    // Add audit info to metadata
+    updates.metadata = {
+      ...player.metadata,
+      manualVerification: {
+        verifiedBy: adminId,
+        verifiedAt: new Date().toISOString(),
+        types: verifications,
+      },
+    };
+
+    await this.playerRepo.update(id, updates);
+    this.logger.log(`Player ${id} manually verified (${verifications.join(', ')}) by admin ${adminId}`);
+
+    return this.findOne(id);
+  }
+
   async delete(id: string): Promise<void> {
     await this.playerRepo.update(id, { deletedAt: new Date() });
   }
