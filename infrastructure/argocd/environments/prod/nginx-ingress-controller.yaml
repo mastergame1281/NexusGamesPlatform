@@ -26,6 +26,7 @@ spec:
           service:
             type: LoadBalancer
             loadBalancerIP: "74.225.214.98"
+            externalTrafficPolicy: Local  # Preserve client source IPs for webhook IP whitelisting
             annotations:
               service.beta.kubernetes.io/azure-load-balancer-resource-group: "nexusgames-prod-aks-nodes-rg"
               service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: /healthz
