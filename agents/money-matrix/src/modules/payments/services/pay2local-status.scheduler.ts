@@ -44,11 +44,13 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     this.isRunning = true;
 
     try {
-      // Find pending Pay2Local transactions
+      // Find pending Pay2Local transactions only
+      // Note: Other payment methods (bkash, nagad, upay, rocket) have their own
+      // status check mechanisms and should not be processed by this scheduler
       const pendingTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: In(['pay2local', 'bkash', 'nagad', 'upay', 'rocket']),
+          paymentMethod: 'pay2local',
           createdAt: MoreThan(new Date(Date.now() - this.pendingTimeoutMs)),
         },
         order: { createdAt: 'ASC' },
@@ -77,10 +79,11 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   @Cron(CronExpression.EVERY_5_MINUTES)
   async markTimedOutTransactions() {
     try {
+      // Only timeout Pay2Local transactions - other payment methods have their own timeout handling
       const timedOutTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: In(['pay2local', 'bkash', 'nagad', 'upay', 'rocket']),
+          paymentMethod: 'pay2local',
           createdAt: LessThan(new Date(Date.now() - this.pendingTimeoutMs)),
         },
         take: 100,
