@@ -25,7 +25,7 @@ export class LoyaltyTier {
   @Column({ type: 'decimal', precision: 5, scale: 2 })
   pointsMultiplier: number;
 
-  @Column({ type: 'jsonb' })
+  @Column({ type: 'jsonb', default: () => "'{}'" })
   benefits: {
     monthlyBonus?: number;
     birthdayBonus?: number;
