@@ -1,0 +1,33 @@
+{
+  "categories": [
+    "account",
+    "security"
+  ],
+  "name": "Password Changed",
+  "steps": [
+    {
+      "channel_key": "knock-email",
+      "channel_type": "email",
+      "ref": "email",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": null
+        },
+        "subject": "Password Changed",
+        "html_body@": "email\\html_body.html",
+        "text_body@": "email\\text_body.txt"
+      },
+      "type": "channel"
+    }
+  ],
+  "trigger_frequency": "every_trigger",
+  "__readonly": {
+    "environment": "development",
+    "key": "password-changed",
+    "active": true,
+    "valid": true,
+    "created_at": "2026-01-18T08:16:56.792499Z"
+  },
+  "$schema": "https://schemas.knock.app/cli/workflow.json"
+}

@@ -1,0 +1,1 @@
+**Tournament:** {{tournament_name}} with **{{currency}} {{prize_pool}}** prize pool. Starts {{starts_at}}

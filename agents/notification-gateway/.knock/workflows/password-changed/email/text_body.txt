@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your password was changed on {{changed_at}}. If you did not make this change, contact support immediately.

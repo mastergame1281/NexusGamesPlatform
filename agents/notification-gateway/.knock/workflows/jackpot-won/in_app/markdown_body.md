@@ -1,0 +1,1 @@
+**JACKPOT!** You won **{{currency}} {{amount}}** on {{game_name}}!

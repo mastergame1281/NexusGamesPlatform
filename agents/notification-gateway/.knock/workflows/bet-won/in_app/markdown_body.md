@@ -1,0 +1,1 @@
+Congratulations! You won **{{currency}} {{amount}}** on {{game_name}}!

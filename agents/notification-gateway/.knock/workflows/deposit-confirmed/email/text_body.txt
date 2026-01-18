@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your deposit of {{currency}} {{amount}} has been confirmed. Transaction ID: {{transaction_id}}. Your funds are now available.
