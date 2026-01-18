@@ -121,7 +121,14 @@ export class WageringService {
         where: { id: playerBonus.id },
       });
 
-      if (updatedBonus && updatedBonus.wageringCompleted >= updatedBonus.wageringRequired) {
+      // CRITICAL: Use explicit Number() conversion to prevent string comparison bugs
+      const wageringCompleted = Number(updatedBonus?.wageringCompleted) || 0;
+      const wageringRequired = Number(updatedBonus?.wageringRequired) || 0;
+
+      if (updatedBonus && wageringRequired > 0 && wageringCompleted >= wageringRequired) {
+        this.logger.log(
+          `Wagering complete for bonus ${updatedBonus.id}: ${wageringCompleted}/${wageringRequired}`,
+        );
         await this.completeWagering(updatedBonus);
       }
 
@@ -313,6 +320,18 @@ export class WageringService {
   }
 
   private async completeWagering(playerBonus: PlayerBonus): Promise<void> {
+    // SAFEGUARD: Double-check wagering requirements are actually met
+    const wageringCompleted = Number(playerBonus.wageringCompleted) || 0;
+    const wageringRequired = Number(playerBonus.wageringRequired) || 0;
+
+    if (wageringRequired > 0 && wageringCompleted < wageringRequired) {
+      this.logger.error(
+        `BLOCKED: Attempted to complete bonus ${playerBonus.id} without meeting wagering requirements! ` +
+        `Completed: ${wageringCompleted}, Required: ${wageringRequired}`,
+      );
+      return;
+    }
+
     playerBonus.status = PlayerBonusStatus.COMPLETED;
     playerBonus.completedAt = new Date();
     playerBonus.withdrawableAmount = playerBonus.bonusBalance;
@@ -390,12 +409,19 @@ export class WageringService {
         where: { id: playerBonus.id },
       });
 
-      if (updatedBonus && updatedBonus.wageringCompleted >= updatedBonus.wageringRequired) {
+      // CRITICAL: Use explicit Number() conversion to prevent string comparison bugs
+      const completed = Number(updatedBonus?.wageringCompleted) || 0;
+      const required = Number(updatedBonus?.wageringRequired) || 0;
+
+      if (updatedBonus && required > 0 && completed >= required) {
+        this.logger.log(
+          `Wagering complete for bonus ${updatedBonus.id}: ${completed}/${required}`,
+        );
         await this.completeWagering(updatedBonus);
       }
 
       this.logger.debug(
-        `Wagering updated for player ${input.playerId}: ${updatedBonus?.wageringCompleted}/${playerBonus.wageringRequired}`,
+        `Wagering updated for player ${input.playerId}: ${completed}/${required}`,
       );
     }
   }
