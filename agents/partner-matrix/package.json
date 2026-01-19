@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/partner-matrix",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Comprehensive affiliate and agent management system",
   "private": true,
   "scripts": {
