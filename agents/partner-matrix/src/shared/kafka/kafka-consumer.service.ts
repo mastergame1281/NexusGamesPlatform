@@ -108,7 +108,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       if (!value) return;
 
       const event = JSON.parse(value);
-      this.logger.debug(`Received event from ${topic}: ${event.eventType || 'unknown'}`);
+      // Log event type: use eventType if present, otherwise use type field for transaction events
+      const eventTypeDisplay = event.eventType || event.type || 'unknown';
+      this.logger.debug(`Received event from ${topic}: ${eventTypeDisplay}`);
 
       switch (topic) {
         case 'gammatrix.player.registered':
@@ -226,7 +228,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`Tracked registration for player ${event.playerId} from affiliate ${affiliateId}`);
 
     // Check for CPA commission on registration
-    await this.commissionService.checkCpaCommission(affiliateId, event.playerId, 'REGISTRATION');
+    await this.commissionService.checkCpaCommission(tenantId, affiliateId, event.playerId, 'REGISTRATION');
   }
 
   private async buildAttributionChain(affiliateId: string): Promise<any[]> {
@@ -291,6 +293,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       // Check for CPA with FTD requirement
       if (isFirstDeposit) {
         await this.commissionService.checkCpaCommission(
+          attribution.tenantId,
           attribution.affiliateId,
           event.playerId,
           'FTD',
