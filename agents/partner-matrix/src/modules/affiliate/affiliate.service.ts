@@ -97,6 +97,34 @@ export class AffiliateService {
 
     this.logger.log(`Created affiliate ${affiliate.code} in tenant ${tenantId} with tier ${defaultTier.name}`);
 
+    // Auto-generate default affiliate link
+    try {
+      const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
+        where: { tenantId },
+      });
+
+      const domain = tenantConfig?.trackingDomain || 'www.example.com';
+      const keywords = `default-${affiliate.code.toLowerCase()}`;
+      const trackingUrl = `https://${domain}/register?ref=${keywords}&aff=${affiliate.code}`;
+
+      await this.prisma.affiliateLink.create({
+        data: {
+          tenantId,
+          affiliateId: affiliate.id,
+          domain,
+          keywords,
+          landingPage: '/',
+          trackingUrl,
+          status: 'ACTIVE',
+        },
+      });
+
+      this.logger.log(`Created default affiliate link for ${affiliate.code}`);
+    } catch (linkError) {
+      // Don't fail affiliate creation if link creation fails
+      this.logger.warn(`Failed to create default affiliate link: ${linkError.message}`);
+    }
+
     // Remove sensitive data
     const { passwordHash: _, ...result } = affiliate;
     return result;

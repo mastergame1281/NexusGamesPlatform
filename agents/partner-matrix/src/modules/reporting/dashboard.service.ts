@@ -320,7 +320,7 @@ export class DashboardService {
 
     // Helper function to get metrics for a period
     const getMetricsForPeriod = async (start: Date, end: Date) => {
-      const [registrations, firstDeposits, revenueData, commissions] = await Promise.all([
+      const [registrations, firstDepositData, revenueData, commissions, activityData] = await Promise.all([
         // Registered users (player attributions)
         this.prisma.playerAttribution.count({
           where: {
@@ -329,13 +329,15 @@ export class DashboardService {
             registrationDate: { gte: start, lte: end },
           },
         }),
-        // First deposits
-        this.prisma.playerAttribution.count({
+        // First deposits - count AND sum amount
+        this.prisma.playerAttribution.aggregate({
           where: {
             tenantId,
             affiliateId,
             firstDepositDate: { gte: start, lte: end },
           },
+          _count: { playerId: true },
+          _sum: { firstDepositAmount: true },
         }),
         // Revenue data (grossRevenue, netRevenue)
         this.prisma.commission.aggregate({
@@ -356,19 +358,35 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
+        // Player activity data for more accurate deposit/withdrawal tracking
+        this.prisma.playerActivity.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            period: {
+              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
+              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
+            },
+          },
+          _sum: { totalBets: true, totalWins: true, netRevenue: true },
+          _count: { playerId: true },
+        }),
       ]);
 
+      const ftdCount = firstDepositData._count?.playerId || 0;
+      const ftdAmount = parseFloat(firstDepositData._sum?.firstDepositAmount?.toString() || '0');
       const grossRevenue = parseFloat(revenueData._sum?.grossRevenue?.toString() || '0');
       const netRevenue = parseFloat(revenueData._sum?.netRevenue?.toString() || '0');
       const deductions = parseFloat(revenueData._sum?.deductions?.toString() || '0');
       const commissionAmount = parseFloat(commissions._sum?.commissionAmount?.toString() || '0');
+      const activityNetRevenue = parseFloat(activityData._sum?.netRevenue?.toString() || '0');
 
       return {
         registeredUsers: { count: registrations, amount: 0 },
-        firstDeposit: { count: firstDeposits, amount: 0 },
-        deposits: { count: revenueData._count, amount: grossRevenue },
+        firstDeposit: { count: ftdCount, amount: ftdAmount },
+        deposits: { count: revenueData._count, amount: ftdAmount > 0 ? ftdAmount : grossRevenue },
         withdrawals: { count: 0, amount: deductions },
-        netGaming: { count: 0, amount: netRevenue },
+        netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
         commission: { count: 0, amount: commissionAmount },
       };
     };

@@ -5,6 +5,7 @@ import { CommissionEngineService } from './commission-engine.service';
 import { CommissionController } from './commission.controller';
 import { DealService } from './deal.service';
 import { CalculationScheduler } from './calculation.scheduler';
+import { CommissionProcessor } from './commission.processor';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { CalculationScheduler } from './calculation.scheduler';
     CommissionEngineService,
     DealService,
     CalculationScheduler,
+    CommissionProcessor,
   ],
   exports: [CommissionService, CommissionEngineService, DealService],
 })
