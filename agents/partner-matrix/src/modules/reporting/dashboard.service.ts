@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SummaryTotals, CommissionBreakdown, PeriodMetricsResponse, PeriodData } from './dto/dashboard.dto';
 
 interface HourlyBreakdown {
   hour: number;
@@ -290,9 +291,99 @@ export class DashboardService {
   }
 
   /**
+   * Get summary totals (all-time) for an affiliate
+   */
+  async getSummaryTotals(tenantId: string, affiliateId: string): Promise<SummaryTotals> {
+    const [activityTotals, commissionTotals, adjustmentCommissions, referralCommissions, paymentFees] = await Promise.all([
+      // Player activity totals
+      this.prisma.playerActivity.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { netRevenue: true, totalBets: true },
+      }),
+      // Commission totals with product breakdown
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { deductions: true, commissionAmount: true },
+      }),
+      // Adjustment commissions
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, commissionType: 'ADJUSTMENT' },
+        _sum: { commissionAmount: true },
+      }),
+      // Referral commissions
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, commissionType: { contains: 'REFERRAL' } },
+        _sum: { commissionAmount: true },
+      }),
+      // Payment processing fees
+      this.prisma.payment.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { processingFee: true },
+      }),
+    ]);
+
+    // Get bonus data from commission productBreakdown JSON
+    const commissionsWithBreakdown = await this.prisma.commission.findMany({
+      where: { tenantId, affiliateId },
+      select: { productBreakdown: true },
+    });
+
+    let totalBonus = 0;
+    let totalVipCashBonus = 0;
+    let totalJackpot = 0;
+
+    commissionsWithBreakdown.forEach((c) => {
+      const breakdown = c.productBreakdown as Record<string, any> | null;
+      if (breakdown) {
+        totalBonus += parseFloat(breakdown.bonus?.toString() || '0');
+        totalVipCashBonus += parseFloat(breakdown.vipBonus?.toString() || breakdown.vipCashBonus?.toString() || '0');
+        totalJackpot += parseFloat(breakdown.jackpot?.toString() || breakdown.jackpotContribution?.toString() || '0');
+      }
+    });
+
+    return {
+      totalProfitLoss: parseFloat(activityTotals._sum?.netRevenue?.toString() || '0'),
+      totalJackpot,
+      totalDeduction: parseFloat(commissionTotals._sum?.deductions?.toString() || '0'),
+      totalRevenueTurnover: parseFloat(activityTotals._sum?.totalBets?.toString() || '0'),
+      totalBonus,
+      totalVipCashBonus,
+      totalRevenueAdjustment: parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0'),
+      totalReferralCommission: parseFloat(referralCommissions._sum?.commissionAmount?.toString() || '0'),
+      totalPaymentFee: parseFloat(paymentFees._sum?.processingFee?.toString() || '0'),
+    };
+  }
+
+  /**
+   * Get commission breakdown by status with processing withdrawal
+   */
+  async getCommissionBreakdownWithProcessing(tenantId: string, affiliateId: string): Promise<CommissionBreakdown> {
+    const [pending, approved, processingPayments] = await Promise.all([
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, status: 'PENDING' },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, status: 'APPROVED' },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { tenantId, affiliateId, status: 'PROCESSING' },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    return {
+      pending: parseFloat(pending._sum?.commissionAmount?.toString() || '0'),
+      available: parseFloat(approved._sum?.commissionAmount?.toString() || '0'),
+      processingWithdrawal: parseFloat(processingPayments._sum?.amount?.toString() || '0'),
+    };
+  }
+
+  /**
    * Get period metrics for dashboard - aggregates data by time periods
    */
-  async getPeriodMetrics(tenantId: string, affiliateId: string) {
+  async getPeriodMetrics(tenantId: string, affiliateId: string): Promise<PeriodMetricsResponse> {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
@@ -320,7 +411,7 @@ export class DashboardService {
 
     // Helper function to get metrics for a period
     const getMetricsForPeriod = async (start: Date, end: Date) => {
-      const [registrations, firstDeposits, revenueData, commissions] = await Promise.all([
+      const [registrations, firstDepositData, revenueData, commissions, activityData] = await Promise.all([
         // Registered users (player attributions)
         this.prisma.playerAttribution.count({
           where: {
@@ -329,13 +420,15 @@ export class DashboardService {
             registrationDate: { gte: start, lte: end },
           },
         }),
-        // First deposits
-        this.prisma.playerAttribution.count({
+        // First deposits - count AND sum amount
+        this.prisma.playerAttribution.aggregate({
           where: {
             tenantId,
             affiliateId,
             firstDepositDate: { gte: start, lte: end },
           },
+          _count: { playerId: true },
+          _sum: { firstDepositAmount: true },
         }),
         // Revenue data (grossRevenue, netRevenue)
         this.prisma.commission.aggregate({
@@ -356,20 +449,62 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
+        // Player activity data for more accurate deposit/withdrawal tracking
+        this.prisma.playerActivity.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            period: {
+              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
+              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
+            },
+          },
+          _sum: { totalBets: true, totalWins: true, netRevenue: true },
+          _count: { playerId: true },
+        }),
       ]);
 
+      const ftdCount = firstDepositData._count?.playerId || 0;
+      const ftdAmount = parseFloat(firstDepositData._sum?.firstDepositAmount?.toString() || '0');
       const grossRevenue = parseFloat(revenueData._sum?.grossRevenue?.toString() || '0');
       const netRevenue = parseFloat(revenueData._sum?.netRevenue?.toString() || '0');
       const deductions = parseFloat(revenueData._sum?.deductions?.toString() || '0');
       const commissionAmount = parseFloat(commissions._sum?.commissionAmount?.toString() || '0');
+      const activityNetRevenue = parseFloat(activityData._sum?.netRevenue?.toString() || '0');
+
+      // Get bonus data from commission productBreakdown for this period
+      const periodCommissions = await this.prisma.commission.findMany({
+        where: {
+          tenantId,
+          affiliateId,
+          calculationDate: { gte: start, lte: end },
+        },
+        select: { productBreakdown: true },
+      });
+
+      let bonusAmount = 0;
+      let vipCashBonusAmount = 0;
+
+      periodCommissions.forEach((c) => {
+        const breakdown = c.productBreakdown as Record<string, any> | null;
+        if (breakdown) {
+          bonusAmount += parseFloat(breakdown.bonus?.toString() || '0');
+          vipCashBonusAmount += parseFloat(breakdown.vipBonus?.toString() || breakdown.vipCashBonus?.toString() || '0');
+        }
+      });
+
+      const turnoverAmount = parseFloat(activityData._sum?.totalBets?.toString() || '0');
 
       return {
         registeredUsers: { count: registrations, amount: 0 },
-        firstDeposit: { count: firstDeposits, amount: 0 },
-        deposits: { count: revenueData._count, amount: grossRevenue },
+        firstDeposit: { count: ftdCount, amount: ftdAmount },
+        deposits: { count: revenueData._count, amount: ftdAmount > 0 ? ftdAmount : grossRevenue },
         withdrawals: { count: 0, amount: deductions },
-        netGaming: { count: 0, amount: netRevenue },
+        netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
         commission: { count: 0, amount: commissionAmount },
+        bonus: { count: 0, amount: bonusAmount },
+        vipCashBonus: { count: 0, amount: vipCashBonusAmount },
+        turnover: { count: 0, amount: turnoverAmount },
       };
     };
 
@@ -381,8 +516,18 @@ export class DashboardService {
       })),
     );
 
+    // Get summary and commission breakdown in parallel
+    const [summary, commissionBreakdown] = await Promise.all([
+      this.getSummaryTotals(tenantId, affiliateId),
+      this.getCommissionBreakdownWithProcessing(tenantId, affiliateId),
+    ]);
+
+    // Calculate comparison values (last period vs current)
+    const lastMonthCommission = periodMetrics.find((p) => p.period === 'Last Month')?.metrics.commission.amount || 0;
+    const lastMonthPlayers = periodMetrics.find((p) => p.period === 'Last Month')?.metrics.registeredUsers.count || 0;
+
     // Transform to expected format
-    const result = {
+    const result: PeriodMetricsResponse = {
       registeredUsers: periodMetrics.map((p) => ({
         period: p.period,
         count: p.metrics.registeredUsers.count,
@@ -413,6 +558,25 @@ export class DashboardService {
         count: p.metrics.commission.count,
         amount: p.metrics.commission.amount,
       })),
+      bonus: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.bonus.count,
+        amount: p.metrics.bonus.amount,
+      })),
+      vipCashBonus: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.vipCashBonus.count,
+        amount: p.metrics.vipCashBonus.amount,
+      })),
+      turnover: periodMetrics.map((p) => ({
+        period: p.period,
+        count: p.metrics.turnover.count,
+        amount: p.metrics.turnover.amount,
+      })),
+      lastPeriodCommission: lastMonthCommission,
+      lastPeriodPlayers: lastMonthPlayers,
+      summary,
+      commissionBreakdown,
     };
 
     return result;

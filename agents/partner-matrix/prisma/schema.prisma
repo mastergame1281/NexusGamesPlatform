@@ -857,10 +857,18 @@ model PlayerActivity {
   affiliateId String   @map("affiliate_id")
   period      String   // YYYY-MM format
 
+  // Core activity metrics
   totalBets   Decimal  @default(0) @map("total_bets") @db.Decimal(15, 2)
   totalWins   Decimal  @default(0) @map("total_wins") @db.Decimal(15, 2)
   netRevenue  Decimal  @default(0) @map("net_revenue") @db.Decimal(15, 2)
   betCount    Int      @default(0) @map("bet_count")
+
+  // Product breakdown for multi-product commission rates
+  productType String?  @map("product_type")  // casino, sports, liveCasino, poker, other
+
+  // Deduction tracking
+  bonusAmount     Decimal  @default(0) @map("bonus_amount") @db.Decimal(15, 2)
+  chargebackAmount Decimal @default(0) @map("chargeback_amount") @db.Decimal(15, 2)
 
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
@@ -869,6 +877,7 @@ model PlayerActivity {
   @@index([tenantId])
   @@index([tenantId, affiliateId, period])
   @@index([affiliateId, period])
+  @@index([productType])
   @@map("player_activities")
 }
 
