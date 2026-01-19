@@ -1,0 +1,1 @@
+**Terms Update:** Our Terms of Service have been updated, effective {{effective_date}}.

@@ -71,7 +71,7 @@ export class Player {
   @Column({ name: 'email_verified', default: false })
   emailVerified: boolean;
 
-  @Column({ type: 'enum', enum: PlayerStatus, default: PlayerStatus.PENDING_VERIFICATION })
+  @Column({ type: 'enum', enum: PlayerStatus, default: PlayerStatus.ACTIVE })
   status: PlayerStatus;
 
   @Column({ type: 'enum', enum: VipTier, default: VipTier.BRONZE, name: 'vip_tier' })

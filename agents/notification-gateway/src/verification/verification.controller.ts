@@ -17,24 +17,7 @@ import {
   VerificationType,
   VerificationPurpose,
 } from './entities/verification-attempt.entity';
-
-// DTOs
-class SendOtpDto {
-  contact: string;
-  type: VerificationType;
-  purpose: VerificationPurpose;
-}
-
-class VerifyOtpDto {
-  contact: string;
-  code: string;
-  purpose: VerificationPurpose;
-}
-
-class ResendOtpDto {
-  contact: string;
-  purpose: VerificationPurpose;
-}
+import { SendOtpDto, VerifyOtpDto, ResendOtpDto, SetPrimaryContactDto } from './dto';
 
 // Note: In production, add proper authentication guards
 // @UseGuards(JwtAuthGuard)
@@ -165,7 +148,7 @@ export class VerificationController {
   @HttpCode(HttpStatus.OK)
   async setPrimaryContact(
     @Param('contact') contact: string,
-    @Body() body: { type: VerificationType },
+    @Body() body: SetPrimaryContactDto,
     @Req() req: Request,
   ) {
     const userId = (req as any).user?.id;

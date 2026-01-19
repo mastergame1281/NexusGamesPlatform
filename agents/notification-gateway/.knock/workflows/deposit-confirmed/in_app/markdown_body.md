@@ -1,0 +1,1 @@
+Your deposit of **{{currency}} {{amount}}** has been confirmed.

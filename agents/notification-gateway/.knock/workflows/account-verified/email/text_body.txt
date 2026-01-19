@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your account has been successfully verified. You now have full access to all features.

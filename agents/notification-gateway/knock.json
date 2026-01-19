@@ -1,0 +1,4 @@
+{
+  "$schema": "https://knock.app/schemas/knock.config.schema.json",
+  "knockDir": ".knock"
+}

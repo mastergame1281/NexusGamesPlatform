@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, You have a new bonus available: {{bonus_name}} worth {{currency}} {{amount}}. Expires: {{expires_at}}

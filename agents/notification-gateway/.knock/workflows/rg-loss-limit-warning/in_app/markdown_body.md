@@ -1,0 +1,1 @@
+**Loss Limit:** You've reached {{percentage_used}}% of your {{limit_period}} limit.

@@ -1,0 +1,1 @@
+**Bonus Available:** {{bonus_name}} worth **{{currency}} {{amount}}**. Expires {{expires_at}}

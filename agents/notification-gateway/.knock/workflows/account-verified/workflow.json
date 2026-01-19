@@ -1,0 +1,42 @@
+{
+  "categories": [
+    "account"
+  ],
+  "name": "Account Verified",
+  "steps": [
+    {
+      "channel_key": "knock-email",
+      "channel_type": "email",
+      "ref": "email",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": null
+        },
+        "subject": "Account Verified Successfully",
+        "html_body@": "email\\html_body.html",
+        "text_body@": "email\\text_body.txt"
+      },
+      "type": "channel"
+    },
+    {
+      "channel_key": "in-app",
+      "channel_type": "in_app_feed",
+      "ref": "in_app",
+      "template": {
+        "action_url": "/notifications",
+        "markdown_body@": "in_app\\markdown_body.md"
+      },
+      "type": "channel"
+    }
+  ],
+  "trigger_frequency": "every_trigger",
+  "__readonly": {
+    "environment": "development",
+    "key": "account-verified",
+    "active": true,
+    "valid": true,
+    "created_at": "2026-01-18T08:16:47.915560Z"
+  },
+  "$schema": "https://schemas.knock.app/cli/workflow.json"
+}

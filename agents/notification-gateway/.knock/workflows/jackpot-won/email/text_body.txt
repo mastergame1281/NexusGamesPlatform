@@ -1,0 +1,1 @@
+CONGRATULATIONS {{recipient.name}}! You've won the {{jackpot_type}} jackpot of {{currency}} {{amount}} on {{game_name}}!

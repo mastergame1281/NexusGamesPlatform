@@ -1,0 +1,33 @@
+{
+  "categories": [
+    "account",
+    "security"
+  ],
+  "name": "New Device Login",
+  "steps": [
+    {
+      "channel_key": "knock-email",
+      "channel_type": "email",
+      "ref": "email",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": null
+        },
+        "subject": "New Device Login Detected",
+        "html_body@": "email\\html_body.html",
+        "text_body@": "email\\text_body.txt"
+      },
+      "type": "channel"
+    }
+  ],
+  "trigger_frequency": "every_trigger",
+  "__readonly": {
+    "environment": "development",
+    "key": "login-new-device",
+    "active": true,
+    "valid": true,
+    "created_at": "2026-01-18T08:16:55.566884Z"
+  },
+  "$schema": "https://schemas.knock.app/cli/workflow.json"
+}

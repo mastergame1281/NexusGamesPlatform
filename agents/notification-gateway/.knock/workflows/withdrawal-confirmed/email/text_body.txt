@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your withdrawal of {{currency}} {{amount}} has been processed. Transaction ID: {{transaction_id}}.

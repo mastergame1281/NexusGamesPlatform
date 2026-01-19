@@ -1,0 +1,1 @@
+**Deposit Limit:** You've used {{percentage_used}}% of your {{limit_period}} limit.

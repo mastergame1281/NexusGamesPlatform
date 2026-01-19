@@ -1,0 +1,1 @@
+Your identity verification has been **approved**! You now have access to higher limits.
