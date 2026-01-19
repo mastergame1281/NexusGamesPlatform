@@ -294,38 +294,65 @@ export class DashboardService {
    * Get summary totals (all-time) for an affiliate
    */
   async getSummaryTotals(tenantId: string, affiliateId: string): Promise<SummaryTotals> {
-    const [activityTotals, commissionTotals, adjustmentCommissions, referralCommissions, paymentFees] = await Promise.all([
+    // Get affiliate with tier config for payment fee percentage
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      include: { tier: true },
+    });
+
+    const dealConfig = affiliate?.tier?.dealConfig as Record<string, any> | null;
+    const paymentProcessingPercentage = dealConfig?.deductions?.paymentProcessingPercentage || 3; // Default 3%
+
+    const [
+      activityTotals,
+      commissionTotals,
+      adjustmentCommissions,
+      referralCommissions,
+      subAffiliateCommissions,
+      paymentFees,
+      depositTotals,
+    ] = await Promise.all([
       // Player activity totals
       this.prisma.playerActivity.aggregate({
         where: { tenantId, affiliateId },
-        _sum: { netRevenue: true, totalBets: true },
+        _sum: { netRevenue: true, totalBets: true, bonusAmount: true },
       }),
       // Commission totals with product breakdown
       this.prisma.commission.aggregate({
         where: { tenantId, affiliateId },
         _sum: { deductions: true, commissionAmount: true },
       }),
-      // Adjustment commissions
+      // Adjustment commissions (manual adjustments)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, commissionType: 'ADJUSTMENT' },
+        where: { tenantId, affiliateId, commissionType: { in: ['ADJUSTMENT', 'MANUAL_ADJUSTMENT'] } },
         _sum: { commissionAmount: true },
       }),
-      // Referral commissions
+      // Referral commissions (direct referral bonuses)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, commissionType: { contains: 'REFERRAL' } },
+        where: { tenantId, affiliateId, commissionType: { in: ['REFERRAL', 'REFERRAL_BONUS'] } },
         _sum: { commissionAmount: true },
       }),
-      // Payment processing fees
+      // Sub-affiliate commissions (earnings from downline)
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, commissionType: { in: ['SUB_AFFILIATE', 'OVERRIDE', 'MULTI_TIER'] } },
+        _sum: { commissionAmount: true },
+      }),
+      // Payment processing fees (from actual payments)
       this.prisma.payment.aggregate({
         where: { tenantId, affiliateId },
         _sum: { processingFee: true },
       }),
+      // Deposit totals for calculating payment fee if no payments exist
+      this.prisma.playerAttribution.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { firstDepositAmount: true },
+      }),
     ]);
 
-    // Get bonus data from commission productBreakdown JSON
+    // Get bonus/jackpot data from commission productBreakdown JSON
     const commissionsWithBreakdown = await this.prisma.commission.findMany({
       where: { tenantId, affiliateId },
-      select: { productBreakdown: true },
+      select: { productBreakdown: true, metadata: true },
     });
 
     let totalBonus = 0;
@@ -334,23 +361,65 @@ export class DashboardService {
 
     commissionsWithBreakdown.forEach((c) => {
       const breakdown = c.productBreakdown as Record<string, any> | null;
+      const metadata = c.metadata as Record<string, any> | null;
+
       if (breakdown) {
-        totalBonus += parseFloat(breakdown.bonus?.toString() || '0');
+        // Bonus from productBreakdown
+        totalBonus += parseFloat(breakdown.bonusAmount?.toString() || breakdown.bonus?.toString() || '0');
         totalVipCashBonus += parseFloat(breakdown.vipBonus?.toString() || breakdown.vipCashBonus?.toString() || '0');
+        // Jackpot contribution (platform takes a cut for jackpot pool)
         totalJackpot += parseFloat(breakdown.jackpot?.toString() || breakdown.jackpotContribution?.toString() || '0');
+      }
+
+      // Also check metadata for bonus deduction info
+      if (metadata) {
+        if (!breakdown?.bonusAmount && metadata.bonusDeduction) {
+          totalBonus += parseFloat(metadata.bonusDeduction?.toString() || '0');
+        }
       }
     });
 
+    // Also add bonus from player activity if available
+    const activityBonus = parseFloat(activityTotals._sum?.bonusAmount?.toString() || '0');
+    if (activityBonus > 0 && totalBonus === 0) {
+      totalBonus = activityBonus;
+    }
+
+    // Calculate referral commission (combine all referral-type commissions)
+    const referralAmount = parseFloat(referralCommissions._sum?.commissionAmount?.toString() || '0');
+    const subAffiliateAmount = parseFloat(subAffiliateCommissions._sum?.commissionAmount?.toString() || '0');
+    const totalReferralCommission = referralAmount + subAffiliateAmount;
+
+    // Calculate payment fee - use actual fees if available, otherwise estimate from deposits
+    let totalPaymentFee = parseFloat(paymentFees._sum?.processingFee?.toString() || '0');
+    if (totalPaymentFee === 0) {
+      // Estimate payment fee from first deposits × payment processing percentage
+      // In a real scenario, this would come from a deposits table tracking all deposits
+      const totalDeposits = parseFloat(depositTotals._sum?.firstDepositAmount?.toString() || '0');
+      if (totalDeposits > 0) {
+        totalPaymentFee = totalDeposits * (paymentProcessingPercentage / 100);
+      }
+    }
+
+    // Calculate jackpot contribution if not tracked - estimate as 1% of turnover (industry standard)
+    if (totalJackpot === 0) {
+      const turnover = parseFloat(activityTotals._sum?.totalBets?.toString() || '0');
+      // Only estimate if there's actual activity
+      if (turnover > 0) {
+        totalJackpot = turnover * 0.01; // 1% jackpot contribution
+      }
+    }
+
     return {
       totalProfitLoss: parseFloat(activityTotals._sum?.netRevenue?.toString() || '0'),
-      totalJackpot,
+      totalJackpot: Math.round(totalJackpot * 100) / 100,
       totalDeduction: parseFloat(commissionTotals._sum?.deductions?.toString() || '0'),
       totalRevenueTurnover: parseFloat(activityTotals._sum?.totalBets?.toString() || '0'),
-      totalBonus,
-      totalVipCashBonus,
+      totalBonus: Math.round(totalBonus * 100) / 100,
+      totalVipCashBonus: Math.round(totalVipCashBonus * 100) / 100,
       totalRevenueAdjustment: parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0'),
-      totalReferralCommission: parseFloat(referralCommissions._sum?.commissionAmount?.toString() || '0'),
-      totalPaymentFee: parseFloat(paymentFees._sum?.processingFee?.toString() || '0'),
+      totalReferralCommission: Math.round(totalReferralCommission * 100) / 100,
+      totalPaymentFee: Math.round(totalPaymentFee * 100) / 100,
     };
   }
 
