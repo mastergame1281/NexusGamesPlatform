@@ -1,0 +1,1 @@
+**{{spin_count}} Free Spins** on {{game_name}}! Expires {{expires_at}}

@@ -1,0 +1,1 @@
+Your withdrawal of **{{currency}} {{amount}}** has been processed.

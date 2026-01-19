@@ -1,0 +1,32 @@
+{
+  "categories": [
+    "responsible-gaming"
+  ],
+  "name": "Self Exclusion Notice",
+  "steps": [
+    {
+      "channel_key": "knock-email",
+      "channel_type": "email",
+      "ref": "email",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": null
+        },
+        "subject": "Self-Exclusion Confirmed",
+        "html_body@": "email\\html_body.html",
+        "text_body@": "email\\text_body.txt"
+      },
+      "type": "channel"
+    }
+  ],
+  "trigger_frequency": "every_trigger",
+  "__readonly": {
+    "environment": "development",
+    "key": "rg-self-exclusion",
+    "active": true,
+    "valid": true,
+    "created_at": "2026-01-18T08:17:07.228492Z"
+  },
+  "$schema": "https://schemas.knock.app/cli/workflow.json"
+}

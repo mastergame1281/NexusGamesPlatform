@@ -271,10 +271,12 @@ export class Pay2LocalProvider {
 
   /**
    * Check payment status using request_id
+   * @param credentials Optional tenant-specific credentials (overrides global config)
    */
   async checkPaymentStatus(
     requestId: string,
     currency: string = 'BDT',
+    credentials?: Pay2LocalConfig,
   ): Promise<{
     success: boolean;
     status?: string;
@@ -283,13 +285,23 @@ export class Pay2LocalProvider {
   }> {
     this.logger.log(`Checking Pay2Local payment status: ${requestId}`);
 
+    const headers = credentials
+      ? {
+          'Content-Type': 'application/json',
+          'X-Authorization-Access': credentials.accessKey,
+          'X-Authorization-Public': credentials.publicKey,
+        }
+      : this.getHeaders();
+
+    const baseUrl = credentials?.baseUrl || this.getBaseUrl();
+
     try {
       const response = await firstValueFrom(
         this.httpService
           .get<Pay2LocalStatusApiResponse>(
-            `${this.getBaseUrl()}/secure/checkout/status`,
+            `${baseUrl}/secure/checkout/status`,
             {
-              headers: this.getHeaders(),
+              headers,
               params: {
                 request_id: requestId,
                 currency,

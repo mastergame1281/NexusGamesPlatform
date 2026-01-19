@@ -1,0 +1,1 @@
+Withdrawal request for **{{currency}} {{amount}}** is being processed.

@@ -20,12 +20,15 @@ export class LoyaltyService {
     @Optional() private kafkaService?: KafkaService,
   ) {}
 
-  async initializePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+  async initializePlayerLoyalty(playerId: string): Promise<PlayerLoyalty | null> {
     const existingLoyalty = await this.playerLoyaltyRepo.findOne({ where: { playerId } });
     if (existingLoyalty) return existingLoyalty;
 
     const basicTier = await this.tierRepo.findOne({ where: { level: 1 } });
-    if (!basicTier) throw new Error('No basic loyalty tier found');
+    if (!basicTier) {
+      this.logger.warn(`No basic loyalty tier (level 1) found. Skipping loyalty initialization for player ${playerId}. Create loyalty tiers via POST /api/v1/loyalty/tiers first.`);
+      return null;
+    }
 
     const playerLoyalty = this.playerLoyaltyRepo.create({
       playerId,
@@ -37,19 +40,26 @@ export class LoyaltyService {
     return this.playerLoyaltyRepo.save(playerLoyalty);
   }
 
-  async awardLoyaltyPoints(playerId: string, points: number, source: string): Promise<PlayerLoyalty> {
+  async awardLoyaltyPoints(playerId: string, points: number, source: string): Promise<PlayerLoyalty | null> {
     let playerLoyalty = await this.playerLoyaltyRepo.findOne({
       where: { playerId },
       relations: ['tier'],
     });
 
     if (!playerLoyalty) {
-      playerLoyalty = await this.initializePlayerLoyalty(playerId);
+      const initialized = await this.initializePlayerLoyalty(playerId);
+      if (!initialized) {
+        this.logger.debug(`Skipping loyalty points award for player ${playerId}: no loyalty tiers configured`);
+        return null;
+      }
       playerLoyalty = await this.playerLoyaltyRepo.findOne({
         where: { playerId },
         relations: ['tier'],
       });
-      if (!playerLoyalty) throw new Error('Failed to initialize player loyalty');
+      if (!playerLoyalty) {
+        this.logger.error(`Failed to load player loyalty after initialization for ${playerId}`);
+        return null;
+      }
     }
 
     const multipliedPoints = points * playerLoyalty.tier.pointsMultiplier;
@@ -148,7 +158,7 @@ export class LoyaltyService {
   /**
    * Get or create player loyalty (alias for Kafka listener)
    */
-  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty> {
+  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty | null> {
     const playerLoyalty = await this.playerLoyaltyRepo.findOne({
       where: { playerId },
       relations: ['tier'],
@@ -164,8 +174,12 @@ export class LoyaltyService {
   /**
    * Award points (alias for Kafka listener)
    */
-  async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLoyalty> {
+  async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLoyalty | null> {
     const result = await this.awardLoyaltyPoints(playerId, points, reason);
+
+    if (!result) {
+      return null;
+    }
 
     // Publish to Kafka
     this.kafkaService?.publishLoyaltyPointsAwarded({

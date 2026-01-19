@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, We couldn't verify your identity. Reason: {{reason}}. {{#if can_retry}}You can submit new documents for verification.{{/if}}

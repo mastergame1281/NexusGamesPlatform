@@ -44,6 +44,9 @@ import { VerificationModule } from './verification/verification.module';
             ssl: sslEnabled ? { rejectUnauthorized: false } : false,
             autoLoadEntities: true,
             synchronize: false, // Always false - use migrations
+            migrationsRun: true, // Auto-run migrations on startup
+            migrations: [__dirname + '/migrations/*{.ts,.js}'],
+            migrationsTableName: 'typeorm_migrations',
             logging: config.get<string>('NODE_ENV') === 'development',
             poolSize: 20,
           };
@@ -60,6 +63,9 @@ import { VerificationModule } from './verification/verification.module';
           ssl: sslEnabled ? { rejectUnauthorized: false } : false,
           autoLoadEntities: true,
           synchronize: false, // Always false - use migrations
+          migrationsRun: true, // Auto-run migrations on startup
+          migrations: [__dirname + '/migrations/*{.ts,.js}'],
+          migrationsTableName: 'typeorm_migrations',
           logging: config.get<string>('NODE_ENV') === 'development',
           poolSize: 20,
         };

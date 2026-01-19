@@ -8,6 +8,7 @@ import { FraudService } from '../../modules/fraud/fraud.service';
 import {
   PlayerRegisteredEvent,
   WalletCreditedEvent,
+  WalletDebitedEvent,
   BetPlacedEvent,
   GameRoundCompletedEvent,
 } from './events';
@@ -115,6 +116,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           break;
         case 'gammatrix.wallet.credited':
           await this.handleWalletCredited(event as WalletCreditedEvent);
+          break;
+        case 'gammatrix.wallet.debited':
+          await this.handleWalletDebited(event as WalletDebitedEvent);
           break;
         case 'game.bet.placed':
           await this.handleBetPlaced(event as BetPlacedEvent);
@@ -251,7 +255,8 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handleWalletCredited(event: WalletCreditedEvent) {
-    if (event.type !== 'DEPOSIT') return;
+    // Handle DEPOSIT and WIN types for affiliate tracking
+    if (event.type !== 'DEPOSIT' && event.type !== 'WIN') return;
 
     // Get player attribution
     const attribution = await this.prisma.playerAttribution.findUnique({
@@ -263,44 +268,89 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const isFirstDeposit = !attribution.firstDepositDate;
+    if (event.type === 'DEPOSIT') {
+      const isFirstDeposit = !attribution.firstDepositDate;
 
-    // Track deposit
-    await this.trackingService.trackEvent({
-      type: 'DEPOSIT',
-      tenantId: attribution.tenantId,
-      affiliateId: attribution.affiliateId,
-      playerId: event.playerId,
-      clickId: '',
-      ip: '',
-      userAgent: '',
-      data: {
-        amount: event.amount,
-        currency: event.currency,
-        isFirstDeposit,
-        paymentMethod: event.metadata?.paymentMethod,
-      },
-    });
-
-    // Check for CPA with FTD requirement
-    if (isFirstDeposit) {
-      await this.commissionService.checkCpaCommission(
-        attribution.affiliateId,
-        event.playerId,
-        'FTD',
-      );
-
-      // Update first deposit date
-      await this.prisma.playerAttribution.update({
-        where: { playerId: event.playerId },
+      // Track deposit
+      await this.trackingService.trackEvent({
+        type: 'DEPOSIT',
+        tenantId: attribution.tenantId,
+        affiliateId: attribution.affiliateId,
+        playerId: event.playerId,
+        clickId: '',
+        ip: '',
+        userAgent: '',
         data: {
-          firstDepositDate: new Date(),
-          firstDepositAmount: event.amount,
+          amount: event.amount,
+          currency: event.currency,
+          isFirstDeposit,
+          paymentMethod: event.metadata?.paymentMethod,
         },
       });
 
-      this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      // Check for CPA with FTD requirement
+      if (isFirstDeposit) {
+        await this.commissionService.checkCpaCommission(
+          attribution.affiliateId,
+          event.playerId,
+          'FTD',
+        );
+
+        // Update first deposit date
+        await this.prisma.playerAttribution.update({
+          where: { playerId: event.playerId },
+          data: {
+            firstDepositDate: new Date(),
+            firstDepositAmount: event.amount,
+          },
+        });
+
+        this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      }
+    } else if (event.type === 'WIN') {
+      // Track player win - reduces net revenue (negative GGR impact)
+      await this.commissionService.accumulateActivity(
+        attribution.tenantId,
+        attribution.affiliateId,
+        event.playerId,
+        {
+          bets: 0,
+          wins: event.amount,
+          netRevenue: -event.amount, // Wins reduce net revenue
+        },
+      );
+
+      this.logger.debug(`Tracked win for player ${event.playerId}: ${event.amount} ${event.currency}`);
     }
+  }
+
+  private async handleWalletDebited(event: WalletDebitedEvent) {
+    // Only track BET type debits for affiliate loss/revenue tracking
+    if (event.type !== 'BET') return;
+
+    // Get player attribution
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) {
+      this.logger.debug(`No attribution found for player ${event.playerId}`);
+      return;
+    }
+
+    // Track player bet/loss - increases net revenue (positive GGR impact)
+    await this.commissionService.accumulateActivity(
+      attribution.tenantId,
+      attribution.affiliateId,
+      event.playerId,
+      {
+        bets: event.amount,
+        wins: 0,
+        netRevenue: event.amount, // Bets increase net revenue
+      },
+    );
+
+    this.logger.debug(`Tracked bet for player ${event.playerId}: ${event.amount} ${event.currency}`);
   }
 
   private async handleBetPlaced(event: BetPlacedEvent) {
