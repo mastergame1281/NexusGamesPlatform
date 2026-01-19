@@ -1,6 +1,7 @@
 import { Processor, Process, OnQueueActive, OnQueueCompleted, OnQueueFailed } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionEngineService } from './commission-engine.service';
 
@@ -8,6 +9,43 @@ interface CommissionJobData {
   tenantId: string;
   affiliateId: string;
   period: string;
+}
+
+interface DealConfig {
+  dealType: string;
+  revSharePercentage?: number;
+  cpaAmount?: number;
+  currency?: string;
+  calculationPeriod?: string;
+  negativeCarryover?: boolean;
+  holdbackDays?: number; // Days before commission becomes available
+  deductions?: {
+    bonusDeduction?: boolean;
+    chargebackDeduction?: boolean;
+    paymentProcessingFee?: boolean;
+    platformFeePercentage?: number;
+    paymentProcessingPercentage?: number;
+  };
+  productRates?: {
+    casino?: number;
+    sports?: number;
+    liveCasino?: number;
+    poker?: number;
+    other?: number;
+  };
+}
+
+interface ProductBreakdown {
+  totalBets: number;
+  totalWins: number;
+  playerCount: number;
+  bonusAmount: number;
+  chargebackAmount: number;
+  // Product-specific breakdown
+  casino: { bets: number; wins: number; ngr: number };
+  sports: { bets: number; wins: number; ngr: number };
+  liveCasino: { bets: number; wins: number; ngr: number };
+  other: { bets: number; wins: number; ngr: number };
 }
 
 @Processor('commission-calculation')
@@ -42,21 +80,7 @@ export class CommissionProcessor {
         return { success: false, reason: 'No tier assigned' };
       }
 
-      const dealConfig = affiliate.tier.dealConfig as {
-        dealType: string;
-        revSharePercentage?: number;
-        cpaAmount?: number;
-        currency?: string;
-        calculationPeriod?: string;
-        negativeCarryover?: boolean;
-        deductions?: {
-          bonusDeduction?: boolean;
-          chargebackDeduction?: boolean;
-          paymentProcessingFee?: boolean;
-          platformFeePercentage?: number;
-          paymentProcessingPercentage?: number;
-        };
-      };
+      const dealConfig = affiliate.tier.dealConfig as unknown as DealConfig;
 
       if (!dealConfig) {
         this.logger.warn(`No deal config in tier ${affiliate.tier.name}`);
@@ -77,7 +101,7 @@ export class CommissionProcessor {
         return { success: true, commissions: 0 };
       }
 
-      // Aggregate totals
+      // Aggregate totals with product breakdown
       const totals = activities.reduce(
         (acc, act) => ({
           totalBets: acc.totalBets + Number(act.totalBets),
@@ -88,6 +112,15 @@ export class CommissionProcessor {
         { totalBets: 0, totalWins: 0, netRevenue: 0, playerCount: 0 },
       );
 
+      // Get bonus data for affiliated players in this period
+      // This would ideally come from bonus-engine via Kafka, stored in a bonus tracking table
+      // For now, estimate from player attributions or use 0 if not tracked
+      const bonusData = await this.getBonusDataForPeriod(tenantId, affiliateId, period);
+      const chargebackData = await this.getChargebackDataForPeriod(tenantId, affiliateId, period);
+
+      // Get product breakdown (casino vs sports vs other)
+      const productData = await this.getProductBreakdown(tenantId, affiliateId, period);
+
       // Skip if no revenue to calculate
       if (totals.netRevenue === 0 && dealConfig.dealType !== 'CPA') {
         this.logger.debug(`No net revenue for affiliate ${affiliateId} in period ${period}`);
@@ -97,12 +130,34 @@ export class CommissionProcessor {
       // Calculate gross and net revenue with deductions
       let grossRevenue = totals.netRevenue;
       let deductionsTotal = 0;
+      let bonusDeduction = 0;
+      let chargebackDeduction = 0;
 
       if (dealConfig.deductions) {
-        const { platformFeePercentage = 0, paymentProcessingPercentage = 0 } = dealConfig.deductions;
+        const {
+          platformFeePercentage = 0,
+          paymentProcessingPercentage = 0,
+          bonusDeduction: shouldDeductBonus = false,
+          chargebackDeduction: shouldDeductChargeback = false,
+        } = dealConfig.deductions;
+
+        // Platform and payment processing fees
         const platformFee = grossRevenue * (platformFeePercentage / 100);
         const processingFee = grossRevenue * (paymentProcessingPercentage / 100);
-        deductionsTotal = platformFee + processingFee;
+
+        // Bonus deduction (if enabled in tier config)
+        if (shouldDeductBonus && bonusData.totalBonus > 0) {
+          bonusDeduction = bonusData.totalBonus;
+          this.logger.debug(`Deducting bonus amount: ${bonusDeduction}`);
+        }
+
+        // Chargeback deduction (if enabled in tier config)
+        if (shouldDeductChargeback && chargebackData.totalChargeback > 0) {
+          chargebackDeduction = chargebackData.totalChargeback;
+          this.logger.debug(`Deducting chargeback amount: ${chargebackDeduction}`);
+        }
+
+        deductionsTotal = platformFee + processingFee + bonusDeduction + chargebackDeduction;
       }
 
       const netRevenue = grossRevenue - deductionsTotal;
@@ -112,10 +167,19 @@ export class CommissionProcessor {
       let commissionRate = 0;
       let commissionType = dealConfig.dealType;
 
+      // Check for product-specific rates
+      const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
+
       switch (dealConfig.dealType) {
         case 'REVENUE_SHARE':
-          commissionRate = dealConfig.revSharePercentage || 0;
-          commissionAmount = netRevenue * (commissionRate / 100);
+          if (hasProductRates) {
+            // Calculate commission per product with different rates
+            commissionAmount = this.calculateProductCommission(productData, dealConfig.productRates!);
+            commissionRate = dealConfig.revSharePercentage || 0; // Default rate for display
+          } else {
+            commissionRate = dealConfig.revSharePercentage || 0;
+            commissionAmount = netRevenue * (commissionRate / 100);
+          }
           break;
 
         case 'CPA':
@@ -125,8 +189,12 @@ export class CommissionProcessor {
 
         case 'HYBRID':
           // Both rev share and CPA
-          commissionRate = dealConfig.revSharePercentage || 0;
-          commissionAmount = netRevenue * (commissionRate / 100);
+          if (hasProductRates) {
+            commissionAmount = this.calculateProductCommission(productData, dealConfig.productRates!);
+          } else {
+            commissionRate = dealConfig.revSharePercentage || 0;
+            commissionAmount = netRevenue * (commissionRate / 100);
+          }
           break;
 
         case 'TURNOVER':
@@ -165,6 +233,28 @@ export class CommissionProcessor {
         },
       });
 
+      // Calculate holdback date if configured
+      const holdbackDays = dealConfig.holdbackDays || 0;
+      const availableAt = holdbackDays > 0
+        ? new Date(Date.now() + holdbackDays * 24 * 60 * 60 * 1000)
+        : null;
+
+      // Build comprehensive product breakdown (cast to JSON-compatible type for Prisma)
+      const fullProductBreakdown: Prisma.InputJsonValue = {
+        totalBets: totals.totalBets,
+        totalWins: totals.totalWins,
+        playerCount: totals.playerCount,
+        bonusAmount: bonusData.totalBonus,
+        chargebackAmount: chargebackData.totalChargeback,
+        casino: productData.casino,
+        sports: productData.sports,
+        liveCasino: productData.liveCasino,
+        other: productData.other,
+      };
+
+      // Determine initial status based on holdback
+      const initialStatus = holdbackDays > 0 ? 'PENDING' : 'PENDING';
+
       if (existingCommission) {
         // Update existing commission
         await this.prisma.commission.update({
@@ -176,6 +266,15 @@ export class CommissionProcessor {
             commissionRate,
             commissionAmount,
             carryoverAmount,
+            productBreakdown: fullProductBreakdown,
+            metadata: {
+              ...(existingCommission.metadata as object || {}),
+              holdbackDays,
+              availableAt: availableAt?.toISOString(),
+              bonusDeduction,
+              chargebackDeduction,
+              lastCalculatedAt: new Date().toISOString(),
+            },
             updatedAt: new Date(),
           },
         });
@@ -197,17 +296,23 @@ export class CommissionProcessor {
             commissionRate,
             commissionAmount,
             currency: dealConfig.currency || 'BDT',
-            productBreakdown: {
-              totalBets: totals.totalBets,
-              totalWins: totals.totalWins,
-              playerCount: totals.playerCount,
-            },
-            status: 'PENDING',
+            productBreakdown: fullProductBreakdown,
+            status: initialStatus,
             carryoverAmount,
+            metadata: {
+              holdbackDays,
+              availableAt: availableAt?.toISOString(),
+              bonusDeduction,
+              chargebackDeduction,
+              calculatedAt: new Date().toISOString(),
+            },
           },
         });
 
-        this.logger.log(`Created commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}`);
+        this.logger.log(
+          `Created commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
+          (holdbackDays > 0 ? ` (holdback: ${holdbackDays} days, available: ${availableAt?.toISOString()})` : '')
+        );
       }
 
       return {
@@ -235,5 +340,209 @@ export class CommissionProcessor {
   @OnQueueFailed()
   onFailed(job: Job<CommissionJobData>, err: Error) {
     this.logger.error(`Failed job ${job.id} for affiliate ${job.data.affiliateId}: ${err.message}`);
+  }
+
+  /**
+   * Get bonus data for affiliated players in a period
+   * This aggregates bonus amounts from player activities or bonus tracking
+   */
+  private async getBonusDataForPeriod(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<{ totalBonus: number; bonusCount: number }> {
+    try {
+      // Query player activities for bonus amounts
+      const activities = await this.prisma.playerActivity.findMany({
+        where: {
+          tenantId,
+          affiliateId,
+          period,
+        },
+        select: {
+          bonusAmount: true,
+        },
+      });
+
+      const totalBonus = activities.reduce(
+        (sum, act) => sum + Number(act.bonusAmount || 0),
+        0,
+      );
+
+      return {
+        totalBonus,
+        bonusCount: activities.filter(a => Number(a.bonusAmount || 0) > 0).length,
+      };
+    } catch (error) {
+      this.logger.warn(`Failed to get bonus data for affiliate ${affiliateId}: ${error}`);
+      return { totalBonus: 0, bonusCount: 0 };
+    }
+  }
+
+  /**
+   * Get chargeback data for affiliated players in a period
+   * Chargebacks reduce affiliate earnings when players dispute transactions
+   */
+  private async getChargebackDataForPeriod(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<{ totalChargeback: number; chargebackCount: number }> {
+    try {
+      // Query player activities for chargeback amounts
+      const activities = await this.prisma.playerActivity.findMany({
+        where: {
+          tenantId,
+          affiliateId,
+          period,
+        },
+        select: {
+          chargebackAmount: true,
+        },
+      });
+
+      const totalChargeback = activities.reduce(
+        (sum, act) => sum + Number(act.chargebackAmount || 0),
+        0,
+      );
+
+      return {
+        totalChargeback,
+        chargebackCount: activities.filter(a => Number(a.chargebackAmount || 0) > 0).length,
+      };
+    } catch (error) {
+      this.logger.warn(`Failed to get chargeback data for affiliate ${affiliateId}: ${error}`);
+      return { totalChargeback: 0, chargebackCount: 0 };
+    }
+  }
+
+  /**
+   * Get product breakdown for affiliate's players
+   * Categorizes activity by product type (casino, sports, liveCasino, other)
+   */
+  private async getProductBreakdown(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<{
+    casino: { bets: number; wins: number; ngr: number };
+    sports: { bets: number; wins: number; ngr: number };
+    liveCasino: { bets: number; wins: number; ngr: number };
+    other: { bets: number; wins: number; ngr: number };
+  }> {
+    try {
+      // Query player activities grouped by product type
+      const activities = await this.prisma.playerActivity.findMany({
+        where: {
+          tenantId,
+          affiliateId,
+          period,
+        },
+        select: {
+          productType: true,
+          totalBets: true,
+          totalWins: true,
+          netRevenue: true,
+        },
+      });
+
+      const breakdown = {
+        casino: { bets: 0, wins: 0, ngr: 0 },
+        sports: { bets: 0, wins: 0, ngr: 0 },
+        liveCasino: { bets: 0, wins: 0, ngr: 0 },
+        other: { bets: 0, wins: 0, ngr: 0 },
+      };
+
+      for (const activity of activities) {
+        const productType = (activity.productType || 'other').toLowerCase();
+        const bets = Number(activity.totalBets || 0);
+        const wins = Number(activity.totalWins || 0);
+        const ngr = Number(activity.netRevenue || 0);
+
+        switch (productType) {
+          case 'casino':
+          case 'slots':
+          case 'table_games':
+            breakdown.casino.bets += bets;
+            breakdown.casino.wins += wins;
+            breakdown.casino.ngr += ngr;
+            break;
+          case 'sports':
+          case 'sportsbook':
+          case 'betting':
+            breakdown.sports.bets += bets;
+            breakdown.sports.wins += wins;
+            breakdown.sports.ngr += ngr;
+            break;
+          case 'live_casino':
+          case 'livecasino':
+          case 'live':
+            breakdown.liveCasino.bets += bets;
+            breakdown.liveCasino.wins += wins;
+            breakdown.liveCasino.ngr += ngr;
+            break;
+          default:
+            breakdown.other.bets += bets;
+            breakdown.other.wins += wins;
+            breakdown.other.ngr += ngr;
+            break;
+        }
+      }
+
+      return breakdown;
+    } catch (error) {
+      this.logger.warn(`Failed to get product breakdown for affiliate ${affiliateId}: ${error}`);
+      return {
+        casino: { bets: 0, wins: 0, ngr: 0 },
+        sports: { bets: 0, wins: 0, ngr: 0 },
+        liveCasino: { bets: 0, wins: 0, ngr: 0 },
+        other: { bets: 0, wins: 0, ngr: 0 },
+      };
+    }
+  }
+
+  /**
+   * Calculate commission with product-specific rates
+   * Allows different commission percentages for casino vs sports vs other products
+   */
+  private calculateProductCommission(
+    productData: {
+      casino: { bets: number; wins: number; ngr: number };
+      sports: { bets: number; wins: number; ngr: number };
+      liveCasino: { bets: number; wins: number; ngr: number };
+      other: { bets: number; wins: number; ngr: number };
+    },
+    productRates: {
+      casino?: number;
+      sports?: number;
+      liveCasino?: number;
+      poker?: number;
+      other?: number;
+    },
+  ): number {
+    let totalCommission = 0;
+
+    // Casino commission
+    if (productData.casino.ngr > 0 && productRates.casino) {
+      totalCommission += productData.casino.ngr * (productRates.casino / 100);
+    }
+
+    // Sports commission
+    if (productData.sports.ngr > 0 && productRates.sports) {
+      totalCommission += productData.sports.ngr * (productRates.sports / 100);
+    }
+
+    // Live casino commission
+    if (productData.liveCasino.ngr > 0 && productRates.liveCasino) {
+      totalCommission += productData.liveCasino.ngr * (productRates.liveCasino / 100);
+    }
+
+    // Other products commission (includes poker if no specific rate)
+    if (productData.other.ngr > 0) {
+      const otherRate = productRates.other || productRates.poker || 0;
+      totalCommission += productData.other.ngr * (otherRate / 100);
+    }
+
+    return totalCommission;
   }
 }
