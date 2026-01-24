@@ -46,3 +46,19 @@ variable "tags" {
   type        = list(string)
   default     = []
 }
+
+# ==================================================
+# Volume Configuration
+# ==================================================
+
+variable "create_volumes" {
+  description = "Create block storage volumes for persistent data"
+  type        = bool
+  default     = true
+}
+
+variable "volume_size_gb" {
+  description = "Size of each block storage volume in GB"
+  type        = number
+  default     = 100
+}

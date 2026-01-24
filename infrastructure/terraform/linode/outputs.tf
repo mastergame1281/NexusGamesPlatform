@@ -24,6 +24,30 @@ output "lke_node_ids" {
   value       = module.lke.node_ids
 }
 
+output "lke_volume_ids" {
+  description = "IDs of LKE block storage volumes"
+  value       = module.lke.volume_ids
+}
+
+# ==================================================
+# VPC Outputs
+# ==================================================
+
+output "vpc_id" {
+  description = "ID of the VPC"
+  value       = module.vpc.vpc_id
+}
+
+output "vpc_k8s_subnet_id" {
+  description = "ID of the Kubernetes subnet"
+  value       = module.vpc.k8s_subnet_id
+}
+
+output "vpc_db_subnet_id" {
+  description = "ID of the Database subnet"
+  value       = module.vpc.db_subnet_id
+}
+
 # ==================================================
 # Database Outputs
 # ==================================================

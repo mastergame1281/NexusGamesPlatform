@@ -23,3 +23,13 @@ output "pool_id" {
   description = "ID of the node pool"
   value       = linode_lke_cluster.main.pool[0].id
 }
+
+output "volume_ids" {
+  description = "IDs of the block storage volumes"
+  value       = linode_volume.data_volumes[*].id
+}
+
+output "volume_paths" {
+  description = "Filesystem paths of the block storage volumes"
+  value       = linode_volume.data_volumes[*].filesystem_path
+}

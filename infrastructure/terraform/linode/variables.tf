@@ -66,6 +66,34 @@ variable "lke_autoscaler_max" {
   default     = 8
 }
 
+variable "lke_create_volumes" {
+  description = "Create block storage volumes for LKE nodes"
+  type        = bool
+  default     = true
+}
+
+variable "lke_volume_size_gb" {
+  description = "Size of each block storage volume in GB"
+  type        = number
+  default     = 100
+}
+
+# ==================================================
+# VPC Configuration
+# ==================================================
+
+variable "vpc_k8s_subnet_cidr" {
+  description = "CIDR block for Kubernetes subnet"
+  type        = string
+  default     = "10.0.1.0/24"
+}
+
+variable "vpc_db_subnet_cidr" {
+  description = "CIDR block for Database subnet"
+  type        = string
+  default     = "10.0.2.0/24"
+}
+
 # ==================================================
 # Database Configuration
 # ==================================================

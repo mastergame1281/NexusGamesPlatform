@@ -7,6 +7,20 @@ locals {
 }
 
 # ==================================================
+# VPC (Virtual Private Cloud)
+# ==================================================
+
+module "vpc" {
+  source = "./modules/vpc"
+
+  vpc_name        = "${var.lke_cluster_name}-vpc"
+  region          = var.region
+  environment     = var.environment
+  k8s_subnet_cidr = var.vpc_k8s_subnet_cidr
+  db_subnet_cidr  = var.vpc_db_subnet_cidr
+}
+
+# ==================================================
 # LKE Kubernetes Cluster
 # ==================================================
 
@@ -22,6 +36,12 @@ module "lke" {
   autoscaler_min     = var.lke_autoscaler_min
   autoscaler_max     = var.lke_autoscaler_max
   tags               = local.common_tags
+
+  # Volume configuration
+  create_volumes = var.lke_create_volumes
+  volume_size_gb = var.lke_volume_size_gb
+
+  depends_on = [module.vpc]
 }
 
 # ==================================================
@@ -38,6 +58,8 @@ module "database" {
   node_count     = var.db_node_count
   allow_list     = var.db_allow_list
   tags           = local.common_tags
+
+  depends_on = [module.vpc]
 }
 
 # ==================================================

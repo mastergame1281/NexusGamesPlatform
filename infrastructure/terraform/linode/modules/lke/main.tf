@@ -24,6 +24,9 @@ resource "linode_lke_cluster" "main" {
   control_plane {
     high_availability = true
   }
+
+  # External Kubernetes Control Plane (Optional - for private networking)
+  # external_pool_tags = var.external_pool_tags
 }
 
 # Get node pool details for firewall attachment
@@ -38,4 +41,17 @@ locals {
       for node in pool.nodes : node.instance_id
     ]
   ])
+}
+
+# ==================================================
+# Block Storage Volumes for Persistent Data
+# ==================================================
+
+resource "linode_volume" "data_volumes" {
+  count  = var.create_volumes ? var.node_count : 0
+
+  label  = "${var.cluster_name}-data-vol-${count.index + 1}"
+  region = var.region
+  size   = var.volume_size_gb
+  tags   = var.tags
 }
