@@ -1,0 +1,26 @@
+# cert-manager ClusterIssuers for Linode LKE
+# Uses HTTP-01 challenge (no cloud DNS integration needed)
+
+email: devops@nexusgames.io
+
+# Let's Encrypt staging (for testing)
+staging:
+  enabled: true
+  name: letsencrypt-staging
+
+# Let's Encrypt production
+production:
+  enabled: true
+  name: letsencrypt-prod
+
+# HTTP-01 solver configuration
+http01:
+  enabled: true
+  ingressClass: kong
+
+# DNS-01 solver (disabled - using HTTP-01)
+dns01:
+  enabled: false
+
+# Default issuer for certificates
+defaultIssuer: letsencrypt-prod

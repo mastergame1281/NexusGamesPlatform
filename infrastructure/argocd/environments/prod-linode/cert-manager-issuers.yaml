@@ -1,0 +1,27 @@
+# infrastructure/argocd/environments/prod-linode/cert-manager-issuers.yaml
+# Let's Encrypt ClusterIssuers for Linode LKE
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-issuers-prod-linode
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"  # After cert-manager
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
+    path: infrastructure/helm/cert-manager-issuers
+    helm:
+      valueFiles:
+        - values-linode.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
