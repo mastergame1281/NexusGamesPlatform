@@ -17,7 +17,7 @@ tags = [
 # ==================================================
 
 lke_cluster_name      = "nexusgames-prod"
-lke_k8s_version       = "1.33"
+lke_k8s_version       = "1.32"
 lke_node_type         = "g7-dedicated-8" # G7 Dedicated 8GB: 4 vCPU, 8GB RAM
 lke_node_count        = 3
 lke_high_availability = false # No HA control plane
