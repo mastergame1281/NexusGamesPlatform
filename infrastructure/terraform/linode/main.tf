@@ -7,6 +7,14 @@ locals {
 }
 
 # ==================================================
+# Import existing LKE cluster created via UI
+# ==================================================
+import {
+  to = module.lke.linode_lke_cluster.main
+  id = "560311"
+}
+
+# ==================================================
 # VPC (Virtual Private Cloud)
 # ==================================================
 # NOTE: Standard LKE does NOT support VPC integration.
