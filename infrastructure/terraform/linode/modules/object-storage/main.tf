@@ -2,27 +2,17 @@
 # Linode Object Storage
 # ==================================================
 
-# Access key for object storage
+# Create access key first (unrestricted for bucket creation)
 resource "linode_object_storage_key" "main" {
   label = "nexusgames-prod-storage-key"
-
-  bucket_access {
-    bucket_name = linode_object_storage_bucket.backups.label
-    region      = var.region
-    permissions = "read_write"
-  }
-
-  bucket_access {
-    bucket_name = linode_object_storage_bucket.assets.label
-    region      = var.region
-    permissions = "read_write"
-  }
 }
 
 # Backup bucket
 resource "linode_object_storage_bucket" "backups" {
-  label  = var.backup_bucket_name
-  region = var.region
+  label      = var.backup_bucket_name
+  region     = var.region
+  access_key = linode_object_storage_key.main.access_key
+  secret_key = linode_object_storage_key.main.secret_key
 
   lifecycle_rule {
     id      = "expire-old-backups"
@@ -47,8 +37,8 @@ resource "linode_object_storage_bucket" "backups" {
 
 # Assets bucket (static files, media)
 resource "linode_object_storage_bucket" "assets" {
-  label  = var.assets_bucket_name
-  region = var.region
-
-  cors_enabled = true
+  label      = var.assets_bucket_name
+  region     = var.region
+  access_key = linode_object_storage_key.main.access_key
+  secret_key = linode_object_storage_key.main.secret_key
 }
