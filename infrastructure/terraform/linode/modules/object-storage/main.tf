@@ -9,6 +9,8 @@ resource "linode_object_storage_key" "main" {
 
 # Backup bucket
 resource "linode_object_storage_bucket" "backups" {
+  depends_on = [linode_object_storage_key.main]
+
   label      = var.backup_bucket_name
   region     = var.region
   access_key = linode_object_storage_key.main.access_key
@@ -37,6 +39,8 @@ resource "linode_object_storage_bucket" "backups" {
 
 # Assets bucket (static files, media)
 resource "linode_object_storage_bucket" "assets" {
+  depends_on = [linode_object_storage_key.main]
+
   label      = var.assets_bucket_name
   region     = var.region
   access_key = linode_object_storage_key.main.access_key
