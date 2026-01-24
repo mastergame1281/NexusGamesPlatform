@@ -9,14 +9,14 @@ output "assets_bucket_name" {
 }
 
 output "access_key" {
-  description = "Object storage access key"
-  value       = linode_object_storage_key.main.access_key
+  description = "Object storage access key for applications"
+  value       = linode_object_storage_key.app.access_key
   sensitive   = true
 }
 
 output "secret_key" {
-  description = "Object storage secret key"
-  value       = linode_object_storage_key.main.secret_key
+  description = "Object storage secret key for applications"
+  value       = linode_object_storage_key.app.secret_key
   sensitive   = true
 }
 
