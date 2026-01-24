@@ -50,15 +50,7 @@ locals {
 # ==================================================
 # Database - READ ONLY (managed via Linode UI)
 # ==================================================
-# Database was previously imported but we want Terraform
-# to stop managing it WITHOUT deleting it
-
-removed {
-  from = module.database.linode_database_postgresql_v2.main
-  lifecycle {
-    destroy = false
-  }
-}
+# Create database via Linode UI, then add ID here
 
 variable "db_cluster_id" {
   description = "Database cluster ID (from Linode UI)"
