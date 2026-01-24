@@ -22,5 +22,5 @@ output "secret_key" {
 
 output "endpoint" {
   description = "S3-compatible endpoint"
-  value       = "https://${var.cluster}.linodeobjects.com"
+  value       = "https://${var.region}.linodeobjects.com"
 }
