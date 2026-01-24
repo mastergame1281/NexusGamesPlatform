@@ -22,7 +22,7 @@ resource "linode_lke_cluster" "main" {
   }
 
   control_plane {
-    high_availability = true
+    high_availability = var.high_availability
   }
 
   # External Kubernetes Control Plane (Optional - for private networking)

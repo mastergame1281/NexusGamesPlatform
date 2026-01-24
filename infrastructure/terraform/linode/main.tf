@@ -43,6 +43,7 @@ module "lke" {
   autoscaler_enabled = var.lke_autoscaler_enabled
   autoscaler_min     = var.lke_autoscaler_min
   autoscaler_max     = var.lke_autoscaler_max
+  high_availability  = var.lke_high_availability
   tags               = local.common_tags
 
   # Volume configuration

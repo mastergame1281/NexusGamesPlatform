@@ -47,6 +47,12 @@ variable "tags" {
   default     = []
 }
 
+variable "high_availability" {
+  description = "Enable HA control plane"
+  type        = bool
+  default     = false
+}
+
 # ==================================================
 # Volume Configuration
 # ==================================================

@@ -66,6 +66,12 @@ variable "lke_autoscaler_max" {
   default     = 8
 }
 
+variable "lke_high_availability" {
+  description = "Enable HA control plane for LKE cluster"
+  type        = bool
+  default     = false
+}
+
 variable "lke_create_volumes" {
   description = "Create block storage volumes for LKE nodes"
   type        = bool

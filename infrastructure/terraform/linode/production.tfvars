@@ -16,19 +16,20 @@ tags = [
 # LKE Cluster Configuration
 # ==================================================
 
-lke_cluster_name   = "nexusgames-prod"
-lke_k8s_version    = "1.34"
-lke_node_type      = "g7-dedicated-8" # G7 Dedicated 8GB: 4 vCPU, 8GB RAM
-lke_node_count     = 4
+lke_cluster_name      = "nexusgames-prod"
+lke_k8s_version       = "1.34"
+lke_node_type         = "g7-dedicated-8" # G7 Dedicated 8GB: 4 vCPU, 8GB RAM
+lke_node_count        = 3
+lke_high_availability = false # No HA control plane
 
 # Autoscaling
 lke_autoscaler_enabled = true
-lke_autoscaler_min     = 4
-lke_autoscaler_max     = 8
+lke_autoscaler_min     = 3
+lke_autoscaler_max     = 6
 
 # Block Storage Volumes
 lke_create_volumes = true
-lke_volume_size_gb = 100 # 100GB per node
+lke_volume_size_gb = 10 # 10GB per node
 
 # ==================================================
 # VPC Configuration (mirrors Azure architecture)
