@@ -7,24 +7,37 @@ locals {
 }
 
 # ==================================================
-# LKE Cluster (managed via Linode UI)
+# LKE Cluster - Managed via Linode UI
 # ==================================================
-# Cluster ID: 560311 - created manually
-# Using data source to get node IPs for database allowlist
+# Create your LKE cluster in the Linode Cloud Manager
+# Then add the cluster ID below to enable data lookups
+#
+# To get node IPs for database allowlist after creating cluster:
+# 1. Set lke_cluster_id variable to your cluster ID
+# 2. Run terraform apply to update database allowlist
+
+variable "lke_cluster_id" {
+  description = "LKE cluster ID (from Linode UI). Leave empty if no cluster yet."
+  type        = string
+  default     = ""
+}
 
 data "linode_lke_cluster" "main" {
-  id = 560311
+  count = var.lke_cluster_id != "" ? 1 : 0
+  id    = var.lke_cluster_id
 }
 
 locals {
-  lke_node_ids = flatten([
-    for pool in data.linode_lke_cluster.main.pools : [
+  lke_node_ids = var.lke_cluster_id != "" ? flatten([
+    for pool in data.linode_lke_cluster.main[0].pools : [
       for node in pool.nodes : node.instance_id
     ]
-  ])
+  ]) : []
 }
 
 data "linode_instances" "lke_nodes" {
+  count = var.lke_cluster_id != "" ? 1 : 0
+
   filter {
     name   = "id"
     values = local.lke_node_ids
@@ -32,7 +45,9 @@ data "linode_instances" "lke_nodes" {
 }
 
 locals {
-  lke_node_public_ips = [for instance in data.linode_instances.lke_nodes.instances : instance.ip_address]
+  lke_node_public_ips = var.lke_cluster_id != "" ? [
+    for instance in data.linode_instances.lke_nodes[0].instances : instance.ip_address
+  ] : []
 }
 
 # ==================================================
@@ -69,9 +84,10 @@ module "object_storage" {
 # Cloud Firewall (Optional)
 # ==================================================
 
+# Firewall requires LKE cluster to exist
 module "firewall" {
   source = "./modules/firewall"
-  count  = var.enable_firewall ? 1 : 0
+  count  = var.enable_firewall && var.lke_cluster_id != "" ? 1 : 0
 
   name            = "${var.lke_cluster_name}-firewall"
   lke_node_ids    = local.lke_node_ids
