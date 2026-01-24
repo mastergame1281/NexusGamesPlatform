@@ -5,7 +5,7 @@
 environment    = "production"
 region         = "in-maa" # Chennai, India
 lke_cluster_id = "560323" # LKE cluster (managed via UI)
-db_cluster_id  = ""       # Add database ID after creating via UI
+db_cluster_id  = "419313" # Database (managed via UI)
 
 tags = [
   "nexusgames",
