@@ -46,9 +46,9 @@ vpc_internal_subnet_cidr  = "10.0.4.0/24"  # Private - Internal services
 # ==================================================
 
 db_cluster_name   = "nexusgames-prod-db"
-db_engine_version = "postgresql/18"
-db_node_type      = "g6-dedicated-4" # Dedicated 4GB - $143/mo for 2 nodes HA
-db_node_count     = 3                # HA requires 3 nodes (Linode limitation)
+db_engine_version = "postgresql/17"
+db_node_type      = "g6-dedicated-2" # Dedicated 4GB (2 vCPU)
+db_node_count     = 2                # 2 nodes HA
 
 # Allow list will be populated after LKE is provisioned
 # Add LKE node IPs here or use 0.0.0.0/0 initially (not recommended for production)
