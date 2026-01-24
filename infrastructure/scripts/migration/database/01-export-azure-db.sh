@@ -1,6 +1,7 @@
 #!/bin/bash
 # ==================================================
-# Export PostgreSQL database from Azure
+# Export PostgreSQL databases from Azure
+# Supports multiple databases (one per microservice)
 # ==================================================
 
 set -e
@@ -12,19 +13,55 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
+# Script directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Configuration
 AZURE_DB_HOST="${AZURE_DB_HOST:-}"
 AZURE_DB_PORT="${AZURE_DB_PORT:-5432}"
 AZURE_DB_USER="${AZURE_DB_USER:-pgadmin}"
-AZURE_DB_NAME="${AZURE_DB_NAME:-gammatrix}"
+AZURE_DB_PASSWORD="${AZURE_DB_PASSWORD:-}"
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="${BACKUP_DIR}/azure_${AZURE_DB_NAME}_${TIMESTAMP}.dump"
+DATABASES_CONF="${DATABASES_CONF:-${SCRIPT_DIR}/databases.conf}"
+
+# Parse connection string if provided
+parse_connection_string() {
+    local conn_str="$1"
+    # Format: postgresql://user:password@host:port/database?sslmode=require
+    if [[ "$conn_str" =~ ^postgresql://([^:]+):([^@]+)@([^:]+):([0-9]+)/([^?]+) ]]; then
+        AZURE_DB_USER="${BASH_REMATCH[1]}"
+        AZURE_DB_PASSWORD="${BASH_REMATCH[2]}"
+        AZURE_DB_HOST="${BASH_REMATCH[3]}"
+        AZURE_DB_PORT="${BASH_REMATCH[4]}"
+        # Don't set DB name from connection string - we'll iterate over all
+        return 0
+    fi
+    return 1
+}
+
+# Check if connection string provided as argument
+if [ -n "$1" ]; then
+    if parse_connection_string "$1"; then
+        echo -e "${GREEN}Parsed connection string successfully${NC}"
+    else
+        echo -e "${YELLOW}Could not parse connection string, using environment variables${NC}"
+    fi
+fi
 
 # Validate required variables
 if [ -z "$AZURE_DB_HOST" ]; then
     echo -e "${RED}Error: AZURE_DB_HOST is required${NC}"
-    echo "Usage: AZURE_DB_HOST=xxx AZURE_DB_PASSWORD=xxx $0"
+    echo ""
+    echo "Usage:"
+    echo "  Option 1 - Environment variables:"
+    echo "    AZURE_DB_HOST=xxx AZURE_DB_USER=xxx AZURE_DB_PASSWORD=xxx $0"
+    echo ""
+    echo "  Option 2 - Connection string:"
+    echo "    $0 'postgresql://user:pass@host:5432/dbname?sslmode=require'"
+    echo ""
+    echo "  Option 3 - Export single database:"
+    echo "    AZURE_DB_HOST=xxx AZURE_DB_PASSWORD=xxx SINGLE_DB=gammatrix $0"
     exit 1
 fi
 
@@ -37,41 +74,65 @@ fi
 mkdir -p "$BACKUP_DIR"
 
 echo -e "${BLUE}============================================${NC}"
-echo -e "${BLUE}  Azure PostgreSQL Database Export${NC}"
+echo -e "${BLUE}  Azure PostgreSQL Multi-Database Export${NC}"
 echo -e "${BLUE}============================================${NC}"
 echo ""
-echo -e "Host:     ${YELLOW}$AZURE_DB_HOST${NC}"
-echo -e "Port:     ${YELLOW}$AZURE_DB_PORT${NC}"
-echo -e "Database: ${YELLOW}$AZURE_DB_NAME${NC}"
-echo -e "User:     ${YELLOW}$AZURE_DB_USER${NC}"
-echo -e "Output:   ${YELLOW}$BACKUP_FILE${NC}"
+echo -e "Host:       ${YELLOW}$AZURE_DB_HOST${NC}"
+echo -e "Port:       ${YELLOW}$AZURE_DB_PORT${NC}"
+echo -e "User:       ${YELLOW}$AZURE_DB_USER${NC}"
+echo -e "Config:     ${YELLOW}$DATABASES_CONF${NC}"
+echo -e "Output dir: ${YELLOW}$BACKUP_DIR${NC}"
 echo ""
 
-# Check connection
-echo -e "${YELLOW}Testing connection...${NC}"
+# Test connection
+echo -e "${YELLOW}Testing connection to Azure PostgreSQL...${NC}"
 export PGPASSWORD="$AZURE_DB_PASSWORD"
 
-if ! pg_isready -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$AZURE_DB_NAME" > /dev/null 2>&1; then
+if ! pg_isready -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" > /dev/null 2>&1; then
     echo -e "${RED}Error: Cannot connect to Azure PostgreSQL${NC}"
+    echo "Check your credentials and network access."
     exit 1
 fi
 echo -e "${GREEN}Connection successful${NC}"
+echo ""
 
-# Get database size
-echo -e "${YELLOW}Getting database size...${NC}"
-DB_SIZE=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$AZURE_DB_NAME" -t -c \
-    "SELECT pg_size_pretty(pg_database_size('$AZURE_DB_NAME'));")
-echo -e "Database size: ${BLUE}$DB_SIZE${NC}"
+# Get list of databases
+if [ -n "$SINGLE_DB" ]; then
+    # Export single database
+    DATABASES=("$SINGLE_DB")
+    echo -e "${YELLOW}Exporting single database: $SINGLE_DB${NC}"
+elif [ -f "$DATABASES_CONF" ]; then
+    # Read from config file
+    DATABASES=()
+    while IFS=: read -r db_name service_name || [ -n "$db_name" ]; do
+        # Skip comments and empty lines
+        [[ "$db_name" =~ ^#.*$ ]] && continue
+        [[ -z "$db_name" ]] && continue
+        DATABASES+=("$db_name")
+    done < "$DATABASES_CONF"
+    echo -e "${YELLOW}Found ${#DATABASES[@]} databases in config${NC}"
+else
+    # List databases from server
+    echo -e "${YELLOW}No config file found, listing databases from server...${NC}"
+    DATABASES=($(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d postgres -t -c \
+        "SELECT datname FROM pg_database WHERE datistemplate = false AND datname NOT IN ('postgres', 'azure_maintenance', 'azure_sys');" 2>/dev/null | tr -d ' '))
+fi
 
-# Get table counts
-echo -e "${YELLOW}Getting table statistics...${NC}"
-psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$AZURE_DB_NAME" -c \
-    "SELECT schemaname, relname as table_name, n_live_tup as row_count
-     FROM pg_stat_user_tables
-     ORDER BY n_live_tup DESC
-     LIMIT 10;"
+echo ""
+echo -e "${BLUE}Databases to export:${NC}"
+for db in "${DATABASES[@]}"; do
+    # Check if database exists
+    EXISTS=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d postgres -t -c \
+        "SELECT 1 FROM pg_database WHERE datname='$db';" 2>/dev/null | tr -d ' ')
+    if [ "$EXISTS" == "1" ]; then
+        SIZE=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$db" -t -c \
+            "SELECT pg_size_pretty(pg_database_size('$db'));" 2>/dev/null | tr -d ' ')
+        echo -e "  - ${GREEN}$db${NC} ($SIZE)"
+    else
+        echo -e "  - ${RED}$db${NC} (not found - skipping)"
+    fi
+done
 
-# Confirm export
 echo ""
 read -p "Proceed with export? (y/n) " -n 1 -r
 echo ""
@@ -80,60 +141,101 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Export database
-echo -e "${YELLOW}Starting database export...${NC}"
-echo -e "This may take a while depending on database size."
-echo ""
+# Export each database
+TOTAL_START=$(date +%s)
+EXPORTED=0
+FAILED=0
+MANIFEST_FILE="${BACKUP_DIR}/manifest_${TIMESTAMP}.txt"
 
-START_TIME=$(date +%s)
+echo "# Export Manifest - $TIMESTAMP" > "$MANIFEST_FILE"
+echo "# Host: $AZURE_DB_HOST" >> "$MANIFEST_FILE"
+echo "" >> "$MANIFEST_FILE"
 
-pg_dump \
-    -h "$AZURE_DB_HOST" \
-    -p "$AZURE_DB_PORT" \
-    -U "$AZURE_DB_USER" \
-    -d "$AZURE_DB_NAME" \
-    -Fc \
-    -j 4 \
-    -v \
-    --no-owner \
-    --no-privileges \
-    -f "$BACKUP_FILE"
+for db in "${DATABASES[@]}"; do
+    echo ""
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BLUE}  Exporting: $db${NC}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 
-END_TIME=$(date +%s)
-DURATION=$((END_TIME - START_TIME))
+    # Check if database exists
+    EXISTS=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d postgres -t -c \
+        "SELECT 1 FROM pg_database WHERE datname='$db';" 2>/dev/null | tr -d ' ')
 
-# Get backup file size
-BACKUP_SIZE=$(ls -lh "$BACKUP_FILE" | awk '{print $5}')
+    if [ "$EXISTS" != "1" ]; then
+        echo -e "${YELLOW}Database $db not found, skipping${NC}"
+        echo "$db:SKIPPED:not_found" >> "$MANIFEST_FILE"
+        continue
+    fi
+
+    BACKUP_FILE="${BACKUP_DIR}/${db}_${TIMESTAMP}.dump"
+
+    # Get database size
+    DB_SIZE=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$db" -t -c \
+        "SELECT pg_size_pretty(pg_database_size('$db'));" 2>/dev/null | tr -d ' ')
+    echo -e "  Size: ${YELLOW}$DB_SIZE${NC}"
+
+    # Get table count
+    TABLE_COUNT=$(psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d "$db" -t -c \
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public';" 2>/dev/null | tr -d ' ')
+    echo -e "  Tables: ${YELLOW}$TABLE_COUNT${NC}"
+
+    START_TIME=$(date +%s)
+
+    # Export database
+    if pg_dump \
+        -h "$AZURE_DB_HOST" \
+        -p "$AZURE_DB_PORT" \
+        -U "$AZURE_DB_USER" \
+        -d "$db" \
+        -Fc \
+        -j 4 \
+        --no-owner \
+        --no-privileges \
+        -f "$BACKUP_FILE" 2>/dev/null; then
+
+        END_TIME=$(date +%s)
+        DURATION=$((END_TIME - START_TIME))
+        BACKUP_SIZE=$(ls -lh "$BACKUP_FILE" | awk '{print $5}')
+
+        # Generate checksum
+        sha256sum "$BACKUP_FILE" > "${BACKUP_FILE}.sha256"
+
+        echo -e "  ${GREEN}✓ Exported successfully${NC}"
+        echo -e "    Output: $BACKUP_FILE"
+        echo -e "    Size: $BACKUP_SIZE"
+        echo -e "    Duration: ${DURATION}s"
+
+        echo "$db:SUCCESS:$BACKUP_FILE:$BACKUP_SIZE:${DURATION}s" >> "$MANIFEST_FILE"
+        ((EXPORTED++))
+    else
+        echo -e "  ${RED}✗ Export failed${NC}"
+        echo "$db:FAILED" >> "$MANIFEST_FILE"
+        ((FAILED++))
+    fi
+done
+
+TOTAL_END=$(date +%s)
+TOTAL_DURATION=$((TOTAL_END - TOTAL_START))
 
 echo ""
 echo -e "${GREEN}============================================${NC}"
-echo -e "${GREEN}  Export Complete!${NC}"
+echo -e "${GREEN}  Export Summary${NC}"
 echo -e "${GREEN}============================================${NC}"
 echo ""
-echo -e "Backup file: ${YELLOW}$BACKUP_FILE${NC}"
-echo -e "Backup size: ${YELLOW}$BACKUP_SIZE${NC}"
-echo -e "Duration:    ${YELLOW}${DURATION}s${NC}"
+echo -e "  Exported:  ${GREEN}$EXPORTED${NC}"
+echo -e "  Failed:    ${RED}$FAILED${NC}"
+echo -e "  Duration:  ${YELLOW}${TOTAL_DURATION}s${NC}"
+echo -e "  Manifest:  ${YELLOW}$MANIFEST_FILE${NC}"
 echo ""
 
-# Generate checksum
-echo -e "${YELLOW}Generating checksum...${NC}"
-sha256sum "$BACKUP_FILE" > "${BACKUP_FILE}.sha256"
-echo -e "Checksum:    ${YELLOW}${BACKUP_FILE}.sha256${NC}"
-
-# Save export metadata
-cat > "${BACKUP_FILE}.meta" << EOF
-{
-  "source": "azure",
-  "host": "$AZURE_DB_HOST",
-  "database": "$AZURE_DB_NAME",
-  "timestamp": "$TIMESTAMP",
-  "duration_seconds": $DURATION,
-  "backup_file": "$BACKUP_FILE",
-  "original_size": "$DB_SIZE"
-}
-EOF
+# List backup files
+echo -e "${BLUE}Backup files:${NC}"
+ls -lh "${BACKUP_DIR}"/*_${TIMESTAMP}.dump 2>/dev/null || echo "  No files found"
 
 echo ""
-echo -e "${GREEN}Export metadata saved to: ${BACKUP_FILE}.meta${NC}"
-echo ""
-echo -e "Next step: Run ${BLUE}02-transfer-to-linode.sh${NC}"
+if [ $FAILED -eq 0 ]; then
+    echo -e "${GREEN}All databases exported successfully!${NC}"
+    echo -e "Next step: Run ${BLUE}02-transfer-to-linode.sh${NC}"
+else
+    echo -e "${YELLOW}Some exports failed. Check the manifest for details.${NC}"
+fi
