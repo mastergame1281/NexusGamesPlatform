@@ -1,0 +1,77 @@
+# infrastructure/argocd/environments/prod-linode/redis.yaml
+# ArgoCD Application for Redis on Linode LKE
+# Replaces Azure Redis Cache with in-cluster Redis
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis-prod-linode
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"  # Deploy before services
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://charts.bitnami.com/bitnami
+    chart: redis
+    targetRevision: 18.6.1
+    helm:
+      releaseName: redis
+      values: |
+        # Architecture: standalone or replication
+        architecture: replication
+
+        # Authentication
+        auth:
+          enabled: true
+          existingSecret: redis-secret
+          existingSecretPasswordKey: redis-password
+
+        # Master configuration
+        master:
+          persistence:
+            enabled: true
+            storageClass: linode-block-storage-retain
+            size: 8Gi
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+        # Replica configuration
+        replica:
+          replicaCount: 2
+          persistence:
+            enabled: true
+            storageClass: linode-block-storage-retain
+            size: 8Gi
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+        # Metrics for Prometheus
+        metrics:
+          enabled: true
+          serviceMonitor:
+            enabled: false  # Enable when Prometheus is ready
+
+        # Network policy
+        networkPolicy:
+          enabled: false  # Enable if needed
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: redis
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

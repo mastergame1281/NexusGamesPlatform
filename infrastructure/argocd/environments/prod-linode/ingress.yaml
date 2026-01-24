@@ -1,0 +1,27 @@
+# infrastructure/argocd/environments/prod-linode/ingress.yaml
+# Ingress configuration for Linode LKE with cert-manager
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ingress-prod-linode
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"  # After Kong and cert-manager
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
+    path: infrastructure/helm/ingress
+    helm:
+      valueFiles:
+        - values-linode.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

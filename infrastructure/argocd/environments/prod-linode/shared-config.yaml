@@ -1,0 +1,31 @@
+# infrastructure/argocd/environments/prod-linode/shared-config.yaml
+# Deploys shared infrastructure resources for Linode production environment
+# - ConfigMaps for shared configuration
+# - Sealed Secrets for secret management (replaces Azure Key Vault)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-linode-shared-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"  # Deploy BEFORE services
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
+    path: infrastructure/helm/shared-config
+    helm:
+      valueFiles:
+        - values-prod-linode.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: applications
+  syncPolicy:
+    automated:
+      prune: false  # Prevent accidental deletion
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

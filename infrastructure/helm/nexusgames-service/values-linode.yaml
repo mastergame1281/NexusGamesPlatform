@@ -1,0 +1,85 @@
+# NexusGames Service values for Linode LKE
+# Overrides for Linode-specific configuration
+
+# Image pull from ACR (unchanged - ACR accessible from Linode)
+image:
+  repository: nexusgamesprod.azurecr.io
+  pullPolicy: IfNotPresent
+
+# Image pull secret for ACR
+imagePullSecrets:
+  - name: acr-pull-secret
+
+# Storage class for Linode
+persistence:
+  storageClass: linode-block-storage-retain
+
+# Environment variables for Linode
+env:
+  # Database connection (Linode Managed PostgreSQL)
+  DATABASE_HOST:
+    valueFrom:
+      secretKeyRef:
+        name: database-credentials
+        key: host
+  DATABASE_PORT: "5432"
+  DATABASE_SSL_MODE: "require"
+
+  # Redis connection (in-cluster)
+  REDIS_HOST: "redis-master.redis.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD:
+    valueFrom:
+      secretKeyRef:
+        name: redis-secret
+        key: redis-password
+
+  # Object storage (S3-compatible)
+  S3_ENDPOINT: "https://ap-south-1.linodeobjects.com"
+  S3_BUCKET: "nexusgames-prod-assets"
+  S3_ACCESS_KEY:
+    valueFrom:
+      secretKeyRef:
+        name: object-storage-credentials
+        key: access-key
+  S3_SECRET_KEY:
+    valueFrom:
+      secretKeyRef:
+        name: object-storage-credentials
+        key: secret-key
+
+  # Environment identifier
+  ENVIRONMENT: "production"
+  CLOUD_PROVIDER: "linode"
+
+# Resource limits optimized for Linode Dedicated 8GB
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Pod anti-affinity for HA
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/instance
+                operator: In
+                values:
+                  - "{{ .Release.Name }}"
+          topologyKey: kubernetes.io/hostname
+
+# Topology spread for even distribution
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: "{{ .Release.Name }}"
