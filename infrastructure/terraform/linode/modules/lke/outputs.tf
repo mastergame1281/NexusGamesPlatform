@@ -3,6 +3,16 @@ output "cluster_id" {
   value       = linode_lke_cluster.main.id
 }
 
+output "k8s_version" {
+  description = "Kubernetes version used"
+  value       = local.k8s_version
+}
+
+output "available_versions" {
+  description = "Available LKE versions"
+  value       = local.available_versions
+}
+
 output "api_endpoint" {
   description = "Kubernetes API endpoint"
   value       = linode_lke_cluster.main.api_endpoints

@@ -2,10 +2,19 @@
 # LKE (Linode Kubernetes Engine) Cluster
 # ==================================================
 
+# Get available LKE versions
+data "linode_lke_versions" "available" {}
+
+locals {
+  # Use specified version if available, otherwise use latest
+  available_versions = [for v in data.linode_lke_versions.available.versions : v.id]
+  k8s_version        = contains(local.available_versions, var.k8s_version) ? var.k8s_version : local.available_versions[0]
+}
+
 resource "linode_lke_cluster" "main" {
   label       = var.cluster_name
   region      = var.region
-  k8s_version = var.k8s_version
+  k8s_version = local.k8s_version
   tags        = var.tags
 
   pool {
