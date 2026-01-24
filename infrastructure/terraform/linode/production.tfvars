@@ -31,11 +31,13 @@ lke_create_volumes = true
 lke_volume_size_gb = 100 # 100GB per node
 
 # ==================================================
-# VPC Configuration
+# VPC Configuration (mirrors Azure architecture)
 # ==================================================
 
-vpc_k8s_subnet_cidr = "10.0.1.0/24"
-vpc_db_subnet_cidr  = "10.0.2.0/24"
+vpc_public_lb_subnet_cidr = "10.0.1.0/24"  # Public - Kong Ingress / NodeBalancer
+vpc_k8s_nodes_subnet_cidr = "10.0.2.0/24"  # Private - LKE worker nodes
+vpc_database_subnet_cidr  = "10.0.3.0/24"  # Private - PostgreSQL
+vpc_internal_subnet_cidr  = "10.0.4.0/24"  # Private - Internal services
 
 # ==================================================
 # Database Configuration

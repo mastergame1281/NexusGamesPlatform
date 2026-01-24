@@ -38,14 +38,29 @@ output "vpc_id" {
   value       = module.vpc.vpc_id
 }
 
-output "vpc_k8s_subnet_id" {
-  description = "ID of the Kubernetes subnet"
-  value       = module.vpc.k8s_subnet_id
+output "vpc_public_lb_subnet_id" {
+  description = "ID of the Public LB subnet"
+  value       = module.vpc.public_lb_subnet_id
 }
 
-output "vpc_db_subnet_id" {
+output "vpc_k8s_nodes_subnet_id" {
+  description = "ID of the Kubernetes nodes subnet"
+  value       = module.vpc.k8s_nodes_subnet_id
+}
+
+output "vpc_database_subnet_id" {
   description = "ID of the Database subnet"
-  value       = module.vpc.db_subnet_id
+  value       = module.vpc.database_subnet_id
+}
+
+output "vpc_internal_subnet_id" {
+  description = "ID of the Internal services subnet"
+  value       = module.vpc.internal_subnet_id
+}
+
+output "vpc_private_subnet_ids" {
+  description = "IDs of all private subnets"
+  value       = module.vpc.private_subnet_ids
 }
 
 # ==================================================

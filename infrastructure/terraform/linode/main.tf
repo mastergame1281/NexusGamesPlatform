@@ -13,11 +13,13 @@ locals {
 module "vpc" {
   source = "./modules/vpc"
 
-  vpc_name        = "${var.lke_cluster_name}-vpc"
-  region          = var.region
-  environment     = var.environment
-  k8s_subnet_cidr = var.vpc_k8s_subnet_cidr
-  db_subnet_cidr  = var.vpc_db_subnet_cidr
+  vpc_name              = "${var.lke_cluster_name}-vpc"
+  region                = var.region
+  environment           = var.environment
+  public_lb_subnet_cidr = var.vpc_public_lb_subnet_cidr
+  k8s_nodes_subnet_cidr = var.vpc_k8s_nodes_subnet_cidr
+  database_subnet_cidr  = var.vpc_database_subnet_cidr
+  internal_subnet_cidr  = var.vpc_internal_subnet_cidr
 }
 
 # ==================================================

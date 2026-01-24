@@ -81,17 +81,34 @@ variable "lke_volume_size_gb" {
 # ==================================================
 # VPC Configuration
 # ==================================================
+# Mirrors Azure subnet architecture:
+# - Public LB: Kong Ingress / NodeBalancer
+# - K8s Nodes: LKE worker nodes (private)
+# - Database: PostgreSQL (private)
+# - Internal: Future internal services (private)
 
-variable "vpc_k8s_subnet_cidr" {
-  description = "CIDR block for Kubernetes subnet"
+variable "vpc_public_lb_subnet_cidr" {
+  description = "CIDR block for Public Load Balancer subnet (Kong Ingress)"
   type        = string
   default     = "10.0.1.0/24"
 }
 
-variable "vpc_db_subnet_cidr" {
-  description = "CIDR block for Database subnet"
+variable "vpc_k8s_nodes_subnet_cidr" {
+  description = "CIDR block for Kubernetes nodes subnet (private)"
   type        = string
   default     = "10.0.2.0/24"
+}
+
+variable "vpc_database_subnet_cidr" {
+  description = "CIDR block for Database subnet (private)"
+  type        = string
+  default     = "10.0.3.0/24"
+}
+
+variable "vpc_internal_subnet_cidr" {
+  description = "CIDR block for Internal services subnet (private)"
+  type        = string
+  default     = "10.0.4.0/24"
 }
 
 # ==================================================
