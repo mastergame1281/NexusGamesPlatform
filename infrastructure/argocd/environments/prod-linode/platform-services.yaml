@@ -1,0 +1,76 @@
+# infrastructure/argocd/environments/prod-linode/platform-services.yaml
+# ArgoCD ApplicationSet for NexusGames services on Linode LKE
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nexusgames-services-linode
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: auth-service
+            port: "3000"
+          - name: gammatrix-core
+            port: "3000"
+          - name: bonus-engine
+            port: "3000"
+          - name: money-matrix
+            port: "3000"
+          - name: partner-matrix
+            port: "3000"
+          - name: white-label-engine
+            port: "3000"
+          - name: aggregator-integration
+            port: "3000"
+          - name: compliance-engine
+            port: "3000"
+          - name: notification-gateway
+            port: "3000"
+          - name: game-catalog
+            port: "3000"
+          - name: analytics-platform
+            port: "3000"
+          - name: casino-engine
+            port: "3000"
+          - name: data-hub-go
+            port: "3000"
+          - name: odds-matrix
+            port: "3000"
+  template:
+    metadata:
+      name: '{{name}}-prod-linode'
+      namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+        targetRevision: prod
+        path: infrastructure/helm/nexusgames-service
+        helm:
+          releaseName: '{{name}}'
+          valueFiles:
+            - values.yaml
+            - values-linode.yaml
+          parameters:
+            - name: serviceName
+              value: '{{name}}'
+            - name: containerPort
+              value: '{{port}}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: applications
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        retry:
+          limit: 3
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 1m

@@ -1,0 +1,22 @@
+# infrastructure/argocd/environments/prod-linode/app-of-apps.yaml
+# Root ArgoCD Application that deploys all Linode production apps
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexusgames-prod-linode
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
+    path: infrastructure/argocd/environments/prod-linode
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
