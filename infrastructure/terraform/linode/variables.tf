@@ -11,7 +11,7 @@ variable "environment" {
 variable "region" {
   description = "Linode region"
   type        = string
-  default     = "ap-south" # Singapore
+  default     = "in-maa" # Chennai, India
 }
 
 variable "tags" {

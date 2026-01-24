@@ -3,7 +3,7 @@
 # ==================================================
 
 environment = "production"
-region      = "ap-south" # Singapore
+region      = "in-maa" # Chennai, India
 
 tags = [
   "nexusgames",
@@ -17,13 +17,13 @@ tags = [
 # ==================================================
 
 lke_cluster_name   = "nexusgames-prod"
-lke_k8s_version    = "1.29"
-lke_node_type      = "g6-dedicated-8" # Dedicated 8GB: 4 vCPU, 8GB RAM, $72/mo
-lke_node_count     = 3
+lke_k8s_version    = "1.31"
+lke_node_type      = "g7-dedicated-8" # G7 Dedicated 8GB: 4 vCPU, 8GB RAM
+lke_node_count     = 4
 
 # Autoscaling
 lke_autoscaler_enabled = true
-lke_autoscaler_min     = 3
+lke_autoscaler_min     = 4
 lke_autoscaler_max     = 8
 
 # ==================================================
@@ -31,8 +31,8 @@ lke_autoscaler_max     = 8
 # ==================================================
 
 db_cluster_name   = "nexusgames-prod-db"
-db_engine_version = "postgresql/16"
-db_node_type      = "g6-dedicated-4" # Dedicated 4GB
+db_engine_version = "postgresql/18"
+db_node_type      = "g6-dedicated-4" # Dedicated 4GB - $143/mo for 2 nodes HA
 db_node_count     = 2                # HA with 2 nodes
 
 # Allow list will be populated after LKE is provisioned
@@ -43,7 +43,7 @@ db_allow_list = []
 # Object Storage Configuration
 # ==================================================
 
-object_storage_cluster = "ap-south-1" # Singapore
+object_storage_cluster = "ap-south-1" # Singapore (Chennai doesn't have Object Storage yet)
 backup_bucket_name     = "nexusgames-prod-backups"
 assets_bucket_name     = "nexusgames-prod-assets"
 

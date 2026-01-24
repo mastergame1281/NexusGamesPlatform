@@ -4,7 +4,7 @@
 # Supports multiple databases (one per microservice)
 # ==================================================
 
-set -e
+# set -e  # Disabled to allow loop to continue on errors
 
 # Colors
 RED='\033[0;31m'
@@ -87,8 +87,9 @@ echo ""
 # Test connection
 echo -e "${YELLOW}Testing connection to Azure PostgreSQL...${NC}"
 export PGPASSWORD="$AZURE_DB_PASSWORD"
+export PGSSLMODE="require"
 
-if ! pg_isready -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" > /dev/null 2>&1; then
+if ! psql -h "$AZURE_DB_HOST" -p "$AZURE_DB_PORT" -U "$AZURE_DB_USER" -d postgres -c "SELECT 1;" > /dev/null 2>&1; then
     echo -e "${RED}Error: Cannot connect to Azure PostgreSQL${NC}"
     echo "Check your credentials and network access."
     exit 1
@@ -181,17 +182,16 @@ for db in "${DATABASES[@]}"; do
 
     START_TIME=$(date +%s)
 
-    # Export database
+    # Export database (custom format for single-file backup)
     if pg_dump \
         -h "$AZURE_DB_HOST" \
         -p "$AZURE_DB_PORT" \
         -U "$AZURE_DB_USER" \
         -d "$db" \
         -Fc \
-        -j 4 \
         --no-owner \
         --no-privileges \
-        -f "$BACKUP_FILE" 2>/dev/null; then
+        -f "$BACKUP_FILE" 2>&1; then
 
         END_TIME=$(date +%s)
         DURATION=$((END_TIME - START_TIME))
