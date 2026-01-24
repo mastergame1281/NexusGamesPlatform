@@ -1,5 +1,5 @@
 # ==================================================
-# LKE Cluster Outputs (managed via Linode UI)
+# LKE Cluster Outputs (READ ONLY - managed via UI)
 # ==================================================
 
 output "lke_cluster_id" {
@@ -25,79 +25,32 @@ output "lke_node_ids" {
 }
 
 output "lke_node_public_ips" {
-  description = "Public IP addresses of LKE nodes (for DB allowlist)"
+  description = "Public IP addresses of LKE nodes"
   value       = local.lke_node_public_ips
 }
 
 # ==================================================
-# VPC Outputs (Disabled - Standard LKE doesn't support VPC)
-# ==================================================
-# Uncomment when migrating to LKE-Enterprise
-#
-# output "vpc_id" {
-#   description = "ID of the VPC"
-#   value       = module.vpc.vpc_id
-# }
-#
-# output "vpc_public_lb_subnet_id" {
-#   description = "ID of the Public LB subnet"
-#   value       = module.vpc.public_lb_subnet_id
-# }
-#
-# output "vpc_k8s_nodes_subnet_id" {
-#   description = "ID of the Kubernetes nodes subnet"
-#   value       = module.vpc.k8s_nodes_subnet_id
-# }
-#
-# output "vpc_database_subnet_id" {
-#   description = "ID of the Database subnet"
-#   value       = module.vpc.database_subnet_id
-# }
-#
-# output "vpc_internal_subnet_id" {
-#   description = "ID of the Internal services subnet"
-#   value       = module.vpc.internal_subnet_id
-# }
-#
-# output "vpc_private_subnet_ids" {
-#   description = "IDs of all private subnets"
-#   value       = module.vpc.private_subnet_ids
-# }
-
-# ==================================================
-# Database Outputs
+# Database Outputs (READ ONLY - managed via UI)
 # ==================================================
 
 output "database_id" {
   description = "ID of the PostgreSQL database cluster"
-  value       = module.database.cluster_id
+  value       = var.db_cluster_id != "" ? data.linode_database_postgresql_v2.main[0].id : null
 }
 
 output "database_host" {
   description = "Primary host for database connections"
-  value       = module.database.host
+  value       = var.db_cluster_id != "" ? data.linode_database_postgresql_v2.main[0].host_primary : null
   sensitive   = true
 }
 
 output "database_port" {
   description = "Database port"
-  value       = module.database.port
-}
-
-output "database_connection_string" {
-  description = "PostgreSQL connection string"
-  value       = module.database.connection_string
-  sensitive   = true
-}
-
-output "database_ca_cert" {
-  description = "CA certificate for database TLS"
-  value       = module.database.ca_cert
-  sensitive   = true
+  value       = var.db_cluster_id != "" ? data.linode_database_postgresql_v2.main[0].port : null
 }
 
 # ==================================================
-# Object Storage Outputs
+# Object Storage Outputs (MANAGED BY TERRAFORM)
 # ==================================================
 
 output "backup_bucket_name" {
