@@ -4,7 +4,7 @@ terraform {
   required_providers {
     linode = {
       source  = "linode/linode"
-      version = "~> 2.12"
+      version = "~> 2.30" # Standard LKE (upgrade to ~> 3.0 for LKE Enterprise)
     }
   }
 
