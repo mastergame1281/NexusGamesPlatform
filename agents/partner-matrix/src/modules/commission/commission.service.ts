@@ -244,19 +244,37 @@ export class CommissionService {
 
   /**
    * Get commission summary for affiliate within tenant
+   * Supports optional currency filter - if not provided, uses affiliate/tenant default
    */
-  async getCommissionSummary(tenantId: string, affiliateId: string, period: string) {
+  async getCommissionSummary(tenantId: string, affiliateId: string, period: string, currency?: string) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const commissions = await this.prisma.commission.findMany({
-      where: {
-        tenantId,
-        affiliateId,
-        period,
-      },
+    // Get affiliate for default currency
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      select: { defaultCurrency: true },
     });
+
+    // Determine the currency to use (priority: param > affiliate default > USD)
+    const effectiveCurrency = currency?.toUpperCase() ||
+      affiliate?.defaultCurrency ||
+      'USD';
+
+    // Build where clause with optional currency filter
+    const where: any = {
+      tenantId,
+      affiliateId,
+      period,
+    };
+
+    // Filter by currency if specified
+    if (currency) {
+      where.currency = currency.toUpperCase();
+    }
+
+    const commissions = await this.prisma.commission.findMany({ where });
 
     const total = commissions.reduce(
       (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
@@ -275,9 +293,9 @@ export class CommissionService {
     }, {} as Record<string, number>);
 
     return {
-      total,
+      total: Math.round(total * 100) / 100,
       count: commissions.length,
-      currency: commissions[0]?.currency || 'USD',
+      currency: effectiveCurrency,
       byStatus,
       byType,
     };
