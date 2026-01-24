@@ -29,39 +29,45 @@ output "lke_volume_ids" {
   value       = module.lke.volume_ids
 }
 
+output "lke_node_public_ips" {
+  description = "Public IP addresses of LKE nodes (for DB allowlist)"
+  value       = module.lke.node_public_ips
+}
+
 # ==================================================
-# VPC Outputs
+# VPC Outputs (Disabled - Standard LKE doesn't support VPC)
 # ==================================================
-
-output "vpc_id" {
-  description = "ID of the VPC"
-  value       = module.vpc.vpc_id
-}
-
-output "vpc_public_lb_subnet_id" {
-  description = "ID of the Public LB subnet"
-  value       = module.vpc.public_lb_subnet_id
-}
-
-output "vpc_k8s_nodes_subnet_id" {
-  description = "ID of the Kubernetes nodes subnet"
-  value       = module.vpc.k8s_nodes_subnet_id
-}
-
-output "vpc_database_subnet_id" {
-  description = "ID of the Database subnet"
-  value       = module.vpc.database_subnet_id
-}
-
-output "vpc_internal_subnet_id" {
-  description = "ID of the Internal services subnet"
-  value       = module.vpc.internal_subnet_id
-}
-
-output "vpc_private_subnet_ids" {
-  description = "IDs of all private subnets"
-  value       = module.vpc.private_subnet_ids
-}
+# Uncomment when migrating to LKE-Enterprise
+#
+# output "vpc_id" {
+#   description = "ID of the VPC"
+#   value       = module.vpc.vpc_id
+# }
+#
+# output "vpc_public_lb_subnet_id" {
+#   description = "ID of the Public LB subnet"
+#   value       = module.vpc.public_lb_subnet_id
+# }
+#
+# output "vpc_k8s_nodes_subnet_id" {
+#   description = "ID of the Kubernetes nodes subnet"
+#   value       = module.vpc.k8s_nodes_subnet_id
+# }
+#
+# output "vpc_database_subnet_id" {
+#   description = "ID of the Database subnet"
+#   value       = module.vpc.database_subnet_id
+# }
+#
+# output "vpc_internal_subnet_id" {
+#   description = "ID of the Internal services subnet"
+#   value       = module.vpc.internal_subnet_id
+# }
+#
+# output "vpc_private_subnet_ids" {
+#   description = "IDs of all private subnets"
+#   value       = module.vpc.private_subnet_ids
+# }
 
 # ==================================================
 # Database Outputs

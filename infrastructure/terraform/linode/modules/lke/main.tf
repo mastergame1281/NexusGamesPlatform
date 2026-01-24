@@ -43,6 +43,20 @@ locals {
   ])
 }
 
+# Get public IPs of LKE nodes for database allowlist
+data "linode_instances" "lke_nodes" {
+  filter {
+    name   = "id"
+    values = local.node_ids
+  }
+
+  depends_on = [linode_lke_cluster.main]
+}
+
+locals {
+  node_public_ips = [for instance in data.linode_instances.lke_nodes.instances : instance.ip_address]
+}
+
 # ==================================================
 # Block Storage Volumes for Persistent Data
 # ==================================================

@@ -19,6 +19,11 @@ output "node_ids" {
   value       = local.node_ids
 }
 
+output "node_public_ips" {
+  description = "Public IP addresses of the LKE nodes"
+  value       = local.node_public_ips
+}
+
 output "pool_id" {
   description = "ID of the node pool"
   value       = linode_lke_cluster.main.pool[0].id
