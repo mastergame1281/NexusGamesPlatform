@@ -2,8 +2,9 @@
 # NexusGames Platform - Linode Production Configuration
 # ==================================================
 
-environment = "production"
-region      = "in-maa" # Chennai, India
+environment    = "production"
+region         = "in-maa" # Chennai, India
+lke_cluster_id = "560323" # Created via Linode UI
 
 tags = [
   "nexusgames",
