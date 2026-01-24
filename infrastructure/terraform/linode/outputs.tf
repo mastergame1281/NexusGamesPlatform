@@ -1,37 +1,32 @@
 # ==================================================
-# LKE Cluster Outputs
+# LKE Cluster Outputs (managed via Linode UI)
 # ==================================================
 
 output "lke_cluster_id" {
   description = "ID of the LKE cluster"
-  value       = module.lke.cluster_id
+  value       = data.linode_lke_cluster.main.id
 }
 
 output "lke_cluster_endpoint" {
   description = "Kubernetes API endpoint"
-  value       = module.lke.api_endpoint
+  value       = data.linode_lke_cluster.main.api_endpoints
   sensitive   = true
 }
 
 output "lke_kubeconfig" {
   description = "Kubeconfig for the LKE cluster"
-  value       = module.lke.kubeconfig
+  value       = data.linode_lke_cluster.main.kubeconfig
   sensitive   = true
 }
 
 output "lke_node_ids" {
   description = "IDs of LKE nodes"
-  value       = module.lke.node_ids
-}
-
-output "lke_volume_ids" {
-  description = "IDs of LKE block storage volumes"
-  value       = module.lke.volume_ids
+  value       = local.lke_node_ids
 }
 
 output "lke_node_public_ips" {
   description = "Public IP addresses of LKE nodes (for DB allowlist)"
-  value       = module.lke.node_public_ips
+  value       = local.lke_node_public_ips
 }
 
 # ==================================================
