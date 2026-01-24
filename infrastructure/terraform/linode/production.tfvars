@@ -17,18 +17,18 @@ tags = [
 # ==================================================
 
 lke_cluster_name      = "nexusgames-prod"
-lke_k8s_version       = "1.31"
-lke_node_type         = "g6-dedicated-8" # Dedicated 8GB: 4 vCPU, 8GB RAM
-lke_node_count        = 3
+lke_k8s_version       = "1.34"
+lke_node_type         = "g6-dedicated-16" # Dedicated 16GB: 8 vCPU, 16GB RAM
+lke_node_count        = 1
 lke_high_availability = false # No HA control plane
 
-# Autoscaling
-lke_autoscaler_enabled = true
-lke_autoscaler_min     = 3
-lke_autoscaler_max     = 6
+# Autoscaling disabled for imported cluster
+lke_autoscaler_enabled = false
+lke_autoscaler_min     = 1
+lke_autoscaler_max     = 3
 
-# Block Storage Volumes
-lke_create_volumes = true
+# Block Storage Volumes (disabled for imported cluster)
+lke_create_volumes = false
 lke_volume_size_gb = 10 # 10GB per node
 
 # ==================================================
