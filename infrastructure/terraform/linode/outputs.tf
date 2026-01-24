@@ -4,18 +4,18 @@
 
 output "lke_cluster_id" {
   description = "ID of the LKE cluster"
-  value       = data.linode_lke_cluster.main.id
+  value       = var.lke_cluster_id != "" ? data.linode_lke_cluster.main[0].id : null
 }
 
 output "lke_cluster_endpoint" {
   description = "Kubernetes API endpoint"
-  value       = data.linode_lke_cluster.main.api_endpoints
+  value       = var.lke_cluster_id != "" ? data.linode_lke_cluster.main[0].api_endpoints : null
   sensitive   = true
 }
 
 output "lke_kubeconfig" {
   description = "Kubeconfig for the LKE cluster"
-  value       = data.linode_lke_cluster.main.kubeconfig
+  value       = var.lke_cluster_id != "" ? data.linode_lke_cluster.main[0].kubeconfig : null
   sensitive   = true
 }
 
