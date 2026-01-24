@@ -56,6 +56,12 @@ locals {
 # Database access restricted via allow_list
 # Will be populated with LKE node IPs after cluster creation
 
+# Import existing database created via UI
+import {
+  to = module.database.linode_database_postgresql_v2.main
+  id = "419278"
+}
+
 module "database" {
   source = "./modules/database"
 
