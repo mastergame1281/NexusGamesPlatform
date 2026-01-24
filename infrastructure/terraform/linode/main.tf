@@ -78,7 +78,7 @@ module "database" {
 module "object_storage" {
   source = "./modules/object-storage"
 
-  cluster            = var.object_storage_cluster
+  region             = var.object_storage_region
   backup_bucket_name = var.backup_bucket_name
   assets_bucket_name = var.assets_bucket_name
 }

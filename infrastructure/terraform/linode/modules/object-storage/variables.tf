@@ -1,5 +1,5 @@
-variable "cluster" {
-  description = "Object storage cluster (e.g., ap-south-1)"
+variable "region" {
+  description = "Object storage region (e.g., in-maa)"
   type        = string
 }
 

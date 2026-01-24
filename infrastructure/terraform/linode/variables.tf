@@ -161,10 +161,10 @@ variable "db_allow_list" {
 # Object Storage Configuration
 # ==================================================
 
-variable "object_storage_cluster" {
-  description = "Object storage cluster region"
+variable "object_storage_region" {
+  description = "Object storage region (e.g., in-maa)"
   type        = string
-  default     = "ap-south-1" # Singapore
+  default     = "in-maa" # Chennai, India
 }
 
 variable "backup_bucket_name" {

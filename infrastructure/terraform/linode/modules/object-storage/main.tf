@@ -8,13 +8,13 @@ resource "linode_object_storage_key" "main" {
 
   bucket_access {
     bucket_name = linode_object_storage_bucket.backups.label
-    cluster     = var.cluster
+    region      = var.region
     permissions = "read_write"
   }
 
   bucket_access {
     bucket_name = linode_object_storage_bucket.assets.label
-    cluster     = var.cluster
+    region      = var.region
     permissions = "read_write"
   }
 }
@@ -22,7 +22,7 @@ resource "linode_object_storage_key" "main" {
 # Backup bucket
 resource "linode_object_storage_bucket" "backups" {
   label  = var.backup_bucket_name
-  cluster = var.cluster
+  region = var.region
 
   lifecycle_rule {
     id      = "expire-old-backups"
@@ -47,8 +47,8 @@ resource "linode_object_storage_bucket" "backups" {
 
 # Assets bucket (static files, media)
 resource "linode_object_storage_bucket" "assets" {
-  label   = var.assets_bucket_name
-  cluster = var.cluster
+  label  = var.assets_bucket_name
+  region = var.region
 
   cors_enabled = true
 }
