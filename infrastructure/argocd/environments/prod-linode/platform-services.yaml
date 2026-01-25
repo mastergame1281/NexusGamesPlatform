@@ -93,6 +93,12 @@ spec:
                 value: "{{database}}"
               - name: DATABASE_NAME
                 value: "{{database}}"
+              - name: DATABASE_URL
+                valueFrom:
+                  secretKeyRef:
+                    name: "{{name}}-db-url"
+                    key: DATABASE_URL
+                    optional: true
           parameters:
             - name: serviceName
               value: '{{name}}'
