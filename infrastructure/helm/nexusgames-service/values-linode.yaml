@@ -1,10 +1,6 @@
 # NexusGames Service values for Linode LKE
 # Overrides for Linode-specific configuration
-
-# Image pull from ACR (unchanged - ACR accessible from Linode)
-image:
-  repository: nexusgamesprod.azurecr.io
-  pullPolicy: IfNotPresent
+# NOTE: image.name and image.tag are set by the ApplicationSet
 
 # Image pull secret for ACR
 imagePullSecrets:

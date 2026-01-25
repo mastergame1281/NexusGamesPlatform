@@ -11,32 +11,43 @@ spec:
         elements:
           - name: auth-service
             port: "3000"
+            tag: "1.0.6"
           - name: gammatrix-core
             port: "3000"
+            tag: "1.2.0"
           - name: bonus-engine
             port: "3000"
+            tag: "1.0.13"
           - name: money-matrix
             port: "3000"
+            tag: "1.1.15"
           - name: partner-matrix
             port: "3000"
+            tag: "1.1.2"
           - name: white-label-engine
             port: "3000"
+            tag: "1.0.6"
           - name: aggregator-integration
             port: "3000"
+            tag: "1.0.7"
           - name: compliance-engine
             port: "3000"
+            tag: "1.0.3"
           - name: notification-gateway
             port: "3000"
+            tag: "2.1.0"
           - name: game-catalog
             port: "3000"
+            tag: "1.0.7"
           - name: analytics-platform
-            port: "3000"
+            port: "8000"
+            tag: "1.0.8"
           - name: casino-engine
             port: "3000"
+            tag: "1.0.3"
           - name: data-hub-go
-            port: "3000"
-          - name: odds-matrix
-            port: "3000"
+            port: "8000"
+            tag: "1.0.6"
   template:
     metadata:
       name: '{{name}}-prod-linode'
@@ -54,6 +65,11 @@ spec:
           valueFiles:
             - values.yaml
             - values-linode.yaml
+          values: |
+            image:
+              name: nexusgamesprodacr.azurecr.io/{{name}}
+              tag: "{{tag}}"
+              pullPolicy: IfNotPresent
           parameters:
             - name: serviceName
               value: '{{name}}'
