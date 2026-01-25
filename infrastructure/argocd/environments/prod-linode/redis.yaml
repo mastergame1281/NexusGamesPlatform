@@ -19,6 +19,12 @@ spec:
     helm:
       releaseName: redis
       values: |
+        # Use explicit latest image to avoid tag resolution issues
+        image:
+          registry: docker.io
+          repository: bitnami/redis
+          tag: latest
+          pullPolicy: Always
         # Architecture: standalone or replication
         architecture: replication
 
