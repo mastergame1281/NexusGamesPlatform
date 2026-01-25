@@ -63,11 +63,9 @@ spec:
               cpu: 500m
               memory: 512Mi
 
-        # Metrics for Prometheus
+        # Metrics disabled temporarily (exporter image issue)
         metrics:
-          enabled: true
-          serviceMonitor:
-            enabled: false  # Enable when Prometheus is ready
+          enabled: false
 
         # Network policy
         networkPolicy:
