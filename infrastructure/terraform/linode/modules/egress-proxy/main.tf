@@ -1,5 +1,6 @@
 # Egress Proxy with Static IP for Linode LKE
 # Provides a single static outbound IP for GSC API calls
+# Note: The instance's default public IP is used (stable unless instance is deleted)
 
 terraform {
   required_providers {
@@ -22,13 +23,6 @@ resource "linode_instance" "egress_proxy" {
   booted          = true
 
   tags = var.tags
-}
-
-# Add a reserved IP to the instance (this IP persists even if instance is rebuilt)
-resource "linode_instance_ip" "reserved" {
-  linode_id = linode_instance.egress_proxy.id
-  public    = true
-  rdns      = "egress.${var.label}.nexusgames.xyz"
 }
 
 # Configure the proxy using remote-exec after instance is ready
