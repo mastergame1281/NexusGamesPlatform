@@ -81,6 +81,11 @@ env:
       secretKeyRef:
         name: nexusgames-shared-secrets
         key: ENCRYPTION_MASTER_KEY
+  - name: PCI_ENCRYPTION_KEY
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: PCI_ENCRYPTION_KEY
   - name: JWT_SECRET
     valueFrom:
       secretKeyRef:
@@ -91,6 +96,11 @@ env:
       secretKeyRef:
         name: nexusgames-shared-secrets
         key: INTERNAL_API_KEY
+  - name: GDPR_SALT
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: GDPR_SALT
 
   # Database credentials for services using DB_* prefix
   - name: DB_PASSWORD
