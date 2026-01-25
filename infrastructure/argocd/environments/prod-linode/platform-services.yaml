@@ -31,7 +31,7 @@ spec:
             database: "partnermatrix"
           - name: white-label-engine
             port: "3000"
-            tag: "1.0.8"
+            tag: "1.0.9"
             database: "whitelabelengine"
           - name: aggregator-integration
             port: "3000"
