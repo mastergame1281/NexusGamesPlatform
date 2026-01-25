@@ -130,6 +130,12 @@ env:
     value: "production"
   # DATABASE_URL is set per-service via ApplicationSet extraEnv for Prisma services
 
+  # Kafka connection (in-cluster)
+  - name: KAFKA_BROKERS
+    value: "kafka.kafka.svc.cluster.local:9092"
+  - name: KAFKA_ENABLED
+    value: "true"
+
 # Resource limits optimized for Linode Dedicated 8GB
 resources:
   requests:

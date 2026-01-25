@@ -21,7 +21,10 @@ import { HealthController } from './health.controller';
       logging: process.env.NODE_ENV === 'development',
       retryAttempts: 10,
       retryDelay: 3000,
-      autoLoadEntities: true
+      autoLoadEntities: true,
+      ssl: process.env.DATABASE_SSL === 'true' || process.env.DB_SSL === 'true'
+        ? { rejectUnauthorized: false }
+        : false,
     }),
     GameModule,
     ProviderModule,

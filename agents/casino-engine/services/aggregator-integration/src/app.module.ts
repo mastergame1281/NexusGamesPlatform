@@ -35,7 +35,10 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
         url: configService.get('DATABASE_URL'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: false,
-        logging: configService.get('NODE_ENV') !== 'production'
+        logging: configService.get('NODE_ENV') !== 'production',
+        ssl: configService.get('DATABASE_SSL') === 'true' || configService.get('DB_SSL') === 'true'
+          ? { rejectUnauthorized: false }
+          : false,
       })
     }),
     // JWT Module for token validation
