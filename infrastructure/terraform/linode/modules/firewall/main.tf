@@ -1,12 +1,25 @@
 # ==================================================
-# Linode Cloud Firewall
+# Linode Cloud Firewall for LKE
+# ==================================================
+#
+# LKE uses Cilium CNI with VXLAN encapsulation for pod networking.
+# Traffic between nodes is encapsulated, so we need to allow:
+# - VXLAN (UDP 8472) between nodes
+# - All traffic on private network (192.168.128.0/17)
+# - Node-to-node traffic on public IPs for cross-DC communication
+#
+# Pod CIDR: 10.2.0.0/16
+# Service CIDR: 10.128.0.0/16
 # ==================================================
 
 resource "linode_firewall" "main" {
   label = var.name
   tags  = var.tags
 
-  # Inbound rules
+  # ============================================
+  # Public Inbound Rules
+  # ============================================
+
   inbound {
     label    = "allow-https"
     action   = "ACCEPT"
@@ -46,30 +59,47 @@ resource "linode_firewall" "main" {
     }
   }
 
-  # Allow all internal traffic between nodes (Linode private network)
+  # ============================================
+  # Linode Private Network (Node-to-Node)
+  # ============================================
+
+  # Allow all TCP on private network
   inbound {
-    label    = "allow-internal"
+    label    = "allow-private-tcp"
     action   = "ACCEPT"
     protocol = "TCP"
     ports    = "1-65535"
-    ipv4     = ["192.168.128.0/17"]
+    ipv4     = ["192.168.0.0/16"]
   }
 
+  # Allow all UDP on private network (includes VXLAN 8472)
   inbound {
-    label    = "allow-internal-udp"
+    label    = "allow-private-udp"
     action   = "ACCEPT"
     protocol = "UDP"
     ports    = "1-65535"
-    ipv4     = ["192.168.128.0/17"]
+    ipv4     = ["192.168.0.0/16"]
   }
 
-  # Allow Kubernetes pod network traffic
+  # Allow ICMP on private network (for MTU discovery)
   inbound {
-    label    = "allow-k8s-pods"
+    label    = "allow-private-icmp"
+    action   = "ACCEPT"
+    protocol = "ICMP"
+    ipv4     = ["192.168.0.0/16"]
+  }
+
+  # ============================================
+  # Kubernetes Internal Networks
+  # ============================================
+
+  # Pod network (Cilium)
+  inbound {
+    label    = "allow-k8s-pods-tcp"
     action   = "ACCEPT"
     protocol = "TCP"
     ports    = "1-65535"
-    ipv4     = ["10.2.0.0/16"] # LKE pod CIDR
+    ipv4     = ["10.2.0.0/16"]
   }
 
   inbound {
@@ -80,37 +110,66 @@ resource "linode_firewall" "main" {
     ipv4     = ["10.2.0.0/16"]
   }
 
-  # Allow Kubernetes service network traffic
+  # Service network (ClusterIP)
   inbound {
-    label    = "allow-k8s-services"
+    label    = "allow-k8s-svc-tcp"
     action   = "ACCEPT"
     protocol = "TCP"
     ports    = "1-65535"
-    ipv4     = ["10.128.0.0/16"] # LKE service CIDR
+    ipv4     = ["10.128.0.0/16"]
   }
 
   inbound {
-    label    = "allow-k8s-services-udp"
+    label    = "allow-k8s-svc-udp"
     action   = "ACCEPT"
     protocol = "UDP"
     ports    = "1-65535"
     ipv4     = ["10.128.0.0/16"]
   }
 
-  # Allow IPENCAP protocol for Calico CNI cross-node communication
+  # ============================================
+  # LKE Node Public IPs (Chennai region)
+  # Required for Cilium cross-node communication
+  # ============================================
+
+  # Allow traffic from Linode Chennai IP ranges
+  inbound {
+    label    = "allow-lke-nodes-tcp"
+    action   = "ACCEPT"
+    protocol = "TCP"
+    ports    = "1-65535"
+    ipv4     = ["172.232.96.0/20", "172.232.112.0/20", "172.235.16.0/20"]
+  }
+
+  inbound {
+    label    = "allow-lke-nodes-udp"
+    action   = "ACCEPT"
+    protocol = "UDP"
+    ports    = "1-65535"
+    ipv4     = ["172.232.96.0/20", "172.232.112.0/20", "172.235.16.0/20"]
+  }
+
+  # ============================================
+  # CNI Encapsulation Protocols
+  # ============================================
+
+  # IPENCAP for IP-in-IP (Calico fallback)
   inbound {
     label    = "allow-ipencap"
     action   = "ACCEPT"
     protocol = "IPENCAP"
-    ipv4     = ["192.168.128.0/17"] # Linode private network (node-to-node)
+    ipv4     = ["192.168.0.0/16"]
   }
 
   # Default inbound policy
   inbound_policy = "DROP"
 
-  # Outbound rules - allow all
+  # ============================================
+  # Outbound Rules
+  # ============================================
+
   outbound {
-    label    = "allow-all-outbound"
+    label    = "allow-all-tcp"
     action   = "ACCEPT"
     protocol = "TCP"
     ports    = "1-65535"
@@ -119,7 +178,7 @@ resource "linode_firewall" "main" {
   }
 
   outbound {
-    label    = "allow-all-outbound-udp"
+    label    = "allow-all-udp"
     action   = "ACCEPT"
     protocol = "UDP"
     ports    = "1-65535"
