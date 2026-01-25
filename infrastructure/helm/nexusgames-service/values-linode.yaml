@@ -159,7 +159,7 @@ env:
         name: gsc-credentials
         key: GSC_SECRET_KEY
   - name: GSC_API_URL
-    value: "https://production.gsimw.com/"
+    value: "https://production.gsimw.com"
   - name: GSC_CALLBACK_URL
     value: "https://callback.prod.nexusgames.xyz/v1/api/seamless/"
   - name: GSC_ENVIRONMENT
