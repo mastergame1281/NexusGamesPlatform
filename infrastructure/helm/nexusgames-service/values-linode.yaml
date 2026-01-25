@@ -136,6 +136,22 @@ env:
   - name: KAFKA_ENABLED
     value: "true"
 
+  # Node.js CA certificate for Linode managed PostgreSQL
+  - name: NODE_EXTRA_CA_CERTS
+    value: "/etc/ssl/db/ca.crt"
+
+# Volume mounts for CA certificate
+volumeMounts:
+  - name: db-ca-cert
+    mountPath: /etc/ssl/db
+    readOnly: true
+
+# Volumes for CA certificate
+volumes:
+  - name: db-ca-cert
+    secret:
+      secretName: database-ca-cert
+
 # Resource limits optimized for Linode Dedicated 8GB
 resources:
   requests:
