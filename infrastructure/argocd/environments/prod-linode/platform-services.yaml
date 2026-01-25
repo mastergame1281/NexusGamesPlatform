@@ -11,7 +11,7 @@ spec:
         elements:
           - name: auth-service
             port: "3000"
-            tag: "1.0.7"
+            tag: "1.0.8"
           - name: gammatrix-core
             port: "3000"
             tag: "1.2.1"
