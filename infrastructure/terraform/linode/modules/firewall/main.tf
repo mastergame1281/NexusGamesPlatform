@@ -153,12 +153,28 @@ resource "linode_firewall" "main" {
   # CNI Encapsulation Protocols
   # ============================================
 
-  # IPENCAP for IP-in-IP (Calico fallback)
+  # IPENCAP for IP-in-IP (Calico) - Private network
   inbound {
-    label    = "allow-ipencap"
+    label    = "allow-ipencap-private"
     action   = "ACCEPT"
     protocol = "IPENCAP"
     ipv4     = ["192.168.0.0/16"]
+  }
+
+  # IPENCAP for IP-in-IP (Calico) - LKE public IPs
+  inbound {
+    label    = "allow-ipencap-lke"
+    action   = "ACCEPT"
+    protocol = "IPENCAP"
+    ipv4     = ["172.232.96.0/20", "172.232.112.0/20", "172.235.16.0/20"]
+  }
+
+  # ICMP from LKE nodes (for PMTU discovery)
+  inbound {
+    label    = "allow-icmp-lke"
+    action   = "ACCEPT"
+    protocol = "ICMP"
+    ipv4     = ["172.232.96.0/20", "172.232.112.0/20", "172.235.16.0/20"]
   }
 
   # Default inbound policy
