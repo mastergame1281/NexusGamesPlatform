@@ -1,6 +1,6 @@
 {
   "name": "@casino-engine/aggregator-integration",
-  "version": "1.0.8",
+  "version": "1.1.0",
   "description": "Aggregator integration service for GSC and other game aggregators",
   "main": "dist/main.js",
   "scripts": {
