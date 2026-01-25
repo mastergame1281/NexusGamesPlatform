@@ -15,7 +15,7 @@ spec:
   source:
     repoURL: https://charts.bitnami.com/bitnami
     chart: redis
-    targetRevision: 18.6.1
+    targetRevision: 20.3.0  # Updated to fix image availability
     helm:
       releaseName: redis
       values: |
