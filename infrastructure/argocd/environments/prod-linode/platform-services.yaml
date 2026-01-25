@@ -83,6 +83,9 @@ spec:
               name: nexusgamesprodacr.azurecr.io/{{name}}
               tag: "{{tag}}"
               pullPolicy: Always
+            service:
+              port: {{port}}
+              targetPort: {{port}}
             extraEnv:
               - name: DB_DATABASE
                 value: "{{database}}"
