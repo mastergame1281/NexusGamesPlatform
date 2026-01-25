@@ -124,6 +124,11 @@ env:
         key: database
   - name: DB_SSL
     value: "true"
+  # TEMPORARY: Enable for initial schema creation, disable after tables are created
+  - name: DB_FORCE_SYNCHRONIZE
+    value: "true"
+  - name: NODE_ENV
+    value: "production"
 
 # Resource limits optimized for Linode Dedicated 8GB
 resources:
