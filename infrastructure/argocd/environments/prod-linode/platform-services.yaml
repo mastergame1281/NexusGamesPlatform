@@ -37,10 +37,6 @@ spec:
             port: "3000"
             tag: "1.0.8"
             database: "casinoengine"
-          - name: compliance-engine
-            port: "3000"
-            tag: "1.0.5"
-            database: "defaultdb"
           - name: notification-gateway
             port: "3000"
             tag: "2.1.1"
@@ -53,14 +49,31 @@ spec:
             port: "8000"
             tag: "1.0.9"
             database: "analyticsplatform"
-          - name: casino-engine
-            port: "3000"
-            tag: "1.0.4"
-            database: "casinoengine"
           - name: data-hub-go
             port: "8000"
             tag: "1.0.7"
             database: "datahub"
+          # Casino Engine sub-services (deployed individually, not as monorepo)
+          - name: provider-integration
+            port: "3000"
+            tag: "1.0.1"
+            database: "casinoengine"
+          - name: lobby-service
+            port: "3000"
+            tag: "1.0.1"
+            database: "casinoengine"
+          - name: session-service
+            port: "3000"
+            tag: "1.0.1"
+            database: "casinoengine"
+          - name: free-rounds
+            port: "3000"
+            tag: "1.0.1"
+            database: "casinoengine"
+          - name: content-service
+            port: "3000"
+            tag: "1.0.1"
+            database: "casinoengine"
   template:
     metadata:
       name: '{{name}}-prod-linode'
@@ -87,6 +100,8 @@ spec:
               port: {{port}}
               targetPort: {{port}}
             extraEnv:
+              - name: PORT
+                value: "{{port}}"
               - name: DB_DATABASE
                 value: "{{database}}"
               - name: DB_NAME
