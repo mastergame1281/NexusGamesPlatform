@@ -20,5 +20,5 @@ output "private_ip" {
 
 output "public_ip" {
   description = "Primary public IP of the instance"
-  value       = linode_instance.egress_proxy.ipv4[0]
+  value       = tolist(linode_instance.egress_proxy.ipv4)[0]
 }

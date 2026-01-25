@@ -43,7 +43,7 @@ resource "null_resource" "configure_proxy" {
     type        = "ssh"
     user        = "root"
     password    = var.root_password
-    host        = linode_instance.egress_proxy.ipv4[0]
+    host        = tolist(linode_instance.egress_proxy.ipv4)[0]
     timeout     = "5m"
   }
 
