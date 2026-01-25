@@ -56,6 +56,50 @@ env:
   - name: CLOUD_PROVIDER
     value: "linode"
 
+  # Shared secrets (encryption, JWT, API keys)
+  - name: ENCRYPTION_MASTER_KEY
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: ENCRYPTION_MASTER_KEY
+  - name: JWT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: JWT_SECRET
+  - name: INTERNAL_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: INTERNAL_API_KEY
+
+  # Database credentials from shared secrets
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: nexusgames-shared-secrets
+        key: DB_PASSWORD
+  - name: DB_USERNAME
+    valueFrom:
+      secretKeyRef:
+        name: database-credentials
+        key: username
+  - name: DB_HOST
+    valueFrom:
+      secretKeyRef:
+        name: database-credentials
+        key: host
+  - name: DB_PORT
+    valueFrom:
+      secretKeyRef:
+        name: database-credentials
+        key: port
+  - name: DB_NAME
+    valueFrom:
+      secretKeyRef:
+        name: database-credentials
+        key: database
+
 # Resource limits optimized for Linode Dedicated 8GB
 resources:
   requests:
