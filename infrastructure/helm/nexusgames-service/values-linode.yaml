@@ -33,11 +33,7 @@ env:
       secretKeyRef:
         name: nexusgames-shared-secrets
         key: DB_PASSWORD
-  - name: DATABASE_NAME
-    valueFrom:
-      secretKeyRef:
-        name: database-credentials
-        key: database
+  # DATABASE_NAME is set per-service via ApplicationSet extraEnv
   # SSL configuration for Linode managed PostgreSQL
   - name: DATABASE_SSL
     value: "true"
@@ -117,15 +113,8 @@ env:
       secretKeyRef:
         name: database-credentials
         key: port
-  - name: DB_DATABASE
-    valueFrom:
-      secretKeyRef:
-        name: database-credentials
-        key: database
+  # DB_DATABASE is set per-service via ApplicationSet extraEnv
   - name: DB_SSL
-    value: "true"
-  # TEMPORARY: Enable for initial schema creation, disable after tables are created
-  - name: DB_FORCE_SYNCHRONIZE
     value: "true"
   - name: NODE_ENV
     value: "production"

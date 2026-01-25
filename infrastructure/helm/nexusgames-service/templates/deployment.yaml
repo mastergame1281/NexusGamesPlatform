@@ -64,7 +64,12 @@ spec:
         resources:
           {{- toYaml .Values.resources | nindent 12 }}
         env:
+          {{- if .Values.env }}
           {{- toYaml .Values.env | nindent 12 }}
+          {{- end }}
+          {{- if .Values.extraEnv }}
+          {{- toYaml .Values.extraEnv | nindent 12 }}
+          {{- end }}
         {{- with .Values.envFrom }}
         envFrom:
           {{- toYaml . | nindent 12 }}

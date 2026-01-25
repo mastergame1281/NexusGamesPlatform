@@ -12,42 +12,55 @@ spec:
           - name: auth-service
             port: "3000"
             tag: "1.0.8"
+            database: "authservice"
           - name: gammatrix-core
             port: "3000"
             tag: "1.2.1"
+            database: "gammatrix"
           - name: bonus-engine
             port: "3000"
             tag: "1.0.14"
+            database: "bonusengine"
           - name: money-matrix
             port: "3000"
             tag: "1.1.16"
+            database: "moneymatrix"
           - name: partner-matrix
             port: "3000"
             tag: "1.1.3"
+            database: "partnermatrix"
           - name: white-label-engine
             port: "3000"
             tag: "1.0.7"
+            database: "whitelabelengine"
           - name: aggregator-integration
             port: "3000"
             tag: "1.0.8"
+            database: "casinoengine"
           - name: compliance-engine
             port: "3000"
             tag: "1.0.5"
+            database: "defaultdb"
           - name: notification-gateway
             port: "3000"
             tag: "2.1.1"
+            database: "notifications"
           - name: game-catalog
             port: "3000"
             tag: "1.0.8"
+            database: "casinoengine"
           - name: analytics-platform
             port: "8000"
             tag: "1.0.9"
+            database: "analyticsplatform"
           - name: casino-engine
             port: "3000"
             tag: "1.0.4"
+            database: "casinoengine"
           - name: data-hub-go
             port: "8000"
             tag: "1.0.7"
+            database: "datahub"
   template:
     metadata:
       name: '{{name}}-prod-linode'
@@ -70,6 +83,13 @@ spec:
               name: nexusgamesprodacr.azurecr.io/{{name}}
               tag: "{{tag}}"
               pullPolicy: Always
+            extraEnv:
+              - name: DB_DATABASE
+                value: "{{database}}"
+              - name: DB_NAME
+                value: "{{database}}"
+              - name: DATABASE_NAME
+                value: "{{database}}"
           parameters:
             - name: serviceName
               value: '{{name}}'
