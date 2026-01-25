@@ -1,6 +1,6 @@
 output "static_ip" {
   description = "Static IP of the egress proxy - WHITELIST THIS WITH GSC"
-  value       = linode_reserved_ip.egress.address
+  value       = linode_instance_ip.reserved.address
 }
 
 output "proxy_endpoint" {
@@ -19,6 +19,6 @@ output "private_ip" {
 }
 
 output "public_ip" {
-  description = "Public IP of the instance (same as static_ip after assignment)"
-  value       = linode_instance.egress_proxy.ip_address
+  description = "Primary public IP of the instance"
+  value       = linode_instance.egress_proxy.ipv4[0]
 }
