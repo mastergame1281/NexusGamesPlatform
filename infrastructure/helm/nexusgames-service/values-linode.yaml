@@ -147,6 +147,26 @@ env:
   - name: KAFKA_ENABLED
     value: "true"
 
+  # GSC (Game Service Center) aggregator configuration
+  - name: GSC_OPERATOR_CODE
+    valueFrom:
+      secretKeyRef:
+        name: gsc-credentials
+        key: GSC_OPERATOR_CODE
+  - name: GSC_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: gsc-credentials
+        key: GSC_SECRET_KEY
+  - name: GSC_API_URL
+    value: "https://production.gsimw.com/"
+  - name: GSC_CALLBACK_URL
+    value: "https://callback.prod.nexusgames.xyz/api/v1/callback/gsc"
+  - name: GSC_ENVIRONMENT
+    value: "production"
+  - name: GSC_DEFAULT_CURRENCY
+    value: "USD"
+
   # Node.js CA certificate for Linode managed PostgreSQL
   - name: NODE_EXTRA_CA_CERTS
     value: "/etc/ssl/db/ca.crt"
