@@ -69,25 +69,5 @@ resources:
     cpu: 500m
     memory: 512Mi
 
-# Pod anti-affinity for HA
-affinity:
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          labelSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/instance
-                operator: In
-                values:
-                  - "{{ .Release.Name }}"
-          topologyKey: kubernetes.io/hostname
-
-# Topology spread for even distribution
-topologySpreadConstraints:
-  - maxSkew: 1
-    topologyKey: kubernetes.io/hostname
-    whenUnsatisfiable: ScheduleAnyway
-    labelSelector:
-      matchLabels:
-        app.kubernetes.io/instance: "{{ .Release.Name }}"
+# Pod anti-affinity and topology spread are handled by the deployment template
+# using proper Helm templating - no overrides needed here
