@@ -167,6 +167,14 @@ env:
   - name: GSC_DEFAULT_CURRENCY
     value: "USD"
 
+  # Egress proxy for GSC API calls (static IP: 172.232.114.59)
+  - name: HTTP_PROXY
+    value: "http://192.168.144.205:8888"
+  - name: HTTPS_PROXY
+    value: "http://192.168.144.205:8888"
+  - name: NO_PROXY
+    value: "localhost,127.0.0.1,.svc.cluster.local,.cluster.local,10.0.0.0/8,192.168.0.0/16"
+
   # Node.js CA certificate for Linode managed PostgreSQL
   - name: NODE_EXTRA_CA_CERTS
     value: "/etc/ssl/db/ca.crt"
