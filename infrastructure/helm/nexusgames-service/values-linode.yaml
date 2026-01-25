@@ -96,7 +96,7 @@ env:
         name: nexusgames-shared-secrets
         key: INTERNAL_API_KEY
 
-  # Database credentials from shared secrets
+  # Database credentials for services using DB_* prefix
   - name: DB_PASSWORD
     valueFrom:
       secretKeyRef:
@@ -117,11 +117,13 @@ env:
       secretKeyRef:
         name: database-credentials
         key: port
-  - name: DB_NAME
+  - name: DB_DATABASE
     valueFrom:
       secretKeyRef:
         name: database-credentials
         key: database
+  - name: DB_SSL
+    value: "true"
 
 # Resource limits optimized for Linode Dedicated 8GB
 resources:
