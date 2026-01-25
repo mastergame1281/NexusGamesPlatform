@@ -69,7 +69,7 @@ spec:
             image:
               name: nexusgamesprodacr.azurecr.io/{{name}}
               tag: "{{tag}}"
-              pullPolicy: IfNotPresent
+              pullPolicy: Always
           parameters:
             - name: serviceName
               value: '{{name}}'
