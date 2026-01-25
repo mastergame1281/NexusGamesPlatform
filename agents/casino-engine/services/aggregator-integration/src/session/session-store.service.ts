@@ -37,10 +37,12 @@ export class SessionStoreService {
     } else {
       const redisHost = this.configService.get('REDIS_HOST', 'redis.gateway.svc.cluster.local');
       const redisPort = this.configService.get('REDIS_PORT', 6379);
+      const redisPassword = this.configService.get('REDIS_PASSWORD');
 
       this.redis = new Redis({
         host: redisHost,
         port: redisPort,
+        password: redisPassword,
         retryStrategy: (times) => {
           const delay = Math.min(times * 50, 2000);
           return delay;
