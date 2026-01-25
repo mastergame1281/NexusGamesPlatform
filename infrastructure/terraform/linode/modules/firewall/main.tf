@@ -97,11 +97,11 @@ resource "linode_firewall" "main" {
     ipv4     = ["10.128.0.0/16"]
   }
 
-  # Allow IPIP protocol for Calico CNI cross-node communication
+  # Allow IPENCAP protocol for Calico CNI cross-node communication
   inbound {
-    label    = "allow-ipip"
+    label    = "allow-ipencap"
     action   = "ACCEPT"
-    protocol = "IPIP"
+    protocol = "IPENCAP"
     ipv4     = ["192.168.128.0/17"] # Linode private network (node-to-node)
   }
 
