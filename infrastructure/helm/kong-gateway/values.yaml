@@ -38,21 +38,21 @@ kong:
           write_timeout: 60000
 
         - name: bonus-engine
-          url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000
+          url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:8004
           retries: 3
           connect_timeout: 5000
           read_timeout: 30000
           write_timeout: 30000
 
         - name: money-matrix
-          url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000
+          url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3005
           retries: 3
           connect_timeout: 10000
           read_timeout: 60000
           write_timeout: 60000
 
         - name: partner-matrix
-          url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000
+          url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3008
           retries: 3
           connect_timeout: 5000
           read_timeout: 30000
@@ -94,7 +94,7 @@ kong:
           write_timeout: 30000
 
         - name: analytics-platform
-          url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:3000
+          url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:8000
           retries: 3
           connect_timeout: 5000
           read_timeout: 30000
