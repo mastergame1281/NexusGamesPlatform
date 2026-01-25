@@ -56,23 +56,23 @@ spec:
           # Casino Engine sub-services (deployed individually, not as monorepo)
           - name: provider-integration
             port: "3000"
-            tag: "1.0.4"
+            tag: "1.0.5"
             database: "casinoengine"
           - name: lobby-service
             port: "3000"
-            tag: "1.0.4"
+            tag: "1.0.5"
             database: "casinoengine"
           - name: session-service
             port: "3000"
-            tag: "1.0.4"
+            tag: "1.0.5"
             database: "casinoengine"
           - name: free-rounds
             port: "3000"
-            tag: "1.0.4"
+            tag: "1.0.5"
             database: "casinoengine"
           - name: content-service
             port: "3000"
-            tag: "1.0.4"
+            tag: "1.0.5"
             database: "casinoengine"
   template:
     metadata:
