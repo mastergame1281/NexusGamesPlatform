@@ -88,3 +88,20 @@ module "firewall" {
   allowed_ssh_ips = var.allowed_ssh_ips
   tags            = local.common_tags
 }
+
+# ==================================================
+# Egress Proxy - MANAGED BY TERRAFORM
+# ==================================================
+# Provides a static IP for outbound API calls (GSC)
+
+module "egress_proxy" {
+  source = "./modules/egress-proxy"
+  count  = var.enable_egress_proxy ? 1 : 0
+
+  label           = "${var.lke_cluster_name}-egress-proxy"
+  region          = var.region
+  instance_type   = var.egress_proxy_instance_type
+  root_password   = var.egress_proxy_root_password
+  authorized_keys = var.authorized_keys
+  tags            = local.common_tags
+}

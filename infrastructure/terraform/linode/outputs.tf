@@ -79,3 +79,22 @@ output "object_storage_endpoint" {
   description = "S3-compatible endpoint for object storage"
   value       = module.object_storage.endpoint
 }
+
+# ==================================================
+# Egress Proxy Outputs (MANAGED BY TERRAFORM)
+# ==================================================
+
+output "egress_proxy_static_ip" {
+  description = "Static IP for egress proxy - WHITELIST THIS WITH GSC"
+  value       = var.enable_egress_proxy ? module.egress_proxy[0].static_ip : null
+}
+
+output "egress_proxy_endpoint" {
+  description = "HTTP proxy endpoint for applications"
+  value       = var.enable_egress_proxy ? module.egress_proxy[0].proxy_endpoint : null
+}
+
+output "egress_proxy_private_ip" {
+  description = "Private IP of the egress proxy"
+  value       = var.enable_egress_proxy ? module.egress_proxy[0].private_ip : null
+}

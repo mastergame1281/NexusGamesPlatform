@@ -194,3 +194,32 @@ variable "allowed_ssh_ips" {
   type        = list(string)
   default     = []
 }
+
+variable "authorized_keys" {
+  description = "SSH public keys for server access"
+  type        = list(string)
+  default     = []
+}
+
+# ==================================================
+# Egress Proxy Configuration
+# ==================================================
+
+variable "enable_egress_proxy" {
+  description = "Enable egress proxy for static outbound IP"
+  type        = bool
+  default     = false
+}
+
+variable "egress_proxy_instance_type" {
+  description = "Linode instance type for egress proxy"
+  type        = string
+  default     = "g6-nanode-1" # 1GB RAM, sufficient for proxy
+}
+
+variable "egress_proxy_root_password" {
+  description = "Root password for egress proxy instance"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
