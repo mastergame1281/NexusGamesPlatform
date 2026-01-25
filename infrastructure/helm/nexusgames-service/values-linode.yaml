@@ -161,7 +161,7 @@ env:
   - name: GSC_API_URL
     value: "https://production.gsimw.com/"
   - name: GSC_CALLBACK_URL
-    value: "https://callback.prod.nexusgames.xyz"
+    value: "https://callback.prod.nexusgames.xyz/v1/api/seamless/"
   - name: GSC_ENVIRONMENT
     value: "production"
   - name: GSC_DEFAULT_CURRENCY
