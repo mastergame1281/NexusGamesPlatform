@@ -36,22 +36,22 @@ admin:
     servicePort: 8001
     containerPort: 8001
 
-# Resource limits for Linode Dedicated 8GB nodes
+# Resource limits for Linode Dedicated 4GB nodes (optimized)
 resources:
   limits:
-    cpu: 1000m
-    memory: 1Gi
+    cpu: 750m
+    memory: 768Mi
   requests:
-    cpu: 500m
-    memory: 512Mi
+    cpu: 250m
+    memory: 384Mi
 
-# High availability
-replicaCount: 3
+# Replicas (reduced for 4-node cluster)
+replicaCount: 2
 
 # Pod disruption budget
 podDisruptionBudget:
   enabled: true
-  minAvailable: 2
+  minAvailable: 1
 
 # Affinity for spreading across nodes
 affinity:

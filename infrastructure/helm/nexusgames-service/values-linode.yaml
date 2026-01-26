@@ -191,14 +191,34 @@ volumes:
     secret:
       secretName: database-ca-cert
 
-# Resource limits optimized for Linode Dedicated 8GB
+# Resource limits optimized for Linode Dedicated 4GB nodes
 resources:
   requests:
-    cpu: 100m
-    memory: 256Mi
+    cpu: 50m
+    memory: 128Mi
   limits:
-    cpu: 500m
-    memory: 512Mi
+    cpu: 300m
+    memory: 384Mi
 
-# Pod anti-affinity and topology spread are handled by the deployment template
-# using proper Helm templating - no overrides needed here
+# Pod anti-affinity to spread across nodes
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values:
+                  - nexusgames-service
+          topologyKey: kubernetes.io/hostname
+
+# Topology spread constraints for even distribution
+topologySpreadConstraints:
+  - maxSkew: 2
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/component: nexusgames-service
