@@ -23,7 +23,7 @@ spec:
       releaseName: kafka
       values: |
         # Kafka configuration for Linode LKE
-        replicaCount: 1
+        replicaCount: 2  # HA: 2 brokers for fault tolerance
 
         image:
           repository: apache/kafka
