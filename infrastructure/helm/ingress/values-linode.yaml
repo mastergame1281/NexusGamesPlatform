@@ -115,6 +115,10 @@ webhooks:
       - "45.120.98.33/32"
       - "20.244.10.217/32"
 
+      # Linode NodeBalancer internal IPs (temporary until PROXY protocol enabled)
+      # TODO: Remove after enabling PROXY protocol on nginx ingress
+      - "192.168.255.0/24"
+
   annotations:
     nginx.ingress.kubernetes.io/enable-access-log: "true"
     nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
