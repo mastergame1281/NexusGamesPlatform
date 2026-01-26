@@ -151,6 +151,56 @@ env:
   - name: KAFKA_ENABLED
     value: "true"
 
+  # Knock (notification gateway)
+  - name: KNOCK_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: knock-credentials
+        key: KNOCK_API_KEY
+  - name: KNOCK_SIGNING_KEY
+    valueFrom:
+      secretKeyRef:
+        name: knock-credentials
+        key: KNOCK_SIGNING_KEY
+
+  # Twilio (SMS/verification)
+  - name: TWILIO_ACCOUNT_SID
+    valueFrom:
+      secretKeyRef:
+        name: twilio-credentials
+        key: TWILIO_ACCOUNT_SID
+  - name: TWILIO_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: twilio-credentials
+        key: TWILIO_AUTH_TOKEN
+  - name: TWILIO_VERIFY_SERVICE_SID
+    valueFrom:
+      secretKeyRef:
+        name: twilio-credentials
+        key: TWILIO_VERIFY_SERVICE_SID
+
+  # PostHog (analytics)
+  - name: POSTHOG_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: posthog-credentials
+        key: POSTHOG_API_KEY
+
+  # RudderStack (data hub)
+  - name: RUDDERSTACK_WRITE_KEY
+    valueFrom:
+      secretKeyRef:
+        name: rudderstack-credentials
+        key: RUDDERSTACK_WRITE_KEY
+
+  # PII salt for data anonymization
+  - name: PII_SALT
+    valueFrom:
+      secretKeyRef:
+        name: gdpr-pii-salts
+        key: PII_SALT
+
   # GSC (Game Service Center) aggregator configuration
   - name: GSC_OPERATOR_CODE
     valueFrom:
