@@ -177,6 +177,26 @@ resource "linode_firewall" "main" {
     ipv4     = ["172.232.96.0/20", "172.232.112.0/20", "172.235.16.0/20"]
   }
 
+  # ============================================
+  # NodeBalancer (LoadBalancer Service)
+  # ============================================
+
+  inbound {
+    label    = "allow-nodebalancer-tcp"
+    action   = "ACCEPT"
+    protocol = "TCP"
+    ports    = "1-65535"
+    ipv4     = ["172.232.101.47/32"]
+  }
+
+  inbound {
+    label    = "allow-nodebalancer-udp"
+    action   = "ACCEPT"
+    protocol = "UDP"
+    ports    = "1-65535"
+    ipv4     = ["172.232.101.47/32"]
+  }
+
   # Default inbound policy
   inbound_policy = "DROP"
 
@@ -208,6 +228,14 @@ resource "linode_firewall" "main" {
     protocol = "ICMP"
     ipv4     = ["0.0.0.0/0"]
     ipv6     = ["::/0"]
+  }
+
+  # IPENCAP for Calico cross-node pod traffic
+  outbound {
+    label    = "allow-ipencap-out"
+    action   = "ACCEPT"
+    protocol = "IPENCAP"
+    ipv4     = ["0.0.0.0/0"]
   }
 
   # Default outbound policy
