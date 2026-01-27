@@ -572,7 +572,7 @@ dblessConfig:
       - name: affiliate-commissions
         service: partner-matrix
         paths:
-          - /partner/commissions/(.*)
+          - /partner/commissions(/.*)?
         methods:
           - GET
           - POST
@@ -581,7 +581,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /commissions/$(uri_captures[1])
+                uri: /commissions$(uri_captures[1])
 
       - name: affiliate-payouts
         service: partner-matrix
