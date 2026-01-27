@@ -1,12 +1,16 @@
 import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WhiteLabelClient } from '../../clients/white-label.client';
 import { CreateAffiliateLinkDto, UpdateAffiliateLinkDto, AffiliateLinkQueryDto } from './dto/affiliate-link.dto';
 
 @Injectable()
 export class AffiliateLinkService {
   private readonly logger = new Logger(AffiliateLinkService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private whiteLabelClient: WhiteLabelClient,
+  ) {}
 
   private generateTrackingUrl(domain: string, affiliateCode: string, keywords: string): string {
     return `https://${domain}/register?ref=${keywords}&aff=${affiliateCode}`;
@@ -119,9 +123,16 @@ export class AffiliateLinkService {
   }
 
   async getAvailableDomains(tenantId: string, affiliateId: string) {
-    return {
-      domains: ['www.example.com', 'www.casino.com', 'www.sports.com'],
-    };
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      return { domains: [] };
+    }
+
+    const playerDomains = await this.whiteLabelClient.getAllPlayerDomains(tenantId);
+    return { domains: playerDomains };
   }
 
   async getStats(tenantId: string, affiliateId: string, linkId: string, period: string) {
