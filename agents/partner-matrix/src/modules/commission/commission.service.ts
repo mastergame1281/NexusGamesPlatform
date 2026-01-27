@@ -4,6 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CommissionEngineService, PlayerActivity } from './commission-engine.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
+import { CommissionListQueryDto } from './dto/commission-list.dto';
 
 @Injectable()
 export class CommissionService {
@@ -139,6 +140,56 @@ export class CommissionService {
         carryoverAmount: commission.carryover || 0,
       },
     });
+  }
+
+  /**
+   * Get paginated commission list with filtering
+   */
+  async getCommissionList(tenantId: string, query: CommissionListQueryDto) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const where: any = { tenantId };
+
+    if (query.affiliateId) where.affiliateId = query.affiliateId;
+    if (query.status) where.status = query.status;
+    if (query.period) where.period = query.period;
+
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    const [data, total] = await Promise.all([
+      this.prisma.commission.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { calculationDate: 'desc' },
+      }),
+      this.prisma.commission.count({ where }),
+    ]);
+
+    return {
+      data: data.map(c => ({
+        id: c.id,
+        playerId: c.playerId,
+        commissionType: c.commissionType,
+        period: c.period,
+        grossRevenue: parseFloat(c.grossRevenue.toString()),
+        netRevenue: parseFloat(c.netRevenue.toString()),
+        commissionAmount: parseFloat(c.commissionAmount.toString()),
+        currency: c.currency,
+        status: c.status,
+        createdAt: c.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   /**
