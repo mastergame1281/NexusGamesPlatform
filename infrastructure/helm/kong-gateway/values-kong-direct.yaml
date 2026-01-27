@@ -532,6 +532,7 @@ dblessConfig:
           - GET
           - POST
           - PUT
+          - PATCH
           - DELETE
           - OPTIONS
         strip_path: false
@@ -630,6 +631,8 @@ dblessConfig:
         methods:
           - GET
           - POST
+          - PATCH
+          - DELETE
         strip_path: false
         plugins:
           - name: request-transformer
@@ -1396,7 +1399,7 @@ dblessConfig:
       - name: affiliate-v2-mfs-accounts
         service: partner-matrix
         paths:
-          - /partner/partners/([^/]+)/mfs-accounts$
+          - /partner/affiliates/([^/]+)/mfs-accounts$
         methods:
           - GET
           - POST
@@ -1411,7 +1414,7 @@ dblessConfig:
       - name: affiliate-v2-mfs-accounts-id
         service: partner-matrix
         paths:
-          - /partner/partners/([^/]+)/mfs-accounts/([^/]+)$
+          - /partner/affiliates/([^/]+)/mfs-accounts/([^/]+)$
         methods:
           - GET
           - PATCH
@@ -1427,7 +1430,7 @@ dblessConfig:
       - name: affiliate-v2-mfs-accounts-set-primary
         service: partner-matrix
         paths:
-          - /partner/partners/([^/]+)/mfs-accounts/([^/]+)/set-primary
+          - /partner/affiliates/([^/]+)/mfs-accounts/([^/]+)/set-primary
         methods:
           - POST
         strip_path: false
