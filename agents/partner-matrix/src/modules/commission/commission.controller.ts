@@ -48,15 +48,14 @@ export class CommissionController {
   }
 
   @Get('summary/:affiliateId/:period')
-  @ApiOperation({ summary: 'Get commission summary with optional currency filter' })
+  @ApiOperation({ summary: 'Get commission summary with full breakdown by status, type, and activity metrics' })
   async getSummary(
     @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Param('period') period: string,
-    @Query('currency') currency?: string,
   ) {
     const tenantId = this.getTenantId(req);
-    return this.commissionService.getCommissionSummary(tenantId, affiliateId, period, currency);
+    return this.commissionService.getSummary(tenantId, affiliateId, period);
   }
 
   @Patch(':id/approve')

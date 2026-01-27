@@ -5,6 +5,7 @@ import { CommissionEngineService, PlayerActivity } from './commission-engine.ser
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { CommissionListQueryDto } from './dto/commission-list.dto';
+import { CommissionSummaryResponse } from './dto/commission-summary.dto';
 
 @Injectable()
 export class CommissionService {
@@ -504,5 +505,117 @@ export class CommissionService {
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
       },
     });
+  }
+
+  /**
+   * Get full commission summary with breakdown by status, type, and activity metrics
+   * Period can be: daily, weekly, monthly, yearly
+   */
+  async getSummary(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<CommissionSummaryResponse> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    const dateRange = this.getPeriodDateRange(period);
+
+    const [byStatusData, byTypeData, totals, activityTotals] = await Promise.all([
+      this.prisma.commission.groupBy({
+        by: ['status'],
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.commission.groupBy({
+        by: ['commissionType'],
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true, netRevenue: true, carryoverAmount: true },
+        _count: true,
+      }),
+      this.prisma.playerActivity.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { totalBets: true, netRevenue: true },
+      }),
+    ]);
+
+    const byStatus = { PENDING: 0, APPROVED: 0, PROCESSING: 0, PAID: 0 };
+    byStatusData.forEach((item) => {
+      const status = item.status as keyof typeof byStatus;
+      if (status in byStatus) {
+        byStatus[status] = parseFloat(item._sum.commissionAmount?.toString() || '0');
+      }
+    });
+
+    const byType = {
+      PROFIT_LOSS: 0,
+      BONUS: 0,
+      VIP_CASH_BONUS: 0,
+      REVENUE_ADJUSTMENT: 0,
+      REFERRAL_COMMISSION: 0,
+      PAYMENT_FEE: 0,
+    };
+    byTypeData.forEach((item) => {
+      const commissionType = item.commissionType as keyof typeof byType;
+      if (commissionType in byType) {
+        byType[commissionType] = parseFloat(item._sum.commissionAmount?.toString() || '0');
+      }
+    });
+
+    const total = parseFloat(totals._sum.commissionAmount?.toString() || '0');
+
+    return {
+      total,
+      count: totals._count,
+      currency: affiliate.defaultCurrency || 'BDT',
+      byStatus,
+      byType,
+      negativeCarryForward: parseFloat(totals._sum.carryoverAmount?.toString() || '0'),
+      earnings: total,
+      turnover: parseFloat(activityTotals._sum.totalBets?.toString() || '0'),
+      totalProfitLoss: parseFloat(activityTotals._sum.netRevenue?.toString() || '0'),
+      revenue: parseFloat(totals._sum.netRevenue?.toString() || '0'),
+    };
+  }
+
+  /**
+   * Convert period string (daily, weekly, monthly, yearly) to date range
+   */
+  private getPeriodDateRange(period: string): { gte: Date; lte: Date } {
+    const now = new Date();
+    let start: Date;
+
+    switch (period) {
+      case 'daily':
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        break;
+      case 'weekly':
+        const dayOfWeek = now.getDay();
+        start = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
+        break;
+      case 'monthly':
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+        break;
+      case 'yearly':
+        start = new Date(now.getFullYear(), 0, 1);
+        break;
+      default:
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+    }
+
+    return { gte: start, lte: now };
   }
 }

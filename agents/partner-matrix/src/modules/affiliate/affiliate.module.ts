@@ -6,6 +6,7 @@ import { TenantAffiliateConfigController } from './tenant-affiliate-config.contr
 import { KycService } from './kyc.service';
 import { HierarchyService } from './hierarchy.service';
 import { BankAccountService } from './bank-account.service';
+import { MFSAccountService } from './mfs-account.service';
 import { TenantAffiliateConfigService } from './tenant-affiliate-config.service';
 import { ReportingModule } from '../reporting/reporting.module';
 import { CommissionModule } from '../commission/commission.module';
@@ -18,6 +19,7 @@ import { CommissionModule } from '../commission/commission.module';
     KycService,
     HierarchyService,
     BankAccountService,
+    MFSAccountService,
     TenantAffiliateConfigService,
   ],
   exports: [AffiliateService, HierarchyService, TenantAffiliateConfigService],
