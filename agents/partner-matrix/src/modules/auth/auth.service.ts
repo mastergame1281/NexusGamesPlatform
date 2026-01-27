@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Affiliate, AffiliateStatus, AffiliateType } from '@prisma/client';
 import { nanoid } from 'nanoid';
+import { UpdateContactDto } from './dto/update-contact.dto';
 
 export interface RegisterInput {
   // Step 1: Account Information
@@ -672,6 +673,69 @@ export class AuthService {
     return {
       success: true,
       message: 'Password has been reset successfully. You can now login with your new password.',
+    };
+  }
+
+  /**
+   * Update affiliate contact information
+   */
+  async updateContact(tenantId: string, affiliateId: string, dto: UpdateContactDto) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    const updateData: any = {};
+    if (dto.contactPhone !== undefined) updateData.contactPhone = dto.contactPhone;
+    if (dto.contactEmail !== undefined) updateData.contactEmail = dto.contactEmail;
+
+    // Store WhatsApp/Viber in metadata
+    const metadata = (affiliate.metadata || {}) as Record<string, any>;
+    if (dto.whatsApp !== undefined) metadata.whatsApp = dto.whatsApp;
+    if (dto.viber !== undefined) metadata.viber = dto.viber;
+    if (dto.whatsApp !== undefined || dto.viber !== undefined) {
+      updateData.metadata = metadata;
+    }
+
+    const updated = await this.prisma.affiliate.update({
+      where: { id: affiliateId },
+      data: updateData,
+    });
+
+    // Log the update
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        entityType: 'AFFILIATE',
+        entityId: affiliateId,
+        action: 'CONTACT_UPDATED',
+        previousState: {
+          contactPhone: affiliate.contactPhone,
+          contactEmail: affiliate.contactEmail,
+          whatsApp: (affiliate.metadata as Record<string, any>)?.whatsApp,
+          viber: (affiliate.metadata as Record<string, any>)?.viber,
+        },
+        newState: {
+          contactPhone: updated.contactPhone,
+          contactEmail: updated.contactEmail,
+          whatsApp: metadata.whatsApp,
+          viber: metadata.viber,
+        },
+      },
+    });
+
+    this.logger.log(`Contact info updated for affiliate ${affiliateId}`);
+
+    return {
+      id: updated.id,
+      contactPhone: updated.contactPhone,
+      contactEmail: updated.contactEmail,
+      whatsApp: metadata.whatsApp,
+      viber: metadata.viber,
+      updatedAt: updated.updatedAt,
     };
   }
 }

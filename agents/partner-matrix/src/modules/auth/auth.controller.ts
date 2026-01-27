@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   UseGuards,
   Req,
@@ -24,6 +25,7 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
 } from './dto/auth.dto';
+import { UpdateContactDto } from './dto/update-contact.dto';
 import { Public } from '../../common/decorators/public.decorator';
 
 interface AuthenticatedRequest extends Request {
@@ -181,6 +183,26 @@ export class AuthController {
       language: affiliate.language,
       createdAt: affiliate.createdAt,
     };
+  }
+
+  @Patch('me/contact')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update affiliate contact information' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
+  @ApiResponse({ status: 200, description: 'Contact info updated' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 404, description: 'Affiliate not found' })
+  async updateContact(
+    @Body() dto: UpdateContactDto,
+    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.authService.updateContact(tenantId, req.user.sub, dto);
   }
 
   @Post('password')
