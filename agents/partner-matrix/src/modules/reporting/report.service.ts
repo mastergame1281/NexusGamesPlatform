@@ -29,14 +29,14 @@ export class ReportService {
 
     const where: any = { tenantId, affiliateId };
 
-    // Filter by username (search in playerId or metadata.username)
-    if (query.username) {
+    // Filter by username - ONLY if non-empty
+    if (query.username?.trim()) {
       where.OR = [
-        { playerId: { contains: query.username, mode: 'insensitive' } },
+        { playerId: { contains: query.username.trim(), mode: 'insensitive' } },
       ];
     }
 
-    // Filter by registration date range
+    // Filter by registration date range (these are dates, keep as-is)
     if (query.registeredDateFrom || query.registeredDateTo) {
       where.registrationDate = {};
       if (query.registeredDateFrom) {
@@ -47,13 +47,13 @@ export class ReportService {
       }
     }
 
-    // Filter by currency (stored in metadata)
-    if (query.currencyType) {
-      where.metadata = { path: ['currency'], equals: query.currencyType };
+    // Filter by currency - ONLY if non-empty
+    if (query.currencyType?.trim()) {
+      where.metadata = { path: ['currency'], equals: query.currencyType.trim() };
     }
 
-    // Filter by last deposit date
-    if (query.lastDepositSince) {
+    // Filter by last deposit date - ONLY if non-empty
+    if (query.lastDepositSince?.trim()) {
       where.firstDepositDate = { gte: new Date(query.lastDepositSince) };
     }
 

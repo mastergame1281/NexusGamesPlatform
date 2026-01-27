@@ -4,6 +4,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CommissionService } from './commission.service';
 import { DealService } from './deal.service';
+import { CommissionListQueryDto } from './dto/commission-list.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string; };
@@ -37,39 +38,24 @@ export class CommissionController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get commissions' })
-  async getCommissions(
+  @ApiOperation({ summary: 'Get paginated commission list with filtering' })
+  async getCommissionList(
+    @Query() query: CommissionListQueryDto,
     @Req() req: AuthenticatedRequest,
-    @Query('affiliateId') affiliateId?: string,
-    @Query('playerId') playerId?: string,
-    @Query('status') status?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
   ) {
     const tenantId = this.getTenantId(req);
-    return this.commissionService.getCommissions(tenantId, {
-      affiliateId,
-      playerId,
-      status,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-      page: page ? parseInt(page, 10) : 1,
-      limit: limit ? parseInt(limit, 10) : 20,
-    });
+    return this.commissionService.getCommissionList(tenantId, query);
   }
 
   @Get('summary/:affiliateId/:period')
-  @ApiOperation({ summary: 'Get commission summary with optional currency filter' })
+  @ApiOperation({ summary: 'Get commission summary with full breakdown by status, type, and activity metrics' })
   async getSummary(
     @Req() req: AuthenticatedRequest,
     @Param('affiliateId') affiliateId: string,
     @Param('period') period: string,
-    @Query('currency') currency?: string,
   ) {
     const tenantId = this.getTenantId(req);
-    return this.commissionService.getCommissionSummary(tenantId, affiliateId, period, currency);
+    return this.commissionService.getSummary(tenantId, affiliateId, period);
   }
 
   @Patch(':id/approve')

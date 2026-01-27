@@ -287,14 +287,15 @@ export class AffiliateController {
   }
 
   @Get(':id/downline')
-  @ApiOperation({ summary: 'Get downline affiliates' })
-  getDownline(
+  @ApiOperation({ summary: 'Get downline tree of sub-affiliates' })
+  getDownlineTree(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Query('depth') depth?: string,
   ) {
     const tenantId = this.getTenantId(req);
-    return this.hierarchyService.getDownline(tenantId, id, depth ? parseInt(depth) : 3);
+    const depthNum = Math.min(depth ? parseInt(depth, 10) : 3, 5); // Max 5 levels
+    return this.hierarchyService.getDownlineTree(tenantId, id, depthNum);
   }
 
   @Get(':id/downline/list')
