@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { PostbackSenderService } from '../services/postback-sender.service';
+import { PostbackConfigService } from '../services/postback-config.service';
 import { UpdatePostbackConfigDto, TestPostbackDto } from '../dto/postback-config.dto';
 import { QueryPostbackLogsDto } from '../dto/query-postback.dto';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -29,6 +30,7 @@ export class PostbackController {
 
   constructor(
     private postbackSender: PostbackSenderService,
+    private postbackConfigService: PostbackConfigService,
     private prisma: PrismaService,
     private whiteLabelClient: WhiteLabelClient,
   ) {}
@@ -50,46 +52,30 @@ export class PostbackController {
       return this.getDefaultPostbackConfig(tenantId);
     }
 
-    const affiliate = await this.prisma.affiliate.findFirst({
-      where: { id: affiliateId, tenantId },
-      select: { metadata: true, tenantId: true, code: true },
-    });
+    // Get domain configuration from PostbackConfigService
+    // This correctly separates player and affiliate domains
+    try {
+      const linkConfig = await this.postbackConfigService.getConfig(tenantId, affiliateId);
 
-    if (!affiliate) {
-      this.logger.warn(`Affiliate not found: ${affiliateId} in tenant ${tenantId}`);
+      // Get affiliate metadata for webhook config
+      const affiliate = await this.prisma.affiliate.findFirst({
+        where: { id: affiliateId, tenantId },
+        select: { metadata: true },
+      });
+
+      // Return the format expected by frontend
+      return {
+        playerSignupDomain: linkConfig.playerSignupDomain,
+        playerSignupPath: linkConfig.playerSignupPath,
+        affiliateReferralDomain: linkConfig.affiliateReferralDomain,
+        affiliateReferralPath: linkConfig.affiliateReferralPath,
+        // Also include webhook config if exists
+        webhookConfig: (affiliate?.metadata as any)?.postbackConfig || { enabled: false },
+      };
+    } catch (error) {
+      this.logger.warn(`Failed to get postback config for affiliate ${affiliateId}: ${error.message}`);
       return this.getDefaultPostbackConfig(tenantId);
     }
-
-    // Get tenant config for domain/path settings
-    const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
-      where: { tenantId },
-    });
-
-    // Get actual domain from white-label-engine, with fallback chain
-    let playerDomain = tenantConfig?.trackingDomain;
-    let affiliateDomain = tenantConfig?.trackingDomain;
-
-    if (!playerDomain) {
-      playerDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
-    }
-    if (!affiliateDomain) {
-      affiliateDomain = await this.whiteLabelClient.getAffiliateDomain(tenantId);
-    }
-
-    // Final fallback to staging domain if still not resolved
-    const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://staging.mmmbet.xyz';
-    playerDomain = playerDomain || fallbackDomain;
-    affiliateDomain = affiliateDomain || playerDomain;
-
-    // Return the format expected by frontend
-    return {
-      playerSignupDomain: playerDomain,
-      playerSignupPath: `/register?ref={code}`,
-      affiliateReferralDomain: affiliateDomain,
-      affiliateReferralPath: `/ref/{code}`,
-      // Also include webhook config if exists
-      webhookConfig: (affiliate.metadata as any)?.postbackConfig || { enabled: false },
-    };
   }
 
   private async getDefaultPostbackConfig(tenantId: string) {
@@ -97,21 +83,56 @@ export class PostbackController {
       where: { tenantId },
     });
 
-    // Get actual domain from white-label-engine
-    let trackingDomain = tenantConfig?.trackingDomain;
-    if (!trackingDomain) {
-      trackingDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
+    // Get actual domains from white-label-engine
+    let playerDomain = tenantConfig?.trackingDomain;
+    if (!playerDomain) {
+      playerDomain = await this.whiteLabelClient.getPlayerDomain(tenantId);
     }
     const fallbackDomain = process.env.DEFAULT_PLAYER_DOMAIN || 'https://staging.mmmbet.xyz';
-    trackingDomain = trackingDomain || fallbackDomain;
+    playerDomain = playerDomain || fallbackDomain;
+
+    // Get affiliate domain separately - don't use player domain
+    let affiliateDomain = await this.whiteLabelClient.getAffiliateDomain(tenantId);
+
+    // If no affiliate domain, derive it from player domain
+    if (!affiliateDomain || affiliateDomain === playerDomain) {
+      affiliateDomain = this.deriveAffiliateDomain(playerDomain);
+    }
 
     return {
-      playerSignupDomain: trackingDomain,
+      playerSignupDomain: playerDomain,
       playerSignupPath: `/register?ref={code}`,
-      affiliateReferralDomain: trackingDomain,
-      affiliateReferralPath: `/ref/{code}`,
+      affiliateReferralDomain: affiliateDomain,
+      affiliateReferralPath: `/register?ref={code}`,
       webhookConfig: { enabled: false },
     };
+  }
+
+  /**
+   * Derive affiliate domain from player domain by replacing 'www.' with 'affiliate.'
+   */
+  private deriveAffiliateDomain(playerDomain: string): string {
+    // Handle URLs with protocol
+    if (playerDomain.includes('://')) {
+      try {
+        const url = new URL(playerDomain);
+        if (url.hostname.startsWith('www.')) {
+          url.hostname = url.hostname.replace('www.', 'affiliate.');
+        } else {
+          url.hostname = `affiliate.${url.hostname}`;
+        }
+        return url.toString().replace(/\/$/, ''); // Remove trailing slash
+      } catch {
+        // If URL parsing fails, fall through to string manipulation
+      }
+    }
+
+    // Handle bare domains
+    if (playerDomain.startsWith('www.')) {
+      return playerDomain.replace('www.', 'affiliate.');
+    }
+
+    return `affiliate.${playerDomain}`;
   }
 
   @Put('config')
