@@ -86,7 +86,7 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async send(record: ProducerRecord): Promise<void> {
-    if (!this.isConnected) {
+    if (!this.isConnected || !this.producer) {
       this.logger.warn('Kafka producer not connected, skipping message');
       return;
     }
