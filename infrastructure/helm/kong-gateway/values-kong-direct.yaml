@@ -1391,6 +1391,53 @@ dblessConfig:
               replace:
                 uri: /affiliates/$(uri_captures[1])/downline/list
 
+      # MFS (Mobile Financial Services) Account routes
+      # Supports bKash, Nagad, Rocket, Upay for Bangladesh affiliates
+      - name: affiliate-v2-mfs-accounts
+        service: partner-matrix
+        paths:
+          - /partner/partners/([^/]+)/mfs-accounts$
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts
+
+      - name: affiliate-v2-mfs-accounts-id
+        service: partner-matrix
+        paths:
+          - /partner/partners/([^/]+)/mfs-accounts/([^/]+)$
+        methods:
+          - GET
+          - PATCH
+          - DELETE
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts/$(uri_captures[2])
+
+      - name: affiliate-v2-mfs-accounts-set-primary
+        service: partner-matrix
+        paths:
+          - /partner/partners/([^/]+)/mfs-accounts/([^/]+)/set-primary
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts/$(uri_captures[2])/set-primary
+
       # Reports routes
       - name: affiliate-v2-reports-members
         service: partner-matrix

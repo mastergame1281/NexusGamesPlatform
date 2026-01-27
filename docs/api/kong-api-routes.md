@@ -496,6 +496,7 @@ This document maps all API routes: **Frontend → Kong → Backend**. Use this a
 | `/auth/api-key/regenerate` | POST | `/partner/auth/(.*)` | `/auth/api-key/regenerate` | Yes |
 | `/auth/forgot-password` | POST | `/partner/auth/(.*)` | `/auth/forgot-password` | Yes |
 | `/auth/reset-password` | POST | `/partner/auth/(.*)` | `/auth/reset-password` | Yes |
+| `/auth/me/contact` | PATCH | `/partner/auth/(.*)` | `/auth/me/contact` | Yes |
 
 ```yaml
 - name: affiliate-auth
@@ -558,6 +559,7 @@ This document maps all API routes: **Frontend → Kong → Backend**. Use this a
 |---------------|---------|-----------|--------------|-----------|
 | `/commissions` | GET | `/partner/commissions/(.*)` | `/commissions` | Yes |
 | `/commissions/:id` | GET | `/partner/commissions/(.*)` | `/commissions/:id` | Yes |
+| `/commissions/summary/:affiliateId/:period` | GET | `/partner/commissions/(.*)` | `/commissions/summary/:affiliateId/:period` | Yes |
 | `/commissions/approve-batch` | POST | `/partner/commissions/(.*)` | `/commissions/approve-batch` | Yes |
 
 ```yaml
@@ -622,6 +624,9 @@ This document maps all API routes: **Frontend → Kong → Backend**. Use this a
 |---------------|---------|-----------|--------------|-----------|
 | `/affiliates/:affiliateId` | PATCH | `/partner/affiliates/(.*)` | `/affiliates/:affiliateId` | Yes |
 | `/affiliates/:affiliateId/postback/config` | GET | `/partner/affiliates/(.*)` | `/affiliates/:affiliateId/postback/config` | Yes |
+| `/affiliates/:id/downline` | GET | `/partner/affiliates/(.*)` | `/affiliates/:id/downline` | Yes |
+| `/affiliates/:id/upline` | GET | `/partner/affiliates/(.*)` | `/affiliates/:id/upline` | Yes |
+| `/affiliates/:id/network-stats` | GET | `/partner/affiliates/(.*)` | `/affiliates/:id/network-stats` | Yes |
 
 ```yaml
 - name: affiliate-self-service
@@ -634,6 +639,34 @@ This document maps all API routes: **Frontend → Kong → Backend**. Use this a
       config:
         replace:
           uri: "/affiliates/$(uri_captures[1])"
+```
+
+### Partners & MFS Accounts (partner-matrix)
+
+| Frontend Call | Methods | Kong Path | Backend Path | Transform |
+|---------------|---------|-----------|--------------|-----------|
+| `/partners` | GET | `/partner/partners/(.*)` | `/partners` | Yes |
+| `/partners/:affiliateId` | GET | `/partner/partners/(.*)` | `/partners/:affiliateId` | Yes |
+| `/partners/:affiliateId/mfs-accounts` | GET | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts` | Yes |
+| `/partners/:affiliateId/mfs-accounts` | POST | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts` | Yes |
+| `/partners/:affiliateId/mfs-accounts/:accountId` | GET | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts/:accountId` | Yes |
+| `/partners/:affiliateId/mfs-accounts/:accountId` | PATCH | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts/:accountId` | Yes |
+| `/partners/:affiliateId/mfs-accounts/:accountId` | DELETE | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts/:accountId` | Yes |
+| `/partners/:affiliateId/mfs-accounts/:accountId/set-primary` | POST | `/partner/partners/(.*)` | `/partners/:affiliateId/mfs-accounts/:accountId/set-primary` | Yes |
+
+> **Note:** MFS (Mobile Financial Services) accounts support bKash, Nagad, Rocket, and Upay for Bangladesh affiliates.
+
+```yaml
+- name: affiliate-partners
+  service: partner-matrix
+  paths: ["/partner/partners/(.*)"]
+  methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+  strip_path: false
+  plugins:
+    - name: request-transformer
+      config:
+        replace:
+          uri: "/partners/$(uri_captures[1])"
 ```
 
 ### Campaigns (partner-matrix)
