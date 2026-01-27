@@ -50,44 +50,128 @@ export class HierarchyService {
   }
 
   /**
-   * Get upline affiliates within tenant
+   * Get upline affiliates within tenant (parent chain)
+   * Returns array of parent affiliates up the chain with level information
+   * Level 1 = direct parent, Level 2 = grandparent, etc.
+   * Max 10 levels to prevent infinite loops
    */
   async getUpline(tenantId: string, affiliateId: string): Promise<any[]> {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    await this.validateAffiliateInTenant(tenantId, affiliateId);
-
-    const upline = [];
-    let current = await this.prisma.affiliate.findFirst({
+    // Verify affiliate exists
+    const affiliate = await this.prisma.affiliate.findFirst({
       where: { id: affiliateId, tenantId },
-      include: { parent: true },
     });
-
-    while (current?.parent) {
-      // Verify parent is in same tenant
-      if (current.parent.tenantId !== tenantId) {
-        break;
-      }
-      upline.push({
-        id: current.parent.id,
-        code: current.parent.code,
-        companyName: current.parent.companyName,
-        type: current.parent.type,
-        tierLevel: current.parent.tierLevel,
-      });
-      current = await this.prisma.affiliate.findFirst({
-        where: { id: current.parent.id, tenantId },
-        include: { parent: true },
-      });
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
     }
 
-    return upline;
+    const chain: any[] = [];
+    let currentId: string | null = affiliate.parentId;
+    let level = 1;
+
+    // Max 10 levels to prevent infinite loops
+    while (currentId && level <= 10) {
+      const parent = await this.prisma.affiliate.findFirst({
+        where: { id: currentId, tenantId },
+        select: {
+          id: true,
+          username: true,
+          code: true,
+          type: true,
+          tierLevel: true,
+          parentId: true,
+          companyName: true,
+        },
+      });
+
+      if (!parent) break;
+
+      chain.push({
+        id: parent.id,
+        username: parent.username,
+        code: parent.code,
+        type: parent.type,
+        tierLevel: parent.tierLevel,
+        companyName: parent.companyName,
+        level,
+      });
+
+      currentId = parent.parentId;
+      level++;
+    }
+
+    return chain;
   }
 
   /**
    * Get downline tree within tenant
+   * Returns recursive tree structure with root affiliate and children
+   */
+  async getDownlineTree(tenantId: string, affiliateId: string, depth: number = 3) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Verify affiliate exists and get root info
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      select: {
+        id: true,
+        username: true,
+        code: true,
+        type: true,
+        tierLevel: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    const buildTree = async (parentId: string, currentDepth: number): Promise<any[]> => {
+      if (currentDepth > depth) return [];
+
+      const children = await this.prisma.affiliate.findMany({
+        where: { tenantId, parentId },
+        select: {
+          id: true,
+          username: true,
+          code: true,
+          type: true,
+          tierLevel: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+
+      return Promise.all(
+        children.map(async (child) => ({
+          ...child,
+          level: currentDepth,
+          children: await buildTree(child.id, currentDepth + 1),
+        })),
+      );
+    };
+
+    return {
+      id: affiliate.id,
+      username: affiliate.username,
+      code: affiliate.code,
+      type: affiliate.type,
+      tierLevel: affiliate.tierLevel,
+      status: affiliate.status,
+      createdAt: affiliate.createdAt,
+      children: await buildTree(affiliateId, 1),
+    };
+  }
+
+  /**
+   * Get downline tree within tenant (legacy method for backward compatibility)
    */
   async getDownline(tenantId: string, affiliateId: string, depth: number = 3): Promise<any[]> {
     if (!tenantId) {
