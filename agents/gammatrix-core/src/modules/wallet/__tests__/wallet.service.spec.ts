@@ -271,17 +271,21 @@ describe('WalletService', () => {
   });
 
   describe('reserve', () => {
-    it('should reserve funds from available balance', async () => {
-      walletRepo.findOne.mockResolvedValue({ ...mockWallet });
-      walletRepo.save.mockResolvedValue({
-        ...mockWallet,
-        availableBalance: 900,
-        reservedBalance: 100,
-      });
+    it('should reserve funds from available balance with pessimistic lock', async () => {
+      const walletToReserve = { ...mockWallet, availableBalance: 1000, reservedBalance: 0 };
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(walletToReserve),
+        save: jest.fn().mockImplementation((wallet) => Promise.resolve(wallet)),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
 
       await service.reserve('wallet-123', 100);
 
-      expect(walletRepo.save).toHaveBeenCalledWith(
+      expect(mockManager.findOne).toHaveBeenCalledWith(Wallet, {
+        where: { id: 'wallet-123' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(mockManager.save).toHaveBeenCalledWith(
         expect.objectContaining({
           availableBalance: 900,
           reservedBalance: 100,
@@ -290,25 +294,44 @@ describe('WalletService', () => {
     });
 
     it('should throw BadRequestException for insufficient balance', async () => {
-      walletRepo.findOne.mockResolvedValue({ ...mockWallet, availableBalance: 50 });
+      const walletWithLowBalance = { ...mockWallet, availableBalance: 50 };
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(walletWithLowBalance),
+        save: jest.fn(),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
 
       await expect(service.reserve('wallet-123', 100)).rejects.toThrow(BadRequestException);
+      expect(mockManager.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException if wallet not found', async () => {
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(null),
+        save: jest.fn(),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
+
+      await expect(service.reserve('wallet-123', 100)).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('release', () => {
-    it('should release reserved funds back to available', async () => {
+    it('should release reserved funds back to available with pessimistic lock', async () => {
       const reservedWallet = { ...mockWallet, reservedBalance: 100, availableBalance: 900 };
-      walletRepo.findOne.mockResolvedValue(reservedWallet);
-      walletRepo.save.mockResolvedValue({
-        ...mockWallet,
-        availableBalance: 1000,
-        reservedBalance: 0,
-      });
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(reservedWallet),
+        save: jest.fn().mockImplementation((wallet) => Promise.resolve(wallet)),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
 
       await service.release('wallet-123', 100);
 
-      expect(walletRepo.save).toHaveBeenCalledWith(
+      expect(mockManager.findOne).toHaveBeenCalledWith(Wallet, {
+        where: { id: 'wallet-123' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(mockManager.save).toHaveBeenCalledWith(
         expect.objectContaining({
           availableBalance: 1000,
           reservedBalance: 0,
@@ -317,9 +340,25 @@ describe('WalletService', () => {
     });
 
     it('should throw BadRequestException for insufficient reserved balance', async () => {
-      walletRepo.findOne.mockResolvedValue({ ...mockWallet, reservedBalance: 50 });
+      const walletWithLowReserved = { ...mockWallet, reservedBalance: 50 };
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(walletWithLowReserved),
+        save: jest.fn(),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
 
       await expect(service.release('wallet-123', 100)).rejects.toThrow(BadRequestException);
+      expect(mockManager.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException if wallet not found', async () => {
+      const mockManager = {
+        findOne: jest.fn().mockResolvedValue(null),
+        save: jest.fn(),
+      };
+      (dataSource.transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockManager));
+
+      await expect(service.release('wallet-123', 100)).rejects.toThrow(NotFoundException);
     });
   });
 });
