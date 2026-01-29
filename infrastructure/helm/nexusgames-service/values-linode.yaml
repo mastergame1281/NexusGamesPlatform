@@ -227,7 +227,7 @@ env:
   - name: HTTPS_PROXY
     value: "http://192.168.144.205:8888"
   - name: NO_PROXY
-    value: "localhost,127.0.0.1,.svc.cluster.local,.cluster.local,10.0.0.0/8,192.168.0.0/16"
+    value: "localhost,127.0.0.1,.svc.cluster.local,.cluster.local,10.0.0.0/8,192.168.0.0/16,api.pay2local.com,pay2local.com"
 
   # Node.js CA certificate for Linode managed PostgreSQL
   - name: NODE_EXTRA_CA_CERTS
