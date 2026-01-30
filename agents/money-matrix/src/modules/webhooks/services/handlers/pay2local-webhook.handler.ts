@@ -169,10 +169,10 @@ export class Pay2LocalWebhookHandler {
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
 
-      // Debit the reserved funds from wallet (critical for balance accuracy)
+      // Commit the reserved funds from wallet (deducts from balance and reservedBalance)
       if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
         await this.helper.debitWalletAfterWithdrawal(transaction);
-        this.logger.log(`Debited wallet for successful withdrawal: ${transactionId}`);
+        this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
       }
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {

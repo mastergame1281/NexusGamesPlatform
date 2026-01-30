@@ -236,6 +236,71 @@ export class WalletService {
     });
   }
 
+  /**
+   * Commit reserved funds - deducts from both balance and reservedBalance.
+   * Used when a pending withdrawal is successfully completed.
+   * availableBalance remains unchanged since funds were already reserved.
+   */
+  async commitReserved(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!wallet) {
+        throw new NotFoundException('Wallet not found');
+      }
+
+      const reservedBalance = Number(wallet.reservedBalance);
+      if (reservedBalance < amount) {
+        throw new BadRequestException(
+          `Insufficient reserved balance. Reserved: ${reservedBalance}, Requested: ${amount}`,
+        );
+      }
+
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore - amount;
+      wallet.reservedBalance = reservedBalance - amount;
+      // availableBalance stays the same - funds were already reserved
+      wallet.lastTransactionAt = new Date();
+
+      await manager.save(wallet);
+
+      // Create transaction record
+      const txn = manager.create(Transaction, {
+        walletId,
+        type,
+        amount: -amount,
+        currency: wallet.currency,
+        balanceBefore,
+        balanceAfter: Number(wallet.balance),
+        status: TransactionStatus.COMPLETED,
+        metadata: { ...metadata, fromReserved: true },
+      });
+      await manager.save(txn);
+
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_DEBITED, {
+        walletId,
+        playerId: wallet.playerId,
+        amount,
+        currency: wallet.currency,
+        type,
+        balanceBefore,
+        balanceAfter: wallet.balance,
+        fromReserved: true,
+        metadata,
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+      this.logger.log(
+        `Committed reserved ${amount} from wallet ${walletId}. Balance: ${wallet.balance}, Reserved: ${wallet.reservedBalance}, Available: ${wallet.availableBalance}`,
+      );
+
+      return wallet;
+    });
+  }
+
   async lock(walletId: string, reason: string, lockedBy?: string): Promise<Wallet> {
     const wallet = await this.findOne(walletId);
 

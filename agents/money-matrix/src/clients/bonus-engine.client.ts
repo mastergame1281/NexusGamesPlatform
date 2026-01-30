@@ -84,9 +84,11 @@ export class BonusEngineClient {
         `Failed to get wagering progress for player ${playerId}: ${error.message}`,
         error.stack,
       );
-      // Return empty array on error - fail open to avoid blocking withdrawals
-      // when bonus-engine is unavailable
-      return [];
+      // FAIL-CLOSED: Throw error to block withdrawal when bonus-engine is unavailable
+      // This ensures players with active bonuses cannot bypass wagering requirements
+      throw new Error(
+        `Unable to verify wagering requirements: ${error.message}`,
+      );
     }
   }
 

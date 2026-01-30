@@ -86,8 +86,8 @@ export class WebhookHelperService {
   }
 
   /**
-   * Debit reserved funds after successful withdrawal
-   * This removes the reserved funds from the wallet permanently
+   * Commit reserved funds after successful withdrawal
+   * This deducts from both balance and reservedBalance, keeping availableBalance unchanged
    */
   async debitWalletAfterWithdrawal(transaction: any): Promise<void> {
     const walletId = transaction.metadata?.walletId;
@@ -97,17 +97,16 @@ export class WebhookHelperService {
       throw new Error(`No walletId for withdrawal ${transaction.id}`);
     }
 
-    await this.gammatrixClient.debitWallet(walletId, parseFloat(transaction.amount), {
+    await this.gammatrixClient.commitReservedFunds(walletId, parseFloat(transaction.amount), {
       transactionId: transaction.id,
       source: 'WITHDRAWAL',
       providerCode: transaction.provider?.code || 'pay2local',
       externalTransactionId: transaction.externalTransactionId,
       description: `Withdrawal via ${transaction.paymentMethod}`,
-      fromReserved: true,
     });
 
     this.logger.log(
-      `Debited wallet for withdrawal ${transaction.id}, amount: ${transaction.amount}`,
+      `Committed reserved funds for withdrawal ${transaction.id}, amount: ${transaction.amount}`,
     );
   }
 
