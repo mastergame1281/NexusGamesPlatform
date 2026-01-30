@@ -15,7 +15,7 @@ spec:
           # ============================================
           - name: playerportal-goldplay
             image: playerportal-goldplay
-            tag: "9a0c979a58cb9d51cec13949401edd8ac5d2cd3d"
+            tag: "345b1595d6c1f9d0de84e9ba4823438cc18454b9"
             replicas: "2"
             port: "3000"
             domain: goldplay.net
