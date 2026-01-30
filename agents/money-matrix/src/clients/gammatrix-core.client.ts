@@ -373,6 +373,66 @@ export class GammatrixCoreClient implements OnModuleInit {
   }
 
   /**
+   * Commit reserved funds (for successful withdrawals)
+   * Deducts from both balance and reservedBalance, keeping availableBalance unchanged
+   */
+  async commitReservedFunds(
+    walletId: string,
+    amount: number,
+    metadata: DebitMetadata,
+  ): Promise<WalletResponse> {
+    try {
+      this.logger.log(
+        `Committing reserved ${amount} from wallet ${walletId} - source: ${metadata.source}`,
+      );
+
+      const response = await firstValueFrom(
+        this.httpService
+          .post<WalletResponse>(`${this.baseUrl}/api/v1/wallets/${walletId}/commit-reserved`, {
+            amount,
+            type: metadata.source,
+            metadata: {
+              transactionId: metadata.transactionId,
+              providerCode: metadata.providerCode,
+              externalTransactionId: metadata.externalTransactionId,
+              description: metadata.description,
+              committedAt: new Date().toISOString(),
+              committedBy: 'money-matrix',
+            },
+          }, this.getServiceHeaders())
+          .pipe(
+            retry({
+              count: this.maxRetries,
+              delay: (error, retryCount) => {
+                this.logger.warn(
+                  `Retry ${retryCount}/${this.maxRetries} for commitReservedFunds: ${error.message}`,
+                );
+                return timer(this.retryDelayMs * retryCount);
+              },
+            }),
+            catchError((error: AxiosError) => {
+              this.logger.error(
+                `Failed to commit reserved funds for wallet ${walletId}: ${error.message}`,
+              );
+              throw error;
+            }),
+          ),
+      );
+
+      this.logger.log(
+        `Successfully committed reserved ${amount} from wallet ${walletId}. New balance: ${response.data.balance}`,
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(
+        `commitReservedFunds failed for ${walletId} amount ${amount}`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Get player details
    */
   async getPlayer(playerId: string): Promise<PlayerResponse> {

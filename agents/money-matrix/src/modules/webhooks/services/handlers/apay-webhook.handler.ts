@@ -162,9 +162,10 @@ export class APayWebhookHandler {
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
 
+      // Commit the reserved funds from wallet (deducts from balance and reservedBalance)
       if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
         await this.helper.debitWalletAfterWithdrawal(transaction);
-        this.logger.log(`Debited wallet for successful withdrawal: ${transactionId}`);
+        this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
       }
 
       this.helper.emitSuccessEvent(transaction, 'apay', transaction.externalTransactionId, {

@@ -141,6 +141,31 @@ export class WalletController {
     return { success: true, wallet, message: `Released ${amount}` };
   }
 
+  @Post(':id/commit-reserved')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Commit reserved funds (for completed withdrawals)' })
+  @ApiResponse({ status: 200, description: 'Reserved funds committed', type: WalletOperationResponseDto })
+  @ApiResponse({ status: 400, description: 'Insufficient reserved balance' })
+  @ApiResponse({ status: 404, description: 'Wallet not found' })
+  async commitReserved(@Param('id') id: string, @Body() dto: DebitWalletDto) {
+    const wallet = await this.walletService.commitReserved(
+      id,
+      dto.amount,
+      dto.type,
+      {
+        transactionId: dto.transactionId,
+        description: dto.description,
+        ...dto.metadata,
+      },
+    );
+    return {
+      success: true,
+      wallet,
+      transactionId: dto.transactionId,
+      message: `Committed reserved ${dto.amount} ${wallet.currency}`,
+    };
+  }
+
   @Post(':id/lock')
   @HttpCode(HttpStatus.OK)
   @Roles('admin', 'operator', 'service')
