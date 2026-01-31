@@ -1711,7 +1711,7 @@ describe('BonusService - Comprehensive Test Suite', () => {
         wageringRequired: 1000,
         wageringCompleted: 500,
         status: PlayerBonusStatus.WAGERING,
-      };
+      } as unknown as PlayerBonus;
 
       playerBonusRepo.find.mockResolvedValue([playerBonus]);
       depositWageringRepo.find.mockResolvedValue([]);
@@ -1732,7 +1732,7 @@ describe('BonusService - Comprehensive Test Suite', () => {
         wageringRequired: 1000,
         wageringCompleted: 1000,
         status: PlayerBonusStatus.COMPLETED,
-      };
+      } as unknown as PlayerBonus;
 
       playerBonusRepo.find.mockResolvedValue([playerBonus]);
       depositWageringRepo.find.mockResolvedValue([]);
@@ -1752,7 +1752,7 @@ describe('BonusService - Comprehensive Test Suite', () => {
         wageringRequired: 1000,
         wageringCompleted: 300,
         status: DepositWageringStatus.PENDING,
-      };
+      } as unknown as DepositWagering;
 
       playerBonusRepo.find.mockResolvedValue([]);
       depositWageringRepo.find.mockResolvedValue([pendingDeposit]);
