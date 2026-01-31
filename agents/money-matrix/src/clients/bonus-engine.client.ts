@@ -42,8 +42,9 @@ export class BonusEngineClient {
         this.configService.get<string>('BONUS_ENGINE_URL') ||
         'http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000',
       apiKey:
+        this.configService.get<string>('INTERNAL_API_KEY') ||
         this.configService.get<string>('AUTH_SERVICE_API_KEY') ||
-        'internal-api-key',
+        '',
       timeout: this.configService.get<number>('BONUS_ENGINE_TIMEOUT') || 5000,
     };
 
