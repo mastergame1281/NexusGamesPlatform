@@ -22,6 +22,10 @@ export class GscPlayerMapping {
   @Index()
   memberAccount: string;
 
+  @Column({ name: 'tenant_id', type: 'uuid', nullable: true })
+  @Index()
+  tenantId: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

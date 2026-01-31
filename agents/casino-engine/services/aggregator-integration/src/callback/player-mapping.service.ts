@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
@@ -8,13 +9,17 @@ import { SessionStoreService } from '../session/session-store.service';
 @Injectable()
 export class PlayerMappingService {
   private readonly logger = new Logger(PlayerMappingService.name);
+  private readonly defaultTenantId: string;
 
   constructor(
     @InjectRepository(GscPlayerMapping)
     private mappingRepository: Repository<GscPlayerMapping>,
     @Inject(forwardRef(() => SessionStoreService))
-    private sessionStoreService: SessionStoreService
-  ) {}
+    private sessionStoreService: SessionStoreService,
+    private configService: ConfigService,
+  ) {
+    this.defaultTenantId = this.configService.get('DEFAULT_TENANT_ID', 'default');
+  }
 
   /**
    * Get or create member account for a player
@@ -26,6 +31,10 @@ export class PlayerMappingService {
     });
 
     if (existing) {
+      // Update tenantId if not set and we have one now
+      if (!existing.tenantId && tenantId) {
+        await this.mappingRepository.update(existing.id, { tenantId });
+      }
       return existing.memberAccount;
     }
 
@@ -34,10 +43,11 @@ export class PlayerMappingService {
 
     await this.mappingRepository.save({
       playerId,
-      memberAccount
+      memberAccount,
+      tenantId: tenantId || null,
     });
 
-    this.logger.log(`Created member account mapping: ${playerId} -> ${memberAccount}`);
+    this.logger.log(`Created member account mapping: ${playerId} -> ${memberAccount} (tenant: ${tenantId || 'none'})`);
 
     return memberAccount;
   }
@@ -98,6 +108,23 @@ export class PlayerMappingService {
     });
 
     return mapping?.memberAccount || null;
+  }
+
+  /**
+   * Get tenant ID for a member account
+   * Tries to get from DB mapping first, then falls back to default
+   */
+  async getTenantId(memberAccount: string): Promise<string | null> {
+    const mapping = await this.mappingRepository.findOne({
+      where: { memberAccount }
+    });
+
+    if (mapping?.tenantId) {
+      return mapping.tenantId;
+    }
+
+    // Return default tenant ID from config if available
+    return this.defaultTenantId || null;
   }
 
   /**
