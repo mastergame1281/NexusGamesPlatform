@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlayerMappingService } from './player-mapping.service';
@@ -56,7 +56,7 @@ export class SeamlessWalletService {
     private readonly bettingClient: BettingClient,
     private readonly gscWalletClient: GscWalletClient,
     private readonly transactionValidator: GscTransactionValidator,
-    private readonly bonusEngineClient: BonusEngineClient,
+    @Optional() private readonly bonusEngineClient?: BonusEngineClient,
   ) {}
 
   /**
@@ -111,7 +111,7 @@ export class SeamlessWalletService {
 
         // Get bonus balance and add to total
         const tenantId = await this.playerMappingService.getTenantId(item.member_account);
-        if (tenantId) {
+        if (this.bonusEngineClient && tenantId) {
           const bonusData = await this.bonusEngineClient.getActiveBonusBalance(playerId, tenantId);
           if (bonusData?.bonusBalance) {
             this.logger.debug(`Adding bonus balance for ${playerId}: ${bonusData.bonusBalance} ${internalCurrency}`);
@@ -231,8 +231,8 @@ export class SeamlessWalletService {
           let betResponse;
           let bonusConsumeResult;
 
-          // For BET actions, consume bonus first
-          if (tx.action.toUpperCase() === 'BET' && tenantId) {
+          // For BET actions, consume bonus first (if bonus engine is available)
+          if (tx.action.toUpperCase() === 'BET' && this.bonusEngineClient && tenantId) {
             bonusConsumeResult = await this.bonusEngineClient.consumeBonus({
               playerId,
               tenantId,
@@ -293,6 +293,23 @@ export class SeamlessWalletService {
               // Bet fully covered by bonus - just get current real balance
               lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
               this.logger.log(`Bet ${tx.id} fully covered by bonus, realBalance: ${lastBalance}`);
+
+              // IMPORTANT: Still emit BET_PLACED event for wagering tracking
+              // When bet is fully covered by bonus, unified betting API is not called,
+              // so we must publish the Kafka event directly for wagering contribution
+              await this.kafkaService.publishBetPlaced({
+                playerId,
+                memberAccount: item.member_account,
+                wagerCode: tx.wager_code,
+                roundId: tx.round_id || tx.wager_code,
+                betAmount: Math.abs(internalAmount), // Full bet amount counts for wagering
+                currency: internalCurrency,
+                gameCode: tx.game_code || 'UNKNOWN',
+                gameType: item.game_type || 'SLOT',
+                productCode: item.product_code,
+                provider: 'GSC',
+              });
+              this.logger.debug(`Published BET_PLACED event for bonus-only bet ${tx.id}`);
             }
 
             // Add bonus balance back to total for response
