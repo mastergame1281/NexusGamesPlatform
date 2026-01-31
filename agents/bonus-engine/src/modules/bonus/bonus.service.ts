@@ -7,6 +7,7 @@ import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
 import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
@@ -616,4 +617,105 @@ export class BonusService {
     };
   }
 
- 
+  /**
+   * Create deposit wagering record for AML 1x wagering requirement
+   */
+  async createDepositWagering(dto: CreateDepositWageringDto): Promise<DepositWageringResponseDto> {
+    // Check if deposit already tracked (idempotency)
+    const existing = await this.depositWageringRepo.findOne({
+      where: { depositId: dto.depositId },
+    });
+
+    if (existing) {
+      return {
+        depositWageringId: existing.id,
+        wageringRequired: Number(existing.wageringRequired),
+      };
+    }
+
+    const wageringRequired = dto.amount; // 1x multiplier
+
+    const depositWagering = this.depositWageringRepo.create({
+      tenantId: dto.tenantId,
+      playerId: dto.playerId,
+      depositId: dto.depositId,
+      depositAmount: dto.amount,
+      wageringRequired,
+      wageringCompleted: 0,
+      currency: dto.currency,
+      status: DepositWageringStatus.PENDING,
+    });
+
+    await this.depositWageringRepo.save(depositWagering);
+
+    return {
+      depositWageringId: depositWagering.id,
+      wageringRequired,
+    };
+  }
+
+  /**
+   * Check if player is eligible for withdrawal
+   * Checks both active bonus wagering and deposit wagering (1x AML)
+   */
+  async checkWithdrawalEligibility(tenantId: string, playerId: string): Promise<WithdrawalEligibilityResponseDto> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Check for active bonuses with incomplete wagering
+    const activeBonuses = await this.playerBonusRepo.find({
+      where: {
+        tenantId,
+        playerId,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+      },
+    });
+
+    for (const bonus of activeBonuses) {
+      const wageringRequired = Number(bonus.wageringRequired);
+      const wageringCompleted = Number(bonus.wageringCompleted);
+
+      if (wageringCompleted < wageringRequired) {
+        return {
+          canWithdraw: false,
+          reason: 'Complete wagering requirement before withdrawal',
+          activeBonus: {
+            id: bonus.id,
+            wageringRequired,
+            wageringCompleted,
+            wageringRemaining: wageringRequired - wageringCompleted,
+          },
+        };
+      }
+    }
+
+    // Check for pending deposit wagering (1x AML)
+    const pendingDeposits = await this.depositWageringRepo.find({
+      where: {
+        tenantId,
+        playerId,
+        status: DepositWageringStatus.PENDING,
+      },
+    });
+
+    if (pendingDeposits.length > 0) {
+      const totalRequired = pendingDeposits.reduce((sum, d) => sum + Number(d.wageringRequired), 0);
+      const totalCompleted = pendingDeposits.reduce((sum, d) => sum + Number(d.wageringCompleted), 0);
+
+      if (totalCompleted < totalRequired) {
+        return {
+          canWithdraw: false,
+          reason: 'Wager deposit amount before withdrawal',
+          depositWagering: {
+            required: totalRequired,
+            completed: totalCompleted,
+            remaining: totalRequired - totalCompleted,
+          },
+        };
+      }
+    }
+
+    return { canWithdraw: true };
+  }
+}

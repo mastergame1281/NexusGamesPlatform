@@ -6,6 +6,7 @@ import { CreateBonusDto } from './dto/create-bonus.dto';
 import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { BonusFiltersDto } from './dto/bonus-filters.dto';
+import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateBonusTemplateDto, UpdateBonusTemplateDto } from './dto/create-bonus-template.dto';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
@@ -176,6 +177,15 @@ export class BonusController {
     @Param('playerId') playerId: string,
   ): Promise<{ bonusBalance: number; playerBonusId?: string } | null> {
     return this.bonusService.getActiveBonusBalance(tenantId, playerId);
+  }
+
+  // ============ DEPOSIT WAGERING ROUTES ============
+
+  @Post('deposit-wagering')
+  @ApiOperation({ summary: 'Track deposit for 1x wagering requirement (AML)' })
+  @ApiResponse({ status: 201, type: DepositWageringResponseDto })
+  async createDepositWagering(@Body() dto: CreateDepositWageringDto): Promise<DepositWageringResponseDto> {
+    return this.bonusService.createDepositWagering(dto);
   }
 
   // ============ BONUS CRUD ROUTES ============
