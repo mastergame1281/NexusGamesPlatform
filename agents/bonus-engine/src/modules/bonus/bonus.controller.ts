@@ -181,6 +181,16 @@ export class BonusController {
     return this.bonusService.getActiveBonusBalance(tenantId, playerId);
   }
 
+  @Get('withdrawal-eligibility/:playerId')
+  @ApiOperation({ summary: 'Check if player can withdraw funds' })
+  @ApiResponse({ status: 200, type: WithdrawalEligibilityResponseDto })
+  async checkWithdrawalEligibility(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('playerId') playerId: string,
+  ): Promise<WithdrawalEligibilityResponseDto> {
+    return this.bonusService.checkWithdrawalEligibility(tenantId, playerId);
+  }
+
   // ============ DEPOSIT WAGERING ROUTES ============
 
   @Post('deposit-wagering')
