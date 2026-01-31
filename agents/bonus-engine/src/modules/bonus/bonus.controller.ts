@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException, Headers } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { BonusService } from './bonus.service';
 import { BonusTemplateService } from './bonus-template.service';
@@ -166,6 +166,16 @@ export class BonusController {
         })),
       },
     };
+  }
+
+  @Get('active-balance/:playerId')
+  @ApiOperation({ summary: 'Get active bonus balance for player' })
+  @ApiResponse({ status: 200, description: 'Returns active bonus balance or null if none' })
+  async getActiveBonusBalance(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('playerId') playerId: string,
+  ): Promise<{ bonusBalance: number; playerBonusId?: string } | null> {
+    return this.bonusService.getActiveBonusBalance(tenantId, playerId);
   }
 
   // ============ BONUS CRUD ROUTES ============

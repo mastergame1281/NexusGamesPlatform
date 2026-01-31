@@ -6,6 +6,9 @@ import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
+import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 import dayjs from 'dayjs';
@@ -31,6 +34,8 @@ export class BonusService {
     private bonusRepo: Repository<Bonus>,
     @InjectRepository(PlayerBonus)
     private playerBonusRepo: Repository<PlayerBonus>,
+    @InjectRepository(DepositWagering)
+    private depositWageringRepo: Repository<DepositWagering>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
     @Optional() @Inject(forwardRef(() => AbusePreventionService))
@@ -497,4 +502,118 @@ export class BonusService {
 
     return 0;
   }
-}
+
+  async consumeBonus(dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
+    // Find active bonuses for player, ordered by creation date (FIFO)
+    const activeBonuses = await this.playerBonusRepo.find({
+      where: {
+        tenantId: dto.tenantId,
+        playerId: dto.playerId,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+      },
+      relations: ['bonus'],
+      order: { createdAt: 'ASC' }, // FIFO - oldest first
+    });
+
+    // No active bonus - all from real money
+    if (!activeBonuses.length) {
+      return {
+        bonusDeducted: 0,
+        realMoneyNeeded: dto.amount,
+        bonusBalanceAfter: 0,
+        wageringContribution: dto.amount,
+      };
+    }
+
+    // Use first (oldest) bonus with available balance
+    const playerBonus = activeBonuses.find(b => Number(b.bonusBalance) > 0);
+
+    if (!playerBonus) {
+      return {
+        bonusDeducted: 0,
+        realMoneyNeeded: dto.amount,
+        bonusBalanceAfter: 0,
+        wageringContribution: dto.amount,
+      };
+    }
+
+    const currentBalance = Number(playerBonus.bonusBalance);
+    const bonusToDeduct = Math.min(currentBalance, dto.amount);
+    const realMoneyNeeded = dto.amount - bonusToDeduct;
+    const newBalance = currentBalance - bonusToDeduct;
+
+    // Atomic decrement with pessimistic locking
+    await this.playerBonusRepo
+      .createQueryBuilder()
+      .update(PlayerBonus)
+      .set({
+        bonusBalance: () => `"bonusBalance" - ${bonusToDeduct}`,
+        status: PlayerBonusStatus.WAGERING,
+      })
+      .where('id = :id AND "bonusBalance" >= :amount', {
+        id: playerBonus.id,
+        amount: bonusToDeduct,
+      })
+      .execute();
+
+    // Calculate wagering contribution based on game type
+    const contributionRate = this.getGameContributionRate(dto.gameType, playerBonus.bonus?.gameContributions);
+    const wageringContribution = (dto.amount * contributionRate) / 100;
+
+    // Re-fetch to get actual balance after update
+    const updated = await this.playerBonusRepo.findOne({ where: { id: playerBonus.id } });
+
+    return {
+      bonusDeducted: bonusToDeduct,
+      realMoneyNeeded,
+      bonusBalanceAfter: Number(updated?.bonusBalance) || newBalance,
+      playerBonusId: playerBonus.id,
+      wageringContribution,
+    };
+  }
+
+  private getGameContributionRate(gameType?: string, customContributions?: Record<string, number>): number {
+    const defaultRates: Record<string, number> = {
+      SLOT: 100,
+      slots: 100,
+      TABLE: 10,
+      'table-games': 10,
+      LIVE: 10,
+      'live-casino': 10,
+    };
+
+    if (gameType && customContributions?.[gameType.toLowerCase()]) {
+      return customContributions[gameType.toLowerCase()];
+    }
+
+    return defaultRates[gameType || 'SLOT'] || 100;
+  }
+
+  /**
+   * Get active bonus balance for a player
+   */
+  async getActiveBonusBalance(tenantId: string, playerId: string): Promise<{ bonusBalance: number; playerBonusId?: string } | null> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const activeBonus = await this.playerBonusRepo.findOne({
+      where: {
+        tenantId,
+        playerId,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+      },
+      order: { createdAt: 'ASC' },
+    });
+
+    if (!activeBonus || Number(activeBonus.bonusBalance) <= 0) {
+      return null;
+    }
+
+    return {
+      bonusBalance: Number(activeBonus.bonusBalance),
+      playerBonusId: activeBonus.id,
+    };
+  }
+
+ 
