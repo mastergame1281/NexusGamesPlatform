@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
 import { Bonus } from '../bonus/entities/bonus.entity';
+import { DepositWagering, DepositWageringStatus } from '../bonus/entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 
@@ -46,6 +47,8 @@ export class WageringService {
     private playerBonusRepo: Repository<PlayerBonus>,
     @InjectRepository(Bonus)
     private bonusRepo: Repository<Bonus>,
+    @InjectRepository(DepositWagering)
+    private depositWageringRepo: Repository<DepositWagering>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
     @Optional() @Inject(forwardRef(() => AbusePreventionService))
@@ -140,6 +143,9 @@ export class WageringService {
         progress: ((updatedBonus?.wageringCompleted || 0) / playerBonus.wageringRequired) * 100,
       });
     }
+
+    // Also track deposit wagering (1x AML requirement)
+    await this.trackDepositWagering(event.playerId, event.betAmount);
   }
 
   async getWageringProgress(playerBonusId: string): Promise<{
@@ -435,5 +441,55 @@ export class WageringService {
     }
 
     return this.defaultContributions[gameCategory] || 0;
+  }
+
+  /**
+   * Track wagering progress for deposit-based 1x AML requirement
+   * Processes pending deposits in FIFO order
+   */
+  private async trackDepositWagering(playerId: string, betAmount: number): Promise<void> {
+    const pendingDeposits = await this.depositWageringRepo.find({
+      where: {
+        playerId,
+        status: DepositWageringStatus.PENDING,
+      },
+      order: { createdAt: 'ASC' }, // FIFO - process oldest deposits first
+    });
+
+    if (!pendingDeposits.length) return;
+
+    let remainingBet = betAmount;
+
+    for (const deposit of pendingDeposits) {
+      if (remainingBet <= 0) break;
+
+      const wageringNeeded = Number(deposit.wageringRequired) - Number(deposit.wageringCompleted);
+      const contribution = Math.min(remainingBet, wageringNeeded);
+
+      if (contribution <= 0) continue;
+
+      // Atomic increment
+      await this.depositWageringRepo
+        .createQueryBuilder()
+        .update(DepositWagering)
+        .set({
+          wageringCompleted: () => `"wageringCompleted" + ${contribution}`,
+        })
+        .where('id = :id', { id: deposit.id })
+        .execute();
+
+      // Check if completed
+      const updated = await this.depositWageringRepo.findOne({ where: { id: deposit.id } });
+      if (updated && Number(updated.wageringCompleted) >= Number(updated.wageringRequired)) {
+        await this.depositWageringRepo.update(deposit.id, {
+          status: DepositWageringStatus.COMPLETED,
+          completedAt: new Date(),
+        });
+
+        this.logger.log(`Deposit wagering completed for deposit ${deposit.depositId}`);
+      }
+
+      remainingBet -= contribution;
+    }
   }
 }
