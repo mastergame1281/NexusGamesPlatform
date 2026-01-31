@@ -145,6 +145,10 @@ env:
   - name: AUTH_SERVICE_TIMEOUT
     value: "10000"
 
+  # Inter-service URLs (Linode uses port 8004 for bonus-engine)
+  - name: BONUS_ENGINE_URL
+    value: "http://bonus-engine-nexusgames-service.applications.svc.cluster.local:8004"
+
   # Kafka connection (in-cluster)
   - name: KAFKA_BROKERS
     value: "kafka.kafka.svc.cluster.local:9092"
