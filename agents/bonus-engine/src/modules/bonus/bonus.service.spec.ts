@@ -6,6 +6,7 @@ import { BadRequestException, NotFoundException, ConflictException } from '@nest
 import { BonusService } from './bonus.service';
 import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
+import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 import dayjs from 'dayjs';
@@ -31,6 +32,7 @@ describe('BonusService - Comprehensive Test Suite', () => {
   let service: BonusService;
   let bonusRepo: jest.Mocked<Repository<Bonus>>;
   let playerBonusRepo: jest.Mocked<Repository<PlayerBonus>>;
+  let depositWageringRepo: jest.Mocked<Repository<DepositWagering>>;
   let eventEmitter: jest.Mocked<EventEmitter2>;
   let kafkaService: jest.Mocked<KafkaService>;
   let abusePreventionService: jest.Mocked<AbusePreventionService>;
@@ -79,6 +81,15 @@ describe('BonusService - Comprehensive Test Suite', () => {
           },
         },
         {
+          provide: getRepositoryToken(DepositWagering),
+          useValue: {
+            create: jest.fn((entity) => entity),
+            save: jest.fn((entity) => Promise.resolve({ ...entity, id: entity.id || 'new-deposit-wagering-id' })),
+            findOne: jest.fn(),
+            find: jest.fn(),
+          },
+        },
+        {
           provide: EventEmitter2,
           useValue: {
             emit: jest.fn(),
@@ -104,6 +115,7 @@ describe('BonusService - Comprehensive Test Suite', () => {
     service = module.get<BonusService>(BonusService);
     bonusRepo = module.get(getRepositoryToken(Bonus));
     playerBonusRepo = module.get(getRepositoryToken(PlayerBonus));
+    depositWageringRepo = module.get(getRepositoryToken(DepositWagering));
     eventEmitter = module.get(EventEmitter2);
     kafkaService = module.get(KafkaService);
     abusePreventionService = module.get(AbusePreventionService);
@@ -1599,6 +1611,173 @@ describe('BonusService - Comprehensive Test Suite', () => {
       });
 
       expect(result).toBeDefined();
+    });
+  });
+
+  /**
+   * TEST SUITE 13: CONSUME BONUS
+   * Test bonus consumption during gameplay
+   */
+  describe('consumeBonus', () => {
+    const consumeDto = {
+      playerId: PLAYER_ID,
+      tenantId: TENANT_ID,
+      amount: 100,
+      gameCode: 'SLOT001',
+      gameType: 'SLOT',
+      betId: 'bet-123',
+      currency: 'BDT',
+    };
+
+    it('should consume full amount from bonus when bonus balance is sufficient', async () => {
+      const playerBonus = {
+        id: 'pb-1',
+        playerId: PLAYER_ID,
+        tenantId: TENANT_ID,
+        bonusBalance: 200,
+        status: PlayerBonusStatus.ACTIVE,
+        wageringRequired: 1000,
+        wageringCompleted: 0,
+        bonus: { gameContributions: { slots: 100 } },
+        createdAt: new Date(),
+      } as unknown as PlayerBonus;
+
+      playerBonusRepo.find.mockResolvedValue([playerBonus]);
+      playerBonusRepo.createQueryBuilder.mockReturnValue({
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected: 1 }),
+      } as any);
+      playerBonusRepo.findOne.mockResolvedValue({ ...playerBonus, bonusBalance: 100 } as unknown as PlayerBonus);
+
+      const result = await service.consumeBonus(consumeDto);
+
+      expect(result.bonusDeducted).toBe(100);
+      expect(result.realMoneyNeeded).toBe(0);
+      expect(result.bonusBalanceAfter).toBe(100);
+      expect(result.playerBonusId).toBe('pb-1');
+    });
+
+    it('should split between bonus and real money when bonus insufficient', async () => {
+      const playerBonus = {
+        id: 'pb-1',
+        playerId: PLAYER_ID,
+        tenantId: TENANT_ID,
+        bonusBalance: 30,
+        status: PlayerBonusStatus.ACTIVE,
+        bonus: { gameContributions: { slots: 100 } },
+        createdAt: new Date(),
+      } as unknown as PlayerBonus;
+
+      playerBonusRepo.find.mockResolvedValue([playerBonus]);
+      playerBonusRepo.createQueryBuilder.mockReturnValue({
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected: 1 }),
+      } as any);
+      playerBonusRepo.findOne.mockResolvedValue({ ...playerBonus, bonusBalance: 0 } as unknown as PlayerBonus);
+
+      const result = await service.consumeBonus(consumeDto);
+
+      expect(result.bonusDeducted).toBe(30);
+      expect(result.realMoneyNeeded).toBe(70);
+      expect(result.bonusBalanceAfter).toBe(0);
+    });
+
+    it('should return full amount as realMoneyNeeded when no active bonus', async () => {
+      playerBonusRepo.find.mockResolvedValue([]);
+
+      const result = await service.consumeBonus(consumeDto);
+
+      expect(result.bonusDeducted).toBe(0);
+      expect(result.realMoneyNeeded).toBe(100);
+      expect(result.bonusBalanceAfter).toBe(0);
+      expect(result.playerBonusId).toBeUndefined();
+    });
+  });
+
+  /**
+   * TEST SUITE 14: CHECK WITHDRAWAL ELIGIBILITY
+   * Test withdrawal eligibility based on wagering requirements
+   */
+  describe('checkWithdrawalEligibility', () => {
+    it('should block withdrawal when active bonus has incomplete wagering', async () => {
+      const playerBonus = {
+        id: 'pb-1',
+        playerId: PLAYER_ID,
+        tenantId: TENANT_ID,
+        wageringRequired: 1000,
+        wageringCompleted: 500,
+        status: PlayerBonusStatus.WAGERING,
+      };
+
+      playerBonusRepo.find.mockResolvedValue([playerBonus]);
+      depositWageringRepo.find.mockResolvedValue([]);
+
+      const result = await service.checkWithdrawalEligibility(TENANT_ID, PLAYER_ID);
+
+      expect(result.canWithdraw).toBe(false);
+      expect(result.reason).toContain('wagering');
+      expect(result.activeBonus).toBeDefined();
+      expect(result.activeBonus?.wageringRemaining).toBe(500);
+    });
+
+    it('should allow withdrawal when wagering is complete', async () => {
+      const playerBonus = {
+        id: 'pb-1',
+        playerId: PLAYER_ID,
+        tenantId: TENANT_ID,
+        wageringRequired: 1000,
+        wageringCompleted: 1000,
+        status: PlayerBonusStatus.COMPLETED,
+      };
+
+      playerBonusRepo.find.mockResolvedValue([playerBonus]);
+      depositWageringRepo.find.mockResolvedValue([]);
+
+      const result = await service.checkWithdrawalEligibility(TENANT_ID, PLAYER_ID);
+
+      expect(result.canWithdraw).toBe(true);
+    });
+
+    it('should block withdrawal when deposit wagering is incomplete', async () => {
+      const pendingDeposit = {
+        id: 'dw-1',
+        playerId: PLAYER_ID,
+        tenantId: TENANT_ID,
+        depositId: 'dep-1',
+        depositAmount: 1000,
+        wageringRequired: 1000,
+        wageringCompleted: 300,
+        status: DepositWageringStatus.PENDING,
+      };
+
+      playerBonusRepo.find.mockResolvedValue([]);
+      depositWageringRepo.find.mockResolvedValue([pendingDeposit]);
+
+      const result = await service.checkWithdrawalEligibility(TENANT_ID, PLAYER_ID);
+
+      expect(result.canWithdraw).toBe(false);
+      expect(result.reason).toContain('deposit');
+      expect(result.depositWagering).toBeDefined();
+      expect(result.depositWagering?.remaining).toBe(700);
+    });
+
+    it('should allow withdrawal when all wagering is complete', async () => {
+      playerBonusRepo.find.mockResolvedValue([]);
+      depositWageringRepo.find.mockResolvedValue([]);
+
+      const result = await service.checkWithdrawalEligibility(TENANT_ID, PLAYER_ID);
+
+      expect(result.canWithdraw).toBe(true);
+    });
+
+    it('should throw BadRequestException when tenantId is missing', async () => {
+      await expect(
+        service.checkWithdrawalEligibility('', PLAYER_ID)
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });
