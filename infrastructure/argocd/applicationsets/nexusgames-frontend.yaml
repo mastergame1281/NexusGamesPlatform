@@ -22,7 +22,7 @@ spec:
             apiUrl: "https://api.prod.nexusgames.xyz"
           - name: playerportal-jb007
             image: playerportal-jb007
-            tag: "846a3cb4a4832957d83537d7fd568227562969e1"
+            tag: "8234ff57bb44ad0eabcadc38b15efd1acc5e4419"
             replicas: "2"
             port: "3000"
             domain: jb007.live
