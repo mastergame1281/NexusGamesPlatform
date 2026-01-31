@@ -8,11 +8,12 @@ import { PlayerEventsHandler } from './handlers/player-events.handler';
 import { Bonus } from './entities/bonus.entity';
 import { PlayerBonus } from './entities/player-bonus.entity';
 import { BonusTemplate } from './entities/bonus-template.entity';
+import { DepositWagering } from './entities/deposit-wagering.entity';
 import { AbusePreventionModule } from '../abuse-prevention/abuse-prevention.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate]),
+    TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate, DepositWagering]),
     forwardRef(() => AbusePreventionModule),
   ],
   controllers: [BonusController],
