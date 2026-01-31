@@ -56,6 +56,12 @@ export class PlayerEventsHandler implements OnModuleInit {
       this.handleBetPlaced.bind(this),
     );
 
+    // Handle bet placed from aggregator/casino-engine
+    this.kafkaService.registerHandler(
+      KafkaTopics.GAME_BET_PLACED,
+      this.handleBetPlaced.bind(this),
+    );
+
     this.logger.log('Player event handlers registered');
   }
 

@@ -10,6 +10,9 @@ export enum KafkaTopics {
   BET_WON = 'gammatrix.bet.won',
   TRANSACTION_COMPLETED = 'gammatrix.transaction.completed',
 
+  // Incoming events from aggregator/casino-engine
+  GAME_BET_PLACED = 'game.bet.placed',
+
   // Incoming events from money-matrix
   WALLET_WITHDRAWAL = 'wallet.transactions.withdrawal',
 
@@ -108,6 +111,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       KafkaTopics.PLAYER_REGISTERED,
       KafkaTopics.PLAYER_VERIFIED,
       KafkaTopics.BET_PLACED,
+      KafkaTopics.GAME_BET_PLACED,
       KafkaTopics.BET_WON,
       KafkaTopics.TRANSACTION_COMPLETED,
       KafkaTopics.WALLET_WITHDRAWAL,

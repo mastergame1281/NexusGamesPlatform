@@ -89,9 +89,15 @@ export class KafkaListener implements OnModuleInit {
       this.handlePlayerRegistered.bind(this),
     );
 
-    // Handle bet placed - track wagering progress
+    // Handle bet placed from gammatrix-core - track wagering progress
     this.kafkaService.registerHandler(
       KafkaTopics.BET_PLACED,
+      this.handleBetPlaced.bind(this),
+    );
+
+    // Handle bet placed from aggregator/casino-engine - track wagering progress
+    this.kafkaService.registerHandler(
+      KafkaTopics.GAME_BET_PLACED,
       this.handleBetPlaced.bind(this),
     );
 
