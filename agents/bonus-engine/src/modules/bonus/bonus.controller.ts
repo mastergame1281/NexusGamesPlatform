@@ -7,6 +7,8 @@ import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { BonusFiltersDto } from './dto/bonus-filters.dto';
 import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateBonusTemplateDto, UpdateBonusTemplateDto } from './dto/create-bonus-template.dto';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
@@ -222,6 +224,13 @@ export class BonusController {
     }
 
     return this.bonusService.claimBonus(tenantId, { ...dto, playerId });
+  }
+
+  @Post('consume')
+  @ApiOperation({ summary: 'Consume bonus balance for a bet' })
+  @ApiResponse({ status: 200, type: ConsumeBonusResponseDto })
+  async consumeBonus(@Body() dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
+    return this.bonusService.consumeBonus(dto);
   }
 
   @Post(':id/activate')
