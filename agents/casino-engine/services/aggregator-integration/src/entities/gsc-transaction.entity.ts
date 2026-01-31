@@ -78,6 +78,12 @@ export class GscTransaction {
   @Column({ name: 'internal_transaction_id', type: 'uuid', nullable: true })
   internalTransactionId: string | null;
 
+  @Column({ name: 'bonus_deducted', type: 'decimal', precision: 18, scale: 4, nullable: true })
+  bonusDeducted: number | null;
+
+  @Column({ name: 'player_bonus_id', type: 'uuid', nullable: true })
+  playerBonusId: string | null;
+
   @Column({ default: false })
   reconciled: boolean;
 
