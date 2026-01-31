@@ -27,6 +27,22 @@ export interface WageringCheckResult {
   totalRemaining: number;
 }
 
+export interface WithdrawalEligibilityResponse {
+  canWithdraw: boolean;
+  reason?: string;
+  activeBonus?: {
+    id: string;
+    wageringRequired: number;
+    wageringCompleted: number;
+    wageringRemaining: number;
+  };
+  depositWagering?: {
+    required: number;
+    completed: number;
+    remaining: number;
+  };
+}
+
 @Injectable()
 export class BonusEngineClient {
   private readonly logger = new Logger(BonusEngineClient.name);
@@ -111,6 +127,46 @@ export class BonusEngineClient {
       activeBonuses: incompleteBonuses,
       totalRemaining,
     };
+  }
+
+  /**
+   * Check withdrawal eligibility for a player
+   * Calls bonus-engine to verify wagering requirements are met
+   */
+  async checkWithdrawalEligibility(
+    playerId: string,
+    tenantId: string,
+  ): Promise<WithdrawalEligibilityResponse> {
+    try {
+      const response = await this.circuitBreaker.execute(
+        'bonus-engine-withdrawal-eligibility',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.get<WithdrawalEligibilityResponse>(
+              `${this.config.baseUrl}/api/v1/bonus/withdrawal-eligibility/${playerId}`,
+              {
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                  'X-Tenant-Id': tenantId,
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      return response;
+    } catch (error) {
+      this.logger.error(
+        `Failed to check withdrawal eligibility for player ${playerId}: ${error.message}`,
+        error.stack,
+      );
+      // Fail-open: allow withdrawal if bonus-engine is unreachable
+      return { canWithdraw: true };
+    }
   }
 
   /**
