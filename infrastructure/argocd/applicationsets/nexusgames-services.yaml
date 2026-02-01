@@ -243,10 +243,8 @@ spec:
           values: |
             replicaCount: {{replicas}}
 
-            image:
-              repository: {{acr}}.azurecr.io/{{name}}
-              tag: {{env}}-latest
-              pullPolicy: Always
+            # Image tag managed by .argocd-source-* valueFiles
+            # Do NOT set image.tag here - it overrides valueFiles
 
             ingress:
               enabled: false

@@ -1,11 +1,6 @@
-helm:
-  parameters:
-  - name: image.name
-    value: nexusgamesprodacr.azurecr.io/money-matrix
-    forcestring: true
-  - name: image.tag
-    value: 1.1.19
-    forcestring: true
-  - name: ingress.enabled
-    value: "false"
-    forcestring: true
+image:
+  name: nexusgamesprodacr.azurecr.io/money-matrix
+  tag: "1.1.20"
+
+ingress:
+  enabled: false

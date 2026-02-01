@@ -86,7 +86,7 @@ export class BonusEngineClient {
 
       const response = await firstValueFrom(
         this.httpService.post(
-          `${this.bonusEngineUrl}/bonus/consume`,
+          `${this.bonusEngineUrl}/api/v1/bonus/consume`,
           dto,
           {
             headers: this.getHeaders(dto.tenantId),
@@ -125,7 +125,7 @@ export class BonusEngineClient {
 
       const response = await firstValueFrom(
         this.httpService.get(
-          `${this.bonusEngineUrl}/bonus/active-balance/${playerId}`,
+          `${this.bonusEngineUrl}/api/v1/bonus/active-balance/${playerId}`,
           {
             headers: this.getHeaders(tenantId),
             timeout: 5000,
@@ -161,7 +161,7 @@ export class BonusEngineClient {
 
       const response = await firstValueFrom(
         this.httpService.get(
-          `${this.bonusEngineUrl}/bonus/withdrawal-eligibility/${playerId}`,
+          `${this.bonusEngineUrl}/api/v1/bonus/withdrawal-eligibility/${playerId}`,
           {
             headers: this.getHeaders(tenantId),
             timeout: 5000,
