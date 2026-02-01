@@ -1,6 +1,11 @@
-image:
-  name: nexusgamesprodacr.azurecr.io/bonus-engine
-  tag: "1.1.0"
-
-ingress:
-  enabled: false
+helm:
+  parameters:
+  - name: image.name
+    value: nexusgamesprodacr.azurecr.io/bonus-engine
+    forcestring: true
+  - name: image.tag
+    value: 1.1.1
+    forcestring: true
+  - name: ingress.enabled
+    value: "false"
+    forcestring: true
