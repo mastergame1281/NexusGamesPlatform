@@ -1582,6 +1582,10 @@ describe('BonusService - Comprehensive Test Suite', () => {
             useValue: playerBonusRepo,
           },
           {
+            provide: getRepositoryToken(DepositWagering),
+            useValue: depositWageringRepo,
+          },
+          {
             provide: EventEmitter2,
             useValue: eventEmitter,
           },

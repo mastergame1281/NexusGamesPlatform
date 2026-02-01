@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { BonusService } from './bonus.service';
 import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
+import { DepositWagering } from './entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 
@@ -129,6 +130,16 @@ describe('BonusService - Tenant Isolation', () => {
           useValue: {
             publishBonusClaimed: jest.fn(),
             publishBonusForfeited: jest.fn(),
+          },
+        },
+        {
+          provide: getRepositoryToken(DepositWagering),
+          useValue: {
+            find: jest.fn().mockResolvedValue([]),
+            findOne: jest.fn(),
+            create: jest.fn((entity) => entity),
+            save: jest.fn((entity) => Promise.resolve({ ...entity, id: 'deposit-wager-id' })),
+            createQueryBuilder: jest.fn(() => createMockQueryBuilder()),
           },
         },
       ],
