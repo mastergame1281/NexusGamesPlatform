@@ -312,8 +312,8 @@ export class SeamlessWalletService {
               this.logger.debug(`Published BET_PLACED event for bonus-only bet ${tx.id}`);
             }
 
-            // Add bonus balance back to total for response
-            lastBalance += bonusConsumeResult.bonusBalanceAfter;
+            // Add bonus balance back to total for response (ensure numeric addition)
+            lastBalance = Number(lastBalance) + Number(bonusConsumeResult.bonusBalanceAfter);
           } else {
             // Non-BET actions or no tenant - use existing flow
             if (walletId) {

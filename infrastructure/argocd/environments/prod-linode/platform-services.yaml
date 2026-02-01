@@ -42,7 +42,7 @@ spec:
             replicas: "1"
           - name: aggregator-integration
             port: "3000"
-            tag: "1.2.3"
+            tag: "1.2.4"
             database: "casinoengine"
             replicas: "2"
           - name: notification-gateway
