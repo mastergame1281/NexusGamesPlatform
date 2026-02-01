@@ -6,6 +6,7 @@ import { WebhookLog, WebhookStatus } from '../entities/webhook-log.entity';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { TransactionStatus } from '@modules/transactions/entities/transaction.entity';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { BonusEngineClient, ClaimBonusResponse } from '@clients/bonus-engine.client';
 
 export interface WebhookProcessingResult {
   success: boolean;
@@ -26,6 +27,7 @@ export class WebhookHelperService {
     private readonly webhookLogRepo: Repository<WebhookLog>,
     private readonly transactionService: TransactionService,
     private readonly gammatrixClient: GammatrixCoreClient,
+    private readonly bonusEngineClient: BonusEngineClient,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -83,6 +85,62 @@ export class WebhookHelperService {
     this.logger.log(
       `Credited wallet for transaction ${transaction.id}, amount: ${transaction.amount} (fee ${transaction.fee} absorbed by operator)`,
     );
+  }
+
+  /**
+   * Claim bonus after successful deposit if bonus was selected
+   * Fire-and-forget: logs errors but doesn't throw to avoid affecting deposit success
+   */
+  async claimBonusAfterDeposit(transaction: any): Promise<ClaimBonusResponse | null> {
+    const bonusPromoType = transaction.metadata?.bonusPromoType;
+
+    if (!bonusPromoType) {
+      this.logger.debug(`No bonus selected for deposit ${transaction.id}`);
+      return null;
+    }
+
+    const tenantId = transaction.tenantId || transaction.metadata?.tenantId;
+    if (!tenantId) {
+      this.logger.warn(`Cannot claim bonus for ${transaction.id}: missing tenantId`);
+      return null;
+    }
+
+    this.logger.log(
+      `[DEPOSIT-BONUS] Claiming bonus type=${bonusPromoType} for transaction=${transaction.id}, player=${transaction.userId}`,
+    );
+
+    const result = await this.bonusEngineClient.claimBonusForDeposit(
+      {
+        playerId: transaction.userId,
+        bonusType: bonusPromoType,
+        depositAmount: parseFloat(transaction.amount),
+        transactionId: transaction.id,
+      },
+      tenantId,
+    );
+
+    if (result.success) {
+      this.logger.log(
+        `[DEPOSIT-BONUS] Successfully claimed ${result.bonusName} (${result.bonusAmount}) for player ${transaction.userId}`,
+      );
+
+      // Emit event for tracking/analytics
+      this.eventEmitter.emit('deposit.bonus.claimed', {
+        transactionId: transaction.id,
+        playerId: transaction.userId,
+        bonusId: result.bonusId,
+        bonusName: result.bonusName,
+        bonusAmount: result.bonusAmount,
+        depositAmount: transaction.amount,
+        tenantId,
+      });
+    } else {
+      this.logger.warn(
+        `[DEPOSIT-BONUS] Failed to claim bonus for ${transaction.id}: ${result.error}`,
+      );
+    }
+
+    return result;
   }
 
   /**

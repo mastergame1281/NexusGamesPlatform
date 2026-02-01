@@ -43,6 +43,22 @@ export interface WithdrawalEligibilityResponse {
   };
 }
 
+export interface ClaimBonusRequest {
+  playerId: string;
+  bonusType: string;
+  depositAmount: number;
+  transactionId?: string;
+}
+
+export interface ClaimBonusResponse {
+  success: boolean;
+  playerBonusId?: string;
+  bonusId?: string;
+  bonusName?: string;
+  bonusAmount?: number;
+  error?: string;
+}
+
 @Injectable()
 export class BonusEngineClient {
   private readonly logger = new Logger(BonusEngineClient.name);
@@ -183,6 +199,125 @@ export class BonusEngineClient {
     } catch (error) {
       this.logger.warn(`Bonus engine health check failed: ${error.message}`);
       return false;
+    }
+  }
+
+  /**
+   * Claim bonus for player after successful deposit
+   * Fire-and-forget pattern: logs errors but doesn't throw
+   * This ensures deposit success is not affected by bonus claim failures
+   */
+  async claimBonusForDeposit(
+    request: ClaimBonusRequest,
+    tenantId: string,
+  ): Promise<ClaimBonusResponse> {
+    try {
+      this.logger.log(
+        `[BONUS] Attempting to claim bonus type=${request.bonusType} for player=${request.playerId}, deposit=${request.depositAmount}`,
+      );
+
+      // First, find a bonus matching the requested type
+      const bonusResponse = await this.circuitBreaker.execute(
+        'bonus-engine-find-bonus',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.get(
+              `${this.config.baseUrl}/api/v1/bonus`,
+              {
+                params: {
+                  type: request.bonusType,
+                  status: 'ACTIVE',
+                },
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                  'X-Tenant-Id': tenantId,
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      // Extract bonus from response (handle different response formats)
+      const bonuses = Array.isArray(bonusResponse)
+        ? bonusResponse
+        : bonusResponse?.data || bonusResponse?.bonuses || [];
+
+      const matchingBonus = bonuses.find(
+        (b: any) => b.type === request.bonusType && b.status === 'ACTIVE',
+      );
+
+      if (!matchingBonus) {
+        this.logger.warn(
+          `[BONUS] No active bonus found for type=${request.bonusType}, tenant=${tenantId}`,
+        );
+        return { success: false, error: `No active bonus found for type ${request.bonusType}` };
+      }
+
+      // Check minimum deposit requirement
+      if (matchingBonus.minDeposit && request.depositAmount < parseFloat(matchingBonus.minDeposit)) {
+        this.logger.warn(
+          `[BONUS] Deposit ${request.depositAmount} below minimum ${matchingBonus.minDeposit} for bonus ${matchingBonus.name}`,
+        );
+        return {
+          success: false,
+          error: `Deposit amount ${request.depositAmount} below minimum ${matchingBonus.minDeposit}`,
+        };
+      }
+
+      // Claim the bonus
+      const claimResponse = await this.circuitBreaker.execute(
+        'bonus-engine-claim',
+        async () => {
+          const result = await firstValueFrom(
+            this.httpService.post(
+              `${this.config.baseUrl}/api/v1/bonus/claim`,
+              {
+                bonusId: matchingBonus.id,
+                playerId: request.playerId,
+                depositAmount: request.depositAmount,
+                playerTenantId: tenantId,
+              },
+              {
+                headers: {
+                  'X-Internal-Api-Key': this.config.apiKey,
+                  'X-Tenant-Id': tenantId,
+                  'Content-Type': 'application/json',
+                },
+                timeout: this.config.timeout,
+              },
+            ),
+          );
+          return result.data;
+        },
+      );
+
+      this.logger.log(
+        `[BONUS] Successfully claimed bonus: ${matchingBonus.name} (ID: ${matchingBonus.id}) for player ${request.playerId}, amount: ${claimResponse.bonusAmount}`,
+      );
+
+      return {
+        success: true,
+        playerBonusId: claimResponse.id,
+        bonusId: matchingBonus.id,
+        bonusName: matchingBonus.name,
+        bonusAmount: claimResponse.bonusAmount,
+      };
+    } catch (error: any) {
+      // Log the error but don't throw - bonus claim failure shouldn't affect deposit
+      const errorMessage = error.response?.data?.message || error.message;
+      this.logger.error(
+        `[BONUS] Failed to claim bonus for player ${request.playerId}: ${errorMessage}`,
+        error.stack,
+      );
+
+      return {
+        success: false,
+        error: errorMessage,
+      };
     }
   }
 }
