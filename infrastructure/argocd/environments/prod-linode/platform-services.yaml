@@ -22,12 +22,12 @@ spec:
             replicas: "2"
           - name: bonus-engine
             port: "8004"
-            tag: "1.0.14"
+            tag: "1.1.0"
             database: "bonusengine"
             replicas: "1"
           - name: money-matrix
             port: "3005"
-            tag: "1.1.16"
+            tag: "1.1.20"
             database: "moneymatrix"
             replicas: "2"
           - name: partner-matrix
@@ -42,7 +42,7 @@ spec:
             replicas: "1"
           - name: aggregator-integration
             port: "3000"
-            tag: "1.1.0"
+            tag: "1.2.0"
             database: "casinoengine"
             replicas: "2"
           - name: notification-gateway
