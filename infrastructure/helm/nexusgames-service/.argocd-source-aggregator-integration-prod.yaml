@@ -1,6 +1,11 @@
-image:
-  name: nexusgamesprodacr.azurecr.io/aggregator-integration
-  tag: "1.2.1"
-
-ingress:
-  enabled: false
+helm:
+  parameters:
+  - name: image.name
+    value: nexusgamesprodacr.azurecr.io/aggregator-integration
+    forcestring: true
+  - name: image.tag
+    value: 1.2.1
+    forcestring: true
+  - name: ingress.enabled
+    value: "false"
+    forcestring: true
