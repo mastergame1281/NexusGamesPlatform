@@ -99,13 +99,13 @@ export class SeamlessWalletService {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get real wallet balance
+        // Get real wallet balance (ensure it's a number to avoid string concatenation)
         let balance = 0;
         if (this.walletClient) {
-          balance = await this.walletClient.getBalance(playerId, internalCurrency);
+          balance = Number(await this.walletClient.getBalance(playerId, internalCurrency)) || 0;
           this.logger.debug(`Got wallet balance from client for ${playerId}: ${balance} ${internalCurrency}`);
         } else {
-          balance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
+          balance = Number(await this.gscWalletClient.getBalance(playerId, internalCurrency)) || 0;
           this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
         }
 
