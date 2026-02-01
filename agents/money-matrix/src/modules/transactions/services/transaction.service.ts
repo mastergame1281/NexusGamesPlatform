@@ -125,6 +125,9 @@ export class TransactionService {
         await this.postProcessor.emitFraudAlert(transaction, effectiveTenantId, fraudCheck, true);
         await this.postProcessor.emitFraudFailure(transaction, effectiveTenantId);
 
+        // Release reserved funds for failed withdrawals
+        await this.postProcessor.handleFailure(transaction, effectiveTenantId, false, 0);
+
         this.eventEmitter.emit('transaction.failed', transaction);
         return transaction;
       }
