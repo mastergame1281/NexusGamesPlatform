@@ -159,21 +159,52 @@ export class Pay2LocalWebhookHandler {
         return { success: true, action: 'already_processed', transactionId };
       }
 
-      // Update transaction fields including status
-      transaction.status = TransactionStatus.SUCCESS;
       // Use request_id from payload, or keep existing externalTransactionId (set during initiation)
       // NOTE: Do NOT use payload.transaction_id - that's the customer's mobile wallet txn ID, not Pay2Local's ID
       if (payload.request_id) {
         transaction.externalTransactionId = payload.request_id;
       }
+
+      // IMPORTANT: Commit the reserved funds BEFORE marking transaction as success
+      // This ensures we don't mark transaction as success if fund commit fails
+      if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
+        try {
+          await this.helper.debitWalletAfterWithdrawal(transaction);
+          this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
+        } catch (commitError) {
+          // Fund commit failed - do NOT mark transaction as success
+          this.logger.error(
+            `Failed to commit reserved funds for withdrawal ${transactionId}: ${commitError.message}`,
+          );
+          // Mark transaction as failed since we couldn't complete the wallet operation
+          transaction.status = TransactionStatus.FAILED;
+          transaction.errorCode = 'WALLET_COMMIT_FAILED';
+          transaction.errorMessage = `Payment succeeded but wallet commit failed: ${commitError.message}`;
+          await this.helper.saveTransaction(transaction);
+
+          await this.helper.updateWebhookLog(
+            webhookLog,
+            WebhookStatus.FAILED,
+            transactionId,
+            commitError.message,
+          );
+
+          // Emit failed event for alerting - this is a critical issue requiring manual intervention
+          this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {
+            bankType: payload.bank_type,
+            serviceType: payload.service_type,
+            requestType: payload.request_type || 'Withdraw',
+            requiresManualIntervention: true,
+          });
+
+          return { success: false, error: commitError.message, transactionId };
+        }
+      }
+
+      // Only mark as SUCCESS after funds are successfully committed
+      transaction.status = TransactionStatus.SUCCESS;
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
-
-      // Commit the reserved funds from wallet (deducts from balance and reservedBalance)
-      if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
-        await this.helper.debitWalletAfterWithdrawal(transaction);
-        this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
-      }
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {
         bankType: payload.bank_type,
