@@ -199,15 +199,27 @@ export class SeamlessWalletService {
           continue;
         }
 
+        // Get tenant ID for bonus operations (needed for balance check)
+        const tenantId = await this.playerMappingService.getTenantId(item.member_account);
+
         // Calculate total withdraw amount and check for insufficient balance
         const totalWithdrawAmount = item.transactions
           .filter(tx => tx.action === 'BET' || tx.action === 'TIP')
           .reduce((sum, tx) => sum + Math.abs(this.currencyService.fromGscAmount(tx.amount, currency)), 0);
 
-        if (beforeBalance < totalWithdrawAmount) {
+        // Get combined balance (real + bonus) for insufficient balance check
+        let availableBalance = Number(beforeBalance);
+        if (this.bonusEngineClient && tenantId) {
+          const bonusData = await this.bonusEngineClient.getActiveBonusBalance(playerId, tenantId);
+          if (bonusData?.bonusBalance) {
+            availableBalance += Number(bonusData.bonusBalance);
+          }
+        }
+
+        if (availableBalance < totalWithdrawAmount) {
           this.logger.warn(
             `Insufficient balance for ${item.member_account}: ` +
-            `balance=${beforeBalance}, required=${totalWithdrawAmount}`
+            `realBalance=${beforeBalance}, bonusBalance=${availableBalance - beforeBalance}, total=${availableBalance}, required=${totalWithdrawAmount}`
           );
           results.push({
             member_account: item.member_account,
@@ -219,9 +231,6 @@ export class SeamlessWalletService {
           });
           continue;
         }
-
-        // Get tenant ID for bonus operations
-        const tenantId = await this.playerMappingService.getTenantId(item.member_account);
 
         for (const tx of item.transactions) {
           // Convert amount from GSC to internal
