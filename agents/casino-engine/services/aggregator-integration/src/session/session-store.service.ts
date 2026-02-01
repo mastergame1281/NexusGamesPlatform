@@ -9,6 +9,7 @@ export interface GameSessionData {
   authToken: string;
   gameId: string;
   currency: string;
+  tenantId?: string;
   createdAt: number;
   expiresAt: number;
 }

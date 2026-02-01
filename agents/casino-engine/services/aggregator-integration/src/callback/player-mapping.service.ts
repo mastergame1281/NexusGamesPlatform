@@ -69,15 +69,16 @@ export class PlayerMappingService {
     // Fallback: Check session store for active session with this member account
     const session = await this.sessionStoreService.getSessionByMemberAccount(memberAccount);
     if (session && session.playerId) {
-      this.logger.log(`Found player ${session.playerId} via session for member ${memberAccount}`);
+      this.logger.log(`Found player ${session.playerId} via session for member ${memberAccount} (tenant: ${session.tenantId || 'none'})`);
 
-      // Create the mapping for future lookups
+      // Create the mapping for future lookups (include tenantId from session)
       try {
         await this.mappingRepository.save({
           playerId: session.playerId,
-          memberAccount
+          memberAccount,
+          tenantId: session.tenantId || null,
         });
-        this.logger.log(`Created mapping from session: ${memberAccount} -> ${session.playerId}`);
+        this.logger.log(`Created mapping from session: ${memberAccount} -> ${session.playerId} (tenant: ${session.tenantId || 'none'})`);
       } catch (error) {
         // Ignore duplicate key errors - mapping might have been created concurrently
         this.logger.warn(`Could not save mapping: ${error.message}`);
