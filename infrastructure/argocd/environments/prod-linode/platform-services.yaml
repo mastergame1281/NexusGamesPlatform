@@ -22,7 +22,7 @@ spec:
             replicas: "2"
           - name: bonus-engine
             port: "8004"
-            tag: "1.1.0"
+            tag: "1.1.1"
             database: "bonusengine"
             replicas: "1"
           - name: money-matrix
