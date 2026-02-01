@@ -98,6 +98,9 @@ export class Pay2LocalWebhookHandler {
 
       if (transaction.type === 'deposit') {
         await this.helper.creditWalletAfterDeposit(transaction);
+
+        // Auto-claim bonus if selected during deposit (fire-and-forget)
+        await this.helper.claimBonusAfterDeposit(transaction);
       }
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {

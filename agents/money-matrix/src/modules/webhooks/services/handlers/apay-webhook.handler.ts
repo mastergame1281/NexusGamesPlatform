@@ -100,6 +100,9 @@ export class APayWebhookHandler {
 
       if (transaction.type === 'deposit') {
         await this.helper.creditWalletAfterDeposit(transaction);
+
+        // Auto-claim bonus if selected during deposit (fire-and-forget)
+        await this.helper.claimBonusAfterDeposit(transaction);
       }
 
       this.helper.emitSuccessEvent(transaction, 'apay', transaction.externalTransactionId, {
