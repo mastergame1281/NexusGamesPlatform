@@ -20,4 +20,11 @@ export class ClaimBonusDto {
   @IsNumber()
   @IsOptional()
   depositAmount?: number;
+
+  @ApiPropertyOptional({
+    description: 'Player tenant ID - the tenant that the player belongs to. Defaults to request tenant if not provided.'
+  })
+  @IsUUID()
+  @IsOptional()
+  playerTenantId?: string;
 }

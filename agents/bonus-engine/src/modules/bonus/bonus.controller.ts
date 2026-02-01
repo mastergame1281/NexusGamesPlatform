@@ -233,7 +233,11 @@ export class BonusController {
       throw new BadRequestException('Player ID is required');
     }
 
-    return this.bonusService.claimBonus(tenantId, { ...dto, playerId });
+    // playerTenantId is the player's tenant - required for proper tenant isolation
+    // Default to JWT tenant if not provided (player claiming their own bonus)
+    const playerTenantId = dto.playerTenantId || tenantId;
+
+    return this.bonusService.claimBonus(tenantId, { ...dto, playerId, playerTenantId });
   }
 
   @Post('consume')

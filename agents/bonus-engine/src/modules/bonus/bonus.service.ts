@@ -249,10 +249,16 @@ export class BonusService {
       throw new BadRequestException('Invalid bonus code');
     }
 
+    // playerTenantId is required for player-related lookups
+    if (!dto.playerTenantId) {
+      throw new BadRequestException('Player tenant ID is required');
+    }
+    const playerLookupTenantId = dto.playerTenantId;
+
     // Check if player already has this bonus (not cancelled/expired/forfeited)
     const existingClaim = await this.playerBonusRepo.findOne({
       where: {
-        tenantId,
+        tenantId: playerLookupTenantId,
         playerId: dto.playerId,
         bonusId: dto.bonusId,
         status: Not(In([PlayerBonusStatus.CANCELLED, PlayerBonusStatus.EXPIRED, PlayerBonusStatus.FORFEITED])),
@@ -265,14 +271,14 @@ export class BonusService {
 
     // ABUSE PREVENTION: Check bonus stacking
     if (this.abusePreventionService) {
-      const stackingCheck = await this.abusePreventionService.canClaimBonus(dto.playerId, tenantId);
+      const stackingCheck = await this.abusePreventionService.canClaimBonus(dto.playerId, playerLookupTenantId);
       if (!stackingCheck.isValid) {
         throw new BadRequestException(stackingCheck.reason);
       }
     }
 
     // Check eligibility criteria
-    const eligibility = await this.checkEligibility(tenantId, dto.playerId, bonus, dto.depositAmount);
+    const eligibility = await this.checkEligibility(playerLookupTenantId, dto.playerId, bonus, dto.depositAmount);
     if (!eligibility.eligible) {
       throw new BadRequestException(eligibility.reason);
     }
@@ -282,7 +288,7 @@ export class BonusService {
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
     const playerBonus = this.playerBonusRepo.create({
-      tenantId,  // Explicit tenant assignment
+      tenantId: playerLookupTenantId,  // Use player's tenant for lookups
       playerId: dto.playerId,
       bonusId: bonus.id,
       bonusAmount,
@@ -301,16 +307,16 @@ export class BonusService {
       playerId: dto.playerId,
       bonusId: bonus.id,
       amount: bonusAmount,
-      tenantId,
+      tenantId: playerLookupTenantId,
     });
 
-    // Publish to Kafka with tenantId
+    // Publish to Kafka with player's tenant
     this.kafkaService?.publishBonusClaimed({
       playerId: dto.playerId,
       bonusId: bonus.id,
       playerBonusId: playerBonus.id,
       amount: bonusAmount,
-      tenantId,
+      tenantId: playerLookupTenantId,
     });
 
     return playerBonus;
