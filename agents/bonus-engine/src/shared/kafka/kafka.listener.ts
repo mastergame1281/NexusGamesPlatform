@@ -146,6 +146,7 @@ export class KafkaListener implements OnModuleInit {
           await this.bonusService.claimBonus(event.tenantId, {
             playerId: event.playerId,
             bonusId: bonus.id,
+            playerTenantId: event.tenantId, // Player's tenant from registration event
           });
           this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${event.playerId}`);
         } catch (error) {
@@ -292,6 +293,7 @@ export class KafkaListener implements OnModuleInit {
             playerId: event.playerId,
             bonusId: bonus.id,
             depositAmount: event.amount,
+            playerTenantId: tenantId, // Player's tenant from deposit event
           });
           this.logger.log(`Auto-claimed deposit bonus ${bonus.id} for player ${event.playerId}`);
         } catch (error) {

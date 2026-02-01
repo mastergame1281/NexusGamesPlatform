@@ -91,6 +91,7 @@ export class PlayerEventsHandler implements OnModuleInit {
           await this.bonusService.claimBonus(tenantId, {
             playerId,
             bonusId: bonus.id,
+            playerTenantId: tenantId, // Player's tenant from registration event
           });
           this.logger.log(`Auto-assigned welcome bonus ${bonus.id} to player ${playerId} (tenant: ${tenantId})`);
         } catch (error) {
@@ -158,6 +159,7 @@ export class PlayerEventsHandler implements OnModuleInit {
             playerId,
             bonusId: bonus.id,
             depositAmount: amount,
+            playerTenantId: tenantId, // Player's tenant from deposit event
           });
           this.logger.log(`Auto-assigned deposit bonus ${bonus.id} to player ${playerId} (tenant: ${tenantId})`);
         } catch (error) {
@@ -211,6 +213,7 @@ export class PlayerEventsHandler implements OnModuleInit {
             await this.bonusService.claimBonus(tenantId, {
               playerId,
               bonusId: bonus.id,
+              playerTenantId: tenantId, // Player's tenant
             });
             this.logger.log(`Auto-assigned referral bonus ${bonus.id} to player ${playerId} via affiliate ${affiliateCode}`);
           } catch (error) {
