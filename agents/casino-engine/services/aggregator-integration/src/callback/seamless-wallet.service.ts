@@ -115,7 +115,7 @@ export class SeamlessWalletService {
           const bonusData = await this.bonusEngineClient.getActiveBonusBalance(playerId, tenantId);
           if (bonusData?.bonusBalance) {
             this.logger.debug(`Adding bonus balance for ${playerId}: ${bonusData.bonusBalance} ${internalCurrency}`);
-            balance += bonusData.bonusBalance;
+            balance += Number(bonusData.bonusBalance);
           }
         }
 
