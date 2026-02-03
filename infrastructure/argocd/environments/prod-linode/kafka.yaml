@@ -1,0 +1,74 @@
+# infrastructure/argocd/environments/prod-linode/kafka.yaml
+# ArgoCD Application for Kafka on Linode LKE
+# Uses existing in-house Kafka Helm chart with KRaft mode
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka-prod-linode
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: message-broker
+    environment: prod-linode
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/hasansg1980/NexusGamesPlatform.git
+    targetRevision: prod
+    path: infrastructure/helm/services/kafka
+    helm:
+      releaseName: kafka
+      values: |
+        # Kafka configuration for Linode LKE
+        replicaCount: 2  # HA: 2 brokers for fault tolerance
+
+        image:
+          repository: apache/kafka
+          tag: "3.7.0"
+          pullPolicy: IfNotPresent
+
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+
+        service:
+          type: ClusterIP
+          port: 9092
+
+        persistence:
+          enabled: false  # Ephemeral for now, enable with linode-block-storage-retain for production
+
+        config:
+          autoCreateTopicsEnable: true
+          deleteTopicEnable: true
+          logRetentionHours: 168  # 7 days retention
+          numPartitions: 3
+          defaultReplicationFactor: 1
+
+        # KRaft mode (no Zookeeper)
+        kraft:
+          enabled: true
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m

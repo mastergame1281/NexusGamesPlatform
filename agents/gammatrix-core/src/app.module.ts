@@ -84,6 +84,10 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
       useFactory: (config: ConfigService) => {
         const nodeEnv = config.get('NODE_ENV');
         const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+        const forceSynchronize = config.get('DB_FORCE_SYNCHRONIZE') === 'true';
+        if (forceSynchronize && isProduction) {
+          console.warn('[TypeORM] WARNING: DB_FORCE_SYNCHRONIZE enabled in production - disable after initial setup');
+        }
         return {
           type: 'postgres',
           host: config.get('DB_HOST'),
@@ -111,13 +115,13 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
             PlayerLimit,
             LimitChangeRequest,
           ],
-          // SAFETY: Never allow dropSchema or synchronize in production
+          // SAFETY: dropSchema never allowed in production, synchronize via DB_FORCE_SYNCHRONIZE
           dropSchema: !isProduction && config.get('DB_DROP_SCHEMA') === 'true',
-          synchronize: !isProduction && (config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true),
+          synchronize: forceSynchronize || (!isProduction && (config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true)),
           logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
           ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
           migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
-          migrationsRun: false,
+          migrationsRun: config.get('DB_MIGRATIONS_RUN') === 'true',
         };
       },
     }),

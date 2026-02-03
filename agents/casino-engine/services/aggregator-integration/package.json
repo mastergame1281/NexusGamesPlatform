@@ -1,6 +1,6 @@
 {
   "name": "@casino-engine/aggregator-integration",
-  "version": "1.0.7",
+  "version": "1.2.6",
   "description": "Aggregator integration service for GSC and other game aggregators",
   "main": "dist/main.js",
   "scripts": {
@@ -28,6 +28,7 @@
     "@nestjs/swagger": "^7.0.0",
     "@nestjs/typeorm": "^10.0.0",
     "axios": "^1.6.0",
+    "https-proxy-agent": "^7.0.4",
     "bull": "^4.12.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",

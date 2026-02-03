@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException, Headers } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { BonusService } from './bonus.service';
 import { BonusTemplateService } from './bonus-template.service';
@@ -6,6 +6,9 @@ import { CreateBonusDto } from './dto/create-bonus.dto';
 import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { BonusFiltersDto } from './dto/bonus-filters.dto';
+import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateBonusTemplateDto, UpdateBonusTemplateDto } from './dto/create-bonus-template.dto';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
@@ -168,6 +171,35 @@ export class BonusController {
     };
   }
 
+  @Get('active-balance/:playerId')
+  @ApiOperation({ summary: 'Get active bonus balance for player' })
+  @ApiResponse({ status: 200, description: 'Returns active bonus balance or null if none' })
+  async getActiveBonusBalance(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('playerId') playerId: string,
+  ): Promise<{ bonusBalance: number; playerBonusId?: string } | null> {
+    return this.bonusService.getActiveBonusBalance(tenantId, playerId);
+  }
+
+  @Get('withdrawal-eligibility/:playerId')
+  @ApiOperation({ summary: 'Check if player can withdraw funds' })
+  @ApiResponse({ status: 200, type: WithdrawalEligibilityResponseDto })
+  async checkWithdrawalEligibility(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('playerId') playerId: string,
+  ): Promise<WithdrawalEligibilityResponseDto> {
+    return this.bonusService.checkWithdrawalEligibility(tenantId, playerId);
+  }
+
+  // ============ DEPOSIT WAGERING ROUTES ============
+
+  @Post('deposit-wagering')
+  @ApiOperation({ summary: 'Track deposit for 1x wagering requirement (AML)' })
+  @ApiResponse({ status: 201, type: DepositWageringResponseDto })
+  async createDepositWagering(@Body() dto: CreateDepositWageringDto): Promise<DepositWageringResponseDto> {
+    return this.bonusService.createDepositWagering(dto);
+  }
+
   // ============ BONUS CRUD ROUTES ============
 
   @Post()
@@ -201,7 +233,18 @@ export class BonusController {
       throw new BadRequestException('Player ID is required');
     }
 
-    return this.bonusService.claimBonus(tenantId, { ...dto, playerId });
+    // playerTenantId is the player's tenant - required for proper tenant isolation
+    // Default to JWT tenant if not provided (player claiming their own bonus)
+    const playerTenantId = dto.playerTenantId || tenantId;
+
+    return this.bonusService.claimBonus(tenantId, { ...dto, playerId, playerTenantId });
+  }
+
+  @Post('consume')
+  @ApiOperation({ summary: 'Consume bonus balance for a bet' })
+  @ApiResponse({ status: 200, type: ConsumeBonusResponseDto })
+  async consumeBonus(@Body() dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
+    return this.bonusService.consumeBonus(dto);
   }
 
   @Post(':id/activate')

@@ -23,11 +23,15 @@ interface PlayerDepositedEvent {
 
 interface BetPlacedEvent {
   playerId: string;
-  tenantId: string;
-  betId: string;
-  amount: number;
-  gameId: string;
-  gameType: string;
+  tenantId?: string;
+  betId?: string;
+  transactionId?: string;  // Alternative to betId from aggregator
+  amount?: number;
+  betAmount?: number;      // Alternative field name from aggregator
+  gameId?: string;
+  gameType?: string;
+  gameCategory?: string;
+  category?: string;       // Alternative field name from aggregator
 }
 
 @Injectable()
@@ -56,6 +60,12 @@ export class PlayerEventsHandler implements OnModuleInit {
       this.handleBetPlaced.bind(this),
     );
 
+    // Handle bet placed from aggregator/casino-engine
+    this.kafkaService.registerHandler(
+      KafkaTopics.GAME_BET_PLACED,
+      this.handleBetPlaced.bind(this),
+    );
+
     this.logger.log('Player event handlers registered');
   }
 
@@ -81,6 +91,7 @@ export class PlayerEventsHandler implements OnModuleInit {
           await this.bonusService.claimBonus(tenantId, {
             playerId,
             bonusId: bonus.id,
+            playerTenantId: tenantId, // Player's tenant from registration event
           });
           this.logger.log(`Auto-assigned welcome bonus ${bonus.id} to player ${playerId} (tenant: ${tenantId})`);
         } catch (error) {
@@ -148,6 +159,7 @@ export class PlayerEventsHandler implements OnModuleInit {
             playerId,
             bonusId: bonus.id,
             depositAmount: amount,
+            playerTenantId: tenantId, // Player's tenant from deposit event
           });
           this.logger.log(`Auto-assigned deposit bonus ${bonus.id} to player ${playerId} (tenant: ${tenantId})`);
         } catch (error) {
@@ -163,16 +175,24 @@ export class PlayerEventsHandler implements OnModuleInit {
    * Handle bet placed - for wagering contribution tracking
    */
   async handleBetPlaced(data: BetPlacedEvent): Promise<void> {
-    const { playerId, tenantId, amount, gameType } = data;
+    // Normalize field names (handle both aggregator and gammatrix-core formats)
+    const normalizedEvent = {
+      playerId: data.playerId,
+      tenantId: data.tenantId,
+      betId: data.betId || data.transactionId || 'unknown',
+      amount: data.amount ?? data.betAmount ?? 0,
+      gameId: data.gameId,
+      gameType: data.gameType || data.gameCategory || data.category || 'slots',
+    };
 
-    if (!tenantId) {
-      this.logger.warn(`Bet placed event missing tenantId: ${playerId}`);
+    if (!normalizedEvent.tenantId) {
+      this.logger.warn(`Bet placed event missing tenantId: ${normalizedEvent.playerId}`);
       return;
     }
 
     // This would trigger wagering contribution updates
     // Implementation depends on wagering service
-    this.logger.debug(`Bet placed by ${playerId} (tenant: ${tenantId}), amount: ${amount}, gameType: ${gameType}`);
+    this.logger.debug(`Bet placed by ${normalizedEvent.playerId} (tenant: ${normalizedEvent.tenantId}), amount: ${normalizedEvent.amount}, gameType: ${normalizedEvent.gameType}`);
   }
 
   /**
@@ -193,6 +213,7 @@ export class PlayerEventsHandler implements OnModuleInit {
             await this.bonusService.claimBonus(tenantId, {
               playerId,
               bonusId: bonus.id,
+              playerTenantId: tenantId, // Player's tenant
             });
             this.logger.log(`Auto-assigned referral bonus ${bonus.id} to player ${playerId} via affiliate ${affiliateCode}`);
           } catch (error) {

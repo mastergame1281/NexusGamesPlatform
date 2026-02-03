@@ -177,31 +177,128 @@ export class WalletService {
   }
 
   async reserve(walletId: string, amount: number): Promise<void> {
-    const wallet = await this.findOne(walletId);
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    const availableBalance = Number(wallet.availableBalance);
-    if (availableBalance < amount) {
-      throw new BadRequestException('Insufficient balance');
-    }
+      if (!wallet) {
+        throw new NotFoundException('Wallet not found');
+      }
 
-    wallet.availableBalance = availableBalance - amount;
-    wallet.reservedBalance = Number(wallet.reservedBalance) + amount;
+      const availableBalance = Number(wallet.availableBalance);
+      if (availableBalance < amount) {
+        throw new BadRequestException(
+          `Insufficient balance. Available: ${availableBalance}, Requested: ${amount}`,
+        );
+      }
 
-    await this.walletRepo.save(wallet);
+      wallet.availableBalance = availableBalance - amount;
+      wallet.reservedBalance = Number(wallet.reservedBalance) + amount;
+      wallet.lastTransactionAt = new Date();
+
+      await manager.save(wallet);
+
+      this.logger.log(
+        `Reserved ${amount} in wallet ${walletId}. Available: ${wallet.availableBalance}, Reserved: ${wallet.reservedBalance}`,
+      );
+    });
   }
 
   async release(walletId: string, amount: number): Promise<void> {
-    const wallet = await this.findOne(walletId);
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    const reservedBalance = Number(wallet.reservedBalance);
-    if (reservedBalance < amount) {
-      throw new BadRequestException('Insufficient reserved balance');
-    }
+      if (!wallet) {
+        throw new NotFoundException('Wallet not found');
+      }
 
-    wallet.reservedBalance = reservedBalance - amount;
-    wallet.availableBalance = Number(wallet.availableBalance) + amount;
+      const reservedBalance = Number(wallet.reservedBalance);
+      if (reservedBalance < amount) {
+        throw new BadRequestException(
+          `Insufficient reserved balance. Reserved: ${reservedBalance}, Requested: ${amount}`,
+        );
+      }
 
-    await this.walletRepo.save(wallet);
+      wallet.reservedBalance = reservedBalance - amount;
+      wallet.availableBalance = Number(wallet.availableBalance) + amount;
+      wallet.lastTransactionAt = new Date();
+
+      await manager.save(wallet);
+
+      this.logger.log(
+        `Released ${amount} in wallet ${walletId}. Available: ${wallet.availableBalance}, Reserved: ${wallet.reservedBalance}`,
+      );
+    });
+  }
+
+  /**
+   * Commit reserved funds - deducts from both balance and reservedBalance.
+   * Used when a pending withdrawal is successfully completed.
+   * availableBalance remains unchanged since funds were already reserved.
+   */
+  async commitReserved(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!wallet) {
+        throw new NotFoundException('Wallet not found');
+      }
+
+      const reservedBalance = Number(wallet.reservedBalance);
+      if (reservedBalance < amount) {
+        throw new BadRequestException(
+          `Insufficient reserved balance. Reserved: ${reservedBalance}, Requested: ${amount}`,
+        );
+      }
+
+      const balanceBefore = Number(wallet.balance);
+      wallet.balance = balanceBefore - amount;
+      wallet.reservedBalance = reservedBalance - amount;
+      // availableBalance stays the same - funds were already reserved
+      wallet.lastTransactionAt = new Date();
+
+      await manager.save(wallet);
+
+      // Create transaction record
+      const txn = manager.create(Transaction, {
+        walletId,
+        type,
+        amount: -amount,
+        currency: wallet.currency,
+        balanceBefore,
+        balanceAfter: Number(wallet.balance),
+        status: TransactionStatus.COMPLETED,
+        metadata: { ...metadata, fromReserved: true },
+      });
+      await manager.save(txn);
+
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_DEBITED, {
+        walletId,
+        playerId: wallet.playerId,
+        amount,
+        currency: wallet.currency,
+        type,
+        balanceBefore,
+        balanceAfter: wallet.balance,
+        fromReserved: true,
+        metadata,
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+      this.logger.log(
+        `Committed reserved ${amount} from wallet ${walletId}. Balance: ${wallet.balance}, Reserved: ${wallet.reservedBalance}, Available: ${wallet.availableBalance}`,
+      );
+
+      return wallet;
+    });
   }
 
   async lock(walletId: string, reason: string, lockedBy?: string): Promise<Wallet> {

@@ -4,7 +4,7 @@ helm:
     value: nexusgamesprodacr.azurecr.io/partner-matrix
     forcestring: true
   - name: image.tag
-    value: 1.1.1
+    value: 1.2.2
     forcestring: true
   - name: ingress.enabled
     value: "false"

@@ -5,6 +5,7 @@ import { WageringService } from './wagering.service';
 import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
 import { Bonus } from '../bonus/entities/bonus.entity';
+import { DepositWagering } from '../bonus/entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 
@@ -54,6 +55,15 @@ describe('WageringService', () => {
         {
           provide: getRepositoryToken(Bonus),
           useValue: { findOne: jest.fn() },
+        },
+        {
+          provide: getRepositoryToken(DepositWagering),
+          useValue: {
+            find: jest.fn().mockResolvedValue([]),
+            findOne: jest.fn(),
+            update: jest.fn(),
+            createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
+          },
         },
         {
           provide: EventEmitter2,

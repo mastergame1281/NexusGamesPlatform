@@ -62,6 +62,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
         redis: {
           host: config.get('REDIS_HOST', 'localhost'),
           port: config.get('REDIS_PORT', 6379),
+          password: config.get('REDIS_PASSWORD'),
         },
       }),
       inject: [ConfigService],

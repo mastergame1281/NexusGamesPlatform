@@ -1,6 +1,6 @@
 {
   "name": "money-matrix",
-  "version": "1.1.15",
+  "version": "1.2.0",
   "description": "PCI DSS compliant payment processing platform",
   "main": "dist/main.js",
   "scripts": {

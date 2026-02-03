@@ -31,21 +31,21 @@ dblessConfig:
         write_timeout: 60000
 
       - name: bonus-engine
-        url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:3000
+        url: http://bonus-engine-nexusgames-service.applications.svc.cluster.local:8004
         retries: 3
         connect_timeout: 5000
         read_timeout: 30000
         write_timeout: 30000
 
       - name: money-matrix
-        url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3000
+        url: http://money-matrix-nexusgames-service.applications.svc.cluster.local:3005
         retries: 3
         connect_timeout: 10000
         read_timeout: 60000
         write_timeout: 60000
 
       - name: partner-matrix
-        url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000
+        url: http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3008
         retries: 3
         connect_timeout: 5000
         read_timeout: 30000
@@ -87,7 +87,7 @@ dblessConfig:
         write_timeout: 30000
 
       - name: analytics-platform
-        url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:3000
+        url: http://analytics-platform-nexusgames-service.applications.svc.cluster.local:8000
         retries: 3
         connect_timeout: 5000
         read_timeout: 30000
@@ -532,6 +532,7 @@ dblessConfig:
           - GET
           - POST
           - PUT
+          - PATCH
           - DELETE
           - OPTIONS
         strip_path: false
@@ -572,7 +573,7 @@ dblessConfig:
       - name: affiliate-commissions
         service: partner-matrix
         paths:
-          - /partner/commissions/(.*)
+          - /partner/commissions(/.*)?
         methods:
           - GET
           - POST
@@ -581,7 +582,7 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /commissions/$(uri_captures[1])
+                uri: /commissions$(uri_captures[1])
 
       - name: affiliate-payouts
         service: partner-matrix
@@ -630,6 +631,8 @@ dblessConfig:
         methods:
           - GET
           - POST
+          - PATCH
+          - DELETE
         strip_path: false
         plugins:
           - name: request-transformer
@@ -845,6 +848,28 @@ dblessConfig:
         methods:
           - POST
         strip_path: false
+
+      # OTP Verification routes - route to gammatrix-core
+      # Must come before player-auth-api to avoid being caught by generic auth route
+      - name: auth-email-otp
+        service: gammatrix-core
+        paths:
+          - /api/v1/auth/email/send-otp
+          - /api/v1/auth/email/verify
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 10
+
+      - name: auth-phone-otp
+        service: gammatrix-core
+        paths:
+          - /api/v1/auth/phone/send-otp
+          - /api/v1/auth/phone/verify
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 10
 
       - name: player-auth-api
         service: auth-service
@@ -1130,6 +1155,377 @@ dblessConfig:
             config:
               replace:
                 uri: /api/v1/compliance
+
+      # ============================================================================
+      # Standardized Affiliate Portal Routes (v1.1.0)
+      # All routes under /partner/affiliates/:id/* for consistent API convention
+      # ============================================================================
+
+      # Dashboard routes
+      - name: affiliate-v2-dashboard
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/dashboard$
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/dashboard/$(uri_captures[1])
+
+      - name: affiliate-v2-dashboard-period-metrics
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/dashboard/period-metrics
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/dashboard/$(uri_captures[1])/period-metrics
+
+      # Bank accounts routes
+      - name: affiliate-v2-bank-accounts
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/bank-accounts$
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/bank-accounts
+
+      - name: affiliate-v2-bank-accounts-id
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/bank-accounts/([^/]+)$
+        methods:
+          - PATCH
+          - DELETE
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/bank-accounts/$(uri_captures[2])
+
+      - name: affiliate-v2-bank-accounts-set-primary
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/bank-accounts/([^/]+)/set-primary
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/bank-accounts/$(uri_captures[2])/set-primary
+
+      # Marketing links routes
+      - name: affiliate-v2-links
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/links$
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /marketing/links/$(uri_captures[1])
+
+      - name: affiliate-v2-links-available-domains
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/links/available-domains
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /marketing/links/$(uri_captures[1])/available-domains
+
+      - name: affiliate-v2-links-id
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/links/([^/]+)$
+        methods:
+          - PATCH
+          - DELETE
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /marketing/links/$(uri_captures[1])/$(uri_captures[2])
+
+      - name: affiliate-v2-links-toggle-status
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/links/([^/]+)/toggle-status
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /marketing/links/$(uri_captures[1])/$(uri_captures[2])/toggle-status
+
+      # Payouts routes
+      - name: affiliate-v2-payouts
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/payouts$
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /payouts/status/$(uri_captures[1])
+
+      - name: affiliate-v2-payouts-history
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/payouts/history
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /payouts/history/$(uri_captures[1])
+
+      - name: affiliate-v2-payouts-request
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/payouts/request
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /payouts/request
+
+      # Network routes (downline/upline)
+      - name: affiliate-v2-network-downline
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/network/downline
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/downline
+
+      - name: affiliate-v2-network-upline
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/network/upline
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/upline
+
+      - name: affiliate-v2-network-stats
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/network/stats
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/network-stats
+
+      - name: affiliate-v2-network-list
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/network/list
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /affiliates/$(uri_captures[1])/downline/list
+
+      # MFS (Mobile Financial Services) Account routes
+      # Supports bKash, Nagad, Rocket, Upay for Bangladesh affiliates
+      - name: affiliate-v2-mfs-accounts
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/mfs-accounts$
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts
+
+      - name: affiliate-v2-mfs-accounts-id
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/mfs-accounts/([^/]+)$
+        methods:
+          - GET
+          - PATCH
+          - DELETE
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts/$(uri_captures[2])
+
+      - name: affiliate-v2-mfs-accounts-set-primary
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/mfs-accounts/([^/]+)/set-primary
+        methods:
+          - POST
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /partners/$(uri_captures[1])/mfs-accounts/$(uri_captures[2])/set-primary
+
+      # Reports routes
+      - name: affiliate-v2-reports-members
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/reports/members$
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/$(uri_captures[1])/members
+
+      - name: affiliate-v2-reports-members-export
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/reports/members/export
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/$(uri_captures[1])/members/export
+
+      - name: affiliate-v2-reports-performance
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/reports/performance$
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/$(uri_captures[1])/player-performance
+
+      - name: affiliate-v2-reports-performance-export
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/reports/performance/export
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 30
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/$(uri_captures[1])/player-performance/export
+
+      - name: affiliate-v2-reports-downline
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/reports/downline
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/$(uri_captures[1])/downline-performance
+
+      # Commissions routes
+      - name: affiliate-v2-commissions
+        service: partner-matrix
+        paths:
+          - /partner/affiliates/([^/]+)/commissions/([^/]+)
+        methods:
+          - GET
+        strip_path: false
+        regex_priority: 25
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /reports/commissions/$(uri_captures[1])/$(uri_captures[2])
 
     plugins:
       - name: cors

@@ -188,7 +188,7 @@ export class GameLaunchService {
     const gscAdapter = this.aggregatorService.getGscAdapter();
     const gameUrl = await gscAdapter.launchGame(launchParams);
 
-    // Store session with JWT for callbacks
+    // Store session with JWT for callbacks (include tenantId for bonus lookups)
     if (options.authToken) {
       try {
         await this.sessionStoreService.storeSession({
@@ -197,15 +197,25 @@ export class GameLaunchService {
           memberAccount,
           authToken: options.authToken,
           gameId: gameMapping.internalGameId,
-          currency: player.currency
+          currency: player.currency,
+          tenantId: player.tenantId,
         });
-        this.logger.log(`Stored JWT session for ${playerId} (member: ${memberAccount})`);
+        this.logger.log(`Stored JWT session for ${playerId} (member: ${memberAccount}, tenant: ${player.tenantId || 'none'})`);
       } catch (error) {
         this.logger.warn(`Failed to store session: ${error.message}`);
         // Don't fail the launch if session storage fails
       }
     } else {
       this.logger.warn(`No authToken provided for player ${playerId}, callbacks may fail`);
+    }
+
+    // Update player mapping with tenantId if available (may have been created without it earlier)
+    if (player.tenantId) {
+      try {
+        await this.playerMappingService.getOrCreateMemberAccount(playerId, player.tenantId);
+      } catch (error) {
+        this.logger.warn(`Failed to update player mapping with tenantId: ${error.message}`);
+      }
     }
 
     this.logger.log(`Launched game ${gameMapping.externalId} for player ${playerId}`);
@@ -356,7 +366,7 @@ export class GameLaunchService {
     const gscAdapter = this.aggregatorService.getGscAdapter();
     const gameUrl = await gscAdapter.launchGame(launchParams);
 
-    // Store session with JWT for callbacks
+    // Store session with JWT for callbacks (include tenantId for bonus lookups)
     if (options.authToken) {
       try {
         await this.sessionStoreService.storeSession({
@@ -365,11 +375,21 @@ export class GameLaunchService {
           memberAccount,
           authToken: options.authToken,
           gameId: `product-${productCode}`,
-          currency: player.currency
+          currency: player.currency,
+          tenantId: player.tenantId,
         });
-        this.logger.log(`Stored JWT session for ${playerId} (product: ${productCode})`);
+        this.logger.log(`Stored JWT session for ${playerId} (product: ${productCode}, tenant: ${player.tenantId || 'none'})`);
       } catch (error) {
         this.logger.warn(`Failed to store session: ${error.message}`);
+      }
+    }
+
+    // Update player mapping with tenantId if available
+    if (player.tenantId) {
+      try {
+        await this.playerMappingService.getOrCreateMemberAccount(playerId, player.tenantId);
+      } catch (error) {
+        this.logger.warn(`Failed to update player mapping with tenantId: ${error.message}`);
       }
     }
 

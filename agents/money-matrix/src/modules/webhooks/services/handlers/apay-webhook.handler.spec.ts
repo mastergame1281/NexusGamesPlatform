@@ -18,6 +18,7 @@ describe('APayWebhookHandler', () => {
     updateTransactionStatus: jest.fn(),
     saveTransaction: jest.fn(),
     creditWalletAfterDeposit: jest.fn(),
+    claimBonusAfterDeposit: jest.fn().mockResolvedValue(null),
     debitWalletAfterWithdrawal: jest.fn(),
     releaseFundsForWithdrawal: jest.fn(),
     emitSuccessEvent: jest.fn(),

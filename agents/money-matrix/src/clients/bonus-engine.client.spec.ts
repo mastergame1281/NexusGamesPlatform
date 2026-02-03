@@ -13,6 +13,7 @@ describe('BonusEngineClient', () => {
   beforeEach(async () => {
     const mockHttpService = {
       get: jest.fn(),
+      post: jest.fn(),
     };
 
     const mockConfigService = {
@@ -80,12 +81,12 @@ describe('BonusEngineClient', () => {
       );
     });
 
-    it('should return empty array on error (fail open)', async () => {
+    it('should throw error when service unavailable (fail closed)', async () => {
       circuitBreaker.execute.mockRejectedValue(new Error('Service unavailable'));
 
-      const result = await client.getPlayerWageringProgress('player-123', 'tenant-456');
-
-      expect(result).toEqual([]);
+      await expect(
+        client.getPlayerWageringProgress('player-123', 'tenant-456'),
+      ).rejects.toThrow('Unable to verify wagering requirements');
     });
   });
 
@@ -190,6 +191,133 @@ describe('BonusEngineClient', () => {
       const result = await client.healthCheck();
 
       expect(result).toBe(false);
+    });
+  });
+
+  describe('claimBonusForDeposit', () => {
+    const mockRequest = {
+      playerId: 'player-123',
+      bonusType: 'DEPOSIT_BONUS',
+      depositAmount: 100,
+      transactionId: 'txn-456',
+    };
+
+    const mockBonus = {
+      id: 'bonus-001',
+      name: 'First Deposit Bonus',
+      type: 'DEPOSIT_BONUS',
+      status: 'ACTIVE',
+      minDeposit: '50',
+    };
+
+    it('should claim bonus and return success response', async () => {
+      // Mock finding the bonus
+      httpService.get.mockReturnValue(
+        of({
+          data: {
+            data: [mockBonus],
+          },
+        }) as any,
+      );
+
+      // Mock claiming the bonus
+      httpService.post.mockReturnValue(
+        of({
+          data: {
+            id: 'player-bonus-789',
+            bonusAmount: 50,
+          },
+        }) as any,
+      );
+
+      const result = await client.claimBonusForDeposit(mockRequest, 'tenant-456');
+
+      expect(result.success).toBe(true);
+      expect(result.playerBonusId).toBe('player-bonus-789');
+      expect(result.bonusId).toBe('bonus-001');
+      expect(result.bonusName).toBe('First Deposit Bonus');
+      expect(result.bonusAmount).toBe(50);
+
+      expect(httpService.get).toHaveBeenCalledWith(
+        'http://bonus-engine:3000/api/v1/bonus',
+        expect.objectContaining({
+          params: {
+            type: 'DEPOSIT_BONUS',
+            status: 'ACTIVE',
+          },
+          headers: expect.objectContaining({
+            'X-Internal-Api-Key': 'test-api-key',
+            'X-Tenant-Id': 'tenant-456',
+          }),
+        }),
+      );
+
+      expect(httpService.post).toHaveBeenCalledWith(
+        'http://bonus-engine:3000/api/v1/bonus/claim',
+        {
+          bonusId: 'bonus-001',
+          playerId: 'player-123',
+          depositAmount: 100,
+          playerTenantId: 'tenant-456',
+        },
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'X-Internal-Api-Key': 'test-api-key',
+            'X-Tenant-Id': 'tenant-456',
+          }),
+        }),
+      );
+    });
+
+    it('should return error when no matching bonus found', async () => {
+      // Mock empty bonus list
+      httpService.get.mockReturnValue(
+        of({
+          data: {
+            data: [],
+          },
+        }) as any,
+      );
+
+      const result = await client.claimBonusForDeposit(mockRequest, 'tenant-456');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No active bonus found for type DEPOSIT_BONUS');
+      expect(httpService.post).not.toHaveBeenCalled();
+    });
+
+    it('should return error when deposit below minimum', async () => {
+      const lowDepositRequest = {
+        ...mockRequest,
+        depositAmount: 30, // Below minDeposit of 50
+      };
+
+      // Mock finding the bonus with minDeposit requirement
+      httpService.get.mockReturnValue(
+        of({
+          data: {
+            data: [mockBonus],
+          },
+        }) as any,
+      );
+
+      const result = await client.claimBonusForDeposit(lowDepositRequest, 'tenant-456');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Deposit amount 30 below minimum 50');
+      expect(httpService.post).not.toHaveBeenCalled();
+    });
+
+    it('should handle API errors gracefully', async () => {
+      // Mock circuit breaker throwing an error
+      circuitBreaker.execute.mockRejectedValueOnce(
+        new Error('Connection timeout'),
+      );
+
+      const result = await client.claimBonusForDeposit(mockRequest, 'tenant-456');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Connection timeout');
     });
   });
 });

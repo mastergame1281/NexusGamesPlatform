@@ -14,15 +14,18 @@ interface PlayerRegisteredEvent {
 
 interface BetPlacedEvent {
   playerId: string;
-  roundId: string;
-  betId: string;
-  amount: number;
-  currency: string;
+  roundId?: string;
+  betId?: string;
+  transactionId?: string;  // Alternative to betId from aggregator
+  amount?: number;
+  betAmount?: number;      // Alternative field name from aggregator
+  currency?: string;
   gameId?: string;
   gameCategory?: string;
+  category?: string;       // Alternative field name from aggregator
   provider?: string;
   tenantId?: string;
-  timestamp: string;
+  timestamp?: string;
 }
 
 interface BetWonEvent {
@@ -89,9 +92,15 @@ export class KafkaListener implements OnModuleInit {
       this.handlePlayerRegistered.bind(this),
     );
 
-    // Handle bet placed - track wagering progress
+    // Handle bet placed from gammatrix-core - track wagering progress
     this.kafkaService.registerHandler(
       KafkaTopics.BET_PLACED,
+      this.handleBetPlaced.bind(this),
+    );
+
+    // Handle bet placed from aggregator/casino-engine - track wagering progress
+    this.kafkaService.registerHandler(
+      KafkaTopics.GAME_BET_PLACED,
       this.handleBetPlaced.bind(this),
     );
 
@@ -137,6 +146,7 @@ export class KafkaListener implements OnModuleInit {
           await this.bonusService.claimBonus(event.tenantId, {
             playerId: event.playerId,
             bonusId: bonus.id,
+            playerTenantId: event.tenantId, // Player's tenant from registration event
           });
           this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${event.playerId}`);
         } catch (error) {
@@ -154,34 +164,48 @@ export class KafkaListener implements OnModuleInit {
    * - Award gamification points
    */
   private async handleBetPlaced(event: BetPlacedEvent) {
-    this.logger.debug(`Processing bet placed: ${event.betId} for player ${event.playerId}`);
+    // Normalize field names (handle both aggregator and gammatrix-core formats)
+    const normalizedEvent = {
+      playerId: event.playerId,
+      betId: event.betId || event.transactionId || 'unknown',
+      roundId: event.roundId,
+      amount: event.amount ?? event.betAmount ?? 0,
+      currency: event.currency,
+      gameId: event.gameId,
+      gameCategory: event.gameCategory || event.category || 'slots',
+      provider: event.provider,
+      tenantId: event.tenantId,
+      timestamp: event.timestamp,
+    };
+
+    this.logger.debug(`Processing bet placed: ${normalizedEvent.betId} for player ${normalizedEvent.playerId}`);
 
     try {
       // Resolve tenantId - from event or from player's active bonuses
-      const tenantId = await this.resolveTenantId(event.playerId, event.tenantId);
+      const tenantId = await this.resolveTenantId(normalizedEvent.playerId, normalizedEvent.tenantId);
 
       if (!tenantId) {
-        this.logger.warn(`Could not resolve tenantId for player ${event.playerId}, skipping gamification`);
+        this.logger.warn(`Could not resolve tenantId for player ${normalizedEvent.playerId}, skipping gamification`);
       }
 
       // Get game contribution percentage based on category
-      const contributionPercent = this.getGameContribution(event.gameCategory);
+      const contributionPercent = this.getGameContribution(normalizedEvent.gameCategory);
 
       // Track wagering for active bonuses
       await this.wageringService.trackWagering({
-        playerId: event.playerId,
-        betAmount: event.amount,
-        gameId: event.gameId,
-        gameCategory: event.gameCategory,
+        playerId: normalizedEvent.playerId,
+        betAmount: normalizedEvent.amount,
+        gameId: normalizedEvent.gameId,
+        gameCategory: normalizedEvent.gameCategory,
         contributionPercent,
       });
 
       // Award gamification points for betting (only if tenantId resolved)
       if (tenantId) {
         await this.gamificationService.awardPoints(
-          event.playerId,
+          normalizedEvent.playerId,
           tenantId,
-          Math.floor(event.amount * 0.1),
+          Math.floor(normalizedEvent.amount * 0.1),
           'bet_placed',
         );
       }
@@ -269,6 +293,7 @@ export class KafkaListener implements OnModuleInit {
             playerId: event.playerId,
             bonusId: bonus.id,
             depositAmount: event.amount,
+            playerTenantId: tenantId, // Player's tenant from deposit event
           });
           this.logger.log(`Auto-claimed deposit bonus ${bonus.id} for player ${event.playerId}`);
         } catch (error) {

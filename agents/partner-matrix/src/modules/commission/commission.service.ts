@@ -4,6 +4,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CommissionEngineService, PlayerActivity } from './commission-engine.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
+import { CommissionListQueryDto } from './dto/commission-list.dto';
+import { CommissionSummaryResponse } from './dto/commission-summary.dto';
 
 @Injectable()
 export class CommissionService {
@@ -142,6 +144,56 @@ export class CommissionService {
   }
 
   /**
+   * Get paginated commission list with filtering
+   */
+  async getCommissionList(tenantId: string, query: CommissionListQueryDto) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const where: any = { tenantId };
+
+    if (query.affiliateId) where.affiliateId = query.affiliateId;
+    if (query.status) where.status = query.status;
+    if (query.period) where.period = query.period;
+
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    const [data, total] = await Promise.all([
+      this.prisma.commission.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { calculationDate: 'desc' },
+      }),
+      this.prisma.commission.count({ where }),
+    ]);
+
+    return {
+      data: data.map(c => ({
+        id: c.id,
+        playerId: c.playerId,
+        commissionType: c.commissionType,
+        period: c.period,
+        grossRevenue: parseFloat(c.grossRevenue.toString()),
+        netRevenue: parseFloat(c.netRevenue.toString()),
+        commissionAmount: parseFloat(c.commissionAmount.toString()),
+        currency: c.currency,
+        status: c.status,
+        createdAt: c.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
    * Get commissions for tenant
    */
   async getCommissions(tenantId: string, filters: {
@@ -244,19 +296,37 @@ export class CommissionService {
 
   /**
    * Get commission summary for affiliate within tenant
+   * Supports optional currency filter - if not provided, uses affiliate/tenant default
    */
-  async getCommissionSummary(tenantId: string, affiliateId: string, period: string) {
+  async getCommissionSummary(tenantId: string, affiliateId: string, period: string, currency?: string) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const commissions = await this.prisma.commission.findMany({
-      where: {
-        tenantId,
-        affiliateId,
-        period,
-      },
+    // Get affiliate for default currency
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+      select: { defaultCurrency: true },
     });
+
+    // Determine the currency to use (priority: param > affiliate default > USD)
+    const effectiveCurrency = currency?.toUpperCase() ||
+      affiliate?.defaultCurrency ||
+      'USD';
+
+    // Build where clause with optional currency filter
+    const where: any = {
+      tenantId,
+      affiliateId,
+      period,
+    };
+
+    // Filter by currency if specified
+    if (currency) {
+      where.currency = currency.toUpperCase();
+    }
+
+    const commissions = await this.prisma.commission.findMany({ where });
 
     const total = commissions.reduce(
       (sum: number, c: any) => sum + parseFloat(c.commissionAmount.toString()),
@@ -275,9 +345,9 @@ export class CommissionService {
     }, {} as Record<string, number>);
 
     return {
-      total,
+      total: Math.round(total * 100) / 100,
       count: commissions.length,
-      currency: commissions[0]?.currency || 'USD',
+      currency: effectiveCurrency,
       byStatus,
       byType,
     };
@@ -435,5 +505,117 @@ export class CommissionService {
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
       },
     });
+  }
+
+  /**
+   * Get full commission summary with breakdown by status, type, and activity metrics
+   * Period can be: daily, weekly, monthly, yearly
+   */
+  async getSummary(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<CommissionSummaryResponse> {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+
+    if (!affiliate) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
+    const dateRange = this.getPeriodDateRange(period);
+
+    const [byStatusData, byTypeData, totals, activityTotals] = await Promise.all([
+      this.prisma.commission.groupBy({
+        by: ['status'],
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.commission.groupBy({
+        by: ['commissionType'],
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true },
+      }),
+      this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, calculationDate: dateRange },
+        _sum: { commissionAmount: true, netRevenue: true, carryoverAmount: true },
+        _count: true,
+      }),
+      this.prisma.playerActivity.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: { totalBets: true, netRevenue: true },
+      }),
+    ]);
+
+    const byStatus = { PENDING: 0, APPROVED: 0, PROCESSING: 0, PAID: 0 };
+    byStatusData.forEach((item) => {
+      const status = item.status as keyof typeof byStatus;
+      if (status in byStatus) {
+        byStatus[status] = parseFloat(item._sum.commissionAmount?.toString() || '0');
+      }
+    });
+
+    const byType = {
+      PROFIT_LOSS: 0,
+      BONUS: 0,
+      VIP_CASH_BONUS: 0,
+      REVENUE_ADJUSTMENT: 0,
+      REFERRAL_COMMISSION: 0,
+      PAYMENT_FEE: 0,
+    };
+    byTypeData.forEach((item) => {
+      const commissionType = item.commissionType as keyof typeof byType;
+      if (commissionType in byType) {
+        byType[commissionType] = parseFloat(item._sum.commissionAmount?.toString() || '0');
+      }
+    });
+
+    const total = parseFloat(totals._sum.commissionAmount?.toString() || '0');
+
+    return {
+      total,
+      count: totals._count,
+      currency: affiliate.defaultCurrency || 'BDT',
+      byStatus,
+      byType,
+      negativeCarryForward: parseFloat(totals._sum.carryoverAmount?.toString() || '0'),
+      earnings: total,
+      turnover: parseFloat(activityTotals._sum.totalBets?.toString() || '0'),
+      totalProfitLoss: parseFloat(activityTotals._sum.netRevenue?.toString() || '0'),
+      revenue: parseFloat(totals._sum.netRevenue?.toString() || '0'),
+    };
+  }
+
+  /**
+   * Convert period string (daily, weekly, monthly, yearly) to date range
+   */
+  private getPeriodDateRange(period: string): { gte: Date; lte: Date } {
+    const now = new Date();
+    let start: Date;
+
+    switch (period) {
+      case 'daily':
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        break;
+      case 'weekly':
+        const dayOfWeek = now.getDay();
+        start = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
+        break;
+      case 'monthly':
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+        break;
+      case 'yearly':
+        start = new Date(now.getFullYear(), 0, 1);
+        break;
+      default:
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+    }
+
+    return { gte: start, lte: now };
   }
 }

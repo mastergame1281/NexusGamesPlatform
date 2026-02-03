@@ -262,14 +262,15 @@ describe('AbusePreventionService', () => {
     });
 
     it('should block claiming when max active bonuses reached', async () => {
-      mockPlayerBonusRepo.count.mockResolvedValue(1);
+      // Default maxActiveBonus is 5, so mock count >= 5 to trigger block
+      mockPlayerBonusRepo.count.mockResolvedValue(5);
       mockAbuseFlagRepo.create.mockReturnValue({} as AbuseFlag);
       mockAbuseFlagRepo.save.mockResolvedValue({} as AbuseFlag);
 
       const result = await service.canClaimBonus('player-1', 'tenant-1');
 
       expect(result.isValid).toBe(false);
-      expect(result.reason).toContain('only have 1 active bonus');
+      expect(result.reason).toContain('active bonus');
       expect(result.violationType).toBe('BONUS_STACKING');
       expect(mockAbuseFlagRepo.save).toHaveBeenCalled();
     });

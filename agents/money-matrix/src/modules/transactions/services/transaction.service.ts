@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
@@ -8,6 +8,7 @@ import { RoutingService } from '@modules/routing/services/routing.service';
 import { ProviderService } from '@modules/providers/services/provider.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { BonusEngineClient } from '@clients/bonus-engine.client';
 import { IdempotencyService } from './idempotency.service';
 import { TransactionPostProcessor } from './transaction-post-processor.service';
 import { TransactionRefundService } from './transaction-refund.service';
@@ -25,12 +26,36 @@ export class TransactionService {
     private readonly providerService: ProviderService,
     private readonly eventEmitter: EventEmitter2,
     private readonly gammatrixClient: GammatrixCoreClient,
+    @Optional() private readonly bonusEngineClient: BonusEngineClient,
     private readonly idempotencyService: IdempotencyService,
     private readonly postProcessor: TransactionPostProcessor,
     private readonly refundService: TransactionRefundService,
   ) {}
 
   async createTransaction(dto: CreateTransactionDto, idempotencyKey?: string): Promise<Transaction> {
+    // Check bonus/wagering eligibility before processing withdrawal
+    if (dto.type === TransactionType.WITHDRAWAL && this.bonusEngineClient) {
+      const tenantId = dto.tenantId || dto.metadata?.tenantId || 'default';
+      const eligibility = await this.bonusEngineClient.checkWithdrawalEligibility(
+        dto.userId,
+        tenantId,
+      );
+
+      if (!eligibility.canWithdraw) {
+        this.logger.warn(
+          `Withdrawal blocked for user ${dto.userId}: ${eligibility.reason || 'Wagering incomplete'}`,
+        );
+        throw new BadRequestException({
+          code: 'WITHDRAWAL_BLOCKED',
+          message: eligibility.reason || 'Withdrawal not allowed',
+          details: {
+            activeBonus: eligibility.activeBonus,
+            depositWagering: eligibility.depositWagering,
+          },
+        });
+      }
+    }
+
     // Validate idempotency and check for duplicates
     const { existing, idempotencyKey: effectiveIdempotencyKey } =
       await this.idempotencyService.validateOrGetExisting(dto, idempotencyKey);
@@ -99,6 +124,9 @@ export class TransactionService {
         // Emit fraud events using post processor
         await this.postProcessor.emitFraudAlert(transaction, effectiveTenantId, fraudCheck, true);
         await this.postProcessor.emitFraudFailure(transaction, effectiveTenantId);
+
+        // Release reserved funds for failed withdrawals
+        await this.postProcessor.handleFailure(transaction, effectiveTenantId, false, 0);
 
         this.eventEmitter.emit('transaction.failed', transaction);
         return transaction;

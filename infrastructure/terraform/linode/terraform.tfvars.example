@@ -1,0 +1,30 @@
+# NexusGames Linode Production Configuration
+# Copy this to terraform.tfvars and fill in the values
+
+# General
+environment = "production"
+region      = "in-maa" # Chennai, India
+
+# LKE Cluster (managed via UI, provide ID for data source)
+lke_cluster_id   = ""  # Get from Linode UI
+lke_cluster_name = "nexusgames-prod"
+
+# Database (managed via UI, provide ID for data source)
+db_cluster_id = ""  # Get from Linode UI
+
+# Object Storage
+object_storage_region = "in-maa"
+backup_bucket_name    = "nexusgames-prod-backups"
+assets_bucket_name    = "nexusgames-prod-assets"
+
+# Firewall
+enable_firewall = true
+allowed_ssh_ips = []  # Add your IP for SSH access
+
+# SSH Keys (for egress proxy access)
+authorized_keys = []  # Add your SSH public keys
+
+# Egress Proxy (for static outbound IP)
+enable_egress_proxy        = true
+egress_proxy_instance_type = "g6-nanode-1"
+egress_proxy_root_password = "CHANGE_ME_SECURE_PASSWORD"

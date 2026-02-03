@@ -16,9 +16,10 @@ import {
 @Injectable()
 export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KafkaConsumerService.name);
-  private kafka: Kafka;
-  private consumer: Consumer;
+  private kafka: Kafka | null = null;
+  private consumer: Consumer | null = null;
   private isConnected = false;
+  private isEnabled = false;
 
   private readonly TOPICS = [
     'gammatrix.player.registered',
@@ -35,7 +36,17 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     private commissionService: CommissionService,
     private fraudService: FraudService,
   ) {
-    const brokers = this.configService.get<string>('KAFKA_BROKERS', 'localhost:9092').split(',');
+    const brokersConfig = this.configService.get<string>('KAFKA_BROKERS', '');
+    const enabled = this.configService.get<string>('KAFKA_ENABLED', 'false') === 'true';
+
+    // Skip Kafka initialization if not configured or disabled
+    if (!enabled || !brokersConfig || brokersConfig === 'localhost:9092') {
+      this.logger.warn('Kafka consumer is disabled (KAFKA_ENABLED not set or KAFKA_BROKERS not configured)');
+      return;
+    }
+
+    this.isEnabled = true;
+    const brokers = brokersConfig.split(',');
 
     this.kafka = new Kafka({
       clientId: 'partner-matrix-consumer',
@@ -73,6 +84,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
+    if (!this.isEnabled || !this.consumer) {
+      return;
+    }
+
     try {
       await this.consumer.connect();
       this.isConnected = true;
@@ -96,7 +111,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
-    if (this.isConnected) {
+    if (this.isConnected && this.consumer) {
       await this.consumer.disconnect();
       this.logger.log('Kafka consumer disconnected');
     }

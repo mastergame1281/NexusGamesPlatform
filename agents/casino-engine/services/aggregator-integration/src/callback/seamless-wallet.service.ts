@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlayerMappingService } from './player-mapping.service';
@@ -9,6 +9,7 @@ import { KafkaService } from '../kafka/kafka.service';
 import { BettingClient } from '../clients/betting.client';
 import { GscWalletClient } from '../clients/gsc-wallet.client';
 import { GscTransactionValidator } from './gsc-transaction.validator';
+import { BonusEngineClient } from '../clients/bonus-engine.client';
 import {
   BalanceBatchItemDto,
   BalanceBatchResponseDto,
@@ -55,6 +56,7 @@ export class SeamlessWalletService {
     private readonly bettingClient: BettingClient,
     private readonly gscWalletClient: GscWalletClient,
     private readonly transactionValidator: GscTransactionValidator,
+    @Optional() private readonly bonusEngineClient?: BonusEngineClient,
   ) {}
 
   /**
@@ -97,14 +99,24 @@ export class SeamlessWalletService {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
-        // Get balance from wallet service (prefer injected client, fallback to HTTP client)
+        // Get real wallet balance (ensure it's a number to avoid string concatenation)
         let balance = 0;
         if (this.walletClient) {
-          balance = await this.walletClient.getBalance(playerId, internalCurrency);
+          balance = Number(await this.walletClient.getBalance(playerId, internalCurrency)) || 0;
           this.logger.debug(`Got wallet balance from client for ${playerId}: ${balance} ${internalCurrency}`);
         } else {
-          balance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
+          balance = Number(await this.gscWalletClient.getBalance(playerId, internalCurrency)) || 0;
           this.logger.debug(`Got wallet balance from HTTP for ${playerId}: ${balance} ${internalCurrency}`);
+        }
+
+        // Get bonus balance and add to total
+        const tenantId = await this.playerMappingService.getTenantId(item.member_account);
+        if (this.bonusEngineClient && tenantId) {
+          const bonusData = await this.bonusEngineClient.getActiveBonusBalance(playerId, tenantId);
+          if (bonusData?.bonusBalance) {
+            this.logger.debug(`Adding bonus balance for ${playerId}: ${bonusData.bonusBalance} ${internalCurrency}`);
+            balance += Number(bonusData.bonusBalance);
+          }
         }
 
         // Convert to GSC amount using the requested GSC currency (not internal)
@@ -187,15 +199,27 @@ export class SeamlessWalletService {
           continue;
         }
 
+        // Get tenant ID for bonus operations (needed for balance check)
+        const tenantId = await this.playerMappingService.getTenantId(item.member_account);
+
         // Calculate total withdraw amount and check for insufficient balance
         const totalWithdrawAmount = item.transactions
           .filter(tx => tx.action === 'BET' || tx.action === 'TIP')
           .reduce((sum, tx) => sum + Math.abs(this.currencyService.fromGscAmount(tx.amount, currency)), 0);
 
-        if (beforeBalance < totalWithdrawAmount) {
+        // Get combined balance (real + bonus) for insufficient balance check
+        let availableBalance = Number(beforeBalance);
+        if (this.bonusEngineClient && tenantId) {
+          const bonusData = await this.bonusEngineClient.getActiveBonusBalance(playerId, tenantId);
+          if (bonusData?.bonusBalance) {
+            availableBalance += Number(bonusData.bonusBalance);
+          }
+        }
+
+        if (availableBalance < totalWithdrawAmount) {
           this.logger.warn(
             `Insufficient balance for ${item.member_account}: ` +
-            `balance=${beforeBalance}, required=${totalWithdrawAmount}`
+            `realBalance=${beforeBalance}, bonusBalance=${availableBalance - beforeBalance}, total=${availableBalance}, required=${totalWithdrawAmount}`
           );
           results.push({
             member_account: item.member_account,
@@ -214,46 +238,134 @@ export class SeamlessWalletService {
 
           // Use unified betting API for atomic bet placement
           let betResponse;
-          if (walletId) {
-            try {
-              betResponse = await this.bettingClient.placeBet({
+          let bonusConsumeResult;
+
+          // For BET actions, consume bonus first (if bonus engine is available)
+          if (tx.action.toUpperCase() === 'BET' && this.bonusEngineClient && tenantId) {
+            bonusConsumeResult = await this.bonusEngineClient.consumeBonus({
+              playerId,
+              tenantId,
+              amount: Math.abs(internalAmount),
+              gameCode: tx.game_code || 'UNKNOWN',
+              gameType: item.game_type,
+              betId: tx.id,
+              currency: internalCurrency,
+            });
+
+            this.logger.log(
+              `Bonus consumed for bet ${tx.id}: bonusDeducted=${bonusConsumeResult.bonusDeducted}, ` +
+              `realMoneyNeeded=${bonusConsumeResult.realMoneyNeeded}, bonusBalanceAfter=${bonusConsumeResult.bonusBalanceAfter}`
+            );
+
+            // Only debit real wallet for remaining amount
+            if (bonusConsumeResult.realMoneyNeeded > 0 && walletId) {
+              try {
+                betResponse = await this.bettingClient.placeBet({
+                  playerId,
+                  walletId,
+                  provider: 'GSC',
+                  aggregator: 'GSC',
+                  externalBetId: tx.id,
+                  externalRoundId: tx.round_id || tx.wager_code,
+                  externalWagerCode: tx.wager_code,
+                  action: this.bettingClient.mapGscActionToBetAction(tx.action),
+                  amount: bonusConsumeResult.realMoneyNeeded, // Use remaining amount, not full
+                  currency: internalCurrency,
+                  gameCode: tx.game_code || 'UNKNOWN',
+                  gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
+                  productCode: item.product_code,
+                  wagerStatus: tx.wager_status,
+                  wagerType: tx.wager_type || 'NORMAL',
+                  channelCode: tx.channel_code,
+                  isFreeRound: tx.wager_type === 'FREEROUND',
+                  providerData: {
+                    gsc: tx,
+                    memberAccount: item.member_account,
+                    bonusDeducted: bonusConsumeResult.bonusDeducted,
+                    playerBonusId: bonusConsumeResult.playerBonusId,
+                  },
+                });
+                lastBalance = betResponse.balanceAfter;
+                this.logger.log(`Bet placed via unified API: ${betResponse.bet.id}, realBalance: ${lastBalance}`);
+              } catch (betError) {
+                this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
+                // Fallback to direct wallet debit if unified API fails
+                const debitResult = await this.gscWalletClient.debit(
+                  walletId,
+                  bonusConsumeResult.realMoneyNeeded,
+                  tx.id,
+                  { gsc: tx, bonusDeducted: bonusConsumeResult.bonusDeducted }
+                );
+                lastBalance = debitResult.balance;
+              }
+            } else if (bonusConsumeResult.realMoneyNeeded === 0) {
+              // Bet fully covered by bonus - just get current real balance
+              lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
+              this.logger.log(`Bet ${tx.id} fully covered by bonus, realBalance: ${lastBalance}`);
+
+              // IMPORTANT: Still emit BET_PLACED event for wagering tracking
+              // When bet is fully covered by bonus, unified betting API is not called,
+              // so we must publish the Kafka event directly for wagering contribution
+              await this.kafkaService.publishBetPlaced({
                 playerId,
-                walletId,
-                provider: 'GSC',
-                aggregator: 'GSC',
-                externalBetId: tx.id,
-                externalRoundId: tx.round_id || tx.wager_code,
-                externalWagerCode: tx.wager_code,
-                action: this.bettingClient.mapGscActionToBetAction(tx.action),
-                amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
+                memberAccount: item.member_account,
+                wagerCode: tx.wager_code,
+                roundId: tx.round_id || tx.wager_code,
+                betAmount: Math.abs(internalAmount), // Full bet amount counts for wagering
                 currency: internalCurrency,
                 gameCode: tx.game_code || 'UNKNOWN',
-                gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
+                gameType: item.game_type || 'SLOT',
                 productCode: item.product_code,
-                wagerStatus: tx.wager_status,
-                wagerType: tx.wager_type || 'NORMAL',
-                channelCode: tx.channel_code,
-                isFreeRound: tx.wager_type === 'FREEROUND',
-                providerData: {
-                  gsc: tx,
-                  memberAccount: item.member_account,
-                },
+                provider: 'GSC',
               });
-              lastBalance = betResponse.balanceAfter;
-              this.logger.log(`Bet placed via unified API: ${betResponse.bet.id}, balance: ${lastBalance}`);
-            } catch (betError) {
-              this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
-              // Fallback to direct wallet debit if unified API fails
-              const debitResult = await this.gscWalletClient.debit(
-                walletId,
-                internalAmount,
-                tx.id,
-                { gsc: tx }
-              );
-              lastBalance = debitResult.balance;
+              this.logger.debug(`Published BET_PLACED event for bonus-only bet ${tx.id}`);
             }
+
+            // Add bonus balance back to total for response (ensure numeric addition)
+            lastBalance = Number(lastBalance) + Number(bonusConsumeResult.bonusBalanceAfter);
           } else {
-            this.logger.warn(`Cannot process bet: no walletId found for player ${playerId}`);
+            // Non-BET actions or no tenant - use existing flow
+            if (walletId) {
+              try {
+                betResponse = await this.bettingClient.placeBet({
+                  playerId,
+                  walletId,
+                  provider: 'GSC',
+                  aggregator: 'GSC',
+                  externalBetId: tx.id,
+                  externalRoundId: tx.round_id || tx.wager_code,
+                  externalWagerCode: tx.wager_code,
+                  action: this.bettingClient.mapGscActionToBetAction(tx.action),
+                  amount: Math.abs(internalAmount), // GSC sends negative amounts for withdrawals
+                  currency: internalCurrency,
+                  gameCode: tx.game_code || 'UNKNOWN',
+                  gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
+                  productCode: item.product_code,
+                  wagerStatus: tx.wager_status,
+                  wagerType: tx.wager_type || 'NORMAL',
+                  channelCode: tx.channel_code,
+                  isFreeRound: tx.wager_type === 'FREEROUND',
+                  providerData: {
+                    gsc: tx,
+                    memberAccount: item.member_account,
+                  },
+                });
+                lastBalance = betResponse.balanceAfter;
+                this.logger.log(`Bet placed via unified API: ${betResponse.bet.id}, balance: ${lastBalance}`);
+              } catch (betError) {
+                this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
+                // Fallback to direct wallet debit if unified API fails
+                const debitResult = await this.gscWalletClient.debit(
+                  walletId,
+                  internalAmount,
+                  tx.id,
+                  { gsc: tx }
+                );
+                lastBalance = debitResult.balance;
+              }
+            } else {
+              this.logger.warn(`Cannot process bet: no walletId found for player ${playerId}`);
+            }
           }
 
           // Store GSC transaction (provider-specific tracking for reconciliation)
@@ -277,7 +389,9 @@ export class SeamlessWalletService {
             wagerType: tx.wager_type || 'NORMAL',
             channelCode: tx.channel_code,
             payload: tx,
-            internalTransactionId: betResponse?.bet?.walletTransactionId
+            internalTransactionId: betResponse?.bet?.walletTransactionId,
+            bonusDeducted: bonusConsumeResult?.bonusDeducted,
+            playerBonusId: bonusConsumeResult?.playerBonusId,
           });
 
           // Kafka event is now published by the unified betting service

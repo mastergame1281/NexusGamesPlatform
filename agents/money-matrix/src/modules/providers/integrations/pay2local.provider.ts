@@ -128,7 +128,7 @@ export class Pay2LocalProvider {
               .post<Pay2LocalApiResponse>(
                 `${this.getBaseUrl()}/payment/deposits`,
                 requestBody,
-                { headers: this.getHeaders() },
+                { headers: this.getHeaders(), proxy: false },
               )
               .pipe(
                 timeout(this.timeoutMs),
@@ -222,7 +222,7 @@ export class Pay2LocalProvider {
               .post<Pay2LocalWithdrawApiResponse>(
                 `${this.getBaseUrl()}/secure/checkout/withdraw`,
                 requestBody,
-                { headers: this.getHeaders() },
+                { headers: this.getHeaders(), proxy: false },
               )
               .pipe(
                 timeout(this.timeoutMs),
@@ -306,6 +306,7 @@ export class Pay2LocalProvider {
                 request_id: requestId,
                 currency,
               },
+              proxy: false,
             },
           )
           .pipe(
@@ -376,7 +377,7 @@ export class Pay2LocalProvider {
           .post<Pay2LocalH2HSubmitApiResponse>(
             `${this.getBaseUrl()}/payment/submit_deposit_transaction`,
             requestBody,
-            { headers: this.getHeaders() },
+            { headers: this.getHeaders(), proxy: false },
           )
           .pipe(
             timeout(this.timeoutMs),

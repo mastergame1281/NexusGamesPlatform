@@ -116,4 +116,26 @@ export class WhiteLabelClient {
     // If no affiliate-specific domain, use player domain
     return this.getPlayerDomain(tenantId);
   }
+
+  /**
+   * Get all active player domains for a tenant (used for affiliate link creation)
+   */
+  async getAllPlayerDomains(tenantId: string): Promise<string[]> {
+    const domains = await this.getTenantDomains(tenantId);
+
+    // Get all active player domains
+    const playerDomains = domains
+      .filter(d => d.portalType === 'player' && d.status === 'ACTIVE')
+      .map(d => d.domain);
+
+    // Sort so primary domain is first
+    const primaryIndex = domains.findIndex(d => d.portalType === 'player' && d.isPrimary && d.status === 'ACTIVE');
+    if (primaryIndex > 0) {
+      const primary = playerDomains[primaryIndex];
+      playerDomains.splice(primaryIndex, 1);
+      playerDomains.unshift(primary);
+    }
+
+    return playerDomains;
+  }
 }
