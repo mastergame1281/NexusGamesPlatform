@@ -66,10 +66,11 @@ export class JwtAuthGuard implements CanActivate {
 
     if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
       this.logger.debug('[Guard] Internal API key validated - allowing service access');
-      // Set a service user for internal calls
+      // Set a service user for internal calls, using X-Tenant-Id header if provided
+      const tenantIdFromHeader = request.headers['x-tenant-id'] as string;
       request.user = {
         sub: 'internal-service',
-        tenantId: 'default',
+        tenantId: tenantIdFromHeader || 'default',
         type: 'service',
         roles: ['service'],
       };
