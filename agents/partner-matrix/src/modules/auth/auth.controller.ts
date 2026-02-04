@@ -185,11 +185,31 @@ export class AuthController {
     };
   }
 
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update current affiliate profile/contact information' })
+  @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
+  @ApiResponse({ status: 200, description: 'Profile updated' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 404, description: 'Affiliate not found' })
+  async updateProfile(
+    @Body() dto: UpdateContactDto,
+    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
+    }
+    return this.authService.updateContact(tenantId, req.user.sub, dto);
+  }
+
   @Patch('me/contact')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update affiliate contact information' })
+  @ApiOperation({ summary: 'Update affiliate contact information (alias for PATCH /me)' })
   @ApiHeader({ name: 'X-Tenant-ID', required: true, description: 'Tenant identifier' })
   @ApiResponse({ status: 200, description: 'Contact info updated' })
   @ApiResponse({ status: 400, description: 'Validation error' })

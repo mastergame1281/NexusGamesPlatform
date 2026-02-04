@@ -40,4 +40,12 @@ export class UpdateContactDto {
   @ValidateIf((o) => o.viber !== '' && o.viber != null)
   @Matches(/^\+?[0-9]{10,15}$/, { message: 'Invalid Viber number format' })
   viber?: string;
+
+  @ApiPropertyOptional({
+    example: '+8801712345678',
+    description: 'Telegram number/username (or empty to clear)',
+  })
+  @IsOptional()
+  @IsString()
+  telegram?: string;
 }
