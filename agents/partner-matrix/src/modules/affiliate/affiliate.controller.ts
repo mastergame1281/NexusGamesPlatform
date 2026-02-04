@@ -25,6 +25,8 @@ import { CreateAffiliateDto } from './dto/create-affiliate.dto';
 import { UpdateAffiliateDto } from './dto/update-affiliate.dto';
 import { AssignTierDto } from './dto/assign-tier.dto';
 import { CreateBankAccountDto, UpdateBankAccountDto } from './dto/bank-account.dto';
+import { CreateMFSAccountDto, UpdateMFSAccountDto } from './dto/mfs-account.dto';
+import { MFSAccountService } from './mfs-account.service';
 import { DownlineListQueryDto } from './dto/downline-list.dto';
 import { UploadKycDto } from './dto/upload-kyc.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -51,6 +53,7 @@ export class AffiliateController {
     private readonly kycService: KycService,
     private readonly hierarchyService: HierarchyService,
     private readonly bankAccountService: BankAccountService,
+    private readonly mfsAccountService: MFSAccountService,
     private readonly dealService: DealService,
   ) {}
 
@@ -371,6 +374,74 @@ export class AffiliateController {
   ) {
     const tenantId = this.getTenantId(req);
     return this.bankAccountService.setPrimary(tenantId, id, accountId);
+  }
+
+  // MFS (Mobile Financial Services) Account endpoints
+  @Get(':id/mfs-accounts')
+  @ApiOperation({ summary: 'Get MFS accounts for affiliate' })
+  getMFSAccounts(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.mfsAccountService.findByAffiliate(tenantId, id);
+  }
+
+  @Get(':id/mfs-accounts/:accountId')
+  @ApiOperation({ summary: 'Get a specific MFS account' })
+  getMFSAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.mfsAccountService.findOne(tenantId, id, accountId);
+  }
+
+  @Post(':id/mfs-accounts')
+  @ApiOperation({ summary: 'Create MFS account for affiliate' })
+  createMFSAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: CreateMFSAccountDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.mfsAccountService.create(tenantId, id, dto);
+  }
+
+  @Patch(':id/mfs-accounts/:accountId')
+  @ApiOperation({ summary: 'Update MFS account' })
+  updateMFSAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+    @Body() dto: UpdateMFSAccountDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.mfsAccountService.update(tenantId, id, accountId, dto);
+  }
+
+  @Delete(':id/mfs-accounts/:accountId')
+  @ApiOperation({ summary: 'Delete MFS account' })
+  async deleteMFSAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    await this.mfsAccountService.delete(tenantId, id, accountId);
+    return { success: true };
+  }
+
+  @Post(':id/mfs-accounts/:accountId/set-primary')
+  @ApiOperation({ summary: 'Set MFS account as primary' })
+  setPrimaryMFSAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    return this.mfsAccountService.setPrimary(tenantId, id, accountId);
   }
 
   // Address KYC Verification endpoints

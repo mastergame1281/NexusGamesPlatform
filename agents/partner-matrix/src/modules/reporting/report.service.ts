@@ -1406,6 +1406,127 @@ export class ReportService {
   }
 
   /**
+   * Get registrations and FTDs report for an affiliate
+   * Returns player registrations with FTD (First Time Deposit) information
+   */
+  async getRegistrationsFtds(
+    tenantId: string,
+    affiliateId: string,
+    query: {
+      dateFrom?: string;
+      dateTo?: string;
+      keywords?: string;
+      currency?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    // Verify affiliate exists
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    // Build where clause
+    const where: any = { tenantId, affiliateId };
+
+    // Filter by date range (registration date)
+    if (query.dateFrom || query.dateTo) {
+      where.registrationDate = {};
+      if (query.dateFrom) {
+        where.registrationDate.gte = new Date(query.dateFrom);
+      }
+      if (query.dateTo) {
+        where.registrationDate.lte = new Date(query.dateTo + 'T23:59:59.999Z');
+      }
+    }
+
+    // Filter by keywords (source/campaign)
+    if (query.keywords?.trim()) {
+      where.OR = [
+        { source: { contains: query.keywords.trim(), mode: 'insensitive' } },
+        { campaign: { contains: query.keywords.trim(), mode: 'insensitive' } },
+      ];
+    }
+
+    // Pagination
+    const page = query.page || 1;
+    const limit = query.limit || 10;
+    const skip = (page - 1) * limit;
+
+    // Fetch player attributions with activities
+    const [players, total] = await Promise.all([
+      this.prisma.playerAttribution.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { registrationDate: 'desc' },
+        include: {
+          activities: {
+            orderBy: { updatedAt: 'desc' },
+            take: 1,
+          },
+        },
+      }),
+      this.prisma.playerAttribution.count({ where }),
+    ]);
+
+    // Get FTD stats
+    const ftdStats = await this.prisma.playerAttribution.aggregate({
+      where: { ...where, firstDepositDate: { not: null } },
+      _count: { playerId: true },
+      _sum: { firstDepositAmount: true },
+    });
+
+    // Transform to response format
+    const data = players.map(player => {
+      const metadata = player.metadata as Record<string, any> | null;
+      const hasFtd = player.firstDepositDate !== null;
+      const playerCurrency = metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT';
+
+      return {
+        playerId: player.playerId,
+        username: metadata?.username || metadata?.playerName || player.playerId.substring(0, 8),
+        registrationDate: player.registrationDate,
+        registrationSource: player.source || 'direct',
+        campaign: player.campaign || null,
+        medium: player.medium || null,
+        currency: playerCurrency,
+        // FTD information
+        hasFtd,
+        ftdDate: player.firstDepositDate,
+        ftdAmount: player.firstDepositAmount ? Number(player.firstDepositAmount) : null,
+        // Additional info
+        country: metadata?.country || metadata?.signUpCountry || null,
+        lastActivity: player.activities?.[0]?.updatedAt || player.firstDepositDate || player.registrationDate,
+      };
+    });
+
+    // Calculate summary
+    const totalRegistrations = total;
+    const totalFtds = ftdStats._count?.playerId || 0;
+    const totalFtdAmount = Number(ftdStats._sum?.firstDepositAmount || 0);
+    const conversionRate = totalRegistrations > 0 ? (totalFtds / totalRegistrations) * 100 : 0;
+
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+      summary: {
+        totalRegistrations,
+        totalFtds,
+        totalFtdAmount: Math.round(totalFtdAmount * 100) / 100,
+        conversionRate: Math.round(conversionRate * 100) / 100,
+        currency: query.currency || affiliate.defaultCurrency || 'BDT',
+      },
+    };
+  }
+
+  /**
    * Get all descendant affiliate IDs up to a given hierarchy level
    */
   private async getDescendantIds(tenantId: string, parentId: string, maxLevel: number): Promise<string[]> {

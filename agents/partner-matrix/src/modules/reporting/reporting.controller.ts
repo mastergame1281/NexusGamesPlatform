@@ -300,4 +300,28 @@ export class ReportingController {
     this.verifyAffiliateAccess(req, affiliateId);
     return this.reportService.getDownlinePerformance(tenantId, affiliateId, query);
   }
+
+  @Get('registrations-ftds/:affiliateId')
+  @ApiOperation({ summary: 'Get registrations and FTDs report' })
+  getRegistrationsFtds(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('keywords') keywords?: string,
+    @Query('currency') currency?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getRegistrationsFtds(tenantId, affiliateId, {
+      dateFrom,
+      dateTo,
+      keywords,
+      currency,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 10,
+    });
+  }
 }
