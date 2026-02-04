@@ -375,15 +375,6 @@ export class IdentityService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Check email verification (after password check, before issuing tokens)
-    if (!user.emailVerified) {
-      throw new ForbiddenException({
-        message: 'Please verify your email before logging in',
-        code: 'EMAIL_NOT_VERIFIED',
-        email: user.email,
-      });
-    }
-
     // Check user status
     if (user.status !== 'active') {
       throw new UnauthorizedException(
