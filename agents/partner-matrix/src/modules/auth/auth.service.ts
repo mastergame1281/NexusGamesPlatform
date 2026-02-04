@@ -253,11 +253,11 @@ export class AuthService {
       await this.authServiceClient.syncUser({
         id: affiliate.id,
         email: affiliate.contactEmail,
-        username: affiliate.contactEmail,
+        username: affiliate.username || affiliate.contactEmail,
         passwordHash,
         type: 'affiliate',
         status: affiliate.status.toLowerCase(),
-        tenantId: 'default',
+        tenantId: affiliate.tenantId || 'default',
       });
     } catch (error) {
       this.logger.error(`Failed to sync password to auth-service: ${error.message}`);
