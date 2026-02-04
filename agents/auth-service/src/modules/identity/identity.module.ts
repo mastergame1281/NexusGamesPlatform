@@ -11,6 +11,8 @@ import { User } from './entities/user.entity';
 import { EmailOtp } from './entities/email-otp.entity';
 import { UserRepository } from './repositories/user.repository';
 import { EmailOtpRepository } from './repositories/email-otp.repository';
+import { KnockEmailService } from './services/knock-email.service';
+import { EmailVerificationService } from './services/email-verification.service';
 
 @Module({
   imports: [
@@ -25,7 +27,7 @@ import { EmailOtpRepository } from './repositories/email-otp.repository';
     forwardRef(() => RbacModule),
   ],
   controllers: [IdentityController],
-  providers: [IdentityService, UserRepository, EmailOtpRepository],
-  exports: [IdentityService, UserRepository, EmailOtpRepository],
+  providers: [IdentityService, UserRepository, EmailOtpRepository, KnockEmailService, EmailVerificationService],
+  exports: [IdentityService, UserRepository, EmailOtpRepository, EmailVerificationService],
 })
 export class IdentityModule {}
