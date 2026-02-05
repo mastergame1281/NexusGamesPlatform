@@ -284,7 +284,7 @@ export class BonusService {
     }
 
     const bonusAmount = this.calculateBonusAmount(bonus, dto.depositAmount);
-    const wageringRequired = bonusAmount * bonus.wageringMultiplier;
+    const wageringRequired = ((dto.depositAmount || 0) + bonusAmount) * bonus.wageringMultiplier;
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
     const playerBonus = this.playerBonusRepo.create({
