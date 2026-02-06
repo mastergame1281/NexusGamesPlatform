@@ -29,10 +29,10 @@ export class CommissionService {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    // Get player attribution within tenant
+    // Get player attribution within tenant, including tier for fallback
     const attribution = await this.prisma.playerAttribution.findFirst({
       where: { playerId, tenantId },
-      include: { affiliate: { include: { deals: true } } },
+      include: { affiliate: { include: { deals: true, tier: true } } },
     });
 
     if (!attribution || !attribution.affiliate) {
@@ -41,13 +41,21 @@ export class CommissionService {
 
     const calculations = [];
 
-    // Get active deal for affiliate
+    // Get active deal for affiliate (custom deal first, then tier fallback)
     const activeDeal = attribution.affiliate.deals.find((d: any) => d.isActive);
+
     if (!activeDeal) {
-      return { success: false, reason: 'No active deal' };
+      // Fallback to tier dealConfig for batch-style calculation
+      const tier = attribution.affiliate.tier as any;
+      if (!tier?.dealConfig) {
+        return { success: false, reason: 'No active deal or tier config' };
+      }
+
+      // Use accumulateActivity to track, commissions calculated by batch processor
+      return { success: true, reason: 'Using tier config (calculated by scheduler)' };
     }
 
-    // Calculate for direct affiliate
+    // Calculate for direct affiliate using custom deal
     const commission = await this.commissionEngine.calculate({
       dealId: activeDeal.id,
       affiliateId: attribution.affiliateId,

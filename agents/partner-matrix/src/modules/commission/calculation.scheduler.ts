@@ -29,14 +29,15 @@ export class CalculationScheduler {
   async calculateDailyCommissions() {
     this.logger.log('Starting daily commission calculation for all tenants');
 
+    // Use YYYY-MM format to match how activities are stored via accumulateActivity()
     const today = new Date();
-    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     try {
       // Get all distinct tenant IDs from active affiliates
       const tenantIds = await this.getActiveTenantIds();
 
-      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants`);
+      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${period}`);
 
       for (const tenantId of tenantIds) {
         try {
@@ -48,6 +49,31 @@ export class CalculationScheduler {
       }
     } catch (error) {
       this.logger.error('Failed to queue commission calculations', error);
+    }
+  }
+
+  @Cron('0 0 * * 0') // Every Sunday at midnight
+  async calculateWeeklyCommissions() {
+    this.logger.log('Starting weekly commission calculation for all tenants');
+
+    const today = new Date();
+    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+
+    try {
+      const tenantIds = await this.getActiveTenantIds();
+
+      this.logger.log(`Processing weekly calculations for ${tenantIds.length} tenants, period: ${period}`);
+
+      for (const tenantId of tenantIds) {
+        try {
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
+          this.logger.log(`Tenant ${tenantId}: Queued weekly commission calculation for ${result.queued} affiliates`);
+        } catch (error) {
+          this.logger.error(`Failed to queue weekly commission calculations for tenant ${tenantId}`, error);
+        }
+      }
+    } catch (error) {
+      this.logger.error('Failed to queue weekly commission calculations', error);
     }
   }
 
