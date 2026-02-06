@@ -15,6 +15,7 @@ import { AuditModule } from './audit/audit.module';
 import { HealthModule } from './health/health.module';
 import { KnockModule } from './knock/knock.module';
 import { VerificationModule } from './verification/verification.module';
+import { SmsModule } from './modules/sms/sms.module';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { VerificationModule } from './verification/verification.module';
     // Core infrastructure
     KnockModule, // Notification delivery via Knock
     VerificationModule, // OTP verification via Twilio Verify
+    SmsModule, // SMS delivery via Twilio/AWS SNS
 
     // Feature modules
     NotificationsModule,

@@ -20,6 +20,35 @@ export class UserRepository {
     });
   }
 
+  async findByPhoneNumber(
+    phoneNumber: string,
+    tenantId: string,
+  ): Promise<User | null> {
+    // Normalize phone number for lookup
+    let normalized = phoneNumber.replace(/[\s\-\(\)\.]/g, '').trim();
+    if (!normalized.startsWith('+')) {
+      normalized = '+' + normalized;
+    }
+
+    return this.repository.findOne({
+      where: { phoneNumber: normalized, tenantId },
+    });
+  }
+
+  async findByPhoneNumber(
+    phoneNumber: string,
+    tenantId: string,
+  ): Promise<User | null> {
+    // Normalize phone number
+    let normalized = phoneNumber.replace(/[\s\-\(\)\.]/g, '').trim();
+    if (!normalized.startsWith('+')) {
+      normalized = '+' + normalized;
+    }
+    return this.repository.findOne({
+      where: { phoneNumber: normalized, tenantId },
+    });
+  }
+
   async findByUsername(
     username: string,
     tenantId: string,

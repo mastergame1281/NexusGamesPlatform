@@ -76,6 +76,16 @@ export class User {
   @Column({ type: 'timestamp', nullable: true })
   emailVerifiedAt: Date;
 
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Index()
+  phoneNumber: string;
+
+  @Column({ type: 'boolean', default: false })
+  phoneVerified: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  phoneVerifiedAt: Date;
+
   @Column({ type: 'boolean', default: false })
   mfaEnabled: boolean;
 

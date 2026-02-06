@@ -36,6 +36,12 @@ export enum WorkflowKey {
   // System
   MAINTENANCE_NOTICE = 'system-maintenance',
   TERMS_UPDATE = 'system-terms-update',
+
+  // SMS Verification
+  SMS_VERIFICATION = 'sms-verification',
+  SMS_LOGIN_2FA = 'sms-login-2fa',
+  SMS_WITHDRAWAL_CONFIRM = 'sms-withdrawal-confirm',
+  SMS_PASSWORD_RESET = 'sms-password-reset',
 }
 
 export interface TransactionData {
@@ -339,6 +345,62 @@ export class KnockWorkflowService {
       effective_date: data.effectiveDate,
       summary: data.summary,
       terms_url: '/legal/terms',
+    }, { tenant: tenantId });
+  }
+
+  // ============ SMS Notifications ============
+
+  async notifySmsVerification(
+    userId: string,
+    data: { otp: string; phone: string; expiresInMinutes: number },
+    tenantId?: string,
+  ): Promise<KnockTriggerResult> {
+    return this.knock.triggerWorkflow(WorkflowKey.SMS_VERIFICATION, [userId], {
+      otp: data.otp,
+      phone: data.phone,
+      expires_in: `${data.expiresInMinutes} minutes`,
+      timestamp: new Date().toISOString(),
+    }, { tenant: tenantId });
+  }
+
+  async notifySmsLogin2fa(
+    userId: string,
+    data: { otp: string; phone: string; expiresInMinutes: number },
+    tenantId?: string,
+  ): Promise<KnockTriggerResult> {
+    return this.knock.triggerWorkflow(WorkflowKey.SMS_LOGIN_2FA, [userId], {
+      otp: data.otp,
+      phone: data.phone,
+      expires_in: `${data.expiresInMinutes} minutes`,
+      timestamp: new Date().toISOString(),
+    }, { tenant: tenantId });
+  }
+
+  async notifySmsWithdrawalConfirm(
+    userId: string,
+    data: { otp: string; phone: string; amount: number; currency: string; expiresInMinutes: number },
+    tenantId?: string,
+  ): Promise<KnockTriggerResult> {
+    return this.knock.triggerWorkflow(WorkflowKey.SMS_WITHDRAWAL_CONFIRM, [userId], {
+      otp: data.otp,
+      phone: data.phone,
+      amount: data.amount,
+      currency: data.currency,
+      expires_in: `${data.expiresInMinutes} minutes`,
+      timestamp: new Date().toISOString(),
+    }, { tenant: tenantId });
+  }
+
+  async notifySmsPasswordReset(
+    userId: string,
+    data: { otp: string; phone: string; expiresInMinutes: number },
+    tenantId?: string,
+  ): Promise<KnockTriggerResult> {
+    return this.knock.triggerWorkflow(WorkflowKey.SMS_PASSWORD_RESET, [userId], {
+      otp: data.otp,
+      phone: data.phone,
+      expires_in: `${data.expiresInMinutes} minutes`,
+      timestamp: new Date().toISOString(),
     }, { tenant: tenantId });
   }
 

@@ -11,6 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { PlayerEventsHandler } from './handlers/player-events.handler';
 import { TransactionEventsHandler } from './handlers/transaction-events.handler';
 import { RGEventsHandler } from './handlers/rg-events.handler';
+import { SmsEventsHandler } from './handlers/sms-events.handler';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/entities/notification.entity';
 
@@ -44,6 +45,10 @@ const NOTIFICATION_TOPICS = [
   'rg.limit.time_warning',
   'rg.limit.wager_warning',
   'rg.cooloff.activated',
+  // SMS events
+  'sms.send',
+  'sms.delivered',
+  'sms.failed',
 ];
 
 @Injectable()
@@ -57,6 +62,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     private readonly playerEventsHandler: PlayerEventsHandler,
     private readonly transactionEventsHandler: TransactionEventsHandler,
     private readonly rgEventsHandler: RGEventsHandler,
+    private readonly smsEventsHandler: SmsEventsHandler,
     private readonly notificationsGateway: NotificationsGateway,
   ) {
     const brokers = this.configService.get<string[]>('kafka.brokers') || [
@@ -215,6 +221,17 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         break;
       case 'rg.cooloff.activated':
         await this.rgEventsHandler.handleCoolOffActivated(data as { playerId: string });
+        break;
+
+      // SMS events
+      case 'sms.send':
+        await this.smsEventsHandler.handleSmsSend(data as { to: string; message: string });
+        break;
+      case 'sms.delivered':
+        await this.smsEventsHandler.handleSmsDelivered(data as { messageId: string });
+        break;
+      case 'sms.failed':
+        await this.smsEventsHandler.handleSmsFailed(data as { messageId: string });
         break;
 
       default:
