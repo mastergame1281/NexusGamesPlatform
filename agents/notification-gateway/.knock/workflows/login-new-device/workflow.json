@@ -6,8 +6,17 @@
   "name": "New Device Login",
   "steps": [
     {
-      "channel_key": "knock-email",
+      "channel_key": "resend",
       "channel_type": "email",
+      "conditions": {
+        "all": [
+          {
+            "argument": "jb007",
+            "operator": "not_equal_to",
+            "variable": "tenant.id"
+          }
+        ]
+      },
       "ref": "email",
       "template": {
         "settings": {
@@ -17,6 +26,30 @@
         "subject": "New Device Login Detected",
         "html_body@": "email\\html_body.html",
         "text_body@": "email\\text_body.txt"
+      },
+      "type": "channel"
+    },
+    {
+      "channel_key": "resend-jb007",
+      "channel_type": "email",
+      "conditions": {
+        "all": [
+          {
+            "argument": "jb007",
+            "operator": "equal_to",
+            "variable": "tenant.id"
+          }
+        ]
+      },
+      "ref": "email_jb007",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": null
+        },
+        "subject": "New Device Login Detected",
+        "html_body@": "email_jb007\\html_body.html",
+        "text_body@": "email_jb007\\text_body.txt"
       },
       "type": "channel"
     }

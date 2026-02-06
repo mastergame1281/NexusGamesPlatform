@@ -81,6 +81,7 @@ export class EmailVerificationService {
       email,
       otp: otpRecord.otp,
       expiresInMinutes: this.OTP_EXPIRY_MINUTES,
+      tenantId,
     });
 
     if (!sent) {

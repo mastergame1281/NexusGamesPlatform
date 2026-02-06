@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, New login detected from {{device}} in {{location}}. If this wasn't you, change your password immediately.

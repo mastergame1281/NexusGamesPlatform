@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Scheduled maintenance from {{start_time}} to {{end_time}}. {{description}}

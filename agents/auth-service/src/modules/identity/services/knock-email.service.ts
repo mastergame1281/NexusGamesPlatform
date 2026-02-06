@@ -7,6 +7,7 @@ export interface SendVerificationEmailParams {
   email: string;
   otp: string;
   expiresInMinutes: number;
+  tenantId?: string;
 }
 
 @Injectable()
@@ -49,6 +50,7 @@ export class KnockEmailService implements OnModuleInit {
           email: params.email,
           expiresIn: `${params.expiresInMinutes} minutes`,
         },
+        tenant: params.tenantId,
       });
 
       this.logger.log(`Verification email sent to ${this.maskEmail(params.email)}`);

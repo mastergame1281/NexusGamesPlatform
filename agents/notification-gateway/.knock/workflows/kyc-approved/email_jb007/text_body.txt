@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your identity verification ({{verification_level}}) has been approved.

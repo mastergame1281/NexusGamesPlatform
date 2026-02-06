@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, You've reached {{percentage_used}}% of your {{limit_period}} loss limit.

@@ -72,6 +72,7 @@ export class KnockWorkflowService {
   async notifyDepositConfirmed(
     userId: string,
     data: TransactionData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.DEPOSIT_CONFIRMED, [userId], {
       amount: data.amount,
@@ -79,12 +80,13 @@ export class KnockWorkflowService {
       transaction_id: data.transactionId,
       method: data.method,
       timestamp: new Date().toISOString(),
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyWithdrawalConfirmed(
     userId: string,
     data: TransactionData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.WITHDRAWAL_CONFIRMED, [userId], {
       amount: data.amount,
@@ -92,24 +94,26 @@ export class KnockWorkflowService {
       transaction_id: data.transactionId,
       method: data.method,
       timestamp: new Date().toISOString(),
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyWithdrawalPending(
     userId: string,
     data: TransactionData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.WITHDRAWAL_PENDING, [userId], {
       amount: data.amount,
       currency: data.currency,
       transaction_id: data.transactionId,
       estimated_time: '24-48 hours',
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyBetWon(
     userId: string,
     data: WinData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.BET_WON, [userId], {
       amount: data.amount,
@@ -117,12 +121,13 @@ export class KnockWorkflowService {
       game_id: data.gameId,
       game_name: data.gameName,
       bet_id: data.betId,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyJackpotWon(
     userId: string,
     data: WinData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.JACKPOT_WON, [userId], {
       amount: data.amount,
@@ -130,7 +135,7 @@ export class KnockWorkflowService {
       game_id: data.gameId,
       game_name: data.gameName,
       jackpot_type: 'progressive',
-    });
+    }, { tenant: tenantId });
   }
 
   // ============ Responsible Gaming Notifications ============
@@ -139,6 +144,7 @@ export class KnockWorkflowService {
   async notifySessionReminder(
     userId: string,
     data: RGData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(
       WorkflowKey.SESSION_REMINDER,
@@ -147,13 +153,14 @@ export class KnockWorkflowService {
         session_duration_minutes: data.sessionDuration,
         message: this.getSessionReminderMessage(data.sessionDuration || 0),
       },
-      { cancellationKey: `session-${userId}` },
+      { tenant: tenantId, cancellationKey: `session-${userId}` },
     );
   }
 
   async notifyDepositLimitWarning(
     userId: string,
     data: RGData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.DEPOSIT_LIMIT_WARNING, [userId], {
       limit_amount: data.limitAmount,
@@ -162,12 +169,13 @@ export class KnockWorkflowService {
       percentage_used: data.limitAmount
         ? Math.round(((data.currentSpend || 0) / data.limitAmount) * 100)
         : 0,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyLossLimitWarning(
     userId: string,
     data: RGData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.LOSS_LIMIT_WARNING, [userId], {
       limit_amount: data.limitAmount,
@@ -176,87 +184,93 @@ export class KnockWorkflowService {
       percentage_used: data.limitAmount
         ? Math.round(((data.currentSpend || 0) / data.limitAmount) * 100)
         : 0,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyRealityCheck(
     userId: string,
     data: RGData & { netPosition: number; currency: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.REALITY_CHECK, [userId], {
       session_duration_minutes: data.sessionDuration,
       net_position: data.netPosition,
       currency: data.currency,
       formatted_duration: this.formatDuration(data.sessionDuration || 0),
-    });
+    }, { tenant: tenantId });
   }
 
   async notifySelfExclusion(
     userId: string,
     data: { period: string; endDate: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.SELF_EXCLUSION_NOTICE, [userId], {
       period: data.period,
       end_date: data.endDate,
       support_url: '/support/responsible-gaming',
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyCoolingOffReminder(
     userId: string,
     data: RGData,
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.COOLING_OFF_REMINDER, [userId], {
       cooldown_end_date: data.cooldownEndDate,
-    });
+    }, { tenant: tenantId });
   }
 
   // ============ Account Notifications ============
 
-  async notifyAccountVerified(userId: string): Promise<KnockTriggerResult> {
+  async notifyAccountVerified(userId: string, tenantId?: string): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.ACCOUNT_VERIFIED, [userId], {
       verified_at: new Date().toISOString(),
-    });
+    }, { tenant: tenantId });
   }
 
-  async notifyPasswordChanged(userId: string): Promise<KnockTriggerResult> {
+  async notifyPasswordChanged(userId: string, tenantId?: string): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.PASSWORD_CHANGED, [userId], {
       changed_at: new Date().toISOString(),
       support_url: '/support/security',
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyNewDeviceLogin(
     userId: string,
     data: { device: string; location: string; ip: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.LOGIN_NEW_DEVICE, [userId], {
       device: data.device,
       location: data.location,
       ip_address: data.ip,
       login_time: new Date().toISOString(),
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyKYCApproved(
     userId: string,
     data: { level: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.KYC_APPROVED, [userId], {
       verification_level: data.level,
       approved_at: new Date().toISOString(),
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyKYCRejected(
     userId: string,
     data: { reason: string; canRetry: boolean },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.KYC_REJECTED, [userId], {
       reason: data.reason,
       can_retry: data.canRetry,
       support_url: '/support/verification',
-    });
+    }, { tenant: tenantId });
   }
 
   // ============ Promotional Notifications ============
@@ -264,6 +278,7 @@ export class KnockWorkflowService {
   async notifyBonusAvailable(
     userId: string,
     data: { bonusId: string; bonusName: string; amount: number; currency: string; expiresAt: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.BONUS_AVAILABLE, [userId], {
       bonus_id: data.bonusId,
@@ -271,24 +286,26 @@ export class KnockWorkflowService {
       amount: data.amount,
       currency: data.currency,
       expires_at: data.expiresAt,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyFreeSpins(
     userId: string,
     data: { count: number; gameId: string; gameName: string; expiresAt: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.FREE_SPINS, [userId], {
       spin_count: data.count,
       game_id: data.gameId,
       game_name: data.gameName,
       expires_at: data.expiresAt,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyTournamentInvite(
     userId: string,
     data: { tournamentId: string; name: string; prizePool: number; currency: string; startsAt: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.TOURNAMENT_INVITE, [userId], {
       tournament_id: data.tournamentId,
@@ -296,7 +313,7 @@ export class KnockWorkflowService {
       prize_pool: data.prizePool,
       currency: data.currency,
       starts_at: data.startsAt,
-    });
+    }, { tenant: tenantId });
   }
 
   // ============ System Notifications ============
@@ -304,23 +321,25 @@ export class KnockWorkflowService {
   async notifyMaintenance(
     userIds: string[],
     data: { startTime: string; endTime: string; description: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.MAINTENANCE_NOTICE, userIds, {
       start_time: data.startTime,
       end_time: data.endTime,
       description: data.description,
-    });
+    }, { tenant: tenantId });
   }
 
   async notifyTermsUpdate(
     userIds: string[],
     data: { effectiveDate: string; summary: string },
+    tenantId?: string,
   ): Promise<KnockTriggerResult> {
     return this.knock.triggerWorkflow(WorkflowKey.TERMS_UPDATE, userIds, {
       effective_date: data.effectiveDate,
       summary: data.summary,
       terms_url: '/legal/terms',
-    });
+    }, { tenant: tenantId });
   }
 
   // ============ Helpers ============
