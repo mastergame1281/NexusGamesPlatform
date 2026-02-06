@@ -2,8 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { SmsProvider } from './sms-provider.interface';
-import { TwilioSmsProvider } from './twilio.provider';
-import { AwsSnsProvider } from './aws-sns.provider';
 
 /**
  * Tenant SMS configuration
@@ -24,10 +22,9 @@ export interface TenantSmsConfig {
  * Resolves the correct SMS provider for a given tenant.
  * Supports multi-tenant provider routing with fallback.
  *
- * Provider resolution order:
- * 1. Tenant-specific primary provider (from config)
- * 2. Tenant-specific fallback provider (if primary fails)
- * 3. Global default provider
+ * Providers are registered at runtime via registerProvider().
+ * No providers are bundled - integrate by creating a provider
+ * that implements the SmsProvider interface and registering it.
  */
 @Injectable()
 export class SmsProviderFactory {
@@ -36,20 +33,17 @@ export class SmsProviderFactory {
   private readonly tenantConfigs = new Map<string, TenantSmsConfig>();
   private defaultProviderName: string;
 
-  constructor(
-    private readonly config: ConfigService,
-    private readonly twilioProvider: TwilioSmsProvider,
-    private readonly awsSnsProvider: AwsSnsProvider,
-  ) {
-    // Register available providers
-    this.registerProvider(this.twilioProvider);
-    this.registerProvider(this.awsSnsProvider);
-
-    // Set default provider from config
-    this.defaultProviderName = this.config.get<string>('sms.defaultProvider') || 'twilio';
-
-    // Load tenant configurations
+  constructor(private readonly config: ConfigService) {
+    this.defaultProviderName = this.config.get<string>('sms.defaultProvider') || '';
     this.loadTenantConfigs();
+  }
+
+  /**
+   * Register an SMS provider at runtime
+   */
+  registerProvider(provider: SmsProvider): void {
+    this.providers.set(provider.getProviderName(), provider);
+    this.logger.log(`Registered SMS provider: ${provider.getProviderName()}`);
   }
 
   /**
@@ -71,9 +65,11 @@ export class SmsProviderFactory {
     }
 
     // Default provider
-    const defaultProvider = this.providers.get(this.defaultProviderName);
-    if (defaultProvider?.isConfigured()) {
-      return defaultProvider;
+    if (this.defaultProviderName) {
+      const defaultProvider = this.providers.get(this.defaultProviderName);
+      if (defaultProvider?.isConfigured()) {
+        return defaultProvider;
+      }
     }
 
     // Try any configured provider
@@ -84,13 +80,12 @@ export class SmsProviderFactory {
       }
     }
 
-    this.logger.error('No SMS providers are configured');
+    this.logger.error('No SMS providers are registered or configured');
     return null;
   }
 
   /**
    * Get the fallback SMS provider for a tenant
-   * Used when the primary provider fails
    */
   getFallbackProvider(tenantId?: string): SmsProvider | null {
     if (tenantId) {
@@ -103,7 +98,6 @@ export class SmsProviderFactory {
       }
     }
 
-    // Try to find any other configured provider as fallback
     const primaryName = this.getProviderNameForTenant(tenantId);
     for (const [name, provider] of this.providers) {
       if (name !== primaryName && provider.isConfigured()) {
@@ -141,18 +135,12 @@ export class SmsProviderFactory {
 
   /**
    * Update tenant SMS configuration at runtime
-   * Useful for admin API to change tenant provider settings
    */
   updateTenantConfig(tenantId: string, config: TenantSmsConfig): void {
     this.tenantConfigs.set(tenantId, config);
     this.logger.log(
       `Updated SMS config for tenant '${tenantId}': primary=${config.primaryProvider}, fallback=${config.fallbackProvider || 'none'}`,
     );
-  }
-
-  private registerProvider(provider: SmsProvider): void {
-    this.providers.set(provider.getProviderName(), provider);
-    this.logger.debug(`Registered SMS provider: ${provider.getProviderName()}`);
   }
 
   private getProviderNameForTenant(tenantId?: string): string {
@@ -166,13 +154,13 @@ export class SmsProviderFactory {
   }
 
   /**
-   * Load tenant SMS configurations from environment/config
-   * Format: SMS_TENANT_{TENANT_ID}_PROVIDER=twilio
-   * Format: SMS_TENANT_{TENANT_ID}_FALLBACK=aws-sns
-   * Format: SMS_TENANT_{TENANT_ID}_SENDER_ID=NexusGames
+   * Load tenant SMS configurations from environment
+   * Format: SMS_TENANT_{TENANT_ID}_PROVIDER=provider-name
+   * Format: SMS_TENANT_{TENANT_ID}_FALLBACK=provider-name
+   * Format: SMS_TENANT_{TENANT_ID}_SENDER_ID=SenderName
    */
   private loadTenantConfigs(): void {
-    const tenants = ['goldplay', 'jb007']; // Known tenants
+    const tenants = ['goldplay', 'jb007'];
 
     for (const tenantId of tenants) {
       const envPrefix = `SMS_TENANT_${tenantId.toUpperCase()}`;

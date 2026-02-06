@@ -67,17 +67,6 @@ export default () => ({
 
   // SMS Provider Configuration
   sms: {
-    defaultProvider: process.env.SMS_DEFAULT_PROVIDER || 'twilio',
-    twilio: {
-      accountSid: process.env.SMS_TWILIO_ACCOUNT_SID || process.env.TWILIO_ACCOUNT_SID || '',
-      authToken: process.env.SMS_TWILIO_AUTH_TOKEN || process.env.TWILIO_AUTH_TOKEN || '',
-      fromNumber: process.env.SMS_TWILIO_FROM_NUMBER || '',
-    },
-    awsSns: {
-      accessKeyId: process.env.SMS_AWS_ACCESS_KEY_ID || '',
-      secretAccessKey: process.env.SMS_AWS_SECRET_ACCESS_KEY || '',
-      region: process.env.SMS_AWS_REGION || 'us-east-1',
-      senderId: process.env.SMS_AWS_SENDER_ID || '',
-    },
+    defaultProvider: process.env.SMS_DEFAULT_PROVIDER || '',
   },
 });

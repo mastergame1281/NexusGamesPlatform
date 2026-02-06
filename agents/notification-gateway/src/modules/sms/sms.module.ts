@@ -3,8 +3,6 @@ import { ConfigModule } from '@nestjs/config';
 
 import { SmsService } from './sms.service';
 import { SmsController } from './sms.controller';
-import { TwilioSmsProvider } from './providers/twilio.provider';
-import { AwsSnsProvider } from './providers/aws-sns.provider';
 import { SmsProviderFactory } from './providers/sms-provider.factory';
 import { AuditModule } from '../../audit/audit.module';
 
@@ -12,8 +10,6 @@ import { AuditModule } from '../../audit/audit.module';
   imports: [ConfigModule, AuditModule],
   controllers: [SmsController],
   providers: [
-    TwilioSmsProvider,
-    AwsSnsProvider,
     SmsProviderFactory,
     SmsService,
   ],

@@ -53,12 +53,5 @@ export const validationSchema = Joi.object({
   OTP_COOLDOWN_MINUTES: Joi.number().min(0).max(10).default(1),
 
   // SMS Provider Configuration
-  SMS_DEFAULT_PROVIDER: Joi.string().valid('twilio', 'aws-sns').default('twilio'),
-  SMS_TWILIO_ACCOUNT_SID: Joi.string().allow('').default(''),
-  SMS_TWILIO_AUTH_TOKEN: Joi.string().allow('').default(''),
-  SMS_TWILIO_FROM_NUMBER: Joi.string().allow('').default(''),
-  SMS_AWS_ACCESS_KEY_ID: Joi.string().allow('').default(''),
-  SMS_AWS_SECRET_ACCESS_KEY: Joi.string().allow('').default(''),
-  SMS_AWS_REGION: Joi.string().default('us-east-1'),
-  SMS_AWS_SENDER_ID: Joi.string().allow('').default(''),
+  SMS_DEFAULT_PROVIDER: Joi.string().allow('').default(''),
 });
