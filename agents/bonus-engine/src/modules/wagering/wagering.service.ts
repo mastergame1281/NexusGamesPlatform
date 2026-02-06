@@ -32,9 +32,13 @@ export class WageringService {
   private readonly logger = new Logger(WageringService.name);
   private readonly defaultContributions: Record<string, number> = {
     slots: 100,
+    slot: 100,
     'table-games': 10,
+    'table_games': 10,
     'live-casino': 10,
+    'live_casino': 10,
     'video-poker': 50,
+    'video_poker': 50,
     roulette: 10,
     blackjack: 10,
     baccarat: 10,
@@ -64,7 +68,13 @@ export class WageringService {
       relations: ['bonus'],
     });
 
-    if (!activeBonuses.length) return;
+    if (!activeBonuses.length) {
+      this.logger.warn(
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${event.playerId} ` +
+        `(game=${event.gameId}, category=${event.gameCategory}, bet=${event.betAmount})`,
+      );
+      return;
+    }
 
     for (const playerBonus of activeBonuses) {
       // ABUSE PREVENTION: Validate bet against bonus rules
@@ -79,9 +89,9 @@ export class WageringService {
 
         if (!validation.isValid) {
           this.logger.warn(
-            `Bet validation failed for player ${event.playerId}: ${validation.reason}`,
+            `Wagering skipped: abuse prevention blocked bet for player ${event.playerId} ` +
+            `(reason=${validation.reason}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
           );
-          // Skip processing this bet for wagering - it's invalid
           continue;
         }
       }
@@ -90,6 +100,13 @@ export class WageringService {
         event.gameCategory,
         playerBonus.bonus.gameContributions,
       );
+
+      if (contributionRate === 0) {
+        this.logger.warn(
+          `Wagering skipped: zero contribution rate for player ${event.playerId} ` +
+          `(category=${event.gameCategory}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
+        );
+      }
 
       const wageringContribution = (event.betAmount * contributionRate) / 100;
 
@@ -372,7 +389,10 @@ export class WageringService {
     });
 
     if (!activeBonuses.length) {
-      this.logger.debug(`No active bonuses for player ${input.playerId}`);
+      this.logger.warn(
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${input.playerId} ` +
+        `(game=${input.gameId}, category=${input.gameCategory}, bet=${input.betAmount})`,
+      );
       return;
     }
 
@@ -382,7 +402,13 @@ export class WageringService {
 
       const wageringContribution = (input.betAmount * contributionRate) / 100;
 
-      if (wageringContribution === 0) continue;
+      if (wageringContribution === 0) {
+        this.logger.warn(
+          `Wagering skipped: zero contribution for player ${input.playerId} ` +
+          `(category=${input.gameCategory}, game=${input.gameId}, bet=${input.betAmount}, rate=${contributionRate}, bonus=${playerBonus.id})`,
+        );
+        continue;
+      }
 
       const transaction = this.transactionRepo.create({
         tenantId: playerBonus.tenantId,
@@ -436,11 +462,18 @@ export class WageringService {
     gameCategory: string,
     customContributions?: Record<string, number>,
   ): number {
-    if (customContributions && customContributions[gameCategory] !== undefined) {
-      return customContributions[gameCategory];
+    const normalized = gameCategory.toLowerCase().replace(/_/g, '-');
+
+    if (customContributions) {
+      if (customContributions[gameCategory] !== undefined) {
+        return customContributions[gameCategory];
+      }
+      if (customContributions[normalized] !== undefined) {
+        return customContributions[normalized];
+      }
     }
 
-    return this.defaultContributions[gameCategory] || 0;
+    return this.defaultContributions[normalized] || this.defaultContributions[gameCategory] || 0;
   }
 
   /**
