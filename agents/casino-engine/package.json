@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/casino-engine",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Casino content aggregation platform with 30,000+ games",
   "private": true,
   "workspaces": [
