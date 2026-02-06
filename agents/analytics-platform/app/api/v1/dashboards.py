@@ -21,7 +21,7 @@ async def get_overview(
 ) -> Dict[str, Any]:
     """
     Get dashboard overview with all widgets.
-    
+
     Returns a complete dashboard view with revenue, player,
     game, and alert widgets.
     """
@@ -39,7 +39,7 @@ async def get_widget(
 ) -> Dict[str, Any]:
     """
     Get specific widget data.
-    
+
     Available widgets: revenue, players, games, alerts
     """
     return await dashboard_service.get_widget(
@@ -56,7 +56,7 @@ async def get_kpi_summary(
 ) -> Dict[str, Any]:
     """
     Get KPI summary for quick stats.
-    
+
     Returns key performance indicators including daily revenue,
     active players, and conversion rates.
     """
@@ -73,10 +73,27 @@ async def get_real_time_stats(
 ) -> Dict[str, Any]:
     """
     Get real-time statistics.
-    
+
     Returns live metrics including online players,
     active sessions, and recent activity.
     """
     return await dashboard_service.get_real_time_stats(
+        tenant_id=tenant_id or current_user.tenant_id
+    )
+
+
+@router.get("")
+async def get_combined_dashboard(
+    tenant_id: Optional[str] = Query(None, alias="tenantId"),
+    current_user: CurrentUser = Depends(get_current_user),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> Dict[str, Any]:
+    """
+    Get combined dashboard data.
+
+    Returns all KPIs, real-time stats, and widget data in a single response.
+    This is the recommended endpoint for populating a full dashboard view.
+    """
+    return await dashboard_service.get_combined_dashboard(
         tenant_id=tenant_id or current_user.tenant_id
     )

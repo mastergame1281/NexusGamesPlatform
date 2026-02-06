@@ -23,8 +23,16 @@ from app.models.report import (
     SARStatus,
     SARReport,
 )
+from app.models.db_models import (
+    PlayerMetrics,
+    RevenueMetrics,
+    GameMetrics,
+    AffiliateMetrics,
+    DashboardSnapshot,
+)
 
 __all__ = [
+    # Pydantic API models
     "AnalyticsPeriod",
     "DateRangeParams",
     "RevenueAnalyticsParams",
@@ -44,4 +52,10 @@ __all__ = [
     "ReportResponse",
     "SARStatus",
     "SARReport",
+    # SQLAlchemy ORM models
+    "PlayerMetrics",
+    "RevenueMetrics",
+    "GameMetrics",
+    "AffiliateMetrics",
+    "DashboardSnapshot",
 ]

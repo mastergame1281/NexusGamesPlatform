@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     KAFKA_BROKERS: str = "localhost:9092"
     KAFKA_GROUP_ID: str = "analytics-platform"
     KAFKA_CLIENT_ID: str = "analytics-platform"
+    KAFKA_CONSUMER_TOPICS: str = "nexusgames.events.game,nexusgames.events.transaction,nexusgames.events.player,nexusgames.events.session"
 
     # ============================================
     # ML Models Configuration
