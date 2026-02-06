@@ -7,14 +7,32 @@ import {
   HttpCode,
   HttpStatus,
   Req,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { IsEmail, IsString, Length } from 'class-validator';
 import { IdentityService, RegisterDto, LoginDto, ChangePasswordDto } from './identity.service';
 import { TokenService } from '../token/token.service';
+import { EmailVerificationService } from './services/email-verification.service';
+import { UserRepository } from './repositories/user.repository';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Request } from 'express';
+
+class SendVerificationDto {
+  @IsEmail()
+  email: string;
+}
+
+class VerifyEmailDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @Length(6, 6)
+  code: string;
+}
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -22,6 +40,8 @@ export class IdentityController {
   constructor(
     private readonly identityService: IdentityService,
     private readonly tokenService: TokenService,
+    private readonly emailVerificationService: EmailVerificationService,
+    private readonly userRepository: UserRepository,
   ) {}
 
   @Post('register')
@@ -132,5 +152,62 @@ export class IdentityController {
     const token = req.headers.authorization?.split(' ')[1] || '';
     await this.identityService.logout(userId, token);
     return { message: 'Logged out successfully' };
+  }
+
+  @Post('email/send-verification')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send email verification OTP' })
+  async sendVerification(
+    @Body() dto: SendVerificationDto,
+    @Req() req: Request,
+  ) {
+    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+
+    // Find user by email
+    const user = await this.userRepository.findByEmail(dto.email, tenantId);
+    if (!user) {
+      // Don't reveal if email exists
+      return { success: true, message: 'If the email exists, a verification code has been sent' };
+    }
+
+    if (user.emailVerified) {
+      throw new BadRequestException('Email is already verified');
+    }
+
+    return this.emailVerificationService.sendVerificationOtp(
+      user.id,
+      user.email,
+      tenantId,
+    );
+  }
+
+  @Post('email/verify')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify email with OTP code' })
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Req() req: Request,
+  ) {
+    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+    return this.emailVerificationService.verifyOtp(dto.email, dto.code, tenantId);
+  }
+
+  @Post('email/resend-verification')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resend verification email (authenticated)' })
+  async resendVerification(@CurrentUser() user: any) {
+    if (user.emailVerified) {
+      throw new BadRequestException('Email is already verified');
+    }
+
+    return this.emailVerificationService.resendVerificationOtp(
+      user.sub,
+      user.email,
+      user.tenantId,
+    );
   }
 }

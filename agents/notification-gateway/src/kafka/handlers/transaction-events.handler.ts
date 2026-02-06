@@ -15,6 +15,7 @@ export interface TransactionEventData {
   transactionId?: string;
   method?: string;
   reason?: string;
+  tenantId?: string;
   [key: string]: unknown;
 }
 
@@ -38,7 +39,7 @@ export class TransactionEventsHandler implements OnModuleInit {
   }
 
   async handleDepositCompleted(data: TransactionEventData): Promise<void> {
-    const { playerId, amount, currency, transactionId, method } = data;
+    const { playerId, amount, currency, transactionId, method, tenantId } = data;
     if (!playerId) return;
 
     try {
@@ -48,7 +49,7 @@ export class TransactionEventsHandler implements OnModuleInit {
         currency: currency || 'USD',
         transactionId: transactionId || '',
         method,
-      });
+      }, tenantId);
 
       this.logger.debug(`Knock workflow triggered: ${knockResult.workflowRunId}`);
 
@@ -81,7 +82,7 @@ export class TransactionEventsHandler implements OnModuleInit {
   }
 
   async handleWithdrawalApproved(data: TransactionEventData): Promise<void> {
-    const { playerId, amount, currency, transactionId, method } = data;
+    const { playerId, amount, currency, transactionId, method, tenantId } = data;
     if (!playerId) return;
 
     try {
@@ -91,7 +92,7 @@ export class TransactionEventsHandler implements OnModuleInit {
         currency: currency || 'USD',
         transactionId: transactionId || '',
         method,
-      });
+      }, tenantId);
 
       const notification = await this.notificationsService.create({
         playerId,
@@ -119,7 +120,7 @@ export class TransactionEventsHandler implements OnModuleInit {
   }
 
   async handleWithdrawalPending(data: TransactionEventData): Promise<void> {
-    const { playerId, amount, currency, transactionId, method } = data;
+    const { playerId, amount, currency, transactionId, method, tenantId } = data;
     if (!playerId) return;
 
     try {
@@ -128,7 +129,7 @@ export class TransactionEventsHandler implements OnModuleInit {
         currency: currency || 'USD',
         transactionId: transactionId || '',
         method,
-      });
+      }, tenantId);
 
       const notification = await this.notificationsService.create({
         playerId,

@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, You're invited to {{tournament_name}}! Prize pool: {{currency}} {{prize_pool}}. Starts: {{starts_at}}

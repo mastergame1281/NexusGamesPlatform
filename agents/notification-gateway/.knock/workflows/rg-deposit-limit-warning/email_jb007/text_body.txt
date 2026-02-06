@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, You've used {{percentage_used}}% of your {{limit_period}} deposit limit ({{current_spend}} of {{limit_amount}}).

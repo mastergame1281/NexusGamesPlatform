@@ -15,6 +15,7 @@ import { SessionService } from '../session/session.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserType } from './entities/user.entity';
 import { RoleService } from '../rbac/role.service';
+import { EmailVerificationService } from './services/email-verification.service';
 
 export interface RegisterDto {
   email: string;
@@ -61,6 +62,7 @@ export class IdentityService {
     private readonly configService: ConfigService,
     private readonly httpService: HttpService,
     private readonly roleService: RoleService,
+    private readonly emailVerificationService: EmailVerificationService,
   ) {
     this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
     this.partnerMatrixUrl = this.configService.get('PARTNER_MATRIX_URL', 'http://partner-matrix-nexusgames-service.applications.svc.cluster.local:3000');
@@ -132,6 +134,13 @@ export class IdentityService {
 
     this.logger.log(`[SAGA] Registration complete for ${dto.email}`);
 
+    // Send verification email (fire and forget - don't block registration)
+    this.emailVerificationService
+      .sendVerificationOtp(user.id, user.email, tenantId)
+      .catch((err) => {
+        this.logger.warn(`Failed to send verification email: ${err.message}`);
+      });
+
     return {
       ...tokens,
       user: {
@@ -140,7 +149,9 @@ export class IdentityService {
         username: user.username,
         type: user.type,
         tenantId: user.tenantId,
+        emailVerified: false,
       },
+      message: 'Registration successful. Please check your email to verify your account.',
     };
   }
 

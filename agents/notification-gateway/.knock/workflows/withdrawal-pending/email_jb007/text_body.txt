@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, We've received your withdrawal request for {{currency}} {{amount}}. Estimated processing time: {{estimated_time}}.

@@ -8,12 +8,16 @@ import { TokenModule } from '../token/token.module';
 import { SessionModule } from '../session/session.module';
 import { RbacModule } from '../rbac/rbac.module';
 import { User } from './entities/user.entity';
+import { EmailOtp } from './entities/email-otp.entity';
 import { UserRepository } from './repositories/user.repository';
+import { EmailOtpRepository } from './repositories/email-otp.repository';
+import { KnockEmailService } from './services/knock-email.service';
+import { EmailVerificationService } from './services/email-verification.service';
 
 @Module({
   imports: [
     ConfigModule,
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, EmailOtp]),
     HttpModule.register({
       timeout: 10000,
       maxRedirects: 3,
@@ -23,7 +27,7 @@ import { UserRepository } from './repositories/user.repository';
     forwardRef(() => RbacModule),
   ],
   controllers: [IdentityController],
-  providers: [IdentityService, UserRepository],
-  exports: [IdentityService, UserRepository],
+  providers: [IdentityService, UserRepository, EmailOtpRepository, KnockEmailService, EmailVerificationService],
+  exports: [IdentityService, UserRepository, EmailOtpRepository, EmailVerificationService],
 })
 export class IdentityModule {}
