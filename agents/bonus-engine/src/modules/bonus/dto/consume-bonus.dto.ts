@@ -1,9 +1,9 @@
-import { IsString, IsNumber, IsOptional, Min } from 'class-validator';
+import { IsString, IsUUID, IsNumber, IsOptional, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ConsumeBonusDto {
-  @ApiProperty({ description: 'Player ID' })
-  @IsString()
+  @ApiProperty({ description: 'Player UUID' })
+  @IsUUID()
   playerId: string;
 
   @ApiProperty({ description: 'Tenant ID' })

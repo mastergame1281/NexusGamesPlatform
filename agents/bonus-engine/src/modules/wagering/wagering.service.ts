@@ -8,6 +8,7 @@ import { Bonus } from '../bonus/entities/bonus.entity';
 import { DepositWagering, DepositWageringStatus } from '../bonus/entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
+import { normalizePlayerId } from '../../common/utils/player-id.util';
 
 interface BetEvent {
   playerId: string;
@@ -60,9 +61,10 @@ export class WageringService {
   ) {}
 
   async processBet(event: BetEvent): Promise<void> {
+    const playerId = normalizePlayerId(event.playerId);
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
-        playerId: event.playerId,
+        playerId,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
@@ -70,7 +72,7 @@ export class WageringService {
 
     if (!activeBonuses.length) {
       this.logger.warn(
-        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${event.playerId} ` +
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${playerId} ` +
         `(game=${event.gameId}, category=${event.gameCategory}, bet=${event.betAmount})`,
       );
       return;
@@ -81,7 +83,7 @@ export class WageringService {
       if (this.abusePreventionService) {
         const validation = await this.abusePreventionService.validateWageringBet(
           playerBonus.bonusId,
-          event.playerId,
+          playerId,
           playerBonus.tenantId,
           event.betAmount,
           event.gameId,
@@ -89,7 +91,7 @@ export class WageringService {
 
         if (!validation.isValid) {
           this.logger.warn(
-            `Wagering skipped: abuse prevention blocked bet for player ${event.playerId} ` +
+            `Wagering skipped: abuse prevention blocked bet for player ${playerId} ` +
             `(reason=${validation.reason}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
           );
           continue;
@@ -103,7 +105,7 @@ export class WageringService {
 
       if (contributionRate === 0) {
         this.logger.warn(
-          `Wagering skipped: zero contribution rate for player ${event.playerId} ` +
+          `Wagering skipped: zero contribution rate for player ${playerId} ` +
           `(category=${event.gameCategory}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
         );
       }
@@ -113,7 +115,7 @@ export class WageringService {
       const transaction = this.transactionRepo.create({
         tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
-        playerId: event.playerId,
+        playerId: playerId,
         gameId: event.gameId,
         gameName: event.gameName,
         gameCategory: event.gameCategory,
@@ -154,7 +156,7 @@ export class WageringService {
 
       this.eventEmitter.emit('wagering.updated', {
         playerBonusId: playerBonus.id,
-        playerId: event.playerId,
+        playerId: playerId,
         wageringCompleted: updatedBonus?.wageringCompleted || playerBonus.wageringCompleted,
         wageringRequired: playerBonus.wageringRequired,
         progress: ((updatedBonus?.wageringCompleted || 0) / playerBonus.wageringRequired) * 100,
@@ -162,7 +164,7 @@ export class WageringService {
     }
 
     // Also track deposit wagering (1x AML requirement)
-    await this.trackDepositWagering(event.playerId, event.betAmount);
+    await this.trackDepositWagering(playerId, event.betAmount);
   }
 
   async getWageringProgress(playerBonusId: string): Promise<{
@@ -203,9 +205,11 @@ export class WageringService {
    * Get player's tenantId from their bonus records
    */
   async getPlayerTenantId(playerId: string): Promise<string | null> {
+    const normalized = normalizePlayerId(playerId);
     const playerBonus = await this.playerBonusRepo.findOne({
-      where: { playerId },
+      where: { playerId: normalized },
       select: ['tenantId'],
+      order: { createdAt: 'DESC' },
     });
     return playerBonus?.tenantId || null;
   }
@@ -380,9 +384,10 @@ export class WageringService {
    * Track wagering from Kafka bet events
    */
   async trackWagering(input: TrackWageringInput): Promise<void> {
+    const playerId = normalizePlayerId(input.playerId);
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
-        playerId: input.playerId,
+        playerId,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
@@ -390,7 +395,7 @@ export class WageringService {
 
     if (!activeBonuses.length) {
       this.logger.warn(
-        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${input.playerId} ` +
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${playerId} ` +
         `(game=${input.gameId}, category=${input.gameCategory}, bet=${input.betAmount})`,
       );
       return;
@@ -404,7 +409,7 @@ export class WageringService {
 
       if (wageringContribution === 0) {
         this.logger.warn(
-          `Wagering skipped: zero contribution for player ${input.playerId} ` +
+          `Wagering skipped: zero contribution for player ${playerId} ` +
           `(category=${input.gameCategory}, game=${input.gameId}, bet=${input.betAmount}, rate=${contributionRate}, bonus=${playerBonus.id})`,
         );
         continue;
@@ -413,7 +418,7 @@ export class WageringService {
       const transaction = this.transactionRepo.create({
         tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
-        playerId: input.playerId,
+        playerId,
         gameId: input.gameId || 'unknown',
         gameName: input.gameId || 'Unknown Game',
         gameCategory: input.gameCategory || 'slots',
@@ -453,9 +458,12 @@ export class WageringService {
       }
 
       this.logger.debug(
-        `Wagering updated for player ${input.playerId}: ${completed}/${required}`,
+        `Wagering updated for player ${playerId}: ${completed}/${required}`,
       );
     }
+
+    // Also track deposit wagering (1x AML requirement)
+    await this.trackDepositWagering(playerId, input.betAmount);
   }
 
   private getContributionRate(

@@ -1,9 +1,9 @@
-import { IsString, IsNumber, Min } from 'class-validator';
+import { IsString, IsUUID, IsNumber, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateDepositWageringDto {
-  @ApiProperty({ description: 'Player ID' })
-  @IsString()
+  @ApiProperty({ description: 'Player UUID' })
+  @IsUUID()
   playerId: string;
 
   @ApiProperty({ description: 'Tenant ID' })

@@ -12,6 +12,7 @@ import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.d
 import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
+import { normalizePlayerId } from '../../common/utils/player-id.util';
 import dayjs from 'dayjs';
 
 export interface BonusFilters {
@@ -228,6 +229,9 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    // Normalize player ID to ensure consistent format
+    dto.playerId = normalizePlayerId(dto.playerId);
+
     // Validate bonus belongs to tenant
     const bonus = await this.findOne(tenantId, dto.bonusId);
 
@@ -330,11 +334,12 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const query = this.playerBonusRepo
       .createQueryBuilder('pb')
       .leftJoinAndSelect('pb.bonus', 'bonus')
       .where('pb.tenantId = :tenantId', { tenantId })
-      .andWhere('pb.playerId = :playerId', { playerId });
+      .andWhere('pb.playerId = :playerId', { playerId: normalized });
 
     if (filters?.status) {
       query.andWhere('pb.status = :status', { status: filters.status });
@@ -357,6 +362,7 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const now = new Date();
 
     // Get all active bonuses
@@ -374,7 +380,7 @@ export class BonusService {
     const existingBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: Not(In([PlayerBonusStatus.CANCELLED, PlayerBonusStatus.EXPIRED, PlayerBonusStatus.FORFEITED])),
       },
     });
@@ -427,8 +433,9 @@ export class BonusService {
   }
 
   async forfeitBonus(tenantId: string, playerBonusId: string, playerId: string): Promise<PlayerBonus> {
+    const normalized = normalizePlayerId(playerId);
     const playerBonus = await this.playerBonusRepo.findOne({
-      where: { id: playerBonusId, playerId, tenantId },
+      where: { id: playerBonusId, playerId: normalized, tenantId },
     });
 
     if (!playerBonus) throw new NotFoundException('Player bonus not found');
@@ -511,11 +518,12 @@ export class BonusService {
   }
 
   async consumeBonus(dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
+    const normalized = normalizePlayerId(dto.playerId);
     // Find active bonuses for player, ordered by creation date (FIFO)
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId: dto.tenantId,
-        playerId: dto.playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
@@ -604,10 +612,11 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const activeBonus = await this.playerBonusRepo.findOne({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       order: { createdAt: 'ASC' },
@@ -669,11 +678,12 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     // Check for active bonuses with incomplete wagering
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
     });
@@ -700,7 +710,7 @@ export class BonusService {
     const pendingDeposits = await this.depositWageringRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: DepositWageringStatus.PENDING,
       },
     });
