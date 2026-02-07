@@ -186,16 +186,26 @@ export class WithdrawalApprovalHandler {
         }
       );
 
-      // Release reserved funds
+      // Release reserved funds with retry
       if (transaction.metadata?.walletId && transaction.metadata?.fundsReserved) {
-        try {
-          await this.walletsService.releaseFunds(
-            transaction.metadata.walletId,
-            parseFloat(transaction.amount),
+        const released = await this.releaseWithRetry(
+          transaction.metadata.walletId,
+          parseFloat(transaction.amount),
+          transaction.id,
+        );
+
+        if (!released) {
+          // Flag for background reconciliation
+          await this.transactionRepo.update(
+            { id: transaction.id },
+            {
+              metadata: () =>
+                `jsonb_set(COALESCE(metadata, '{}'), '{releaseRequired}', 'true')`,
+            } as any,
           );
-          this.logger.log(`Released reserved funds for transaction ${transaction.id}`);
-        } catch (error) {
-          this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
+          this.logger.error(
+            `CRITICAL: All release retries exhausted for rejected withdrawal ${transaction.id}`,
+          );
         }
       }
 
@@ -289,6 +299,29 @@ export class WithdrawalApprovalHandler {
     } catch (error) {
       this.logger.error(`Error handling cancelled withdrawal ${event.approvalId}: ${error.message}`);
     }
+  }
+
+  private async releaseWithRetry(
+    walletId: string,
+    amount: number,
+    transactionId: string,
+    maxRetries = 3,
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.walletsService.releaseFunds(walletId, amount);
+        this.logger.log(`Released reserved funds for transaction ${transactionId} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Release attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
   }
 
   /**

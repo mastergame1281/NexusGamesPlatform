@@ -236,29 +236,8 @@ export class PaymentsService {
       );
     }
 
-    // 7. Reserve funds in wallet
-    await this.walletsService.reserveFunds(walletId!, dto.amount);
-
-    // 8. Create transaction
-    const transaction = await this.transactionService.createTransaction({
-      userId,
-      type: TransactionType.WITHDRAWAL,
-      amount: dto.amount,
-      currency: dto.currency,
-      paymentMethod: paymentMethod.code,
-      paymentDetails: dto.withdrawalDetails,
-      userIp,
-      userAgent,
-      metadata: {
-        tenantId,
-        walletId,
-        paymentMethodId: dto.paymentMethodId,
-        fundsReserved: true,
-        ...dto.metadata,
-      },
-    });
-
-    // 9. CRITICAL: Check wagering requirements BEFORE processing payment
+    // 7. Check wagering requirements BEFORE reserving funds
+    // This prevents stuck funds if wagering check fails or bonus-engine is unavailable
     try {
       const wageringCheck = await this.bonusEngineClient.checkWageringRequirements(userId, tenantId);
 
@@ -267,12 +246,6 @@ export class PaymentsService {
           `Withdrawal rejected for user ${userId}: incomplete wagering. ` +
           `Remaining: ${wageringCheck.totalRemaining}`,
         );
-
-        // Release reserved funds
-        await this.walletsService.releaseFunds(walletId!, dto.amount);
-
-        // Update transaction status to REJECTED
-        await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
 
         // Build rejection message with bonus details
         const bonusDetails = wageringCheck.activeBonuses
@@ -297,16 +270,32 @@ export class PaymentsService {
       // FAIL-CLOSED: Block withdrawal on ANY API error
       this.logger.error(`Wagering check failed, blocking withdrawal: ${error.message}`);
 
-      // Release reserved funds since we can't proceed
-      await this.walletsService.releaseFunds(walletId!, dto.amount);
-
-      // Update transaction status
-      await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
-
       throw new ServiceUnavailableException(
         'Unable to verify wagering requirements. Please try again later.',
       );
     }
+
+    // 8. Reserve funds in wallet (only after wagering check passes)
+    await this.walletsService.reserveFunds(walletId!, dto.amount);
+
+    // 9. Create transaction
+    const transaction = await this.transactionService.createTransaction({
+      userId,
+      type: TransactionType.WITHDRAWAL,
+      amount: dto.amount,
+      currency: dto.currency,
+      paymentMethod: paymentMethod.code,
+      paymentDetails: dto.withdrawalDetails,
+      userIp,
+      userAgent,
+      metadata: {
+        tenantId,
+        walletId,
+        paymentMethodId: dto.paymentMethodId,
+        fundsReserved: true,
+        ...dto.metadata,
+      },
+    });
 
     // 10. Process the transaction (only if wagering check passed)
     try {

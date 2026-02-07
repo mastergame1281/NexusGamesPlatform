@@ -57,7 +57,7 @@ export interface StuckFundsSummary {
 }
 
 const STUCK_FUNDS_KAFKA_TOPIC = 'money-matrix.reconciliation.stuck-funds';
-const STUCK_THRESHOLD_HOURS = 24;
+const STUCK_THRESHOLD_HOURS = 2;
 
 const STUCK_ERROR_CODES = ['TIMEOUT', 'WALLET_CREDIT_FAILED', 'WALLET_COMMIT_FAILED'];
 
@@ -83,7 +83,7 @@ export class StuckFundsService {
   async detectStuckFunds(): Promise<Transaction[]> {
     const stuckThreshold = new Date(Date.now() - STUCK_THRESHOLD_HOURS * 60 * 60 * 1000);
 
-    // 1. Withdrawals stuck in PROCESSING for > 24 hours
+    // 1. Withdrawals stuck in PROCESSING for > 2 hours
     const processingStuck = await this.transactionRepo.find({
       where: {
         status: TransactionStatus.PROCESSING,

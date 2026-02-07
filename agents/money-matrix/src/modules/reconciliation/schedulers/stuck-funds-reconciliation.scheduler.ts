@@ -10,13 +10,13 @@ export class StuckFundsReconciliationScheduler implements OnModuleInit {
   constructor(private readonly stuckFundsService: StuckFundsService) {}
 
   onModuleInit() {
-    this.logger.log('Stuck Funds Reconciliation Scheduler initialized (runs every 6 hours)');
+    this.logger.log('Stuck Funds Reconciliation Scheduler initialized (runs every 1 hour)');
   }
 
   /**
    * Run stuck funds detection and reconciliation every 6 hours
    */
-  @Cron('0 */6 * * *')
+  @Cron('0 */1 * * *')
   async runReconciliation(): Promise<void> {
     if (this.isRunning) {
       this.logger.warn('Stuck funds reconciliation already running, skipping...');
