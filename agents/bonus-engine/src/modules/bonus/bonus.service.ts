@@ -650,9 +650,11 @@ export class BonusService {
 
     const wageringRequired = dto.amount; // 1x multiplier
 
+    const normalizedPlayerId = normalizePlayerId(dto.playerId);
+
     const depositWagering = this.depositWageringRepo.create({
       tenantId: dto.tenantId,
-      playerId: dto.playerId,
+      playerId: normalizedPlayerId,
       depositId: dto.depositId,
       depositAmount: dto.amount,
       wageringRequired,
