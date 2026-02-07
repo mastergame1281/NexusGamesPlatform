@@ -47,7 +47,7 @@ spec:
             replicas: "2"
           - name: notification-gateway
             port: "3000"
-            tag: "2.1.5"
+            tag: "2.1.6"
             database: "notifications"
             replicas: "1"
           - name: game-catalog
