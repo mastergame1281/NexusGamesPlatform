@@ -11,7 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { PlayerEventsHandler } from './handlers/player-events.handler';
 import { TransactionEventsHandler } from './handlers/transaction-events.handler';
 import { RGEventsHandler } from './handlers/rg-events.handler';
-import { SmsEventsHandler } from './handlers/sms-events.handler';
+import { SmsEventsHandler, SmsEventData } from './handlers/sms-events.handler';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/entities/notification.entity';
 
@@ -228,10 +228,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         await this.smsEventsHandler.handleSmsSend(data as { to: string; message: string });
         break;
       case 'sms.delivered':
-        await this.smsEventsHandler.handleSmsDelivered(data as { messageId: string });
+        await this.smsEventsHandler.handleSmsDelivered(data as SmsEventData);
         break;
       case 'sms.failed':
-        await this.smsEventsHandler.handleSmsFailed(data as { messageId: string });
+        await this.smsEventsHandler.handleSmsFailed(data as SmsEventData);
         break;
 
       default:
