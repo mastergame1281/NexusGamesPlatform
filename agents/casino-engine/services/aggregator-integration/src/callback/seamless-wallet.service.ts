@@ -425,6 +425,7 @@ export class SeamlessWalletService {
             internalTransactionId: betResponse?.bet?.walletTransactionId,
             bonusDeducted: bonusConsumeResult?.bonusDeducted,
             playerBonusId: bonusConsumeResult?.playerBonusId,
+            reconciled: false,
           });
 
           // Kafka event is now published by the unified betting service
@@ -591,7 +592,8 @@ export class SeamlessWalletService {
             channelCode: tx.channel_code,
             payload: tx,
             settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
-            internalTransactionId: betResponse?.bet?.walletTransactionId
+            internalTransactionId: betResponse?.bet?.walletTransactionId,
+            reconciled: false,
           });
 
           // Kafka events are now published by the unified betting service
