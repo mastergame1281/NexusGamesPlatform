@@ -14,6 +14,10 @@ export enum PlayerBonusStatus {
 @Entity('player_bonuses')
 @Index('idx_player_bonus_tenant', ['tenantId'])
 @Index('idx_player_bonus_tenant_player', ['tenantId', 'playerId'])
+@Index('idx_player_bonus_unique_active', ['tenantId', 'playerId', 'bonusId'], {
+  unique: true,
+  where: `"status" NOT IN ('CANCELLED', 'EXPIRED', 'FORFEITED')`,
+})
 export class PlayerBonus {
   @PrimaryGeneratedColumn('uuid')
   id: string;

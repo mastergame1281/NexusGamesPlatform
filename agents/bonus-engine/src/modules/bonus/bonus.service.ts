@@ -6,7 +6,7 @@ import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
-import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto, ReverseConsumptionDto, ReverseConsumptionResponseDto } from './dto/consume-bonus.dto';
 import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
 import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
@@ -307,7 +307,15 @@ export class BonusService {
       activatedAt: new Date(),
     });
 
-    await this.playerBonusRepo.save(playerBonus);
+    try {
+      await this.playerBonusRepo.save(playerBonus);
+    } catch (err: any) {
+      // Unique constraint violation (concurrent duplicate claim)
+      if (err?.code === '23505') {
+        throw new ConflictException('Player already has this bonus');
+      }
+      throw err;
+    }
 
     this.eventEmitter.emit('bonus.claimed', {
       playerBonusId: playerBonus.id,
@@ -632,6 +640,64 @@ export class BonusService {
     }
 
     return result;
+  }
+
+  /**
+   * Reverse a bonus consumption when a bet fails after bonus was already consumed.
+   * Credits back the bonusDeducted amount to the player's bonus balance.
+   */
+  async reverseConsumption(dto: ReverseConsumptionDto): Promise<ReverseConsumptionResponseDto> {
+    const normalized = normalizePlayerId(dto.playerId);
+
+    // Idempotency: check if this betId was already reversed
+    const consumptionLog = await this.consumptionLogRepo.findOne({
+      where: { betId: dto.betId },
+    });
+
+    if (!consumptionLog) {
+      this.logger.warn(`No consumption log found for betId=${dto.betId}, nothing to reverse`);
+      return { reversed: false, amountCredited: 0 };
+    }
+
+    // If already reversed (bonusDeducted set to 0), return idempotent response
+    if (Number(consumptionLog.bonusDeducted) === 0) {
+      this.logger.log(`Consumption for betId=${dto.betId} already reversed`);
+      return { reversed: true, amountCredited: 0, bonusBalanceAfter: Number(consumptionLog.bonusBalanceAfter) };
+    }
+
+    const playerBonusId = dto.playerBonusId || consumptionLog.playerBonusId;
+    const amountToCredit = Math.min(dto.bonusDeducted, Number(consumptionLog.bonusDeducted));
+
+    if (!playerBonusId || amountToCredit <= 0) {
+      this.logger.warn(`Cannot reverse consumption for betId=${dto.betId}: no playerBonusId or zero amount`);
+      return { reversed: false, amountCredited: 0 };
+    }
+
+    // Atomic increment: credit back the bonus balance
+    await this.playerBonusRepo
+      .createQueryBuilder()
+      .update(PlayerBonus)
+      .set({
+        bonusBalance: () => `"bonusBalance" + :amountToCredit`,
+      })
+      .setParameter('amountToCredit', amountToCredit)
+      .where('id = :id', { id: playerBonusId })
+      .execute();
+
+    // Mark consumption log as reversed (set bonusDeducted to 0)
+    await this.consumptionLogRepo.update(consumptionLog.id, {
+      bonusDeducted: 0,
+    });
+
+    // Fetch updated balance
+    const updated = await this.playerBonusRepo.findOne({ where: { id: playerBonusId } });
+    const bonusBalanceAfter = Number(updated?.bonusBalance) || 0;
+
+    this.logger.log(
+      `Reversed bonus consumption for betId=${dto.betId}: credited ${amountToCredit} back to playerBonus ${playerBonusId} (reason: ${dto.reason})`,
+    );
+
+    return { reversed: true, amountCredited: amountToCredit, bonusBalanceAfter };
   }
 
   private getGameContributionRate(gameType?: string, customContributions?: Record<string, number>): number {

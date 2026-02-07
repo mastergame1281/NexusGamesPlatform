@@ -18,16 +18,31 @@ export class IdempotencyService {
   ) {}
 
   /**
-   * Generate idempotency key from transaction data
+   * Generate idempotency key from transaction data.
+   * Uses external reference (provider reference ID) when available for deterministic dedup,
+   * falling back to transaction attributes hash.
    */
   generateKey(dto: CreateTransactionDto): string {
+    // Prefer external reference for deterministic idempotency
+    const externalRef = dto.metadata?.externalReference || dto.metadata?.providerReferenceId;
+    if (externalRef) {
+      const keyData = {
+        externalRef,
+        userId: dto.userId,
+        type: dto.type,
+      };
+      return createHash('sha256')
+        .update(JSON.stringify(keyData))
+        .digest('hex');
+    }
+
+    // Fallback: use transaction attributes (without time-based window)
     const keyData = {
       userId: dto.userId,
       amount: dto.amount.toFixed(8),
       currency: dto.currency,
       paymentMethod: dto.paymentMethod,
       type: dto.type,
-      timestamp: Math.floor(Date.now() / 60000), // 1-minute window
     };
 
     return createHash('sha256')

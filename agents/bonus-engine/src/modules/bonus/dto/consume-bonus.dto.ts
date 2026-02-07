@@ -33,6 +33,41 @@ export class ConsumeBonusDto {
   currency: string;
 }
 
+export class ReverseConsumptionDto {
+  @ApiProperty({ description: 'Player UUID' })
+  @IsUUID()
+  playerId: string;
+
+  @ApiProperty({ description: 'Unique bet ID of the original consumption' })
+  @IsString()
+  betId: string;
+
+  @ApiProperty({ description: 'Amount of bonus that was deducted' })
+  @IsNumber()
+  @Min(0)
+  bonusDeducted: number;
+
+  @ApiPropertyOptional({ description: 'Player bonus ID to credit back' })
+  @IsString()
+  @IsOptional()
+  playerBonusId?: string;
+
+  @ApiProperty({ description: 'Reason for reversal' })
+  @IsString()
+  reason: string;
+}
+
+export class ReverseConsumptionResponseDto {
+  @ApiProperty({ description: 'Whether the reversal was applied' })
+  reversed: boolean;
+
+  @ApiProperty({ description: 'Amount credited back to bonus balance' })
+  amountCredited: number;
+
+  @ApiPropertyOptional({ description: 'Bonus balance after reversal' })
+  bonusBalanceAfter?: number;
+}
+
 export class ConsumeBonusResponseDto {
   @ApiProperty({ description: 'Amount deducted from bonus balance' })
   bonusDeducted: number;

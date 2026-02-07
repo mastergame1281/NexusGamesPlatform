@@ -352,8 +352,29 @@ export class TransactionService {
         await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
         this.logger.log(`Released reserved funds for cancelled withdrawal: ${transactionId}`);
       } catch (error) {
-        this.logger.error(`Failed to release funds on cancel: ${error.message}`);
-        // Continue with cancellation even if release fails
+        this.logger.error(
+          `CRITICAL: Failed to release reserved funds for cancelled withdrawal ${transactionId}, walletId=${walletId}, amount=${transaction.amount}: ${error.message}`,
+          error.stack,
+        );
+
+        // Flag the transaction for background reconciliation
+        transaction.metadata = {
+          ...transaction.metadata,
+          releaseRequired: true,
+          releaseFailedAt: new Date().toISOString(),
+          releaseError: error.message,
+        };
+
+        // Emit alert event for monitoring
+        this.eventEmitter.emit('transaction.release_failed', {
+          transactionId,
+          walletId,
+          amount: parseFloat(transaction.amount),
+          error: error.message,
+          requiresManualIntervention: true,
+        });
+
+        // Continue with cancellation - the releaseRequired flag will be picked up by reconciliation
       }
     }
 

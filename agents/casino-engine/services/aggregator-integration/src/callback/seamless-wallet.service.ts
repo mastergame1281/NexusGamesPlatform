@@ -309,16 +309,46 @@ export class SeamlessWalletService {
               } catch (betError) {
                 this.logger.error(`Unified betting API failed, falling back to direct wallet: ${betError.message}`);
                 // Fallback to direct wallet debit if unified API fails
-                const debitResult = await this.gscWalletClient.debit(
-                  walletId,
-                  bonusConsumeResult.realMoneyNeeded,
-                  tx.id,
-                  { gsc: tx, bonusDeducted: bonusConsumeResult.bonusDeducted }
-                );
-                if (!debitResult.success) {
-                  throw new Error(`Wallet debit failed for tx ${tx.id}: ${debitResult.error || 'unknown error'}`);
+                try {
+                  const debitResult = await this.gscWalletClient.debit(
+                    walletId,
+                    bonusConsumeResult.realMoneyNeeded,
+                    tx.id,
+                    { gsc: tx, bonusDeducted: bonusConsumeResult.bonusDeducted }
+                  );
+                  if (!debitResult.success) {
+                    throw new Error(`Wallet debit failed for tx ${tx.id}: ${debitResult.error || 'unknown error'}`);
+                  }
+                  lastBalance = debitResult.balance;
+                } catch (debitError) {
+                  // Both placeBet and fallback debit failed - reverse the bonus consumption
+                  if (bonusConsumeResult.bonusDeducted > 0) {
+                    this.logger.error(
+                      `CRITICAL: Bet placement AND fallback debit both failed for tx ${tx.id}. ` +
+                      `Reversing bonus consumption: bonusDeducted=${bonusConsumeResult.bonusDeducted}, ` +
+                      `playerBonusId=${bonusConsumeResult.playerBonusId}`
+                    );
+                    try {
+                      await this.bonusEngineClient!.reverseConsumption({
+                        playerId,
+                        tenantId: tenantId!,
+                        betId: tx.id,
+                        bonusDeducted: bonusConsumeResult.bonusDeducted,
+                        playerBonusId: bonusConsumeResult.playerBonusId,
+                        reason: `Bet placement failed: ${debitError.message}`,
+                      });
+                      this.logger.log(`Bonus consumption reversed for tx ${tx.id}`);
+                    } catch (reverseError) {
+                      this.logger.error(
+                        `CRITICAL: Failed to reverse bonus consumption for tx ${tx.id}. ` +
+                        `Manual reconciliation required. bonusDeducted=${bonusConsumeResult.bonusDeducted}, ` +
+                        `playerBonusId=${bonusConsumeResult.playerBonusId}, ` +
+                        `reverseError=${reverseError.message}`
+                      );
+                    }
+                  }
+                  throw debitError;
                 }
-                lastBalance = debitResult.balance;
               }
             } else if (bonusConsumeResult.realMoneyNeeded === 0) {
               // Bet fully covered by bonus - still create bet record with amount=0
@@ -422,7 +452,16 @@ export class SeamlessWalletService {
                 lastBalance = debitResult.balance;
               }
             } else {
-              this.logger.warn(`Cannot process bet: no walletId found for player ${playerId}`);
+              this.logger.error(`Cannot process bet: no walletId found for player ${playerId}, currency ${internalCurrency}`);
+              results.push({
+                member_account: item.member_account,
+                product_code: item.product_code,
+                before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                balance: this.currencyService.toGscAmount(beforeBalance, currency),
+                code: GscErrorCode.INTERNAL_ERROR,
+                message: `Wallet not found for player ${playerId}`
+              });
+              continue;
             }
           }
 
@@ -461,8 +500,8 @@ export class SeamlessWalletService {
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
-          before_balance: this.currencyService.toGscAmount(beforeBalance, internalCurrency),
-          balance: this.currencyService.toGscAmount(lastBalance, internalCurrency),
+          before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+          balance: this.currencyService.toGscAmount(lastBalance, currency),
           code: GscErrorCode.SUCCESS,
           message: ''
         });
@@ -562,6 +601,18 @@ export class SeamlessWalletService {
             continue;
           }
 
+          // Check for duplicate SETTLED/WIN action by wagerCode (action-level dedup)
+          const actionUpper = tx.action.toUpperCase();
+          if (actionUpper === 'SETTLED' || actionUpper === 'WIN') {
+            const existingAction = await this.gscTransactionRepository.findOne({
+              where: { wagerCode: tx.wager_code, action: actionUpper }
+            });
+            if (existingAction) {
+              this.logger.warn(`Duplicate ${actionUpper} for wager ${tx.wager_code}, skipping tx ${tx.id}`);
+              continue;
+            }
+          }
+
           // Convert amount from GSC to internal
           const internalAmount = this.currencyService.fromGscAmount(tx.amount, currency);
 
@@ -652,8 +703,8 @@ export class SeamlessWalletService {
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
-          before_balance: this.currencyService.toGscAmount(beforeBalance, internalCurrency),
-          balance: this.currencyService.toGscAmount(lastBalance, internalCurrency),
+          before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+          balance: this.currencyService.toGscAmount(lastBalance, currency),
           code: GscErrorCode.SUCCESS,
           message: ''
         });

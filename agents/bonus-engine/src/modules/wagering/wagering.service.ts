@@ -26,6 +26,7 @@ interface TrackWageringInput {
   gameId?: string;
   gameCategory?: string;
   contributionPercent?: number;
+  betId?: string;
 }
 
 @Injectable()
@@ -363,9 +364,20 @@ export class WageringService {
       return;
     }
 
+    // Load parent Bonus entity to check sticky flag
+    const bonus = await this.bonusRepo.findOne({ where: { id: playerBonus.bonusId } });
+
     playerBonus.status = PlayerBonusStatus.COMPLETED;
     playerBonus.completedAt = new Date();
-    playerBonus.withdrawableAmount = playerBonus.bonusBalance;
+
+    // Sticky bonus: only winnings above the original bonus amount are withdrawable
+    if (bonus?.isSticky) {
+      const originalBonusAmount = Number(playerBonus.bonusAmount) || 0;
+      const currentBalance = Number(playerBonus.bonusBalance) || 0;
+      playerBonus.withdrawableAmount = Math.max(0, currentBalance - originalBonusAmount);
+    } else {
+      playerBonus.withdrawableAmount = playerBonus.bonusBalance;
+    }
 
     await this.playerBonusRepo.save(playerBonus);
 
@@ -389,6 +401,21 @@ export class WageringService {
    */
   async trackWagering(input: TrackWageringInput): Promise<void> {
     const playerId = normalizePlayerId(input.playerId);
+
+    // Deduplication: skip if this betId was already processed
+    if (input.betId && input.betId !== 'unknown') {
+      const existing = await this.transactionRepo
+        .createQueryBuilder('t')
+        .where('t.playerId = :playerId', { playerId })
+        .andWhere("t.metadata->>'betId' = :betId", { betId: input.betId })
+        .select('t.id')
+        .getOne();
+      if (existing) {
+        this.logger.debug(`Duplicate bet detected (betId=${input.betId}), skipping wagering`);
+        return;
+      }
+    }
+
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         playerId,
@@ -430,6 +457,7 @@ export class WageringService {
         winAmount: 0,
         contributionRate,
         wageringContribution,
+        metadata: input.betId ? { betId: input.betId } : undefined,
       });
 
       await this.transactionRepo.save(transaction);
@@ -490,8 +518,12 @@ export class WageringService {
   }
 
   /**
-   * Track wagering progress for deposit-based 1x AML requirement
-   * Processes pending deposits in FIFO order
+   * Track wagering progress for deposit-based 1x AML requirement.
+   * Processes pending deposits in FIFO order.
+   *
+   * NOTE: This intentionally does NOT apply game contribution rates.
+   * Deposit wagering is a flat 1x turnover requirement for AML compliance,
+   * where every bet counts at 100% regardless of game category.
    */
   private async trackDepositWagering(playerId: string, betAmount: number): Promise<void> {
     const pendingDeposits = await this.depositWageringRepo.find({

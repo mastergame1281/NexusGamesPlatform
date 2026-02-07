@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Wallet, WalletType, WalletStatus } from './entities/wallet.entity';
@@ -106,6 +106,11 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
+      // Allow credits on LOCKED wallets (wins/refunds), but block SUSPENDED/CLOSED
+      if (wallet.status === WalletStatus.SUSPENDED || wallet.status === WalletStatus.CLOSED) {
+        throw new ForbiddenException(`Cannot credit wallet: wallet is ${wallet.status}`);
+      }
+
       const balanceBefore = Number(wallet.balance);
       wallet.balance = balanceBefore + amount;
       wallet.availableBalance = Number(wallet.availableBalance) + amount;
@@ -172,6 +177,11 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
+      // Block debit on LOCKED, SUSPENDED, or CLOSED wallets
+      if (wallet.status === WalletStatus.LOCKED || wallet.status === WalletStatus.SUSPENDED || wallet.status === WalletStatus.CLOSED) {
+        throw new ForbiddenException(`Cannot debit wallet: wallet is ${wallet.status}`);
+      }
+
       const availableBalance = Number(wallet.availableBalance);
       if (availableBalance < amount) {
         throw new BadRequestException('Insufficient balance');
@@ -214,7 +224,7 @@ export class WalletService {
     });
   }
 
-  async reserve(walletId: string, amount: number): Promise<void> {
+  async reserve(walletId: string, amount: number, metadata?: any): Promise<void> {
     return this.dataSource.transaction(async (manager) => {
       const wallet = await manager.findOne(Wallet, {
         where: { id: walletId },
@@ -225,6 +235,11 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
+      // Block reserve on LOCKED, SUSPENDED, or CLOSED wallets
+      if (wallet.status === WalletStatus.LOCKED || wallet.status === WalletStatus.SUSPENDED || wallet.status === WalletStatus.CLOSED) {
+        throw new ForbiddenException(`Cannot reserve funds: wallet is ${wallet.status}`);
+      }
+
       const availableBalance = Number(wallet.availableBalance);
       if (availableBalance < amount) {
         throw new BadRequestException(
@@ -232,11 +247,25 @@ export class WalletService {
         );
       }
 
+      const balanceBefore = Number(wallet.balance);
       wallet.availableBalance = availableBalance - amount;
       wallet.reservedBalance = Number(wallet.reservedBalance) + amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
+
+      // Create RESERVE transaction record for audit trail
+      const txn = manager.create(Transaction, {
+        walletId,
+        type: TransactionType.RESERVE,
+        amount,
+        currency: wallet.currency,
+        balanceBefore,
+        balanceAfter: balanceBefore, // balance unchanged, only available/reserved shift
+        status: TransactionStatus.COMPLETED,
+        metadata: { ...metadata, reservedAmount: amount },
+      });
+      await manager.save(txn);
 
       this.logger.log(
         `Reserved ${amount} in wallet ${walletId}. Available: ${wallet.availableBalance}, Reserved: ${wallet.reservedBalance}`,
@@ -244,7 +273,7 @@ export class WalletService {
     });
   }
 
-  async release(walletId: string, amount: number): Promise<void> {
+  async release(walletId: string, amount: number, metadata?: any): Promise<void> {
     return this.dataSource.transaction(async (manager) => {
       const wallet = await manager.findOne(Wallet, {
         where: { id: walletId },
@@ -262,11 +291,25 @@ export class WalletService {
         );
       }
 
+      const balanceBefore = Number(wallet.balance);
       wallet.reservedBalance = reservedBalance - amount;
       wallet.availableBalance = Number(wallet.availableBalance) + amount;
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
+
+      // Create RELEASE transaction record for audit trail
+      const txn = manager.create(Transaction, {
+        walletId,
+        type: TransactionType.RELEASE,
+        amount,
+        currency: wallet.currency,
+        balanceBefore,
+        balanceAfter: balanceBefore, // balance unchanged, only available/reserved shift
+        status: TransactionStatus.COMPLETED,
+        metadata: { ...metadata, releasedAmount: amount },
+      });
+      await manager.save(txn);
 
       this.logger.log(
         `Released ${amount} in wallet ${walletId}. Available: ${wallet.availableBalance}, Reserved: ${wallet.reservedBalance}`,
