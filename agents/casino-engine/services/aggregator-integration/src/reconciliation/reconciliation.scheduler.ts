@@ -6,6 +6,8 @@ import { ReconciliationService } from './reconciliation.service';
 export class ReconciliationScheduler implements OnModuleInit {
   private readonly logger = new Logger(ReconciliationScheduler.name);
   private intervalId: NodeJS.Timeout | null = null;
+  private gammatrixIntervalId: NodeJS.Timeout | null = null;
+  private suspiciousPatternIntervalId: NodeJS.Timeout | null = null;
 
   constructor(
     private reconciliationService: ReconciliationService,
@@ -17,6 +19,8 @@ export class ReconciliationScheduler implements OnModuleInit {
 
     if (enabled) {
       this.startScheduler();
+      this.startGammatrixReconciliation();
+      this.startSuspiciousPatternDetection();
     } else {
       this.logger.log('Reconciliation scheduler disabled');
     }
@@ -41,14 +45,72 @@ export class ReconciliationScheduler implements OnModuleInit {
   }
 
   /**
+   * Start gammatrix reconciliation scheduler (every 4 hours, offset 30 min)
+   */
+  startGammatrixReconciliation(): void {
+    const intervalMs = 4 * 60 * 60 * 1000; // 4 hours
+    const offsetMs = 30 * 60 * 1000; // 30 min offset
+
+    this.logger.log('Starting gammatrix reconciliation scheduler (every 4 hours, 30min offset)');
+
+    // Schedule first run with 30-min offset to avoid overlap with bonus-engine
+    setTimeout(() => {
+      this.runGammatrixReconciliation();
+
+      this.gammatrixIntervalId = setInterval(() => {
+        this.runGammatrixReconciliation();
+      }, intervalMs);
+    }, offsetMs);
+  }
+
+  /**
+   * Start suspicious pattern detection scheduler (daily at 6 AM)
+   */
+  startSuspiciousPatternDetection(): void {
+    this.logger.log('Starting suspicious pattern detection scheduler (daily at 6 AM)');
+
+    const scheduleNext = () => {
+      const now = new Date();
+      const next6AM = new Date(now);
+      next6AM.setHours(6, 0, 0, 0);
+      if (next6AM <= now) {
+        next6AM.setDate(next6AM.getDate() + 1);
+      }
+      const delayMs = next6AM.getTime() - now.getTime();
+
+      this.suspiciousPatternIntervalId = setTimeout(() => {
+        this.runSuspiciousPatternDetection();
+        // Schedule next day
+        this.suspiciousPatternIntervalId = setInterval(() => {
+          this.runSuspiciousPatternDetection();
+        }, 24 * 60 * 60 * 1000);
+      }, delayMs);
+
+      this.logger.log(`Next suspicious pattern detection in ${Math.round(delayMs / 60000)} minutes`);
+    };
+
+    scheduleNext();
+  }
+
+  /**
    * Stop the scheduler
    */
   stopScheduler(): void {
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
-      this.logger.log('Reconciliation scheduler stopped');
     }
+    if (this.gammatrixIntervalId) {
+      clearInterval(this.gammatrixIntervalId);
+      clearTimeout(this.gammatrixIntervalId);
+      this.gammatrixIntervalId = null;
+    }
+    if (this.suspiciousPatternIntervalId) {
+      clearInterval(this.suspiciousPatternIntervalId);
+      clearTimeout(this.suspiciousPatternIntervalId);
+      this.suspiciousPatternIntervalId = null;
+    }
+    this.logger.log('All reconciliation schedulers stopped');
   }
 
   /**
@@ -101,9 +163,72 @@ export class ReconciliationScheduler implements OnModuleInit {
   }
 
   /**
+   * Run gammatrix reconciliation
+   */
+  private async runGammatrixReconciliation(): Promise<void> {
+    this.logger.log('Running scheduled gammatrix reconciliation');
+
+    try {
+      const report = await this.reconciliationService.reconcileWithGammatrix();
+
+      this.logger.log(
+        `Gammatrix reconciliation complete: checked=${report.totalBetsChecked}, ` +
+        `discrepancies=${report.discrepancies.length}`
+      );
+
+      if (report.discrepancies.length > 0) {
+        this.logger.warn(
+          `Gammatrix reconciliation found ${report.discrepancies.length} discrepancies - ` +
+          `BETs with WIN but no gammatrix record`
+        );
+      }
+    } catch (error) {
+      this.logger.error('Scheduled gammatrix reconciliation failed', error);
+    }
+  }
+
+  /**
+   * Run suspicious pattern detection
+   */
+  private async runSuspiciousPatternDetection(): Promise<void> {
+    this.logger.log('Running scheduled suspicious pattern detection');
+
+    try {
+      const report = await this.reconciliationService.detectSuspiciousPatterns();
+
+      this.logger.log(
+        `Suspicious pattern detection complete: checked=${report.totalPlayersChecked}, ` +
+        `flagged=${report.flaggedPlayers.length}`
+      );
+
+      if (report.flaggedPlayers.length > 0) {
+        this.logger.warn(
+          `Suspicious pattern detection flagged ${report.flaggedPlayers.length} players`
+        );
+      }
+    } catch (error) {
+      this.logger.error('Scheduled suspicious pattern detection failed', error);
+    }
+  }
+
+  /**
    * Manually trigger reconciliation
    */
   async triggerReconciliation(startTime: number, endTime: number) {
     return this.reconciliationService.reconcilePeriod(startTime, endTime);
+  }
+
+  /**
+   * Manually trigger gammatrix reconciliation
+   */
+  async triggerGammatrixReconciliation() {
+    return this.reconciliationService.reconcileWithGammatrix();
+  }
+
+  /**
+   * Manually trigger suspicious pattern detection
+   */
+  async triggerSuspiciousPatternDetection() {
+    return this.reconciliationService.detectSuspiciousPatterns();
   }
 }

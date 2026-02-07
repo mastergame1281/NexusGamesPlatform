@@ -299,7 +299,40 @@ export class SeamlessWalletService {
                 lastBalance = debitResult.balance;
               }
             } else if (bonusConsumeResult.realMoneyNeeded === 0) {
-              // Bet fully covered by bonus - just get current real balance
+              // Bet fully covered by bonus - still create bet record with amount=0
+              if (walletId) {
+                try {
+                  betResponse = await this.bettingClient.placeBet({
+                    playerId,
+                    walletId,
+                    provider: 'GSC',
+                    aggregator: 'GSC',
+                    externalBetId: tx.id,
+                    externalRoundId: tx.round_id || tx.wager_code,
+                    externalWagerCode: tx.wager_code,
+                    action: this.bettingClient.mapGscActionToBetAction(tx.action),
+                    amount: 0, // Zero real money - fully bonus-covered
+                    currency: internalCurrency,
+                    gameCode: tx.game_code || 'UNKNOWN',
+                    gameType: this.bettingClient.mapGscGameType(item.game_type || 'SLOT'),
+                    productCode: item.product_code,
+                    wagerStatus: tx.wager_status,
+                    wagerType: tx.wager_type || 'NORMAL',
+                    channelCode: tx.channel_code,
+                    isFreeRound: tx.wager_type === 'FREEROUND',
+                    providerData: {
+                      gsc: tx,
+                      memberAccount: item.member_account,
+                      bonusDeducted: bonusConsumeResult.bonusDeducted,
+                      playerBonusId: bonusConsumeResult.playerBonusId,
+                      isBonusCoveredBet: true,
+                    },
+                  });
+                  this.logger.log(`Bonus-covered bet record created: ${betResponse.bet.id}`);
+                } catch (betError) {
+                  this.logger.error(`Failed to create bonus-covered bet record: ${betError.message}`);
+                }
+              }
               lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
               this.logger.log(`Bet ${tx.id} fully covered by bonus, realBalance: ${lastBalance}`);
 
