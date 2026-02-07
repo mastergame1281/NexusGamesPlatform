@@ -10,6 +10,7 @@ import { BettingClient } from '../clients/betting.client';
 import { GscWalletClient } from '../clients/gsc-wallet.client';
 import { GscTransactionValidator } from './gsc-transaction.validator';
 import { BonusEngineClient } from '../clients/bonus-engine.client';
+import { WalletLockService } from './wallet-lock.service';
 import {
   BalanceBatchItemDto,
   BalanceBatchResponseDto,
@@ -56,6 +57,7 @@ export class SeamlessWalletService {
     private readonly bettingClient: BettingClient,
     private readonly gscWalletClient: GscWalletClient,
     private readonly transactionValidator: GscTransactionValidator,
+    private readonly walletLockService: WalletLockService,
     @Optional() private readonly bonusEngineClient?: BonusEngineClient,
   ) {}
 
@@ -159,6 +161,23 @@ export class SeamlessWalletService {
     for (const item of batchItems) {
       try {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
+
+        // Acquire per-player distributed lock to prevent concurrent wallet mutations
+        const lockValue = await this.walletLockService.acquire(playerId);
+        if (!lockValue) {
+          this.logger.error(`Could not acquire wallet lock for player ${playerId}, rejecting withdraw`);
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            before_balance: 0,
+            balance: 0,
+            code: GscErrorCode.INTERNAL_ERROR,
+            message: 'Concurrent operation in progress, please retry'
+          });
+          continue;
+        }
+
+        try {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
@@ -296,6 +315,9 @@ export class SeamlessWalletService {
                   tx.id,
                   { gsc: tx, bonusDeducted: bonusConsumeResult.bonusDeducted }
                 );
+                if (!debitResult.success) {
+                  throw new Error(`Wallet debit failed for tx ${tx.id}: ${debitResult.error || 'unknown error'}`);
+                }
                 lastBalance = debitResult.balance;
               }
             } else if (bonusConsumeResult.realMoneyNeeded === 0) {
@@ -394,6 +416,9 @@ export class SeamlessWalletService {
                   tx.id,
                   { gsc: tx }
                 );
+                if (!debitResult.success) {
+                  throw new Error(`Wallet debit failed for tx ${tx.id}: ${debitResult.error || 'unknown error'}`);
+                }
                 lastBalance = debitResult.balance;
               }
             } else {
@@ -441,6 +466,9 @@ export class SeamlessWalletService {
           code: GscErrorCode.SUCCESS,
           message: ''
         });
+        } finally {
+          await this.walletLockService.release(playerId, lockValue);
+        }
       } catch (error) {
         this.logger.error(`Withdraw error for ${item.member_account}`, error);
         results.push({
@@ -468,6 +496,23 @@ export class SeamlessWalletService {
     for (const item of batchItems) {
       try {
         const playerId = await this.playerMappingService.getPlayerId(item.member_account);
+
+        // Acquire per-player distributed lock to prevent concurrent wallet mutations
+        const lockValue = await this.walletLockService.acquire(playerId);
+        if (!lockValue) {
+          this.logger.error(`Could not acquire wallet lock for player ${playerId}, rejecting deposit`);
+          results.push({
+            member_account: item.member_account,
+            product_code: item.product_code,
+            before_balance: 0,
+            balance: 0,
+            code: GscErrorCode.INTERNAL_ERROR,
+            message: 'Concurrent operation in progress, please retry'
+          });
+          continue;
+        }
+
+        try {
         const currency = item.currency || rootCurrency;
         const internalCurrency = this.currencyService.fromGscCurrency(currency);
 
@@ -564,6 +609,9 @@ export class SeamlessWalletService {
                 transactionType,
                 { gsc: tx }
               );
+              if (!creditResult.success) {
+                throw new Error(`Wallet credit failed for tx ${tx.id}: ${creditResult.error || 'unknown error'}`);
+              }
               lastBalance = creditResult.balance;
             }
           } else {
@@ -609,6 +657,9 @@ export class SeamlessWalletService {
           code: GscErrorCode.SUCCESS,
           message: ''
         });
+        } finally {
+          await this.walletLockService.release(playerId, lockValue);
+        }
       } catch (error) {
         this.logger.error(`Deposit error for ${item.member_account}`, error);
         results.push({

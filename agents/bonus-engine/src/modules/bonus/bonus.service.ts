@@ -10,6 +10,7 @@ import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dt
 import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
 import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
+import { BonusConsumptionLog } from './entities/bonus-consumption-log.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
 import { normalizePlayerId } from '../../common/utils/player-id.util';
@@ -38,6 +39,8 @@ export class BonusService {
     private playerBonusRepo: Repository<PlayerBonus>,
     @InjectRepository(DepositWagering)
     private depositWageringRepo: Repository<DepositWagering>,
+    @InjectRepository(BonusConsumptionLog)
+    private consumptionLogRepo: Repository<BonusConsumptionLog>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
     @Optional() @Inject(forwardRef(() => AbusePreventionService))
@@ -519,6 +522,24 @@ export class BonusService {
 
   async consumeBonus(dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
     const normalized = normalizePlayerId(dto.playerId);
+
+    // IDEMPOTENCY: Check if this betId was already processed
+    if (dto.betId) {
+      const existingLog = await this.consumptionLogRepo.findOne({
+        where: { betId: dto.betId },
+      });
+      if (existingLog) {
+        this.logger.log(`Duplicate consumeBonus for betId=${dto.betId}, returning cached result`);
+        return {
+          bonusDeducted: Number(existingLog.bonusDeducted),
+          realMoneyNeeded: Number(existingLog.realMoneyNeeded),
+          bonusBalanceAfter: Number(existingLog.bonusBalanceAfter),
+          playerBonusId: existingLog.playerBonusId || undefined,
+          wageringContribution: Number(existingLog.wageringContribution),
+        };
+      }
+    }
+
     // Find active bonuses for player, ordered by creation date (FIFO)
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
@@ -557,14 +578,15 @@ export class BonusService {
     const realMoneyNeeded = dto.amount - bonusToDeduct;
     const newBalance = currentBalance - bonusToDeduct;
 
-    // Atomic decrement with pessimistic locking
+    // Atomic decrement with pessimistic locking (parameterized to prevent SQL injection)
     await this.playerBonusRepo
       .createQueryBuilder()
       .update(PlayerBonus)
       .set({
-        bonusBalance: () => `"bonusBalance" - ${bonusToDeduct}`,
+        bonusBalance: () => `"bonusBalance" - :bonusToDeduct`,
         status: PlayerBonusStatus.WAGERING,
       })
+      .setParameter('bonusToDeduct', bonusToDeduct)
       .where('id = :id AND "bonusBalance" >= :amount', {
         id: playerBonus.id,
         amount: bonusToDeduct,
@@ -578,13 +600,38 @@ export class BonusService {
     // Re-fetch to get actual balance after update
     const updated = await this.playerBonusRepo.findOne({ where: { id: playerBonus.id } });
 
-    return {
+    const result: ConsumeBonusResponseDto = {
       bonusDeducted: bonusToDeduct,
       realMoneyNeeded,
       bonusBalanceAfter: Number(updated?.bonusBalance) || newBalance,
       playerBonusId: playerBonus.id,
       wageringContribution,
     };
+
+    // Log consumption for idempotency
+    if (dto.betId) {
+      try {
+        await this.consumptionLogRepo.save(this.consumptionLogRepo.create({
+          betId: dto.betId,
+          tenantId: dto.tenantId,
+          playerId: normalized,
+          bonusDeducted: result.bonusDeducted,
+          realMoneyNeeded: result.realMoneyNeeded,
+          bonusBalanceAfter: result.bonusBalanceAfter,
+          playerBonusId: result.playerBonusId,
+          wageringContribution: result.wageringContribution,
+        }));
+      } catch (err) {
+        // Unique constraint violation means a concurrent request already logged this betId
+        if (err?.code === '23505') {
+          this.logger.warn(`Concurrent duplicate betId=${dto.betId}, returning computed result`);
+        } else {
+          this.logger.error(`Failed to save consumption log for betId=${dto.betId}`, err?.stack);
+        }
+      }
+    }
+
+    return result;
   }
 
   private getGameContributionRate(gameType?: string, customContributions?: Record<string, number>): number {

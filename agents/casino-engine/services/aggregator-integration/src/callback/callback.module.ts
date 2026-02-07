@@ -7,6 +7,7 @@ import { SeamlessWalletService } from './seamless-wallet.service';
 import { PlayerMappingService } from './player-mapping.service';
 import { GscCallbackAuthGuard } from './callback-auth.guard';
 import { GscTransactionValidator } from './gsc-transaction.validator';
+import { WalletLockService } from './wallet-lock.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { GscPlayerMapping } from '../entities/gsc-player-mapping.entity';
 import { AggregatorModule } from '../aggregator/aggregator.module';
@@ -29,6 +30,7 @@ import { GscWalletClient } from '../clients/gsc-wallet.client';
     GscCallbackAuthGuard,
     GscWalletClient,
     GscTransactionValidator,
+    WalletLockService,
     BettingClient
   ],
   exports: [

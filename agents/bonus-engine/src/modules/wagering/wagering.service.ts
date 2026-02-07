@@ -127,14 +127,15 @@ export class WageringService {
 
       await this.transactionRepo.save(transaction);
 
-      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events (parameterized)
       await this.playerBonusRepo
         .createQueryBuilder()
         .update(PlayerBonus)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :wageringContribution`,
           status: PlayerBonusStatus.WAGERING,
         })
+        .setParameter('wageringContribution', wageringContribution)
         .where('id = :id', { id: playerBonus.id })
         .execute();
 
@@ -433,14 +434,15 @@ export class WageringService {
 
       await this.transactionRepo.save(transaction);
 
-      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events (parameterized)
       await this.playerBonusRepo
         .createQueryBuilder()
         .update(PlayerBonus)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :wageringContribution`,
           status: PlayerBonusStatus.WAGERING,
         })
+        .setParameter('wageringContribution', wageringContribution)
         .where('id = :id', { id: playerBonus.id })
         .execute();
 
@@ -512,13 +514,14 @@ export class WageringService {
 
       if (contribution <= 0) continue;
 
-      // Atomic increment
+      // Atomic increment (parameterized)
       await this.depositWageringRepo
         .createQueryBuilder()
         .update(DepositWagering)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${contribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :contribution`,
         })
+        .setParameter('contribution', contribution)
         .where('id = :id', { id: deposit.id })
         .execute();
 

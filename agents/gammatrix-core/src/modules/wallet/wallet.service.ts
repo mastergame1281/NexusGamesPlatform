@@ -79,6 +79,24 @@ export class WalletService {
 
   async credit(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
     return this.dataSource.transaction(async (manager) => {
+      // Idempotency check: if a transactionId is provided, check if this credit was already processed
+      const externalId = metadata?.transactionId || null;
+      if (externalId) {
+        const existing = await manager.findOne(Transaction, {
+          where: { externalId, walletId },
+        });
+        if (existing) {
+          this.logger.warn(
+            `Duplicate credit detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
+          );
+          const wallet = await manager.findOne(Wallet, { where: { id: walletId } });
+          if (!wallet) {
+            throw new NotFoundException('Wallet not found');
+          }
+          return wallet;
+        }
+      }
+
       const wallet = await manager.findOne(Wallet, {
         where: { id: walletId },
         lock: { mode: 'pessimistic_write' },
@@ -104,6 +122,7 @@ export class WalletService {
         balanceBefore,
         balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
+        externalId,
         metadata,
       });
       await manager.save(txn);
@@ -126,6 +145,24 @@ export class WalletService {
 
   async debit(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
     return this.dataSource.transaction(async (manager) => {
+      // Idempotency check: if a transactionId is provided, check if this debit was already processed
+      const externalId = metadata?.transactionId || null;
+      if (externalId) {
+        const existing = await manager.findOne(Transaction, {
+          where: { externalId, walletId },
+        });
+        if (existing) {
+          this.logger.warn(
+            `Duplicate debit detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
+          );
+          const wallet = await manager.findOne(Wallet, { where: { id: walletId } });
+          if (!wallet) {
+            throw new NotFoundException('Wallet not found');
+          }
+          return wallet;
+        }
+      }
+
       const wallet = await manager.findOne(Wallet, {
         where: { id: walletId },
         lock: { mode: 'pessimistic_write' },
@@ -156,6 +193,7 @@ export class WalletService {
         balanceBefore,
         balanceAfter: Number(wallet.balance),
         status: TransactionStatus.COMPLETED,
+        externalId,
         metadata,
       });
       await manager.save(txn);

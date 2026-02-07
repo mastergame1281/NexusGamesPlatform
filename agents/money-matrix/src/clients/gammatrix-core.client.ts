@@ -1,9 +1,21 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
-import { firstValueFrom, catchError, retry, timer } from 'rxjs';
+import { firstValueFrom, catchError, retry, timer, throwError } from 'rxjs';
 import { AxiosError, AxiosRequestConfig } from 'axios';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
+
+/**
+ * Error codes that are safe to retry because the request never reached the server
+ * or was definitively not processed. Do NOT retry on timeouts (ETIMEDOUT, ECONNABORTED)
+ * because the server may have received and processed the request.
+ */
+const SAFE_TO_RETRY_CODES = new Set([
+  'ECONNREFUSED',  // Server not listening
+  'ENOTFOUND',     // DNS resolution failed
+  'ECONNRESET',    // Connection reset before request sent
+  'EAI_AGAIN',     // Temporary DNS failure
+]);
 
 export interface WalletResponse {
   id: string;
@@ -204,6 +216,8 @@ export class GammatrixCoreClient implements OnModuleInit {
 
   /**
    * Credit wallet (for deposits, wins, refunds)
+   * Only retries on connection-level errors where the request definitely did not reach the server.
+   * Timeouts are NOT retried because the server may have processed the credit.
    */
   async creditWallet(
     walletId: string,
@@ -234,9 +248,16 @@ export class GammatrixCoreClient implements OnModuleInit {
             .pipe(
               retry({
                 count: this.maxRetries,
-                delay: (error, retryCount) => {
+                delay: (error: AxiosError, retryCount) => {
+                  const errorCode = error.code || '';
+                  if (!SAFE_TO_RETRY_CODES.has(errorCode)) {
+                    this.logger.warn(
+                      `creditWallet error code=${errorCode} is not safe to retry, failing immediately`,
+                    );
+                    return throwError(() => error);
+                  }
                   this.logger.warn(
-                    `Retry ${retryCount}/${this.maxRetries} for creditWallet: ${error.message}`,
+                    `Retry ${retryCount}/${this.maxRetries} for creditWallet (${errorCode}): ${error.message}`,
                   );
                   return timer(this.retryDelayMs * retryCount);
                 },
@@ -261,6 +282,8 @@ export class GammatrixCoreClient implements OnModuleInit {
 
   /**
    * Debit wallet (for withdrawals, bets)
+   * Only retries on connection-level errors where the request definitely did not reach the server.
+   * Timeouts are NOT retried because the server may have processed the debit.
    */
   async debitWallet(
     walletId: string,
@@ -289,9 +312,16 @@ export class GammatrixCoreClient implements OnModuleInit {
           .pipe(
             retry({
               count: this.maxRetries,
-              delay: (error, retryCount) => {
+              delay: (error: AxiosError, retryCount) => {
+                const errorCode = error.code || '';
+                if (!SAFE_TO_RETRY_CODES.has(errorCode)) {
+                  this.logger.warn(
+                    `debitWallet error code=${errorCode} is not safe to retry, failing immediately`,
+                  );
+                  return throwError(() => error);
+                }
                 this.logger.warn(
-                  `Retry ${retryCount}/${this.maxRetries} for debitWallet: ${error.message}`,
+                  `Retry ${retryCount}/${this.maxRetries} for debitWallet (${errorCode}): ${error.message}`,
                 );
                 return timer(this.retryDelayMs * retryCount);
               },
