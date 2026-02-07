@@ -75,8 +75,10 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
         brokers,
         logLevel: logLevel.WARN,
         retry: {
-          initialRetryTime: 100,
-          retries: 5,
+          initialRetryTime: 300,
+          retries: 10,
+          maxRetryTime: 30000,
+          factor: 2,
         },
       });
 
@@ -84,13 +86,39 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       this.producer = this.kafka.producer({
         allowAutoTopicCreation: true,
         transactionTimeout: 30000,
+        retry: { retries: 10 },
       });
+
+      this.producer.on('producer.disconnect', () => {
+        this.logger.warn('Kafka producer disconnected, will attempt reconnect');
+        this.isConnected = false;
+        this.scheduleReconnect();
+      });
+
       await this.producer.connect();
       this.logger.log(`Kafka producer connected to ${brokers.join(', ')}`);
 
       // Setup consumer
       const groupId = this.config.get('KAFKA_GROUP_ID', 'bonus-engine-group');
-      this.consumer = this.kafka.consumer({ groupId });
+      this.consumer = this.kafka.consumer({
+        groupId,
+        sessionTimeout: 30000,
+        heartbeatInterval: 3000,
+        retry: { retries: 10 },
+      });
+
+      this.consumer.on('consumer.disconnect', () => {
+        this.logger.warn('Kafka consumer disconnected, will attempt reconnect');
+        this.isConnected = false;
+        this.scheduleReconnect();
+      });
+
+      this.consumer.on('consumer.crash', (event) => {
+        this.logger.error(`Kafka consumer crashed: ${event.payload.error.message}`);
+        this.isConnected = false;
+        this.scheduleReconnect();
+      });
+
       await this.consumer.connect();
       this.logger.log(`Kafka consumer connected (group: ${groupId})`);
 
@@ -101,6 +129,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error(`Failed to connect to Kafka: ${error.message}`);
       this.isConnected = false;
+      this.scheduleReconnect();
     }
   }
 
@@ -117,10 +146,23 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       KafkaTopics.WALLET_WITHDRAWAL,
     ];
 
+    const subscribedTopics: string[] = [];
     for (const topic of incomingTopics) {
-      await this.consumer.subscribe({ topic, fromBeginning: false });
-      this.logger.log(`Subscribed to topic: ${topic}`);
+      try {
+        await this.consumer.subscribe({ topic, fromBeginning: false });
+        subscribedTopics.push(topic);
+        this.logger.log(`Subscribed to topic: ${topic}`);
+      } catch (error) {
+        this.logger.error(`Failed to subscribe to topic ${topic}: ${(error as Error).message} - skipping`);
+      }
     }
+
+    if (subscribedTopics.length === 0) {
+      this.logger.error('No topics subscribed successfully - consumer will not start');
+      return;
+    }
+
+    this.logger.log(`Successfully subscribed to ${subscribedTopics.length}/${incomingTopics.length} topics`);
 
     await this.consumer.run({
       eachMessage: async ({ topic, partition, message }) => {
@@ -142,12 +184,53 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.producer) {
       await this.producer.disconnect().catch(() => {});
     }
     if (this.consumer) {
       await this.consumer.disconnect().catch(() => {});
     }
+  }
+
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 20;
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer) return; // Already scheduled
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.logger.error(`Kafka reconnect failed after ${this.maxReconnectAttempts} attempts - manual restart required`);
+      return;
+    }
+
+    const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), 300000); // Max 5 min
+    this.reconnectAttempts++;
+    this.logger.warn(`Scheduling Kafka reconnect attempt ${this.reconnectAttempts} in ${delay}ms`);
+
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      try {
+        if (this.producer) {
+          await this.producer.connect();
+          this.logger.log('Kafka producer reconnected');
+        }
+        if (this.consumer) {
+          await this.consumer.connect();
+          await this.subscribeToTopics();
+          this.logger.log('Kafka consumer reconnected');
+        }
+        this.isConnected = true;
+        this.reconnectAttempts = 0;
+        this.logger.log('Kafka fully reconnected');
+      } catch (error) {
+        this.logger.error(`Kafka reconnect attempt ${this.reconnectAttempts} failed: ${(error as Error).message}`);
+        this.scheduleReconnect();
+      }
+    }, delay);
   }
 
   isHealthy(): boolean {

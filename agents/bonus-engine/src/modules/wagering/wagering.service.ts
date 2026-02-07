@@ -224,8 +224,9 @@ export class WageringService {
     percentage: number;
     status: string;
   }>> {
+    const normalized = normalizePlayerId(playerId);
     const whereCondition: any = {
-      playerId,
+      playerId: normalized,
       status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
     };
 
@@ -266,7 +267,8 @@ export class WageringService {
     const page = options?.page ?? 0;
     const limit = Math.min(options?.limit ?? 20, 100);
 
-    const whereCondition: any = { playerId };
+    const normalized = normalizePlayerId(playerId);
+    const whereCondition: any = { playerId: normalized };
     if (tenantId) {
       whereCondition.tenantId = tenantId;
     }
@@ -298,9 +300,10 @@ export class WageringService {
   }> {
     const patterns: string[] = [];
 
+    const normalized = normalizePlayerId(playerId);
     const recentTransactions = await this.transactionRepo
       .createQueryBuilder('t')
-      .where('t.playerId = :playerId', { playerId })
+      .where('t.playerId = :playerId', { playerId: normalized })
       .andWhere("t.createdAt > NOW() - INTERVAL '24 hours'")
       .getMany();
 
