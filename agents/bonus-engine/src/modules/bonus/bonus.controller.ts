@@ -7,7 +7,7 @@ import { UpdateBonusDto } from './dto/update-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
 import { BonusFiltersDto } from './dto/bonus-filters.dto';
 import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
-import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto, ReverseConsumptionDto, ReverseConsumptionResponseDto } from './dto/consume-bonus.dto';
 import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateBonusTemplateDto, UpdateBonusTemplateDto } from './dto/create-bonus-template.dto';
@@ -194,6 +194,7 @@ export class BonusController {
   // ============ DEPOSIT WAGERING ROUTES ============
 
   @Post('deposit-wagering')
+  @Roles('INTERNAL', 'admin')
   @ApiOperation({ summary: 'Track deposit for 1x wagering requirement (AML)' })
   @ApiResponse({ status: 201, type: DepositWageringResponseDto })
   async createDepositWagering(@Body() dto: CreateDepositWageringDto): Promise<DepositWageringResponseDto> {
@@ -241,10 +242,19 @@ export class BonusController {
   }
 
   @Post('consume')
+  @Roles('INTERNAL', 'admin')
   @ApiOperation({ summary: 'Consume bonus balance for a bet' })
   @ApiResponse({ status: 200, type: ConsumeBonusResponseDto })
   async consumeBonus(@Body() dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
     return this.bonusService.consumeBonus(dto);
+  }
+
+  @Post('reverse-consumption')
+  @Roles('INTERNAL', 'admin')
+  @ApiOperation({ summary: 'Reverse a bonus consumption when bet placement fails' })
+  @ApiResponse({ status: 200, type: ReverseConsumptionResponseDto })
+  async reverseConsumption(@Body() dto: ReverseConsumptionDto): Promise<ReverseConsumptionResponseDto> {
+    return this.bonusService.reverseConsumption(dto);
   }
 
   @Post(':id/activate')

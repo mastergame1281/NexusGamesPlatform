@@ -13,6 +13,8 @@ export enum TransactionType {
   ADJUSTMENT = 'ADJUSTMENT',
   FEE = 'FEE',
   TRANSFER = 'TRANSFER',
+  RESERVE = 'RESERVE',
+  RELEASE = 'RELEASE',
 }
 
 export enum TransactionStatus {

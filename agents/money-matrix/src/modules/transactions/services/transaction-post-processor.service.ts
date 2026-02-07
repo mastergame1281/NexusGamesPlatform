@@ -207,16 +207,52 @@ export class TransactionPostProcessor {
     walletId: string,
     tenantId: string,
   ): Promise<void> {
-    try {
-      await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
-      this.logger.log(`Released reserved funds for failed withdrawal: ${transaction.id}`);
-    } catch (releaseError) {
-      this.logger.error(`Failed to release funds: ${releaseError.message}`);
+    const released = await this.releaseWithRetry(
+      walletId,
+      parseFloat(transaction.amount),
+      transaction.id,
+    );
+
+    if (!released) {
+      // Flag for background reconciliation
+      transaction.metadata = {
+        ...transaction.metadata,
+        releaseRequired: true,
+        releaseFailedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+
+      this.kafkaProducer.emitTransactionFailedEvent({
+        payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
+      });
     }
 
     // Emit withdrawal failed event
     await this.kafkaProducer.emitWithdrawalEvent({
       payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
     });
+  }
+
+  private async releaseWithRetry(
+    walletId: string,
+    amount: number,
+    transactionId: string,
+    maxRetries = 3,
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.releaseFunds(walletId, amount);
+        this.logger.log(`Released reserved funds for transaction ${transactionId} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Release attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
   }
 }

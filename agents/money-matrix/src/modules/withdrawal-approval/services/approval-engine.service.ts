@@ -111,8 +111,8 @@ export class ApprovalEngineService {
       );
     } catch (error) {
       this.logger.error(`Wagering check failed: ${error.message}`, error.stack);
-      // Fail open to avoid blocking withdrawals when bonus-engine is unavailable
-      return { hasIncompleteWagering: false, activeBonuses: [], totalRemaining: 0 };
+      // FAIL-CLOSED: Block withdrawal if we can't verify wagering requirements
+      return { hasIncompleteWagering: true, activeBonuses: [], totalRemaining: -1 };
     }
   }
 

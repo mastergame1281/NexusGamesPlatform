@@ -18,15 +18,21 @@ import { MatchingService } from './services/matching.service';
 import { MatchConfidenceCalculator } from './services/match-confidence.service';
 import { DiscrepancyService } from './services/discrepancy.service';
 import { DiscrepancyFactory } from './services/discrepancy-factory.service';
+import { StuckFundsService } from './services/stuck-funds.service';
+
+// Schedulers
+import { StuckFundsReconciliationScheduler } from './schedulers/stuck-funds-reconciliation.scheduler';
 
 // Parsers
 import { ParserFactory } from './parsers/parser-factory';
 
 // Controllers
 import { ReconciliationController } from './controllers/reconciliation.controller';
+import { StuckFundsAdminController } from './controllers/stuck-funds-admin.controller';
 
 // External modules
 import { KafkaModule } from '@common/kafka/kafka.module';
+import { ProvidersModule } from '@modules/providers/providers.module';
 
 @Module({
   imports: [
@@ -41,8 +47,9 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     KafkaModule,
+    ProvidersModule,
   ],
-  controllers: [ReconciliationController],
+  controllers: [ReconciliationController, StuckFundsAdminController],
   providers: [
     MatchConfidenceCalculator,
     DiscrepancyFactory,
@@ -51,6 +58,8 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     MatchingService,
     DiscrepancyService,
     ParserFactory,
+    StuckFundsService,
+    StuckFundsReconciliationScheduler,
   ],
   exports: [
     ReconciliationService,
@@ -58,6 +67,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     MatchingService,
     DiscrepancyService,
     ParserFactory,
+    StuckFundsService,
   ],
 })
 export class ReconciliationModule {}

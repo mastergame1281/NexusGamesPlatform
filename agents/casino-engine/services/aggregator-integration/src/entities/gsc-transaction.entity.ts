@@ -12,7 +12,7 @@ export class GscTransaction {
   id: string;
 
   @Column({ name: 'gsc_transaction_id', length: 255 })
-  @Index()
+  @Index({ unique: true })
   gscTransactionId: string;
 
   @Column({ name: 'wager_code', length: 255 })
