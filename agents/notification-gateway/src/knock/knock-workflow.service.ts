@@ -37,6 +37,9 @@ export enum WorkflowKey {
   MAINTENANCE_NOTICE = 'system-maintenance',
   TERMS_UPDATE = 'system-terms-update',
 
+  // Email Verification
+  EMAIL_VERIFICATION = 'email-verification',
+
   // SMS Verification
   SMS_VERIFICATION = 'sms-verification',
   SMS_LOGIN_2FA = 'sms-login-2fa',
@@ -345,6 +348,21 @@ export class KnockWorkflowService {
       effective_date: data.effectiveDate,
       summary: data.summary,
       terms_url: '/legal/terms',
+    }, { tenant: tenantId });
+  }
+
+  // ============ Email Verification ============
+
+  async notifyEmailVerification(
+    userId: string,
+    data: { otp: string; email: string; expiresInMinutes: number },
+    tenantId?: string,
+  ): Promise<KnockTriggerResult> {
+    return this.knock.triggerWorkflow(WorkflowKey.EMAIL_VERIFICATION, [userId], {
+      otp: data.otp,
+      email: data.email,
+      expires_in: `${data.expiresInMinutes} minutes`,
+      timestamp: new Date().toISOString(),
     }, { tenant: tenantId });
   }
 

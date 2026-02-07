@@ -33,6 +33,7 @@ export class VerificationController {
   @HttpCode(HttpStatus.OK)
   async sendOtp(@Body() dto: SendOtpDto, @Req() req: Request) {
     const userId = (req as any).user?.id; // From auth guard
+    const tenantId = req.headers['x-tenant-id'] as string;
 
     return this.verification.sendOtp({
       userId,
@@ -41,6 +42,7 @@ export class VerificationController {
       purpose: dto.purpose,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
+      tenantId,
     });
   }
 
@@ -68,7 +70,8 @@ export class VerificationController {
   @Post('resend')
   @HttpCode(HttpStatus.OK)
   async resendOtp(@Body() dto: ResendOtpDto, @Req() req: Request) {
-    return this.verification.resendOtp(dto.contact, dto.purpose, req.ip);
+    const tenantId = req.headers['x-tenant-id'] as string;
+    return this.verification.resendOtp(dto.contact, dto.purpose, req.ip, tenantId);
   }
 
   /**
