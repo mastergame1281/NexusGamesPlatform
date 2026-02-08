@@ -382,6 +382,8 @@ spec:
                 value: '{{gscEnvironment}}'
               - name: GSC_DEFAULT_CURRENCY
                 value: IDR
+              - name: GSC_IP_WHITELIST
+                value: "18.136.72.12,13.213.119.105"
 
             envFrom:
               # Shared secrets from Key Vault (synced by SecretProviderClass or ExternalSecrets)
