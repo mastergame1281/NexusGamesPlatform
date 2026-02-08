@@ -168,7 +168,7 @@ kong:
     nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
     nginx.ingress.kubernetes.io/cors-max-age: "3600"
     # Wildcard support: *.backoffice.nexusgames.xyz, player portals, localhost
-    nginx.ingress.kubernetes.io/cors-allow-origin-regex: "https://([a-z0-9-]+\\.)?backoffice\\.nexusgames\\.xyz|https://(play|admin)\\.nexusgames\\.xyz|https://(www\\.)?goldplay\\.net|https://affiliate\\.goldplay\\.net|https://(www\\.)?jb007\\.live|https://affiliate\\.jb007\\.live|https://playerportal[a-z0-9-]*\\.[a-z0-9-]+\\.azurecontainerapps\\.io|http://localhost:(3000|3100|5173|8080)"
+    nginx.ingress.kubernetes.io/cors-allow-origin-regex: "https://([a-z0-9-]+\\.)?backoffice\\.nexusgames\\.xyz|https://(play|admin)\\.nexusgames\\.xyz|https://(www\\.)?goldplay\\.net|https://affiliates?\\.goldplay\\.net|https://(www\\.)?jb007\\.live|https://affiliates?\\.jb007\\.live|https://playerportal[a-z0-9-]*\\.[a-z0-9-]+\\.azurecontainerapps\\.io|http://localhost:(3000|3100|5173|8080)"
 
     nginx.ingress.kubernetes.io/server-snippet: |
       # Production access logging

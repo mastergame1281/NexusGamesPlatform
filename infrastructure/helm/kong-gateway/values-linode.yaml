@@ -6,16 +6,13 @@ proxy:
   enabled: true
   type: LoadBalancer
   annotations:
-    # Linode NodeBalancer annotations
-    service.beta.kubernetes.io/linode-loadbalancer-throttle: "5"
+    # Linode NodeBalancer annotations - TCP pass-through (Kong handles TLS)
+    service.beta.kubernetes.io/linode-loadbalancer-throttle: "0"
     service.beta.kubernetes.io/linode-loadbalancer-default-protocol: "tcp"
-    service.beta.kubernetes.io/linode-loadbalancer-port-443: '{"protocol": "https", "tls-secret-name": "kong-tls"}'
-    service.beta.kubernetes.io/linode-loadbalancer-port-80: '{"protocol": "http"}'
-    # Proxy protocol for real client IP
-    service.beta.kubernetes.io/linode-loadbalancer-proxy-protocol: "v2"
-    # Health check configuration
-    service.beta.kubernetes.io/linode-loadbalancer-check-type: "http"
-    service.beta.kubernetes.io/linode-loadbalancer-check-path: "/status"
+    service.beta.kubernetes.io/linode-loadbalancer-port-443: '{"protocol": "tcp"}'
+    service.beta.kubernetes.io/linode-loadbalancer-port-80: '{"protocol": "tcp"}'
+    # Health check configuration (TCP connection check)
+    service.beta.kubernetes.io/linode-loadbalancer-check-type: "connection"
     service.beta.kubernetes.io/linode-loadbalancer-check-interval: "10"
     service.beta.kubernetes.io/linode-loadbalancer-check-timeout: "5"
   http:
@@ -67,8 +64,8 @@ affinity:
                   - kong
           topologyKey: kubernetes.io/hostname
 
-# Enable real IP from proxy protocol
+# Real IP configuration (from X-Forwarded-For since using TCP pass-through)
 env:
   trusted_ips: "0.0.0.0/0,::/0"
-  real_ip_header: "proxy_protocol"
+  real_ip_header: "X-Forwarded-For"
   real_ip_recursive: "on"

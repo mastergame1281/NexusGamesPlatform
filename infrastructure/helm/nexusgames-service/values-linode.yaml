@@ -144,6 +144,8 @@ env:
   # Service timeouts (increased for cross-service calls)
   - name: AUTH_SERVICE_TIMEOUT
     value: "10000"
+  - name: AUTH_SERVICE_URL
+    value: "http://auth-service-nexusgames-service.applications.svc.cluster.local:3000"
 
   # Inter-service URLs (Linode uses port 8004 for bonus-engine)
   - name: BONUS_ENGINE_URL
