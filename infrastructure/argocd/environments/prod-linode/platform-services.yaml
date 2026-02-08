@@ -12,7 +12,7 @@ spec:
           # Critical services with 2 replicas for HA
           - name: auth-service
             port: "3000"
-            tag: "1.0.8"
+            tag: "1.0.11"
             database: "authservice"
             replicas: "2"
           - name: gammatrix-core
@@ -37,7 +37,7 @@ spec:
             replicas: "1"
           - name: white-label-engine
             port: "3000"
-            tag: "1.0.9"
+            tag: "1.0.10"
             database: "whitelabelengine"
             replicas: "1"
           - name: aggregator-integration
@@ -52,43 +52,43 @@ spec:
             replicas: "1"
           - name: game-catalog
             port: "3000"
-            tag: "1.0.8"
+            tag: "1.0.9"
             database: "casinoengine"
             replicas: "2"
           - name: analytics-platform
             port: "8000"
-            tag: "1.0.9"
+            tag: "2.0.2"
             database: "analyticsplatform"
             replicas: "1"
           - name: data-hub-go
             port: "8000"
-            tag: "1.0.7"
+            tag: "1.0.8"
             database: "datahub"
             replicas: "1"
           # Casino Engine sub-services (deployed individually, not as monorepo)
           - name: provider-integration
             port: "3000"
-            tag: "1.0.5"
+            tag: "1.0.6"
             database: "casinoengine"
             replicas: "1"
           - name: lobby-service
             port: "3000"
-            tag: "1.0.5"
+            tag: "1.0.6"
             database: "casinoengine"
             replicas: "1"
           - name: session-service
             port: "3000"
-            tag: "1.0.5"
+            tag: "1.0.6"
             database: "casinoengine"
             replicas: "1"
           - name: free-rounds
             port: "3000"
-            tag: "1.0.5"
+            tag: "1.0.7"
             database: "casinoengine"
             replicas: "1"
           - name: content-service
             port: "3000"
-            tag: "1.0.5"
+            tag: "1.0.6"
             database: "casinoengine"
             replicas: "1"
   template:
