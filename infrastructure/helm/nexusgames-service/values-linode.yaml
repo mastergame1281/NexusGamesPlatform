@@ -129,6 +129,34 @@ env:
       secretKeyRef:
         name: database-credentials
         key: port
+
+  # Read replica database connection (DB_* prefix services)
+  - name: DB_READ_HOST
+    valueFrom:
+      secretKeyRef:
+        name: database-read-credentials
+        key: host
+        optional: true
+  - name: DB_READ_PORT
+    valueFrom:
+      secretKeyRef:
+        name: database-read-credentials
+        key: port
+        optional: true
+
+  # Read replica database connection (DATABASE_* prefix services)
+  - name: DATABASE_READ_HOST
+    valueFrom:
+      secretKeyRef:
+        name: database-read-credentials
+        key: host
+        optional: true
+  - name: DATABASE_READ_PORT
+    valueFrom:
+      secretKeyRef:
+        name: database-read-credentials
+        key: port
+        optional: true
   # DB_DATABASE is set per-service via ApplicationSet extraEnv
   - name: DB_SSL
     value: "true"

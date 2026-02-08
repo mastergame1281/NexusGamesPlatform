@@ -13,7 +13,7 @@ from app.core.security import (
     CurrentUser,
 )
 from app.core.pii_filter import PIIFilter
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.services.analytics_service import AnalyticsService
 from app.services.dashboard_service import DashboardService
 from app.services.affiliate_service import AffiliateService
@@ -46,6 +46,28 @@ async def get_affiliate_service(
     db: AsyncSession = Depends(get_db),
 ) -> AffiliateService:
     """Get affiliate service instance with DB session."""
+    return AffiliateService(db=db)
+
+
+async def get_analytics_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+    pii_filter: PIIFilter = Depends(get_pii_filter),
+) -> AnalyticsService:
+    """Get analytics service instance with read replica DB session."""
+    return AnalyticsService(db=db, pii_filter=pii_filter)
+
+
+async def get_dashboard_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+) -> DashboardService:
+    """Get dashboard service instance with read replica DB session."""
+    return DashboardService(db=db)
+
+
+async def get_affiliate_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+) -> AffiliateService:
+    """Get affiliate service instance with read replica DB session."""
     return AffiliateService(db=db)
 
 
@@ -89,10 +111,14 @@ __all__ = [
     "verify_internal_api_key",
     "CurrentUser",
     "get_db",
+    "get_read_db",
     "get_pii_filter",
     "get_analytics_service",
+    "get_analytics_service_readonly",
     "get_dashboard_service",
+    "get_dashboard_service_readonly",
     "get_affiliate_service",
+    "get_affiliate_service_readonly",
     "get_report_service",
     "get_sar_service",
     "get_tenant_id",
