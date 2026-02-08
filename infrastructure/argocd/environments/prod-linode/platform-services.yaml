@@ -113,7 +113,7 @@ spec:
             image:
               name: nexusgamesprodacr.azurecr.io/{{name}}
               tag: "{{tag}}"
-              pullPolicy: Always
+              pullPolicy: IfNotPresent
             service:
               port: {{port}}
               targetPort: {{port}}
