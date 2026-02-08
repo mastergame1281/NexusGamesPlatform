@@ -69,6 +69,8 @@ type PostgresConfig struct {
 	MinConns        int           `mapstructure:"min_conns"`
 	MaxConnLifetime time.Duration `mapstructure:"max_conn_lifetime"`
 	MaxConnIdleTime time.Duration `mapstructure:"max_conn_idle_time"`
+	ReadHost        string        `mapstructure:"read_host"`
+	ReadPort        int           `mapstructure:"read_port"`
 }
 
 // DataLakeConfig holds MinIO/S3 settings
@@ -141,6 +143,8 @@ func bindEnvVars(v *viper.Viper) {
 	v.BindEnv("postgres.user", "DB_USERNAME")
 	v.BindEnv("postgres.password", "DB_PASSWORD")
 	v.BindEnv("postgres.ssl_mode", "DB_SSL_MODE")
+	v.BindEnv("postgres.read_host", "DB_READ_HOST")
+	v.BindEnv("postgres.read_port", "DB_READ_PORT")
 
 	// Kafka bindings
 	v.BindEnv("kafka.brokers", "KAFKA_BROKERS")
@@ -336,6 +340,28 @@ func (c *Config) GetPostgresDSN() string {
 		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s",
 		c.Postgres.Host,
 		c.Postgres.Port,
+		c.Postgres.Database,
+		c.Postgres.User,
+		c.Postgres.Password,
+		c.Postgres.SSLMode,
+	)
+}
+
+// GetReadPostgresDSN returns the read replica PostgreSQL connection string.
+// Falls back to the primary DSN if read replica host is not configured.
+func (c *Config) GetReadPostgresDSN() string {
+	readHost := c.Postgres.ReadHost
+	if readHost == "" {
+		readHost = c.Postgres.Host
+	}
+	readPort := c.Postgres.ReadPort
+	if readPort == 0 {
+		readPort = c.Postgres.Port
+	}
+	return fmt.Sprintf(
+		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s",
+		readHost,
+		readPort,
 		c.Postgres.Database,
 		c.Postgres.User,
 		c.Postgres.Password,

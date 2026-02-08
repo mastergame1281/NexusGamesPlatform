@@ -26,11 +26,12 @@ type TimescaleWriter = PostgresWriter
 
 // PostgresDB implements PostgresWriter for event data storage
 type PostgresDB struct {
-	pool   *pgxpool.Pool
-	logger *zap.Logger
+	pool     *pgxpool.Pool
+	readPool *pgxpool.Pool
+	logger   *zap.Logger
 }
 
-// NewPostgresDB creates a new PostgresDB connection pool
+// NewPostgresDB creates a new PostgresDB connection pool with optional read replica
 func NewPostgresDB(cfg *config.PostgresConfig, logger *zap.Logger) (*PostgresDB, error) {
 	dsn := fmt.Sprintf(
 		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s pool_max_conns=%d pool_min_conns=%d pool_max_conn_lifetime=%s pool_max_conn_idle_time=%s",
@@ -62,9 +63,52 @@ func NewPostgresDB(cfg *config.PostgresConfig, logger *zap.Logger) (*PostgresDB,
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
+	// Create read replica pool (falls back to primary if ReadHost not set)
+	readHost := cfg.ReadHost
+	if readHost == "" {
+		readHost = cfg.Host
+	}
+	readPort := cfg.ReadPort
+	if readPort == 0 {
+		readPort = cfg.Port
+	}
+
+	readDsn := fmt.Sprintf(
+		"host=%s port=%d dbname=%s user=%s password=%s sslmode=%s pool_max_conns=%d pool_min_conns=%d pool_max_conn_lifetime=%s pool_max_conn_idle_time=%s",
+		readHost,
+		readPort,
+		cfg.Database,
+		cfg.User,
+		cfg.Password,
+		cfg.SSLMode,
+		cfg.MaxConns,
+		cfg.MinConns,
+		cfg.MaxConnLifetime.String(),
+		cfg.MaxConnIdleTime.String(),
+	)
+
+	readPoolConfig, err := pgxpool.ParseConfig(readDsn)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("failed to parse read config: %w", err)
+	}
+
+	readPool, err := pgxpool.NewWithConfig(context.Background(), readPoolConfig)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("failed to create read connection pool: %w", err)
+	}
+
+	if err := readPool.Ping(context.Background()); err != nil {
+		pool.Close()
+		readPool.Close()
+		return nil, fmt.Errorf("failed to ping read database: %w", err)
+	}
+
 	return &PostgresDB{
-		pool:   pool,
-		logger: logger,
+		pool:     pool,
+		readPool: readPool,
+		logger:   logger,
 	}, nil
 }
 
@@ -189,9 +233,9 @@ func (ts *PostgresDB) BatchInsert(ctx context.Context, events []interface{}) err
 	return nil
 }
 
-// Query executes a query and returns results as a slice of maps
+// Query executes a read query using the read replica pool
 func (ts *PostgresDB) Query(ctx context.Context, query string, args ...interface{}) ([]map[string]interface{}, error) {
-	rows, err := ts.pool.Query(ctx, query, args...)
+	rows, err := ts.readPool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute query: %w", err)
 	}
@@ -220,7 +264,7 @@ func (ts *PostgresDB) Query(ctx context.Context, query string, args ...interface
 	return results, nil
 }
 
-// GetEventsByPlayer retrieves events for a specific player hash
+// GetEventsByPlayer retrieves events for a specific player hash using the read replica
 func (ts *PostgresDB) GetEventsByPlayer(ctx context.Context, playerHash string, start, end time.Time, limit int) ([]AnonymizedEvent, error) {
 	query := `
 		SELECT timestamp, player_hash, session_hash, ip_country,
@@ -231,7 +275,7 @@ func (ts *PostgresDB) GetEventsByPlayer(ctx context.Context, playerHash string, 
 		LIMIT $4
 	`
 
-	rows, err := ts.pool.Query(ctx, query, playerHash, start, end, limit)
+	rows, err := ts.readPool.Query(ctx, query, playerHash, start, end, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query events: %w", err)
 	}
@@ -321,9 +365,12 @@ func (ts *PostgresDB) Ping(ctx context.Context) error {
 	return ts.pool.Ping(ctx)
 }
 
-// Close closes the connection pool
+// Close closes both the write and read connection pools
 func (ts *PostgresDB) Close() error {
 	ts.pool.Close()
+	if ts.readPool != nil {
+		ts.readPool.Close()
+	}
 	return nil
 }
 
