@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
 name = "analytics-platform"
-version = "2.0.2"
+version = "2.0.3"
 description = "Analytics Platform Service - Data analytics, dashboards, real-time KPIs, and regulatory reporting"
 authors = ["NexusGames <dev@nexusgames.com>"]
 packages = [{include = "app"}]
