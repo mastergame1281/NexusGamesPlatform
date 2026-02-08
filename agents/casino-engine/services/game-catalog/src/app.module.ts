@@ -33,6 +33,7 @@ import { HealthController } from './health.controller';
         retryDelay: 3000,
         autoLoadEntities: true,
         ssl: sslConfig,
+        extra: sslConfig ? { ssl: sslConfig } : {},
       };
     })()),
     GameModule,

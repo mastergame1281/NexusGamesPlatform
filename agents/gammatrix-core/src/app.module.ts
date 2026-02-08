@@ -142,6 +142,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
           synchronize: forceSynchronize || (!isProduction && (config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true)),
           logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
           ssl: sslConfig,
+          extra: sslConfig ? { ssl: sslConfig } : {},
           migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
           migrationsRun: config.get('DB_MIGRATIONS_RUN') === 'true',
         };

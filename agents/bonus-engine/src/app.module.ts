@@ -115,6 +115,7 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
         synchronize: !isProduction && config.get('DB_SYNC') === 'true',
         logging: config.get('NODE_ENV') === 'development',
         ssl: sslConfig,
+        extra: sslConfig ? { ssl: sslConfig } : {},
         };
       },
     }),

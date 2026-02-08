@@ -79,6 +79,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
           dropSchema: !isProduction && configService.get('DB_DROP_SCHEMA') === 'true',
           logging: configService.get('NODE_ENV') === 'development',
           ssl: sslConfig,
+          extra: sslConfig ? { ssl: sslConfig } : {},
         };
       },
     }),
