@@ -88,14 +88,36 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
         if (forceSynchronize && isProduction) {
           console.warn('[TypeORM] WARNING: DB_FORCE_SYNCHRONIZE enabled in production - disable after initial setup');
         }
+
+        const dbHost = config.get('DB_HOST');
+        const dbPort = config.get('DB_PORT');
+        const dbUsername = config.get('DB_USERNAME');
+        const dbPassword = config.get('DB_PASSWORD');
+        const dbDatabase = config.get('DB_DATABASE');
+        const dbSchema = config.get('DB_SCHEMA');
+        const sslConfig = config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false;
+        const readHost = config.get('DB_READ_HOST') || dbHost;
+        const readPort = config.get('DB_READ_PORT') || dbPort;
+
         return {
           type: 'postgres',
-          host: config.get('DB_HOST'),
-          port: config.get('DB_PORT'),
-          username: config.get('DB_USERNAME'),
-          password: config.get('DB_PASSWORD'),
-          database: config.get('DB_DATABASE'),
-          schema: config.get('DB_SCHEMA'),
+          replication: {
+            master: {
+              host: dbHost,
+              port: dbPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            },
+            slaves: [{
+              host: readHost,
+              port: readPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            }],
+          },
+          schema: dbSchema,
           // Explicitly list entities instead of glob pattern (required for webpack builds)
           entities: [
             Player,
@@ -119,7 +141,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
           dropSchema: !isProduction && config.get('DB_DROP_SCHEMA') === 'true',
           synchronize: forceSynchronize || (!isProduction && (config.get('DB_SYNC') === 'true' || config.get('DB_SYNC') === true)),
           logging: config.get('DB_LOGGING') === 'true' || config.get('DB_LOGGING') === true,
-          ssl: config.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          ssl: sslConfig,
           migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
           migrationsRun: config.get('DB_MIGRATIONS_RUN') === 'true',
         };

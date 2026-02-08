@@ -59,13 +59,36 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
       useFactory: (config: ConfigService) => {
         const nodeEnv = config.get('NODE_ENV');
         const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+
+        const dbHost = config.get('DB_HOST', 'localhost');
+        const dbPort = config.get('DB_PORT', 5432);
+        const dbUsername = config.get('DB_USERNAME') || config.get('DB_USER', 'postgres');
+        const dbPassword = config.get('DB_PASSWORD');
+        const dbDatabase = config.get('DB_NAME', 'bonus_engine');
+        const sslConfig = config.get('DB_SSL_MODE') === 'require' || config.get('DB_SSL') === 'true'
+          ? { rejectUnauthorized: false }
+          : false;
+        const readHost = config.get('DB_READ_HOST') || dbHost;
+        const readPort = config.get('DB_READ_PORT') || dbPort;
+
         return {
         type: 'postgres',
-        host: config.get('DB_HOST', 'localhost'),
-        port: config.get('DB_PORT', 5432),
-        username: config.get('DB_USERNAME') || config.get('DB_USER', 'postgres'),
-        password: config.get('DB_PASSWORD'),
-        database: config.get('DB_NAME', 'bonus_engine'),
+        replication: {
+          master: {
+            host: dbHost,
+            port: dbPort,
+            username: dbUsername,
+            password: dbPassword,
+            database: dbDatabase,
+          },
+          slaves: [{
+            host: readHost,
+            port: readPort,
+            username: dbUsername,
+            password: dbPassword,
+            database: dbDatabase,
+          }],
+        },
         entities: [
           Bonus,
           PlayerBonus,
@@ -91,10 +114,7 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
         // SAFETY: Never allow synchronize in production
         synchronize: !isProduction && config.get('DB_SYNC') === 'true',
         logging: config.get('NODE_ENV') === 'development',
-        ssl:
-          config.get('DB_SSL_MODE') === 'require' || config.get('DB_SSL') === 'true'
-            ? { rejectUnauthorized: false }
-            : false,
+        ssl: sslConfig,
         };
       },
     }),
