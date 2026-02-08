@@ -93,6 +93,27 @@ dblessConfig:
         read_timeout: 30000
         write_timeout: 30000
 
+      - name: content-service
+        url: http://content-service-nexusgames-service.applications.svc.cluster.local:3000
+        retries: 3
+        connect_timeout: 5000
+        read_timeout: 30000
+        write_timeout: 30000
+
+      - name: lobby-service
+        url: http://lobby-service-nexusgames-service.applications.svc.cluster.local:3000
+        retries: 3
+        connect_timeout: 5000
+        read_timeout: 30000
+        write_timeout: 30000
+
+      - name: free-rounds
+        url: http://free-rounds-nexusgames-service.applications.svc.cluster.local:3000
+        retries: 3
+        connect_timeout: 5000
+        read_timeout: 30000
+        write_timeout: 30000
+
     routes:
       - name: admin-auth-login
         service: auth-service
@@ -353,6 +374,38 @@ dblessConfig:
             config:
               replace:
                 uri: /api/v1/notifications/$(uri_captures[1])
+
+      - name: consent-api
+        service: notification-gateway
+        paths:
+          - /consent(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/consent$(uri_captures[1])
+
+      - name: sms-api
+        service: notification-gateway
+        paths:
+          - /sms(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/sms$(uri_captures[1])
 
       - name: admin-api-bonus-templates
         service: bonus-engine
@@ -970,7 +1023,173 @@ dblessConfig:
               replace:
                 uri: /recommendations$(uri_captures[1])
 
+      - name: casino-banners
+        service: content-service
+        paths:
+          - /casino/banners(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /banners$(uri_captures[1])
+
+      - name: casino-pages
+        service: content-service
+        paths:
+          - /casino/pages(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /pages$(uri_captures[1])
+
+      - name: casino-promotions
+        service: content-service
+        paths:
+          - /casino/promotions(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /promotions$(uri_captures[1])
+
+      - name: casino-assets
+        service: content-service
+        paths:
+          - /casino/assets(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /assets$(uri_captures[1])
+
+      - name: casino-lobby
+        service: lobby-service
+        paths:
+          - /casino/lobby(/.*)?
+        methods:
+          - GET
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /lobby$(uri_captures[1])
+
+      - name: casino-free-rounds
+        service: free-rounds
+        paths:
+          - /casino/free-rounds(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /allocations$(uri_captures[1])
+
+      - name: casino-free-round-campaigns
+        service: free-rounds
+        paths:
+          - /casino/free-round-campaigns(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /campaigns$(uri_captures[1])
+
+      - name: casino-reconciliation
+        service: aggregator-integration
+        paths:
+          - /casino/reconciliation(/.*)?
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /v1/api/reconciliation$(uri_captures[1])
+
       # White Label Engine Routes
+      - name: whitelabel-billing
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/billing(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/billing$(uri_captures[1])
+
+      - name: whitelabel-onboarding
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/onboarding(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/onboarding$(uri_captures[1])
+
+      - name: whitelabel-provisioning
+        service: white-label-engine
+        paths:
+          - /whitelabel/api/v1/provisioning(/.*)?
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        strip_path: false
+        regex_priority: 15
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/provisioning$(uri_captures[1])
+
       - name: admin-tenants
         service: white-label-engine
         paths:
