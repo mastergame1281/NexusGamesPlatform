@@ -32,7 +32,7 @@ spec:
           # ============================================
           - name: adminportal-goldplay
             image: adminportal-goldplay
-            tag: "latest"
+            tag: "616556605761ec18b92fc542589317de57277258"
             replicas: "1"
             port: "8080"
             domain: goldplay.backoffice.nexusgames.xyz
@@ -136,7 +136,6 @@ spec:
               periodSeconds: 5
               timeoutSeconds: 3
               failureThreshold: 3
-
       destination:
         server: https://kubernetes.default.svc
         namespace: frontend
