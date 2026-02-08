@@ -30,6 +30,7 @@ import { Bonus } from './modules/bonus/entities/bonus.entity';
 import { PlayerBonus } from './modules/bonus/entities/player-bonus.entity';
 import { BonusTemplate } from './modules/bonus/entities/bonus-template.entity';
 import { DepositWagering } from './modules/bonus/entities/deposit-wagering.entity';
+import { BonusConsumptionLog } from './modules/bonus/entities/bonus-consumption-log.entity';
 import { Campaign } from './modules/campaign/entities/campaign.entity';
 import { CampaignVariant } from './modules/campaign/entities/campaign-variant.entity';
 import { Achievement } from './modules/gamification/entities/achievement.entity';
@@ -70,6 +71,7 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
           PlayerBonus,
           BonusTemplate,
           DepositWagering,
+          BonusConsumptionLog,
           Campaign,
           CampaignVariant,
           Achievement,
