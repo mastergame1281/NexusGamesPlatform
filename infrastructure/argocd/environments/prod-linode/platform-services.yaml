@@ -17,7 +17,7 @@ spec:
             replicas: "2"
           - name: gammatrix-core
             port: "3000"
-            tag: "1.2.1"
+            tag: "1.2.4"
             database: "gammatrix"
             replicas: "2"
           - name: bonus-engine
@@ -27,12 +27,12 @@ spec:
             replicas: "1"
           - name: money-matrix
             port: "3005"
-            tag: "1.1.22"
+            tag: "1.2.1"
             database: "moneymatrix"
             replicas: "2"
           - name: partner-matrix
             port: "3008"
-            tag: "1.2.1"
+            tag: "1.2.5"
             database: "partnermatrix"
             replicas: "1"
           - name: white-label-engine
@@ -42,7 +42,7 @@ spec:
             replicas: "1"
           - name: aggregator-integration
             port: "3000"
-            tag: "1.2.6"
+            tag: "1.2.10"
             database: "casinoengine"
             replicas: "2"
           - name: notification-gateway
