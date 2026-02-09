@@ -39,7 +39,7 @@ spec:
             apiUrl: "https://api.prod.nexusgames.xyz"
           - name: adminportal-jb007
             image: adminportal-jb007
-            tag: "f997c6fd34f8c7308e4d2b4e6ef7cdefaa0480b2"
+            tag: "98b71079ef0f746d46ef33b9ef99756c02826b9c"
             replicas: "1"
             port: "8080"
             domain: jb007.backoffice.nexusgames.xyz
