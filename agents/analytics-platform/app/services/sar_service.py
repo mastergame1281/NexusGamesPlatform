@@ -118,6 +118,7 @@ class SARService:
         tenant_id: str,
         status: Optional[SARStatus] = None,
         limit: int = 50,
+        offset: int = 0,
     ) -> List[SARReport]:
         """List SARs for a tenant."""
         sars = [s for s in _sar_store.values() if s.tenant_id == tenant_id]
@@ -126,7 +127,7 @@ class SARService:
             sars = [s for s in sars if s.status == status]
 
         sars.sort(key=lambda s: s.created_at, reverse=True)
-        return sars[:limit]
+        return sars[offset:offset + limit]
 
     async def update_sar(
         self,

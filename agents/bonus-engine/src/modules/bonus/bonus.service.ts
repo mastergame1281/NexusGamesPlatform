@@ -142,6 +142,7 @@ export class BonusService {
 
   /**
    * Update bonus - with tenant validation
+   * If a DRAFT bonus is updated without an explicit status, it transitions to ACTIVE.
    */
   async updateBonus(tenantId: string, id: string, updates: Partial<Bonus>): Promise<Bonus> {
     if (!tenantId) {
@@ -161,6 +162,11 @@ export class BonusService {
       if (existingCode && existingCode.id !== id) {
         throw new ConflictException('Bonus code already exists for this tenant');
       }
+    }
+
+    // If bonus is in DRAFT and no explicit status was provided, activate it on save
+    if (bonus.status === BonusStatus.DRAFT && updates.status === undefined) {
+      updates.status = BonusStatus.ACTIVE;
     }
 
     Object.assign(bonus, updates);

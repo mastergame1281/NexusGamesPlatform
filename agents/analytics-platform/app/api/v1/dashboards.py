@@ -1,4 +1,5 @@
 """Dashboard API endpoints."""
+from datetime import date
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -15,6 +16,8 @@ router = APIRouter()
 
 @router.get("/overview")
 async def get_overview(
+    start_date: Optional[date] = Query(None, alias="startDate"),
+    end_date: Optional[date] = Query(None, alias="endDate"),
     tenant_id: Optional[str] = Query(None, alias="tenantId"),
     current_user: CurrentUser = Depends(get_current_user),
     dashboard_service: DashboardService = Depends(get_dashboard_service),
@@ -50,6 +53,8 @@ async def get_widget(
 
 @router.get("/kpi")
 async def get_kpi_summary(
+    start_date: Optional[date] = Query(None, alias="startDate"),
+    end_date: Optional[date] = Query(None, alias="endDate"),
     tenant_id: Optional[str] = Query(None, alias="tenantId"),
     current_user: CurrentUser = Depends(get_current_user),
     dashboard_service: DashboardService = Depends(get_dashboard_service),

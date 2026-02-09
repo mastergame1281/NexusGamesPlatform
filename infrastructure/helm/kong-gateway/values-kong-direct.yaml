@@ -562,6 +562,23 @@ dblessConfig:
               replace:
                 uri: /api/v1/payments/h2h-submit
 
+      # Analytics: handle /analytics/api/v1/* (frontend double-prefix pattern)
+      # Must be before the general /analytics route for priority
+      - name: admin-analytics-api-passthrough
+        service: analytics-platform
+        paths:
+          - /analytics/api/v1/(.*)
+        methods:
+          - GET
+          - POST
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/analytics/$(uri_captures[1])
+
+      # Analytics: general /analytics/* -> /api/v1/analytics/*
       - name: admin-analytics
         service: analytics-platform
         paths:
