@@ -49,6 +49,21 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+
+    // Check for internal service API key (service-to-service calls)
+    const internalApiKey = request.headers['x-internal-api-key'] as string;
+    const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY');
+
+    if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
+      request.user = {
+        sub: 'internal-service',
+        type: 'service',
+        tenantId: (request.headers['x-tenant-id'] as string) || '',
+        roles: ['admin', 'service'],
+      };
+      return true;
+    }
+
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {
