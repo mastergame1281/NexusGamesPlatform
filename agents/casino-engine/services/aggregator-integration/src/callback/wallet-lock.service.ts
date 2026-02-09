@@ -34,21 +34,36 @@ export class WalletLockService {
     });
   }
 
+  private readonly MAX_RETRIES = 5;
+  private readonly RETRY_DELAY_MS = 80;
+
   /**
    * Acquire a distributed lock for a player's wallet operations.
+   * Retries with backoff to handle concurrent dual-panel bets (e.g. Aviator).
    * Returns the lock value (used for safe release) or null if lock could not be acquired.
    */
   async acquire(playerId: string): Promise<string | null> {
     const key = `${this.LOCK_PREFIX}${playerId}`;
     const value = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    const result = await this.redis.set(key, value, 'EX', this.LOCK_TTL, 'NX');
-    if (result === 'OK') {
-      this.logger.debug(`Lock acquired for player ${playerId}`);
-      return value;
+    for (let attempt = 0; attempt <= this.MAX_RETRIES; attempt++) {
+      const result = await this.redis.set(key, value, 'EX', this.LOCK_TTL, 'NX');
+      if (result === 'OK') {
+        if (attempt > 0) {
+          this.logger.debug(`Lock acquired for player ${playerId} after ${attempt} retries`);
+        } else {
+          this.logger.debug(`Lock acquired for player ${playerId}`);
+        }
+        return value;
+      }
+
+      if (attempt < this.MAX_RETRIES) {
+        const delay = this.RETRY_DELAY_MS * (attempt + 1);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
     }
 
-    this.logger.warn(`Failed to acquire lock for player ${playerId} - concurrent operation in progress`);
+    this.logger.warn(`Failed to acquire lock for player ${playerId} after ${this.MAX_RETRIES} retries`);
     return null;
   }
 
