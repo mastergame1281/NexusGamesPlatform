@@ -497,11 +497,11 @@ export class BonusService {
       where: {
         tenantId,
         playerId,
-        status: PlayerBonusStatus.ACTIVE,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
     });
 
-    const maxActive = parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '5');
+    const maxActive = parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '1');
     if (activeBonuses >= maxActive) {
       return { eligible: false, reason: 'Max active bonuses reached' };
     }

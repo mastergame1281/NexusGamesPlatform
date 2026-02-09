@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThan } from 'typeorm';
+import { Repository, LessThan, MoreThan, In } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AbuseFlag } from './entities/abuse-flag.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
@@ -390,7 +390,7 @@ export class AbusePreventionService {
       where: {
         playerId,
         tenantId,
-        status: PlayerBonusStatus.ACTIVE,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
     });
 

@@ -59,7 +59,7 @@ export const ABUSE_PREVENTION_RULES: AbusePreventionRules = {
   },
   BONUS_STACKING: {
     enabled: process.env.DISABLE_BONUS_STACKING_CHECK !== 'true',
-    maxActiveBonus: parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '5', 10),
+    maxActiveBonus: parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '1', 10),
   },
   GAME_ELIGIBILITY: {
     enabled: true,

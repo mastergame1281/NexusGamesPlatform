@@ -249,6 +249,12 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       return;
     }
 
+    // Idempotency guard: skip if wallet was already credited (same check as webhook-helper)
+    if (transaction.metadata?.walletCredited) {
+      this.logger.warn(`Wallet already credited for ${transaction.id}, skipping`);
+      return;
+    }
+
     try {
       // Credit wallet with FULL amount (operator absorbs fee)
       // Fee is still recorded in transaction for partner-matrix affiliate commission calculation
@@ -260,6 +266,15 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
         description: `Deposit via ${transaction.paymentMethod}`,
         fee: parseFloat(transaction.fee),
       });
+
+      // Mark as credited to prevent duplicate wallet credits on retry
+      transaction.metadata = {
+        ...transaction.metadata,
+        walletCredited: true,
+        walletCreditedAt: new Date().toISOString(),
+        walletCreditSource: 'status_poll',
+      };
+      await this.transactionRepo.save(transaction);
 
       this.logger.log(`Credited wallet for transaction ${transaction.id} (fee ${transaction.fee} absorbed by operator)`);
     } catch (error) {

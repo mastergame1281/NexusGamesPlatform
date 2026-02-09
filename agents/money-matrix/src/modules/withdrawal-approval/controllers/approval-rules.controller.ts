@@ -7,7 +7,7 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
+  Headers,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -21,6 +21,7 @@ import {
   ApiBearerAuth,
   ApiParam,
   ApiQuery,
+  ApiHeader,
 } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -35,6 +36,7 @@ import {
 @ApiTags('Approval Rules')
 @Controller('approval-rules')
 @ApiBearerAuth()
+@ApiHeader({ name: 'x-tenant-id', required: false, description: 'Tenant ID' })
 export class ApprovalRulesController {
   private readonly logger = new Logger(ApprovalRulesController.name);
 
@@ -46,20 +48,19 @@ export class ApprovalRulesController {
 
   @Get()
   @ApiOperation({ summary: 'Get all approval rules' })
-  @ApiQuery({ name: 'tenantId', required: false })
   @ApiQuery({ name: 'type', enum: ApprovalRuleType, required: false })
   @ApiQuery({ name: 'isActive', type: Boolean, required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (1-based)' })
   @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Number of records to return' })
-  @ApiQuery({ name: 'offset', required: false, type: Number, description: 'Number of records to skip' })
   @ApiResponse({ status: 200, description: 'Rules retrieved' })
   @ApiResponse({ status: 500, description: 'Internal server error' })
   async getRules(
-    @Query('tenantId') tenantId?: string,
+    @Headers('x-tenant-id') tenantId: string,
     @Query('type') type?: ApprovalRuleType,
     @Query('isActive') isActive?: boolean,
+    @Query('page') page?: number,
     @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
-  ): Promise<{ data: ApprovalRuleResponseDto[]; total: number; limit: number; offset: number }> {
+  ): Promise<{ data: ApprovalRuleResponseDto[]; total: number; page: number; limit: number }> {
     try {
       const where: any = {};
 
@@ -76,7 +77,8 @@ export class ApprovalRulesController {
       }
 
       const take = limit ? Number(limit) : 50;
-      const skip = offset ? Number(offset) : 0;
+      const pageNum = page ? Math.max(1, Number(page)) : 1;
+      const skip = (pageNum - 1) * take;
 
       const [data, total] = await this.ruleRepo.findAndCount({
         where,
@@ -85,11 +87,69 @@ export class ApprovalRulesController {
         skip,
       });
 
-      return { data, total, limit: take, offset: skip };
+      return { data, total, page: pageNum, limit: take };
     } catch (error) {
       this.logger.error(`Failed to fetch approval rules: ${error.message}`, error.stack);
       throw new InternalServerErrorException('Failed to fetch approval rules');
     }
+  }
+
+  // Static routes MUST come before :id parameterized routes
+
+  @Post('seed-defaults')
+  @ApiOperation({ summary: 'Seed default approval rules for tenant' })
+  @ApiResponse({ status: 201, description: 'Default rules seeded' })
+  async seedDefaults(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('createdBy') createdBy?: string,
+  ): Promise<{ created: number; message: string }> {
+    // Check if rules already exist for this tenant
+    const existingCount = await this.ruleRepo.count({
+      where: tenantId ? { tenantId } : {},
+    });
+
+    if (existingCount > 0) {
+      return { created: 0, message: `${existingCount} rules already exist for tenant` };
+    }
+
+    const defaultRules = this.engineService.getDefaultRules();
+
+    const rules = defaultRules.map(ruleData =>
+      this.ruleRepo.create({
+        ...ruleData,
+        tenantId: tenantId || undefined,
+        createdBy: createdBy || 'SYSTEM',
+        conditions: [],
+        isActive: true,
+      })
+    );
+
+    await this.ruleRepo.save(rules);
+
+    return { created: rules.length, message: `Seeded ${rules.length} default approval rules` };
+  }
+
+  @Post('reorder')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reorder rules by priority' })
+  @ApiResponse({ status: 200, description: 'Rules reordered' })
+  async reorderRules(
+    @Body() orderData: { ruleId: string; priority: number }[],
+    @Query('updatedBy') updatedBy: string,
+  ): Promise<{ updated: number }> {
+    let updated = 0;
+
+    for (const item of orderData) {
+      const result = await this.ruleRepo.update(
+        { id: item.ruleId },
+        { priority: item.priority, updatedBy },
+      );
+      if (result.affected) {
+        updated++;
+      }
+    }
+
+    return { updated };
   }
 
   @Get(':id')
@@ -111,11 +171,13 @@ export class ApprovalRulesController {
   @ApiOperation({ summary: 'Create a new approval rule' })
   @ApiResponse({ status: 201, description: 'Rule created', type: ApprovalRuleResponseDto })
   async createRule(
+    @Headers('x-tenant-id') tenantId: string,
     @Body() dto: CreateApprovalRuleDto,
     @Query('createdBy') createdBy: string,
   ): Promise<ApprovalRuleResponseDto> {
     const rule = this.ruleRepo.create({
       ...dto,
+      tenantId: dto.tenantId || tenantId,
       createdBy,
       conditions: dto.conditions || [],
     });
@@ -207,53 +269,5 @@ export class ApprovalRulesController {
     });
 
     return this.ruleRepo.save(newRule);
-  }
-
-  @Post('seed-defaults')
-  @ApiOperation({ summary: 'Seed default approval rules' })
-  @ApiQuery({ name: 'tenantId', required: false })
-  @ApiResponse({ status: 201, description: 'Default rules seeded' })
-  async seedDefaults(
-    @Query('tenantId') tenantId?: string,
-    @Query('createdBy') createdBy?: string,
-  ): Promise<{ created: number }> {
-    const defaultRules = this.engineService.getDefaultRules();
-
-    const rules = defaultRules.map(ruleData =>
-      this.ruleRepo.create({
-        ...ruleData,
-        tenantId,
-        createdBy,
-        conditions: [],
-        isActive: true,
-      })
-    );
-
-    await this.ruleRepo.save(rules);
-
-    return { created: rules.length };
-  }
-
-  @Post('reorder')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reorder rules by priority' })
-  @ApiResponse({ status: 200, description: 'Rules reordered' })
-  async reorderRules(
-    @Body() orderData: { ruleId: string; priority: number }[],
-    @Query('updatedBy') updatedBy: string,
-  ): Promise<{ updated: number }> {
-    let updated = 0;
-
-    for (const item of orderData) {
-      const result = await this.ruleRepo.update(
-        { id: item.ruleId },
-        { priority: item.priority, updatedBy },
-      );
-      if (result.affected) {
-        updated++;
-      }
-    }
-
-    return { updated };
   }
 }

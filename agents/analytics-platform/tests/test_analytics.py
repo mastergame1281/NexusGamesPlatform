@@ -65,15 +65,15 @@ class TestDashboardEndpoints:
         self.client = TestClient(app)
 
     def test_dashboard_overview_requires_auth(self):
-        response = self.client.get("/api/v1/dashboard/overview")
+        response = self.client.get("/api/v1/analytics/dashboard/overview")
         assert response.status_code == 401
 
     def test_kpi_requires_auth(self):
-        response = self.client.get("/api/v1/dashboard/kpi")
+        response = self.client.get("/api/v1/analytics/dashboard/kpi")
         assert response.status_code == 401
 
     def test_realtime_requires_auth(self):
-        response = self.client.get("/api/v1/dashboard/realtime")
+        response = self.client.get("/api/v1/analytics/dashboard/realtime")
         assert response.status_code == 401
 
 
@@ -82,11 +82,11 @@ class TestReportEndpoints:
         self.client = TestClient(app)
 
     def test_report_templates_requires_auth(self):
-        response = self.client.get("/api/v1/reports/templates")
+        response = self.client.get("/api/v1/analytics/reports/templates")
         assert response.status_code == 401
 
     def test_list_reports_requires_auth(self):
-        response = self.client.get("/api/v1/reports")
+        response = self.client.get("/api/v1/analytics/reports")
         assert response.status_code == 401
 
 
@@ -95,12 +95,12 @@ class TestSAREndpoints:
         self.client = TestClient(app)
 
     def test_list_sars_requires_auth(self):
-        response = self.client.get("/api/v1/reports/sar")
+        response = self.client.get("/api/v1/analytics/reports/sar")
         assert response.status_code == 401
 
     def test_create_sar_requires_auth(self):
         response = self.client.post(
-            "/api/v1/reports/sar",
+            "/api/v1/analytics/reports/sar",
             json={
                 "playerId": "player-123",
                 "reason": "UNUSUAL_TRANSACTION_PATTERN",

@@ -134,8 +134,8 @@ export class GscTransactionValidator {
     action: string,
   ): Promise<ValidationResult> {
     const actionUpper = action.toUpperCase();
-    const requiresOriginal = ['CANCEL', 'ROLLBACK', 'VOID', 'REFUND', 'SETTLED'];
-    const checkDuplicate = ['CANCEL', 'ROLLBACK', 'VOID', 'REFUND', 'SETTLED'];
+    const requiresOriginal = ['CANCEL', 'ROLLBACK', 'VOID', 'REFUND', 'SETTLED', 'WIN'];
+    const checkDuplicate = ['CANCEL', 'ROLLBACK', 'VOID', 'REFUND', 'SETTLED', 'WIN'];
 
     // Check if original wager exists for cancel/rollback/void/refund
     if (requiresOriginal.includes(actionUpper)) {

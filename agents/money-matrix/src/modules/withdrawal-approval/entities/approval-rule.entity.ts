@@ -9,6 +9,7 @@ export enum ApprovalRuleType {
   ACCOUNT_AGE = 'account_age',
   FRAUD_SCORE = 'fraud_score',
   VELOCITY = 'velocity',
+  FIRST_WITHDRAWAL = 'first_withdrawal',
   CUSTOM = 'custom',
 }
 
@@ -16,6 +17,7 @@ export enum ApprovalRuleAction {
   AUTO_APPROVE = 'auto_approve',
   REQUIRE_REVIEW = 'require_review',
   REQUIRE_SENIOR_APPROVAL = 'require_senior_approval',
+  ESCALATE = 'escalate',
   MANUAL_HOLD = 'manual_hold',
   REJECT = 'reject',
 }
@@ -58,6 +60,9 @@ export class ApprovalRule extends BaseEntity {
     default: ApprovalRuleAction.REQUIRE_REVIEW,
   })
   action: ApprovalRuleAction;
+
+  @Column({ nullable: true })
+  tier: string;
 
   @Column({ type: 'int', default: 100 })
   priority: number;

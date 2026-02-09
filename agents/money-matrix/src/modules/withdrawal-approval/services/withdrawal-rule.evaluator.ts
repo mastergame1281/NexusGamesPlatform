@@ -59,6 +59,9 @@ export class WithdrawalRuleEvaluator {
       case ApprovalRuleType.VELOCITY:
         return this.evaluateVelocity(rule, context);
 
+      case ApprovalRuleType.FIRST_WITHDRAWAL:
+        return this.evaluateFirstWithdrawal(rule, context);
+
       case ApprovalRuleType.CUSTOM:
         return this.evaluateCustomRule(rule, transaction, context);
 
@@ -225,6 +228,28 @@ export class WithdrawalRuleEvaluator {
       details: {
         fraudScore: context.fraudScore,
         maxScore,
+      },
+    };
+  }
+
+  private evaluateFirstWithdrawal(
+    rule: ApprovalRule,
+    context: PlayerContext,
+  ): RuleEvaluationResult {
+    const isFirstWithdrawal = context.totalWithdrawals === 0;
+
+    return {
+      ruleId: rule.id,
+      ruleName: rule.name,
+      ruleType: rule.type,
+      passed: !isFirstWithdrawal,
+      action: rule.action,
+      reason: isFirstWithdrawal
+        ? 'First withdrawal for this account - review required'
+        : `Account has ${context.totalWithdrawals} previous withdrawal(s)`,
+      details: {
+        totalWithdrawals: context.totalWithdrawals,
+        isFirstWithdrawal,
       },
     };
   }

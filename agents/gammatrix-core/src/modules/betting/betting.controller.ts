@@ -18,8 +18,8 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { BettingService } from './betting.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { ServiceOrJwtAuthGuard } from '../../common/guards/service-or-jwt-auth.guard';
 import {
   PlaceBetDto,
   SettleRoundDto,
@@ -68,7 +68,7 @@ export class BettingController {
   }
 
   @Get('rounds')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get game rounds with pagination and filters' })
   @ApiQuery({ name: 'playerId', required: false })
   @ApiQuery({ name: 'provider', required: false })
@@ -84,7 +84,7 @@ export class BettingController {
   }
 
   @Get('rounds/:roundId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get a game round by ID' })
   @ApiResponse({ status: 200, description: 'Round found', type: GameRoundResponseDto })
   @ApiResponse({ status: 404, description: 'Round not found' })
@@ -106,7 +106,7 @@ export class BettingController {
   }
 
   @Get('rounds/:roundId/bets')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get all bets for a game round' })
   @ApiResponse({ status: 200, description: 'Bets for round' })
   async getBetsForRound(@Param('roundId') roundId: string) {
@@ -117,7 +117,7 @@ export class BettingController {
   // ============ Player Stats ============
 
   @Get('players/:playerId/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get betting statistics for a player' })
   @ApiQuery({ name: 'startDate', required: false })
   @ApiQuery({ name: 'endDate', required: false })
@@ -135,7 +135,7 @@ export class BettingController {
   }
 
   @Get('players/:playerId/rounds')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get game rounds for a player' })
   @ApiQuery({ name: 'status', enum: GameRoundStatus, required: false })
   @ApiQuery({ name: 'startDate', required: false })

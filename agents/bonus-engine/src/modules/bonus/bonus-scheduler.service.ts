@@ -29,7 +29,7 @@ export class BonusSchedulerService {
     try {
       const expiredBonuses = await this.playerBonusRepo.find({
         where: {
-          status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.PENDING]),
+          status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.PENDING, PlayerBonusStatus.WAGERING]),
           expiresAt: LessThan(new Date()),
         },
         relations: ['bonus'],
@@ -164,7 +164,7 @@ export class BonusSchedulerService {
       const expiringBonuses = await this.playerBonusRepo
         .createQueryBuilder('pb')
         .leftJoinAndSelect('pb.bonus', 'bonus')
-        .where('pb.status = :status', { status: PlayerBonusStatus.ACTIVE })
+        .where('pb.status IN (:...statuses)', { statuses: [PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING] })
         .andWhere('pb.expiresAt > :today', { today })
         .andWhere('pb.expiresAt <= :tomorrow', { tomorrow })
         .andWhere('pb.reminderSent IS NULL OR pb.reminderSent = false')

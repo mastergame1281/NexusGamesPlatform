@@ -1,8 +1,8 @@
 import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './transaction.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { ServiceOrJwtAuthGuard } from '../../common/guards/service-or-jwt-auth.guard';
 import { CreateTransactionDto, UpdateTransactionStatusDto, TransactionQueryDto } from './dto/transaction.dto';
 import { TransactionType, TransactionStatus } from './entities/transaction.entity';
 import { Request } from 'express';
@@ -14,7 +14,7 @@ export class TransactionController {
   constructor(private transactionService: TransactionService) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get all transactions (admin)' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
@@ -58,7 +58,7 @@ export class TransactionController {
   }
 
   @Get('wallet/:walletId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get wallet transactions' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findByWallet(
@@ -69,7 +69,7 @@ export class TransactionController {
   }
 
   @Get('stats/summary')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction summary stats (admin)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
   @ApiQuery({ name: 'endDate', required: false, type: String })
@@ -85,7 +85,7 @@ export class TransactionController {
   }
 
   @Get('stats/by-provider')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transactions grouped by payment provider (admin)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
   @ApiQuery({ name: 'endDate', required: false, type: String })
@@ -101,7 +101,7 @@ export class TransactionController {
   }
 
   @Get('stats/by-status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transactions grouped by status (admin)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
   @ApiQuery({ name: 'endDate', required: false, type: String })
@@ -117,7 +117,7 @@ export class TransactionController {
   }
 
   @Get('stats/volume')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction volume over time (admin)' })
   @ApiQuery({ name: 'startDate', required: false, type: String })
   @ApiQuery({ name: 'endDate', required: false, type: String })
@@ -135,7 +135,7 @@ export class TransactionController {
   }
 
   @Get('player/:playerId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get player transaction history' })
   @ApiQuery({ name: 'type', enum: TransactionType, required: false })
   @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
@@ -163,7 +163,7 @@ export class TransactionController {
   }
 
   @Get('user/:userId/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction statistics for a user' })
   @ApiResponse({ status: 200, description: 'User transaction statistics' })
   getUserStats(@Param('userId') userId: string) {
@@ -171,7 +171,7 @@ export class TransactionController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction by ID' })
   @ApiResponse({ status: 200, description: 'Transaction found' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })

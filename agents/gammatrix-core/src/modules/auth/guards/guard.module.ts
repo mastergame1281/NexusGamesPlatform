@@ -2,10 +2,11 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ServiceAuthGuard } from './service-auth.guard';
+import { ServiceOrJwtAuthGuard } from '../../../common/guards/service-or-jwt-auth.guard';
 
 /**
  * Shared module for guards that need JwtService
- * Import this module wherever ServiceAuthGuard is used
+ * Import this module wherever ServiceAuthGuard or ServiceOrJwtAuthGuard is used
  */
 @Module({
   imports: [
@@ -21,7 +22,7 @@ import { ServiceAuthGuard } from './service-auth.guard';
       }),
     }),
   ],
-  providers: [ServiceAuthGuard],
-  exports: [ServiceAuthGuard, JwtModule],
+  providers: [ServiceAuthGuard, ServiceOrJwtAuthGuard],
+  exports: [ServiceAuthGuard, ServiceOrJwtAuthGuard, JwtModule],
 })
 export class GuardModule {}

@@ -219,6 +219,14 @@ export class ApprovalEngineService {
       tier = ApprovalTier.TIER_1_AUTO;
       status = ApprovalStatus.AUTO_APPROVED;
       slaMinutes = 0;
+    } else if (triggeredActions.includes(ApprovalRuleAction.REJECT)) {
+      tier = ApprovalTier.TIER_4_MANUAL_HOLD;
+      status = ApprovalStatus.REJECTED;
+      slaMinutes = 0;
+    } else if (triggeredActions.includes(ApprovalRuleAction.ESCALATE)) {
+      tier = ApprovalTier.TIER_4_MANUAL_HOLD;
+      status = ApprovalStatus.ESCALATED;
+      slaMinutes = 240; // 4 hours
     } else if (triggeredActions.includes(ApprovalRuleAction.MANUAL_HOLD)) {
       tier = ApprovalTier.TIER_4_MANUAL_HOLD;
       status = ApprovalStatus.PENDING;
@@ -227,10 +235,6 @@ export class ApprovalEngineService {
       tier = ApprovalTier.TIER_3_SENIOR;
       status = ApprovalStatus.AWAITING_SENIOR_APPROVAL;
       slaMinutes = 120; // 2 hours
-    } else if (triggeredActions.includes(ApprovalRuleAction.REJECT)) {
-      tier = ApprovalTier.TIER_4_MANUAL_HOLD;
-      status = ApprovalStatus.REJECTED;
-      slaMinutes = 0;
     } else {
       // Default to review
       tier = ApprovalTier.TIER_2_REVIEW;
@@ -260,62 +264,78 @@ export class ApprovalEngineService {
   getDefaultRules(): Partial<ApprovalRule>[] {
     return [
       {
-        name: 'Auto-approve small withdrawals',
+        name: 'Auto-approve under $500',
         description: 'Automatically approve withdrawals under $500 for verified users',
         type: ApprovalRuleType.AMOUNT_THRESHOLD,
         action: ApprovalRuleAction.AUTO_APPROVE,
+        tier: 'TIER_1',
         priority: 10,
         thresholds: { amountMax: 500 },
         requiresKycLevel: KYCLevel.BASIC,
       },
       {
-        name: 'Review medium withdrawals',
-        description: 'Require review for withdrawals between $500 and $5000',
+        name: 'Manual review $500-$5000',
+        description: 'Require manual review for withdrawals between $500 and $5000',
         type: ApprovalRuleType.AMOUNT_THRESHOLD,
         action: ApprovalRuleAction.REQUIRE_REVIEW,
+        tier: 'TIER_2',
         priority: 20,
         thresholds: { amountMin: 500, amountMax: 5000 },
       },
       {
-        name: 'Senior approval for large withdrawals',
-        description: 'Require senior approval for withdrawals over $5000',
+        name: 'Senior review $5000-$25000',
+        description: 'Require senior approval for withdrawals between $5000 and $25000',
         type: ApprovalRuleType.AMOUNT_THRESHOLD,
         action: ApprovalRuleAction.REQUIRE_SENIOR_APPROVAL,
+        tier: 'TIER_3',
         priority: 30,
-        thresholds: { amountMin: 5000 },
+        thresholds: { amountMin: 5000, amountMax: 25000 },
       },
       {
-        name: 'Daily limit check',
-        description: 'Flag withdrawals exceeding $10000 daily limit',
-        type: ApprovalRuleType.DAILY_LIMIT,
-        action: ApprovalRuleAction.REQUIRE_SENIOR_APPROVAL,
+        name: 'Director review over $25000',
+        description: 'Require director-level approval for withdrawals exceeding $25000',
+        type: ApprovalRuleType.AMOUNT_THRESHOLD,
+        action: ApprovalRuleAction.ESCALATE,
+        tier: 'TIER_4',
         priority: 40,
-        thresholds: { dailyLimit: 10000 },
+        thresholds: { amountMin: 25000 },
       },
       {
-        name: 'High fraud score hold',
-        description: 'Hold withdrawals from accounts with fraud score above 70',
-        type: ApprovalRuleType.FRAUD_SCORE,
-        action: ApprovalRuleAction.MANUAL_HOLD,
-        priority: 5,
-        thresholds: { fraudScoreMax: 70 },
-      },
-      {
-        name: 'KYC requirement for large amounts',
-        description: 'Require intermediate KYC for withdrawals over $1000',
-        type: ApprovalRuleType.KYC_LEVEL,
+        name: 'First withdrawal review',
+        description: 'All first-time withdrawals require manual review',
+        type: ApprovalRuleType.FIRST_WITHDRAWAL,
         action: ApprovalRuleAction.REQUIRE_REVIEW,
+        tier: 'TIER_2',
         priority: 15,
-        thresholds: { amountMin: 1000 },
-        requiresKycLevel: KYCLevel.INTERMEDIATE,
+        thresholds: {},
       },
       {
-        name: 'New account velocity check',
-        description: 'Limit new accounts to 3 withdrawals per day',
+        name: 'KYC incomplete hold',
+        description: 'Hold withdrawals for accounts with incomplete KYC verification',
+        type: ApprovalRuleType.KYC_LEVEL,
+        action: ApprovalRuleAction.MANUAL_HOLD,
+        tier: 'TIER_3',
+        priority: 5,
+        thresholds: {},
+        requiresKycLevel: KYCLevel.BASIC,
+      },
+      {
+        name: 'Daily velocity check',
+        description: 'Flag accounts with more than 3 withdrawals per day',
         type: ApprovalRuleType.VELOCITY,
         action: ApprovalRuleAction.REQUIRE_REVIEW,
+        tier: 'TIER_2',
         priority: 25,
-        thresholds: { transactionCount: 3, accountAgeDays: 30 },
+        thresholds: { transactionCount: 3 },
+      },
+      {
+        name: 'New account hold',
+        description: 'Hold withdrawals from accounts less than 7 days old',
+        type: ApprovalRuleType.ACCOUNT_AGE,
+        action: ApprovalRuleAction.MANUAL_HOLD,
+        tier: 'TIER_3',
+        priority: 8,
+        thresholds: { accountAgeDays: 7 },
       },
     ];
   }

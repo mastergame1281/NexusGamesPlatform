@@ -1,11 +1,12 @@
 """
-Dashboard service for KPIs, real-time stats, and combined dashboard data.
+Dashboard service for real-time stats, overview, KPIs, and widget data.
 
-Reads from dashboard_snapshots table and falls back to
-direct queries on metrics tables when no snapshot is available.
+Reads from dashboard_snapshots, revenue_metrics, player_metrics, and
+game_metrics tables. Falls back to zero-value responses when the DB
+session is unavailable (e.g. service scaled to 0 with no DB).
 """
 
-from datetime import datetime, date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 import logging
@@ -13,407 +14,537 @@ import logging
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
-
 logger = logging.getLogger(__name__)
 
 
 def _fmt(val) -> str:
     if val is None:
         return "0.00"
-    return f"{val:.2f}"
+    return f"{float(val):.2f}"
+
+
+def _safe_int(val) -> int:
+    if val is None:
+        return 0
+    return int(val)
+
+
+def _safe_float(val) -> float:
+    if val is None:
+        return 0.0
+    return round(float(val), 2)
+
+
+def _pct_change(current: float, previous: float) -> float:
+    if previous == 0:
+        return 100.0 if current > 0 else 0.0
+    return round(((current - previous) / abs(previous)) * 100, 2)
+
+
+def _trend_dir(change: float) -> str:
+    if change > 0:
+        return "up"
+    elif change < 0:
+        return "down"
+    return "flat"
 
 
 class DashboardService:
-    """
-    Service for dashboard data and KPIs.
-
-    Provides:
-    - Real-time statistics (from latest snapshot or live query)
-    - KPI summaries
-    - Widget data for dashboards
-    - Combined dashboard endpoint
-    """
+    """Service for dashboard data consumed by the backoffice frontend."""
 
     def __init__(self, db: Optional[AsyncSession] = None):
         self.db = db
 
-    async def get_dashboard_overview(
+    # ------------------------------------------------------------------
+    # 1. GET /dashboard/realtime
+    # ------------------------------------------------------------------
+    async def get_realtime(
         self,
         tenant_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Get complete dashboard overview with all widgets."""
+        """Return real-time snapshot data."""
         tid = tenant_id or "default"
-        logger.info(f"Fetching dashboard overview for tenant: {tid}")
+        now = datetime.now(timezone.utc)
 
-        return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "tenantId": tid,
-            "widgets": {
-                "revenue": await self.get_widget("revenue", tid),
-                "players": await self.get_widget("players", tid),
-                "games": await self.get_widget("games", tid),
-                "alerts": await self.get_widget("alerts", tid),
-            },
+        if self.db is None:
+            return self._empty_realtime(tid, now)
+
+        try:
+            snap_row = await self.db.execute(
+                text("""
+                    SELECT *
+                    FROM dashboard_snapshots
+                    WHERE tenant_id = :tid
+                    ORDER BY snapshot_time DESC
+                    LIMIT 1
+                """),
+                {"tid": tid},
+            )
+            snap = snap_row.mappings().first()
+        except Exception as e:
+            logger.warning(f"Failed to query dashboard_snapshots: {e}")
+            snap = None
+
+        if snap:
+            return {
+                "activePlayers": _safe_int(snap.get("active_players_today", snap.get("online_players", 0))),
+                "revenueToday": _fmt(snap.get("revenue_today")),
+                "betsPerMinute": 0,
+                "ggr": _fmt(snap.get("ggr_today")),
+                "depositsToday": _fmt(snap.get("deposits_today")),
+                "withdrawalsToday": _fmt(snap.get("withdrawals_today")),
+                "activeGames": 0,
+                "timestamp": snap["snapshot_time"].isoformat(),
+            }
+
+        return self._empty_realtime(tid, now)
+
+    # ------------------------------------------------------------------
+    # 2. GET /dashboard/overview
+    # ------------------------------------------------------------------
+    async def get_overview(
+        self,
+        tenant_id: Optional[str] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        currency: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Return aggregate overview metrics for a date range."""
+        tid = tenant_id or "default"
+        end_d = end_date or date.today()
+        start_d = start_date or (end_d - timedelta(days=30))
+
+        start_dt = datetime.combine(start_d, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_d, datetime.max.time().replace(microsecond=0), tzinfo=timezone.utc)
+
+        period = {"start": start_d.isoformat(), "end": end_d.isoformat()}
+
+        if self.db is None:
+            return self._empty_overview(tid, period)
+
+        currency_filter = ""
+        params: Dict[str, Any] = {
+            "tid": tid,
+            "start": start_dt,
+            "end": end_dt,
         }
+        if currency:
+            currency_filter = " AND currency = :currency"
+            params["currency"] = currency
 
+        try:
+            rev_row = await self.db.execute(
+                text(f"""
+                    SELECT
+                        COALESCE(SUM(ggr), 0) AS ggr,
+                        COALESCE(SUM(ngr), 0) AS ngr,
+                        COALESCE(SUM(total_deposits), 0) AS deposits_total,
+                        COALESCE(SUM(total_withdrawals), 0) AS withdrawals_total,
+                        COALESCE(SUM(total_bets), 0) AS total_bets,
+                        COALESCE(SUM(ggr + total_deposits - total_withdrawals), 0) AS total_revenue
+                    FROM revenue_metrics
+                    WHERE tenant_id = :tid
+                      AND period_type = 'daily'
+                      AND period_date >= :start
+                      AND period_date <= :end
+                      {currency_filter}
+                """),
+                params,
+            )
+            rev = rev_row.mappings().first()
+
+            pl_row = await self.db.execute(
+                text("""
+                    SELECT
+                        COALESCE(SUM(total_players), 0) AS total_players,
+                        COALESCE(SUM(active_players), 0) AS active_players,
+                        COALESCE(SUM(new_registrations), 0) AS new_reg,
+                        COALESCE(SUM(ftd_count), 0) AS ftd
+                    FROM player_metrics
+                    WHERE tenant_id = :tid
+                      AND period_type = 'daily'
+                      AND period_date >= :start
+                      AND period_date <= :end
+                """),
+                {"tid": tid, "start": start_dt, "end": end_dt},
+            )
+            pl = pl_row.mappings().first()
+
+            total_players = _safe_int(pl["total_players"]) if pl else 0
+            ftd = _safe_int(pl["ftd"]) if pl else 0
+            new_reg = _safe_int(pl["new_reg"]) if pl else 0
+            conversion = round((ftd / new_reg * 100), 2) if new_reg > 0 else 0.0
+
+            return {
+                "totalRevenue": _fmt(rev["total_revenue"]) if rev else "0.00",
+                "totalPlayers": total_players,
+                "activePlayers": _safe_int(pl["active_players"]) if pl else 0,
+                "totalBets": _fmt(rev["total_bets"]) if rev else "0.00",
+                "ggr": _fmt(rev["ggr"]) if rev else "0.00",
+                "ngr": _fmt(rev["ngr"]) if rev else "0.00",
+                "depositsTotal": _fmt(rev["deposits_total"]) if rev else "0.00",
+                "withdrawalsTotal": _fmt(rev["withdrawals_total"]) if rev else "0.00",
+                "conversionRate": conversion,
+                "period": period,
+            }
+        except Exception as e:
+            logger.warning(f"Failed to query overview metrics: {e}")
+            return self._empty_overview(tid, period)
+
+    # ------------------------------------------------------------------
+    # 3. GET /dashboard/kpi
+    # ------------------------------------------------------------------
+    async def get_kpi(
+        self,
+        tenant_id: Optional[str] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        currency: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Return KPI array with trend vs previous period."""
+        tid = tenant_id or "default"
+        end_d = end_date or date.today()
+        start_d = start_date or (end_d - timedelta(days=30))
+
+        days = (end_d - start_d).days or 1
+        prev_end = start_d - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=days - 1)
+
+        period = {"start": start_d.isoformat(), "end": end_d.isoformat()}
+
+        if self.db is None:
+            return {"kpis": self._empty_kpis(), "period": period}
+
+        try:
+            current = await self._query_kpi_data(tid, start_d, end_d, currency)
+            previous = await self._query_kpi_data(tid, prev_start, prev_end, currency)
+        except Exception as e:
+            logger.warning(f"Failed to query KPI data: {e}")
+            return {"kpis": self._empty_kpis(), "period": period}
+
+        kpis = self._build_kpi_list(current, previous)
+        return {"kpis": kpis, "period": period}
+
+    # ------------------------------------------------------------------
+    # 4. GET /dashboard/widgets/{widgetId}
+    # ------------------------------------------------------------------
     async def get_widget(
         self,
         widget_id: str,
         tenant_id: Optional[str] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        currency: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Get data for a specific widget."""
+        """Return widget data in standard envelope."""
         tid = tenant_id or "default"
-        logger.info(f"Fetching widget {widget_id} for tenant: {tid}")
+        end_d = end_date or date.today()
+        start_d = start_date or (end_d - timedelta(days=30))
 
-        widgets = {
-            "revenue": self._get_revenue_widget,
-            "players": self._get_players_widget,
-            "games": self._get_games_widget,
-            "alerts": self._get_alerts_widget,
+        widget_map = {
+            "revenue": ("Revenue Overview", "chart"),
+            "players": ("Player Activity", "chart"),
+            "games": ("Game Performance", "table"),
+            "alerts": ("Compliance Alerts", "counter"),
+            "deposits": ("Deposit Trend", "chart"),
+            "registrations": ("Registration Trend", "chart"),
         }
 
-        if widget_id in widgets:
-            return await widgets[widget_id](tid)
+        title, wtype = widget_map.get(widget_id, (widget_id.replace("_", " ").title(), "generic"))
 
-        return {"error": f"Widget {widget_id} not found"}
+        data = await self._get_widget_data(widget_id, tid, start_d, end_d, currency)
 
-    async def get_kpi_summary(
+        return {
+            "widgetId": widget_id,
+            "title": title,
+            "type": wtype,
+            "data": data,
+            "config": {
+                "refreshInterval": 30 if widget_id in ("revenue", "players") else 60,
+                "period": {"start": start_d.isoformat(), "end": end_d.isoformat()},
+            },
+        }
+
+    # ==================================================================
+    # Internal helpers
+    # ==================================================================
+
+    async def _query_kpi_data(
         self,
-        tenant_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """Get KPI summary for quick stats."""
-        tid = tenant_id or "default"
-        logger.info(f"Fetching KPI summary for tenant: {tid}")
+        tenant_id: str,
+        start_d: date,
+        end_d: date,
+        currency: Optional[str] = None,
+    ) -> Dict[str, float]:
+        """Query raw KPI values for a date range."""
+        start_dt = datetime.combine(start_d, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_d, datetime.max.time().replace(microsecond=0), tzinfo=timezone.utc)
 
-        if self.db is None:
-            return self._empty_kpi(tid)
+        currency_filter = ""
+        params: Dict[str, Any] = {"tid": tenant_id, "start": start_dt, "end": end_dt}
+        if currency:
+            currency_filter = " AND currency = :currency"
+            params["currency"] = currency
 
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        tomorrow = today + timedelta(days=1)
-
-        # Today's revenue
         rev_row = await self.db.execute(
-            text("""
+            text(f"""
                 SELECT
-                    COALESCE(SUM(total_deposits), 0) AS daily_deposits,
-                    COALESCE(SUM(ggr), 0) AS daily_revenue,
-                    COALESCE(SUM(deposit_count), 0) AS daily_deposit_count
+                    COALESCE(SUM(ggr), 0) AS ggr,
+                    COALESCE(SUM(ngr), 0) AS ngr,
+                    COALESCE(SUM(total_deposits), 0) AS deposits,
+                    COALESCE(SUM(total_withdrawals), 0) AS withdrawals,
+                    COALESCE(SUM(total_bets), 0) AS total_bets,
+                    COALESCE(SUM(ggr + total_deposits - total_withdrawals), 0) AS total_revenue,
+                    COALESCE(AVG(CASE WHEN total_bets > 0 AND transaction_count > 0
+                        THEN total_bets / transaction_count ELSE 0 END), 0) AS avg_bet_size
                 FROM revenue_metrics
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                   AND period_type = 'daily'
-                  AND period_date >= :today
-                  AND period_date < :tomorrow
+                  AND period_date >= :start
+                  AND period_date <= :end
+                  {currency_filter}
             """),
-            {"tenant_id": tid, "today": today, "tomorrow": tomorrow},
+            params,
         )
         rev = rev_row.mappings().first()
 
-        # Today's players
-        player_row = await self.db.execute(
+        pl_row = await self.db.execute(
             text("""
                 SELECT
-                    COALESCE(SUM(active_players), 0) AS active_today,
-                    COALESCE(SUM(new_registrations), 0) AS new_reg
+                    COALESCE(SUM(active_players), 0) AS active_players,
+                    COALESCE(SUM(new_registrations), 0) AS new_reg,
+                    COALESCE(SUM(ftd_count), 0) AS ftd,
+                    COALESCE(AVG(CASE WHEN ftd_count > 0 AND active_players > 0
+                        THEN (total_deposits / NULLIF(active_players, 0)) ELSE 0 END), 0) AS player_ltv
                 FROM player_metrics
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                   AND period_type = 'daily'
-                  AND period_date >= :today
-                  AND period_date < :tomorrow
+                  AND period_date >= :start
+                  AND period_date <= :end
             """),
-            {"tenant_id": tid, "today": today, "tomorrow": tomorrow},
+            {"tid": tenant_id, "start": start_dt, "end": end_dt},
         )
-        pl = player_row.mappings().first()
+        pl = pl_row.mappings().first()
+
+        new_reg = _safe_float(pl["new_reg"]) if pl else 0.0
+        ftd = _safe_float(pl["ftd"]) if pl else 0.0
+        conversion = round((ftd / new_reg * 100), 2) if new_reg > 0 else 0.0
 
         return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "tenantId": tid,
-            "kpis": {
-                "dailyRevenue": _fmt(rev["daily_revenue"]) if rev else "0.00",
-                "dailyDeposits": int(rev["daily_deposit_count"]) if rev else 0,
-                "activePlayersToday": int(pl["active_today"]) if pl else 0,
-                "newRegistrations": int(pl["new_reg"]) if pl else 0,
-                "conversionRate": 0.0,
-                "avgSessionDuration": 0,
-            },
+            "ggr": _safe_float(rev["ggr"]) if rev else 0.0,
+            "ngr": _safe_float(rev["ngr"]) if rev else 0.0,
+            "total_revenue": _safe_float(rev["total_revenue"]) if rev else 0.0,
+            "active_players": _safe_float(pl["active_players"]) if pl else 0.0,
+            "new_registrations": _safe_float(pl["new_reg"]) if pl else 0.0,
+            "deposits": _safe_float(rev["deposits"]) if rev else 0.0,
+            "withdrawals": _safe_float(rev["withdrawals"]) if rev else 0.0,
+            "conversion_rate": conversion,
+            "avg_bet_size": _safe_float(rev["avg_bet_size"]) if rev else 0.0,
+            "player_ltv": _safe_float(pl["player_ltv"]) if pl else 0.0,
         }
 
-    async def get_real_time_stats(
+    def _build_kpi_list(
         self,
-        tenant_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """Get real-time statistics from the latest dashboard snapshot."""
-        tid = tenant_id or "default"
-        logger.info(f"Fetching real-time stats for tenant: {tid}")
+        current: Dict[str, float],
+        previous: Dict[str, float],
+    ) -> List[Dict[str, Any]]:
+        """Build the kpis array with trend data."""
+        definitions = [
+            ("ggr", "Gross Gaming Revenue", "currency"),
+            ("ngr", "Net Gaming Revenue", "currency"),
+            ("total_revenue", "Total Revenue", "currency"),
+            ("active_players", "Active Players", "number"),
+            ("new_registrations", "New Registrations", "number"),
+            ("deposits", "Deposits", "currency"),
+            ("withdrawals", "Withdrawals", "currency"),
+            ("conversion_rate", "Conversion Rate", "percent"),
+            ("avg_bet_size", "Avg Bet Size", "currency"),
+            ("player_ltv", "Player LTV", "currency"),
+        ]
 
-        if self.db is None:
-            return self._empty_realtime(tid)
+        kpis = []
+        for key, label, fmt in definitions:
+            cur_val = current.get(key, 0.0)
+            prev_val = previous.get(key, 0.0)
+            change = _pct_change(cur_val, prev_val)
+            kpis.append({
+                "key": key,
+                "label": label,
+                "value": cur_val,
+                "previousValue": prev_val,
+                "changePercent": change,
+                "trend": _trend_dir(change),
+                "format": fmt,
+            })
+        return kpis
 
-        # Get the latest snapshot
-        snap_row = await self.db.execute(
-            text("""
-                SELECT *
-                FROM dashboard_snapshots
-                WHERE tenant_id = :tenant_id
-                ORDER BY snapshot_time DESC
-                LIMIT 1
-            """),
-            {"tenant_id": tid},
+    def _empty_kpis(self) -> List[Dict[str, Any]]:
+        return self._build_kpi_list(
+            {k: 0.0 for k in [
+                "ggr", "ngr", "total_revenue", "active_players",
+                "new_registrations", "deposits", "withdrawals",
+                "conversion_rate", "avg_bet_size", "player_ltv",
+            ]},
+            {k: 0.0 for k in [
+                "ggr", "ngr", "total_revenue", "active_players",
+                "new_registrations", "deposits", "withdrawals",
+                "conversion_rate", "avg_bet_size", "player_ltv",
+            ]},
         )
-        snap = snap_row.mappings().first()
 
-        if snap:
-            return {
-                "timestamp": snap["snapshot_time"].isoformat(),
-                "tenantId": tid,
-                "realtime": {
-                    "onlinePlayers": snap["online_players"],
-                    "activeSessions": snap["active_sessions"],
-                    "depositsToday": _fmt(snap["deposits_today"]),
-                    "depositCountToday": snap["deposit_count_today"],
-                    "ggrToday": _fmt(snap["ggr_today"]),
-                    "registrationsToday": snap["registrations_today"],
-                },
-            }
-
-        return self._empty_realtime(tid)
-
-    async def get_combined_dashboard(
+    async def _get_widget_data(
         self,
-        tenant_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """Get combined dashboard data including KPIs, widgets, and realtime."""
-        tid = tenant_id or "default"
-        kpis = await self.get_kpi_summary(tid)
-        realtime = await self.get_real_time_stats(tid)
-        overview = await self.get_dashboard_overview(tid)
-
-        return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "tenantId": tid,
-            "kpis": kpis.get("kpis", {}),
-            "realtime": realtime.get("realtime", {}),
-            "widgets": overview.get("widgets", {}),
-        }
-
-    # ------------------------------------------------------------------
-    # Widget implementations
-    # ------------------------------------------------------------------
-    async def _get_revenue_widget(
-        self,
+        widget_id: str,
         tenant_id: str,
+        start_d: date,
+        end_d: date,
+        currency: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Revenue widget data."""
+        """Dispatch to the correct widget data fetcher."""
         if self.db is None:
-            return {
-                "type": "revenue",
-                "title": "Revenue Overview",
-                "data": {"today": "0.00", "yesterday": "0.00", "thisWeek": "0.00", "thisMonth": "0.00", "trend": 0.0},
-            }
+            return {}
 
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        yesterday = today - timedelta(days=1)
-        week_start = today - timedelta(days=today.weekday())
-        month_start = today.replace(day=1)
+        start_dt = datetime.combine(start_d, datetime.min.time(), tzinfo=timezone.utc)
+        end_dt = datetime.combine(end_d, datetime.max.time().replace(microsecond=0), tzinfo=timezone.utc)
+
+        try:
+            if widget_id == "revenue":
+                return await self._widget_revenue(tenant_id, start_dt, end_dt, currency)
+            elif widget_id == "players":
+                return await self._widget_players(tenant_id, start_dt, end_dt)
+            elif widget_id == "games":
+                return await self._widget_games(tenant_id, start_dt, end_dt)
+            elif widget_id == "alerts":
+                return await self._widget_alerts(tenant_id)
+            else:
+                return {}
+        except Exception as e:
+            logger.warning(f"Failed to query widget {widget_id}: {e}")
+            return {}
+
+    async def _widget_revenue(
+        self, tid: str, start_dt: datetime, end_dt: datetime, currency: Optional[str]
+    ) -> Dict[str, Any]:
+        currency_filter = ""
+        params: Dict[str, Any] = {"tid": tid, "start": start_dt, "end": end_dt}
+        if currency:
+            currency_filter = " AND currency = :currency"
+            params["currency"] = currency
 
         row = await self.db.execute(
-            text("""
+            text(f"""
                 SELECT
-                    COALESCE(SUM(CASE WHEN period_date >= :today THEN ggr ELSE 0 END), 0) AS today_ggr,
-                    COALESCE(SUM(CASE WHEN period_date >= :yesterday AND period_date < :today THEN ggr ELSE 0 END), 0) AS yesterday_ggr,
-                    COALESCE(SUM(CASE WHEN period_date >= :week_start THEN ggr ELSE 0 END), 0) AS week_ggr,
-                    COALESCE(SUM(CASE WHEN period_date >= :month_start THEN ggr ELSE 0 END), 0) AS month_ggr
+                    COALESCE(SUM(ggr), 0) AS ggr,
+                    COALESCE(SUM(total_deposits), 0) AS deposits,
+                    COALESCE(SUM(total_withdrawals), 0) AS withdrawals,
+                    COALESCE(SUM(total_bets), 0) AS bets
                 FROM revenue_metrics
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                   AND period_type = 'daily'
-                  AND period_date >= :month_start
+                  AND period_date >= :start
+                  AND period_date <= :end
+                  {currency_filter}
             """),
-            {
-                "tenant_id": tenant_id,
-                "today": today,
-                "yesterday": yesterday,
-                "week_start": week_start,
-                "month_start": month_start,
-            },
+            params,
         )
         r = row.mappings().first()
-
-        today_val = float(r["today_ggr"]) if r else 0.0
-        yesterday_val = float(r["yesterday_ggr"]) if r else 0.0
-        trend = ((today_val - yesterday_val) / yesterday_val * 100) if yesterday_val > 0 else 0.0
-
         return {
-            "type": "revenue",
-            "title": "Revenue Overview",
-            "data": {
-                "today": _fmt(r["today_ggr"]) if r else "0.00",
-                "yesterday": _fmt(r["yesterday_ggr"]) if r else "0.00",
-                "thisWeek": _fmt(r["week_ggr"]) if r else "0.00",
-                "thisMonth": _fmt(r["month_ggr"]) if r else "0.00",
-                "trend": round(trend, 2),
-            },
+            "ggr": _fmt(r["ggr"]) if r else "0.00",
+            "deposits": _fmt(r["deposits"]) if r else "0.00",
+            "withdrawals": _fmt(r["withdrawals"]) if r else "0.00",
+            "totalBets": _fmt(r["bets"]) if r else "0.00",
         }
 
-    async def _get_players_widget(
-        self,
-        tenant_id: str,
+    async def _widget_players(
+        self, tid: str, start_dt: datetime, end_dt: datetime
     ) -> Dict[str, Any]:
-        """Players widget data."""
-        if self.db is None:
-            return {
-                "type": "players",
-                "title": "Player Activity",
-                "data": {"online": 0, "registeredToday": 0, "ftdToday": 0, "activeThisWeek": 0},
-            }
-
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        week_start = today - timedelta(days=today.weekday())
-
         row = await self.db.execute(
             text("""
                 SELECT
-                    COALESCE(SUM(CASE WHEN period_date >= :today THEN new_registrations ELSE 0 END), 0) AS reg_today,
-                    COALESCE(SUM(CASE WHEN period_date >= :today THEN ftd_count ELSE 0 END), 0) AS ftd_today,
-                    COALESCE(SUM(CASE WHEN period_date >= :week_start THEN active_players ELSE 0 END), 0) AS active_week
+                    COALESCE(SUM(active_players), 0) AS active,
+                    COALESCE(SUM(new_registrations), 0) AS new_reg,
+                    COALESCE(SUM(ftd_count), 0) AS ftd
                 FROM player_metrics
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                   AND period_type = 'daily'
-                  AND period_date >= :week_start
+                  AND period_date >= :start
+                  AND period_date <= :end
             """),
-            {"tenant_id": tenant_id, "today": today, "week_start": week_start},
+            {"tid": tid, "start": start_dt, "end": end_dt},
         )
         r = row.mappings().first()
-
         return {
-            "type": "players",
-            "title": "Player Activity",
-            "data": {
-                "online": 0,  # Would come from Redis/real-time tracking
-                "registeredToday": int(r["reg_today"]) if r else 0,
-                "ftdToday": int(r["ftd_today"]) if r else 0,
-                "activeThisWeek": int(r["active_week"]) if r else 0,
-            },
+            "activePlayers": _safe_int(r["active"]) if r else 0,
+            "newRegistrations": _safe_int(r["new_reg"]) if r else 0,
+            "firstTimeDepositors": _safe_int(r["ftd"]) if r else 0,
         }
 
-    async def _get_games_widget(
-        self,
-        tenant_id: str,
+    async def _widget_games(
+        self, tid: str, start_dt: datetime, end_dt: datetime
     ) -> Dict[str, Any]:
-        """Games widget data."""
-        if self.db is None:
-            return {
-                "type": "games",
-                "title": "Game Performance",
-                "data": {"activeSessions": 0, "topGame": None, "ggrToday": "0.00"},
-            }
-
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-
-        # Top game today
-        top_row = await self.db.execute(
+        row = await self.db.execute(
             text("""
                 SELECT game_id, game_name, total_ggr
                 FROM game_metrics
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                   AND period_type = 'daily'
-                  AND period_date >= :today
+                  AND period_date >= :start
+                  AND period_date <= :end
                   AND game_id IS NOT NULL
                 ORDER BY total_ggr DESC
-                LIMIT 1
+                LIMIT 5
             """),
-            {"tenant_id": tenant_id, "today": today},
+            {"tid": tid, "start": start_dt, "end": end_dt},
         )
-        top = top_row.mappings().first()
+        top = [
+            {"gameId": r["game_id"], "gameName": r["game_name"] or r["game_id"], "ggr": _fmt(r["total_ggr"])}
+            for r in row.mappings()
+        ]
+        return {"topGames": top}
 
-        # Total GGR today
-        ggr_row = await self.db.execute(
-            text("""
-                SELECT COALESCE(SUM(total_ggr), 0) AS ggr_today
-                FROM game_metrics
-                WHERE tenant_id = :tenant_id
-                  AND period_type = 'daily'
-                  AND period_date >= :today
-                  AND game_id IS NOT NULL
-            """),
-            {"tenant_id": tenant_id, "today": today},
-        )
-        ggr = ggr_row.mappings().first()
-
-        return {
-            "type": "games",
-            "title": "Game Performance",
-            "data": {
-                "activeSessions": 0,
-                "topGame": {
-                    "gameId": top["game_id"],
-                    "gameName": top["game_name"] or top["game_id"],
-                    "ggr": _fmt(top["total_ggr"]),
-                } if top else None,
-                "ggrToday": _fmt(ggr["ggr_today"]) if ggr else "0.00",
-            },
-        }
-
-    async def _get_alerts_widget(
-        self,
-        tenant_id: str,
-    ) -> Dict[str, Any]:
-        """Alerts widget data. Pulls from latest snapshot or returns zeros."""
-        if self.db is None:
-            return {
-                "type": "alerts",
-                "title": "Compliance Alerts",
-                "data": {"pendingReview": 0, "highPriority": 0, "resolvedToday": 0},
-            }
-
-        snap_row = await self.db.execute(
+    async def _widget_alerts(self, tid: str) -> Dict[str, Any]:
+        row = await self.db.execute(
             text("""
                 SELECT pending_alerts, high_priority_alerts
                 FROM dashboard_snapshots
-                WHERE tenant_id = :tenant_id
+                WHERE tenant_id = :tid
                 ORDER BY snapshot_time DESC
                 LIMIT 1
             """),
-            {"tenant_id": tenant_id},
+            {"tid": tid},
         )
-        snap = snap_row.mappings().first()
-
+        snap = row.mappings().first()
         return {
-            "type": "alerts",
-            "title": "Compliance Alerts",
-            "data": {
-                "pendingReview": snap["pending_alerts"] if snap else 0,
-                "highPriority": snap["high_priority_alerts"] if snap else 0,
-                "resolvedToday": 0,
-            },
+            "pendingReview": _safe_int(snap["pending_alerts"]) if snap else 0,
+            "highPriority": _safe_int(snap["high_priority_alerts"]) if snap else 0,
+            "resolvedToday": 0,
         }
 
     # ------------------------------------------------------------------
     # Empty response helpers
     # ------------------------------------------------------------------
-    def _empty_kpi(self, tenant_id: str) -> Dict[str, Any]:
+    def _empty_realtime(self, tid: str, now: datetime) -> Dict[str, Any]:
         return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "tenantId": tenant_id,
-            "kpis": {
-                "dailyRevenue": "0.00",
-                "dailyDeposits": 0,
-                "activePlayersToday": 0,
-                "newRegistrations": 0,
-                "conversionRate": 0.0,
-                "avgSessionDuration": 0,
-            },
+            "activePlayers": 0,
+            "revenueToday": "0.00",
+            "betsPerMinute": 0,
+            "ggr": "0.00",
+            "depositsToday": "0.00",
+            "withdrawalsToday": "0.00",
+            "activeGames": 0,
+            "timestamp": now.isoformat(),
         }
 
-    def _empty_realtime(self, tenant_id: str) -> Dict[str, Any]:
+    def _empty_overview(self, tid: str, period: Dict[str, str]) -> Dict[str, Any]:
         return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "tenantId": tenant_id,
-            "realtime": {
-                "onlinePlayers": 0,
-                "activeSessions": 0,
-                "depositsToday": "0.00",
-                "depositCountToday": 0,
-                "ggrToday": "0.00",
-                "registrationsToday": 0,
-            },
+            "totalRevenue": "0.00",
+            "totalPlayers": 0,
+            "activePlayers": 0,
+            "totalBets": "0.00",
+            "ggr": "0.00",
+            "ngr": "0.00",
+            "depositsTotal": "0.00",
+            "withdrawalsTotal": "0.00",
+            "conversionRate": 0.0,
+            "period": period,
         }

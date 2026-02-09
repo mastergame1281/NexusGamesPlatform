@@ -166,12 +166,11 @@ async def _push_updates(
                 data = {}
 
                 if "kpis" in subscribed_widgets or "revenue" in subscribed_widgets:
-                    kpis = await service.get_kpi_summary(tenant_id)
-                    data["kpis"] = kpis.get("kpis", {})
+                    kpis = await service.get_kpi(tenant_id)
+                    data["kpis"] = kpis.get("kpis", [])
 
                 if "realtime" in subscribed_widgets:
-                    realtime = await service.get_real_time_stats(tenant_id)
-                    data["realtime"] = realtime.get("realtime", {})
+                    data["realtime"] = await service.get_realtime(tenant_id)
 
             payload = {
                 "type": "dashboard_update",

@@ -98,6 +98,11 @@ export class CreateApprovalRuleDto {
   @IsEnum(ApprovalRuleAction)
   action: ApprovalRuleAction;
 
+  @ApiPropertyOptional({ description: 'Rule tier (TIER_1, TIER_2, TIER_3, TIER_4)' })
+  @IsOptional()
+  @IsString()
+  tier?: string;
+
   @ApiPropertyOptional({ description: 'Rule priority (lower = higher priority)', default: 100 })
   @IsOptional()
   @IsNumber()
@@ -180,6 +185,11 @@ export class UpdateApprovalRuleDto {
   @IsEnum(ApprovalRuleAction)
   action?: ApprovalRuleAction;
 
+  @ApiPropertyOptional({ description: 'Rule tier (TIER_1, TIER_2, TIER_3, TIER_4)' })
+  @IsOptional()
+  @IsString()
+  tier?: string;
+
   @ApiPropertyOptional({ description: 'Rule priority' })
   @IsOptional()
   @IsNumber()
@@ -261,6 +271,9 @@ export class ApprovalRuleResponseDto {
 
   @ApiProperty({ enum: ApprovalRuleAction })
   action: ApprovalRuleAction;
+
+  @ApiPropertyOptional()
+  tier?: string;
 
   @ApiProperty()
   priority: number;
