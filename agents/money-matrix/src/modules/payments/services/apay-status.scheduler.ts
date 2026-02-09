@@ -89,7 +89,7 @@ export class APayStatusScheduler implements OnModuleInit {
         return;
       }
 
-      this.logger.log(`Marking ${timedOutTransactions.length} timed out A-Pay transactions as failed`);
+      this.logger.log(`Marking ${timedOutTransactions.length} timed out A-Pay transactions as expired`);
 
       for (const transaction of timedOutTransactions) {
         await this.markTransactionTimedOut(transaction);
@@ -198,7 +198,7 @@ export class APayStatusScheduler implements OnModuleInit {
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
     this.logger.log(`A-Pay transaction ${transaction.id} timed out`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
 
     transaction.errorCode = 'TIMEOUT';
     transaction.errorMessage = 'Transaction timed out after 30 minutes';
