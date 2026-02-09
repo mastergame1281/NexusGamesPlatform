@@ -11,19 +11,24 @@ from app.api.v1.websocket import router as websocket_router
 api_router = APIRouter()
 
 # Include sub-routers
+# Analytics endpoints: /api/v1/analytics/revenue, /api/v1/analytics/players, etc.
 api_router.include_router(
     analytics_router,
     prefix="/analytics",
     tags=["Analytics"],
 )
+# Dashboard endpoints nested under analytics to match Kong routing:
+# Kong transforms /analytics/dashboard/* -> /api/v1/analytics/dashboard/*
 api_router.include_router(
     dashboards_router,
-    prefix="/dashboard",
+    prefix="/analytics/dashboard",
     tags=["Dashboard"],
 )
+# Reports endpoints nested under analytics to match Kong routing:
+# Kong transforms /analytics/reports/* -> /api/v1/analytics/reports/*
 api_router.include_router(
     reports_router,
-    prefix="/reports",
+    prefix="/analytics/reports",
     tags=["Reports"],
 )
 api_router.include_router(

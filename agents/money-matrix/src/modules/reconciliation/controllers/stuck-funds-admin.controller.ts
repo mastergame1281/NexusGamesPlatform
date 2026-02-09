@@ -73,8 +73,8 @@ export class StuckFundsAdminController {
   async listStuckFunds(
     @Query() query: StuckFundsQueryDto,
   ): Promise<{ data: StuckFundsResponseDto[]; total: number; page: number; limit: number }> {
-    const { status = StuckFundsStatus.OPEN, page = 1, limit = 20, fromDate, toDate } = query;
-    const skip = (page - 1) * limit;
+    const { status = StuckFundsStatus.OPEN, page = 0, limit = 20, fromDate, toDate } = query;
+    const skip = page * limit;
 
     const thresholdDate = new Date(
       Date.now() - StuckFundsAdminController.STUCK_THRESHOLD_HOURS * 60 * 60 * 1000,

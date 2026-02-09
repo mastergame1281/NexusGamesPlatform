@@ -1,5 +1,7 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module, forwardRef, OnModuleInit, Logger } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 
@@ -64,4 +66,34 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     ApprovalQueueService,
   ],
 })
-export class WithdrawalApprovalModule {}
+export class WithdrawalApprovalModule implements OnModuleInit {
+  private readonly logger = new Logger(WithdrawalApprovalModule.name);
+
+  constructor(
+    @InjectRepository(ApprovalRule)
+    private readonly ruleRepo: Repository<ApprovalRule>,
+    private readonly engineService: ApprovalEngineService,
+  ) {}
+
+  async onModuleInit() {
+    try {
+      const count = await this.ruleRepo.count();
+      if (count === 0) {
+        this.logger.log('No approval rules found, seeding defaults...');
+        const defaultRules = this.engineService.getDefaultRules();
+        const rules = defaultRules.map(ruleData =>
+          this.ruleRepo.create({
+            ...ruleData,
+            createdBy: 'SYSTEM',
+            conditions: [],
+            isActive: true,
+          }),
+        );
+        await this.ruleRepo.save(rules);
+        this.logger.log(`Seeded ${rules.length} default approval rules`);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to seed default approval rules: ${error.message}`);
+    }
+  }
+}

@@ -92,8 +92,8 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Get reconciliation batches' })
   @ApiResponse({ status: 200, description: 'Batches retrieved' })
   async getBatches(@Query() filters: BatchFilterDto) {
-    const { page = 1, limit = 20, ...filterParams } = filters;
-    return this.batchService.getBatches(filterParams, page, limit);
+    const { page = 0, limit = 20, ...filterParams } = filters;
+    return this.batchService.getBatches(filterParams, page + 1, limit);
   }
 
   @Get('batches/summary')
@@ -143,8 +143,8 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Get discrepancies' })
   @ApiResponse({ status: 200, description: 'Discrepancies retrieved' })
   async getDiscrepancies(@Query() filters: DiscrepancyFilterDto) {
-    const { page = 1, limit = 20, ...filterParams } = filters;
-    return this.discrepancyService.getDiscrepancies(filterParams, page, limit);
+    const { page = 0, limit = 20, ...filterParams } = filters;
+    return this.discrepancyService.getDiscrepancies(filterParams, page + 1, limit);
   }
 
   @Get('discrepancies/stats')

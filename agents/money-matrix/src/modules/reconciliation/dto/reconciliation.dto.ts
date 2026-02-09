@@ -80,11 +80,11 @@ export class BatchFilterDto {
   @Type(() => Date)
   toDate?: Date;
 
-  @ApiPropertyOptional({ default: 1 })
+  @ApiPropertyOptional({ description: 'Page number (0-indexed)', default: 0 })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
-  @Min(1)
+  @Min(0)
   page?: number;
 
   @ApiPropertyOptional({ default: 20 })
@@ -166,11 +166,11 @@ export class DiscrepancyFilterDto {
   @Type(() => Boolean)
   overdue?: boolean;
 
-  @ApiPropertyOptional({ default: 1 })
+  @ApiPropertyOptional({ description: 'Page number (0-indexed)', default: 0 })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
-  @Min(1)
+  @Min(0)
   page?: number;
 
   @ApiPropertyOptional({ default: 20 })

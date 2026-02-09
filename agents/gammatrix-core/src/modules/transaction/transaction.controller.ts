@@ -97,6 +97,15 @@ export class TransactionController {
     });
   }
 
+  @Get('user/:userId/stats')
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Get transaction statistics for a user' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
+  @ApiResponse({ status: 200, description: 'User transaction statistics' })
+  getUserStats(@Param('userId') userId: string) {
+    return this.transactionService.getUserStats(userId);
+  }
+
   @Get(':id')
   @UseGuards(ServiceAuthGuard)
   @ApiOperation({ summary: 'Get transaction by ID' })
