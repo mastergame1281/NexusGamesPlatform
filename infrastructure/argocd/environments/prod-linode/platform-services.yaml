@@ -27,7 +27,7 @@ spec:
             replicas: "2"
           - name: money-matrix
             port: "3005"
-            tag: "1.2.6"
+            tag: "1.2.7"
             database: "moneymatrix"
             replicas: "2"
           - name: partner-matrix
