@@ -17,7 +17,7 @@ spec:
             replicas: "2"
           - name: gammatrix-core
             port: "3000"
-            tag: "1.2.6"
+            tag: "1.2.7"
             database: "gammatrix"
             replicas: "2"
           - name: bonus-engine
