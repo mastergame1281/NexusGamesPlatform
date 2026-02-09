@@ -17,17 +17,17 @@ spec:
             replicas: "2"
           - name: gammatrix-core
             port: "3000"
-            tag: "1.2.8"
+            tag: "1.2.7"
             database: "gammatrix"
             replicas: "2"
           - name: bonus-engine
             port: "8004"
-            tag: "1.1.13"
+            tag: "1.1.12"
             database: "bonusengine"
             replicas: "2"
           - name: money-matrix
             port: "3005"
-            tag: "1.2.4"
+            tag: "1.2.3"
             database: "moneymatrix"
             replicas: "2"
           - name: partner-matrix
@@ -57,7 +57,7 @@ spec:
             replicas: "2"
           - name: analytics-platform
             port: "8000"
-            tag: "2.0.4"
+            tag: "2.0.3"
             database: "analyticsplatform"
             replicas: "1"
           - name: data-hub-go
