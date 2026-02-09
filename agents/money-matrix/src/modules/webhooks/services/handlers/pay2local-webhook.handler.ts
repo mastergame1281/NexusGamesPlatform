@@ -86,22 +86,44 @@ export class Pay2LocalWebhookHandler {
         return { success: true, action: 'already_processed', transactionId };
       }
 
-      // Update transaction fields including status
-      transaction.status = TransactionStatus.SUCCESS;
       // Use request_id from payload, or keep existing externalTransactionId (set during initiation)
       // NOTE: Do NOT use payload.transaction_id - that's the customer's mobile wallet txn ID, not Pay2Local's ID
       if (payload.request_id) {
         transaction.externalTransactionId = payload.request_id;
       }
-      transaction.completedAt = new Date();
-      await this.helper.saveTransaction(transaction);
 
+      // Credit wallet BEFORE marking transaction as SUCCESS
       if (transaction.type === 'deposit') {
-        await this.helper.creditWalletAfterDeposit(transaction);
+        try {
+          await this.helper.creditWalletAfterDeposit(transaction);
+        } catch (creditError) {
+          this.logger.error(
+            `Failed to credit wallet for deposit ${transactionId}: ${creditError.message}`,
+          );
+          await this.helper.updateTransactionStatus(transactionId, TransactionStatus.PROCESSING);
+          transaction.errorCode = 'WALLET_CREDIT_FAILED';
+          transaction.errorMessage = `Payment succeeded but wallet credit failed: ${creditError.message}`;
+          await this.helper.saveTransaction(transaction);
+
+          await this.helper.updateWebhookLog(webhookLog, WebhookStatus.FAILED, transactionId, creditError.message);
+
+          this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {
+            bankType: payload.bank_type,
+            serviceType: payload.service_type,
+            requiresManualIntervention: true,
+          });
+
+          return { success: false, error: creditError.message, transactionId };
+        }
 
         // Auto-claim bonus if selected during deposit (fire-and-forget)
         await this.helper.claimBonusAfterDeposit(transaction);
       }
+
+      // Only mark as SUCCESS after wallet is credited
+      transaction.status = TransactionStatus.SUCCESS;
+      transaction.completedAt = new Date();
+      await this.helper.saveTransaction(transaction);
 
       this.helper.emitSuccessEvent(transaction, 'pay2local', transaction.externalTransactionId, {
         bankType: payload.bank_type,
