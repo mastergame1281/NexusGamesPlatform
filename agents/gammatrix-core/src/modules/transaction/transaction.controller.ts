@@ -68,10 +68,75 @@ export class TransactionController {
     return this.transactionService.findByWallet(walletId, limit);
   }
 
+  @Get('stats/summary')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get transaction summary stats (admin)' })
+  @ApiQuery({ name: 'startDate', required: false, type: String })
+  @ApiQuery({ name: 'endDate', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'Transaction summary statistics' })
+  getStatsSummary(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Req() req?: Request,
+  ) {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    return this.transactionService.getStatsSummary({ startDate, endDate }, tenantId);
+  }
+
+  @Get('stats/by-provider')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get transactions grouped by payment provider (admin)' })
+  @ApiQuery({ name: 'startDate', required: false, type: String })
+  @ApiQuery({ name: 'endDate', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'Transactions by provider' })
+  getStatsByProvider(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Req() req?: Request,
+  ) {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    return this.transactionService.getStatsByProvider({ startDate, endDate }, tenantId);
+  }
+
+  @Get('stats/by-status')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get transactions grouped by status (admin)' })
+  @ApiQuery({ name: 'startDate', required: false, type: String })
+  @ApiQuery({ name: 'endDate', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'Transactions by status' })
+  getStatsByStatus(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Req() req?: Request,
+  ) {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    return this.transactionService.getStatsByStatus({ startDate, endDate }, tenantId);
+  }
+
+  @Get('stats/volume')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Get transaction volume over time (admin)' })
+  @ApiQuery({ name: 'startDate', required: false, type: String })
+  @ApiQuery({ name: 'endDate', required: false, type: String })
+  @ApiQuery({ name: 'interval', required: false, enum: ['daily', 'weekly', 'monthly'], description: 'Aggregation interval' })
+  @ApiResponse({ status: 200, description: 'Transaction volume over time' })
+  getStatsVolume(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('interval') interval?: string,
+    @Req() req?: Request,
+  ) {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    return this.transactionService.getStatsVolume({ startDate, endDate, interval: interval || 'daily' }, tenantId);
+  }
+
   @Get('player/:playerId')
-  @UseGuards(ServiceAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get player transaction history' })
-  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
   @ApiQuery({ name: 'type', enum: TransactionType, required: false })
   @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
   @ApiQuery({ name: 'from', required: false, type: String, description: 'ISO 8601 date' })
@@ -98,18 +163,16 @@ export class TransactionController {
   }
 
   @Get('user/:userId/stats')
-  @UseGuards(ServiceAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction statistics for a user' })
-  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
   @ApiResponse({ status: 200, description: 'User transaction statistics' })
   getUserStats(@Param('userId') userId: string) {
     return this.transactionService.getUserStats(userId);
   }
 
   @Get(':id')
-  @UseGuards(ServiceAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction by ID' })
-  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
   @ApiResponse({ status: 200, description: 'Transaction found' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })
   findOne(@Param('id') id: string) {
@@ -119,7 +182,7 @@ export class TransactionController {
   @Put(':id/status')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ServiceAuthGuard)
-  @ApiOperation({ summary: 'Update transaction status' })
+  @ApiOperation({ summary: 'Update transaction status (internal service use)' })
   @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
   @ApiResponse({ status: 200, description: 'Status updated' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })

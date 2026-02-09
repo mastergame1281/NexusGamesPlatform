@@ -1366,21 +1366,11 @@ dblessConfig:
               replace:
                 uri: /api/v1/bonus$(uri_captures[1])
 
-      # Compliance Engine Routes
+      # Compliance/KYC Routes (served by gammatrix-core)
       - name: admin-compliance-api
-        service: compliance-engine
+        service: gammatrix-core
         paths:
-          - /compliance/.*
-        methods:
-          - GET
-          - POST
-          - PUT
-        strip_path: false
-
-      - name: admin-compliance-kyc
-        service: compliance-engine
-        paths:
-          - /gammatrix/api/v1/compliance/.*
+          - /compliance/(.*)
         methods:
           - GET
           - POST
@@ -1390,7 +1380,22 @@ dblessConfig:
           - name: request-transformer
             config:
               replace:
-                uri: /api/v1/compliance
+                uri: /api/v1/compliance/$(uri_captures[1])
+
+      - name: admin-compliance-kyc
+        service: gammatrix-core
+        paths:
+          - /gammatrix/api/v1/compliance/(.*)
+        methods:
+          - GET
+          - POST
+          - PUT
+        strip_path: false
+        plugins:
+          - name: request-transformer
+            config:
+              replace:
+                uri: /api/v1/compliance/$(uri_captures[1])
 
       # ============================================================================
       # Standardized Affiliate Portal Routes (v1.1.0)

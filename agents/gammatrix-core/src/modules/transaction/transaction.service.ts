@@ -272,6 +272,119 @@ export class TransactionService {
     return { totalTransactions, byType, byStatus };
   }
 
+  private applyDateAndTenantFilters(
+    qb: ReturnType<Repository<Transaction>['createQueryBuilder']>,
+    filters: { startDate?: string; endDate?: string },
+    tenantId?: string,
+  ) {
+    if (tenantId && tenantId !== 'system') {
+      qb.innerJoin('t.wallet', 'w')
+        .innerJoin('w.player', 'p')
+        .andWhere('p.tenantId = :tenantId', { tenantId });
+    }
+    if (filters.startDate) {
+      qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(filters.startDate) });
+    }
+    if (filters.endDate) {
+      qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(filters.endDate) });
+    }
+  }
+
+  async getStatsSummary(
+    filters: { startDate?: string; endDate?: string },
+    tenantId?: string,
+  ) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .select('t.type', 'type')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'totalAmount');
+
+    this.applyDateAndTenantFilters(qb, filters, tenantId);
+
+    const rows = await qb.groupBy('t.type').getRawMany();
+
+    let totalCount = 0;
+    let totalAmount = 0;
+    const byType: Record<string, { count: number; totalAmount: number }> = {};
+
+    for (const row of rows) {
+      const count = parseInt(row.count, 10);
+      const amount = parseFloat(row.totalAmount);
+      byType[row.type] = { count, totalAmount: amount };
+      totalCount += count;
+      totalAmount += amount;
+    }
+
+    return { totalCount, totalAmount, byType };
+  }
+
+  async getStatsByProvider(
+    filters: { startDate?: string; endDate?: string },
+    tenantId?: string,
+  ) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .select('COALESCE(t.paymentProvider, \'unknown\')', 'provider')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'totalAmount');
+
+    this.applyDateAndTenantFilters(qb, filters, tenantId);
+
+    const rows = await qb.groupBy('t.paymentProvider').getRawMany();
+
+    return rows.map(row => ({
+      provider: row.provider,
+      count: parseInt(row.count, 10),
+      totalAmount: parseFloat(row.totalAmount),
+    }));
+  }
+
+  async getStatsByStatus(
+    filters: { startDate?: string; endDate?: string },
+    tenantId?: string,
+  ) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .select('t.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'totalAmount');
+
+    this.applyDateAndTenantFilters(qb, filters, tenantId);
+
+    const rows = await qb.groupBy('t.status').getRawMany();
+
+    return rows.map(row => ({
+      status: row.status,
+      count: parseInt(row.count, 10),
+      totalAmount: parseFloat(row.totalAmount),
+    }));
+  }
+
+  async getStatsVolume(
+    filters: { startDate?: string; endDate?: string; interval: string },
+    tenantId?: string,
+  ) {
+    const truncUnit = filters.interval === 'monthly' ? 'month'
+      : filters.interval === 'weekly' ? 'week'
+      : 'day';
+
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .select(`DATE_TRUNC('${truncUnit}', t.created_at)`, 'period')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(t.amount), 0)', 'totalAmount');
+
+    this.applyDateAndTenantFilters(qb, filters, tenantId);
+
+    const rows = await qb
+      .groupBy('period')
+      .orderBy('period', 'ASC')
+      .getRawMany();
+
+    return rows.map(row => ({
+      period: row.period,
+      count: parseInt(row.count, 10),
+      totalAmount: parseFloat(row.totalAmount),
+    }));
+  }
+
   async findOne(id: string): Promise<Transaction> {
     const transaction = await this.transactionRepo.findOne({ where: { id } });
     if (!transaction) {

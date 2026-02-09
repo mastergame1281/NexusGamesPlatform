@@ -1,10 +1,9 @@
-import { Controller, Get, Post, Put, Param, Body, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Query, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Type } from 'class-transformer';
 import { IsOptional, IsInt, Min, Max } from 'class-validator';
 import { KycService } from './kyc.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 // DTO for status update
 class UpdateKycStatusDto {
@@ -29,7 +28,6 @@ class PaginationDto {
 
 @ApiTags('Compliance - KYC')
 @Controller('compliance/kyc')
-@UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class KycController {
   constructor(private kycService: KycService) {}
