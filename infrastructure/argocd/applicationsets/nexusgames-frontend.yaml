@@ -46,7 +46,7 @@ spec:
             apiUrl: "https://api.prod.nexusgames.xyz"
           - name: adminportal-superadmin
             image: adminportal-superadmin
-            tag: "8bdc82b490323408f8e93699dda2168804c37025"
+            tag: "0f3df7ea205fb826c38f2fe4d196526511025e06"
             replicas: "1"
             port: "8080"
             domain: backoffice.nexusgames.xyz
