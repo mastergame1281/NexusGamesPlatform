@@ -32,21 +32,21 @@ spec:
           # ============================================
           - name: adminportal-goldplay
             image: adminportal-goldplay
-            tag: "5afad075b98984f0ef082bfe7c2298b7bdb69538"
+            tag: "bfa86eec598be711e718eb73f8832c0dfe2f64f7"
             replicas: "1"
             port: "8080"
             domain: goldplay.backoffice.nexusgames.xyz
             apiUrl: "https://api.prod.nexusgames.xyz"
           - name: adminportal-jb007
             image: adminportal-jb007
-            tag: "f997c6fd34f8c7308e4d2b4e6ef7cdefaa0480b2"
+            tag: "98b71079ef0f746d46ef33b9ef99756c02826b9c"
             replicas: "1"
             port: "8080"
             domain: jb007.backoffice.nexusgames.xyz
             apiUrl: "https://api.prod.nexusgames.xyz"
           - name: adminportal-superadmin
             image: adminportal-superadmin
-            tag: "211b8bc72cf2db08e9160acdf82fcc5737533fd5"
+            tag: "221b1a2512e435031b20d93d4e34281df03b1c98"
             replicas: "1"
             port: "8080"
             domain: backoffice.nexusgames.xyz
