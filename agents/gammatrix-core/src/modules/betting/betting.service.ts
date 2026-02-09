@@ -94,10 +94,10 @@ export class BettingService {
         this.logger.log(`Created new round: ${round.id} for ${dto.provider}/${dto.externalRoundId}`);
       }
 
-      // Get current wallet balance
-      const wallet = await this.walletService.findOne(dto.walletId);
-      const balanceBefore = wallet.availableBalance;
-      let balanceAfter = balanceBefore;
+      // Compute balanceBefore from the lock-protected debit/credit result
+      // to avoid race conditions with concurrent bets (e.g. Aviator dual-panel)
+      let balanceBefore: number;
+      let balanceAfter: number;
       let walletTransactionId: string | undefined = undefined;
 
       // Process wallet operation based on action
@@ -116,6 +116,7 @@ export class BettingService {
           },
         );
         balanceAfter = updatedWallet.availableBalance;
+        balanceBefore = balanceAfter + dto.amount;
 
         // Update round totals
         round.totalBetAmount = Number(round.totalBetAmount) + dto.amount;
@@ -135,6 +136,7 @@ export class BettingService {
           },
         );
         balanceAfter = updatedWallet.availableBalance;
+        balanceBefore = balanceAfter - dto.amount;
 
         // Update round totals based on action
         if (dto.action === BetAction.WIN || dto.action === BetAction.BONUS) {
