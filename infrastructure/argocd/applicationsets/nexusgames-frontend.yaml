@@ -32,7 +32,7 @@ spec:
           # ============================================
           - name: adminportal-goldplay
             image: adminportal-goldplay
-            tag: "bfa86eec598be711e718eb73f8832c0dfe2f64f7"
+            tag: "a9daa0d6bb20725618fa6b133987d8cb0d297652"
             replicas: "1"
             port: "8080"
             domain: goldplay.backoffice.nexusgames.xyz
