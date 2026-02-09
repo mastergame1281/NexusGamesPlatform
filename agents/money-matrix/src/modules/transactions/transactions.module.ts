@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -12,10 +12,12 @@ import { FraudModule } from '@modules/fraud/fraud.module';
 import { RoutingModule } from '@modules/routing/routing.module';
 import { ProvidersModule } from '@modules/providers/providers.module';
 import { KafkaModule } from '@common/kafka/kafka.module';
+import { ApprovalRule } from '@modules/withdrawal-approval/entities/approval-rule.entity';
+import { WithdrawalApprovalModule } from '@modules/withdrawal-approval/withdrawal-approval.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Transaction]),
+    TypeOrmModule.forFeature([Transaction, ApprovalRule]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -30,6 +32,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
     RoutingModule,
     ProvidersModule,
     KafkaModule,
+    forwardRef(() => WithdrawalApprovalModule),
   ],
   controllers: [TransactionsController, WithdrawalsController],
   providers: [

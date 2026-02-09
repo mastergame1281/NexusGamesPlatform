@@ -745,12 +745,17 @@ kong:
         - name: admin-compliance-api
           service: gammatrix-core
           paths:
-            - /compliance/.*
+            - /compliance/(.*)
           methods:
             - GET
             - POST
             - PUT
           strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                replace:
+                  uri: /api/v1/compliance/$(uri_captures[1])
 
         - name: admin-campaigns
           service: bonus-engine
