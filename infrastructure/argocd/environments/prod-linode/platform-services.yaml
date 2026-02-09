@@ -24,7 +24,7 @@ spec:
             port: "8004"
             tag: "1.1.12"
             database: "bonusengine"
-            replicas: "1"
+            replicas: "2"
           - name: money-matrix
             port: "3005"
             tag: "1.2.3"
