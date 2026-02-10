@@ -56,7 +56,7 @@ spec:
           # ============================================
           - name: affiliateportal-goldplay
             image: affiliateportal-goldplay
-            tag: "c76480ee5394c3d023ef806df60ce208e5d65f1a"
+            tag: "2556f3ccb05a033480567cba0abe12c6373992bc"
             replicas: "1"
             port: "8080"
             domain: affiliates.goldplay.net
