@@ -1,0 +1,299 @@
+# pipelines/service-build.yml
+# Path-based service build pipeline - builds only changed services
+# Note: Production builds are handled by production-release.yml (git tag triggered)
+
+trigger:
+  branches:
+    include:
+      - staging
+
+variables:
+  - group: nexusgames-common
+
+  # Staging environment configuration
+  - name: environment
+    value: 'staging'
+  - name: acrName
+    value: 'nexusgamesstagingacr'
+  - group: nexusgames-staging-secrets
+
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+
+pool:
+  name: 'Azure Pipelines'
+
+stages:
+  # Stage 1: Detect Changed Services
+  - stage: DetectChanges
+    displayName: 'Detect Changed Services'
+    jobs:
+      - job: DetectServices
+        displayName: 'Analyze Changed Paths'
+        steps:
+          - checkout: self
+            fetchDepth: 10
+            displayName: 'Checkout with history'
+
+          - task: Bash@3
+            name: detectChanges
+            displayName: 'Detect Changed Services'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "=========================================="
+                echo "STAGE 1: Detecting changed services..."
+                echo "=========================================="
+
+                # Debug: Show git state
+                echo "Current HEAD:"
+                git log -1 --oneline
+                echo ""
+                echo "Parent commit (HEAD~1):"
+                git log -1 --oneline HEAD~1 2>/dev/null || echo "WARNING: Could not access HEAD~1 - shallow clone may be too shallow"
+                echo ""
+
+                # Get changed files between HEAD and HEAD~1
+                changedFiles=$(git diff --name-only HEAD~1 HEAD 2>&1)
+                gitExitCode=$?
+
+                echo "git diff exit code: $gitExitCode"
+                echo "git diff output: $changedFiles"
+
+                if [ $gitExitCode -ne 0 ] || [ -z "$changedFiles" ]; then
+                  echo "No files changed or git diff failed. Checking if this is first commit..."
+                  commitCount=$(git rev-list --count HEAD 2>/dev/null)
+                  if [ "$commitCount" = "1" ]; then
+                    echo "First commit detected - building all services"
+                    changedFiles=$(git ls-files)
+                  else
+                    echo "##[warning]No changes detected between commits"
+                    echo "##vso[task.setvariable variable=servicesJson;isOutput=true]{}"
+                    echo "##vso[task.setvariable variable=buildAll;isOutput=true]false"
+                    exit 0
+                  fi
+                fi
+
+                echo ""
+                echo "Changed files:"
+                echo "$changedFiles" | while read -r file; do echo "  $file"; done
+
+                # Initialize variables
+                declare -a servicesToBuild=()
+                buildAll="false"
+
+                # Check for shared library changes
+                if echo "$changedFiles" | grep -q "^shared/"; then
+                  echo "Shared library change detected - building all services"
+                  buildAll="true"
+                fi
+
+                # Detect individual service changes
+                if [ "$buildAll" = "false" ]; then
+                  while IFS= read -r file; do
+                    [ -z "$file" ] && continue
+                    # Handle casino-engine monorepo sub-services
+                    if [[ "$file" =~ ^agents/casino-engine/services/([^/]+)/ ]]; then
+                      serviceName="${BASH_REMATCH[1]}"
+                      if [[ ! " ${servicesToBuild[*]} " =~ " ${serviceName} " ]]; then
+                        servicesToBuild+=("$serviceName")
+                        echo "Casino-engine sub-service detected: $serviceName"
+                      fi
+                    # Handle casino-engine root changes - build all sub-services
+                    elif [[ "$file" =~ ^agents/casino-engine/(shared|package|turbo) ]]; then
+                      echo "Casino-engine shared change - building all sub-services"
+                      for svc in aggregator-integration content-service free-rounds game-catalog lobby-service provider-integration session-service; do
+                        if [[ ! " ${servicesToBuild[*]} " =~ " ${svc} " ]]; then
+                          servicesToBuild+=("$svc")
+                        fi
+                      done
+                    # Handle regular agents
+                    elif [[ "$file" =~ ^agents/([^/]+)/ ]]; then
+                      serviceName="${BASH_REMATCH[1]}"
+                      if [ "$serviceName" != "casino-engine" ] && [[ ! " ${servicesToBuild[*]} " =~ " ${serviceName} " ]]; then
+                        servicesToBuild+=("$serviceName")
+                        echo "Service detected: $serviceName"
+                      fi
+                    fi
+                  done <<< "$changedFiles"
+                fi
+
+                # If buildAll is true, set all services
+                if [ "$buildAll" = "true" ]; then
+                  servicesToBuild=(
+                    auth-service data-hub gammatrix-core money-matrix bonus-engine
+                    odds-matrix partner-matrix white-label-engine analytics-platform
+                    compliance-engine notification-gateway aggregator-integration
+                    content-service free-rounds game-catalog lobby-service
+                    provider-integration session-service
+                  )
+                  echo "Building all services:"
+                  for svc in "${servicesToBuild[@]}"; do echo "  $svc"; done
+                fi
+
+                # Convert to JSON for matrix strategy
+                if [ ${#servicesToBuild[@]} -eq 0 ]; then
+                  echo "No services to build"
+                  servicesJson="{}"
+                else
+                  servicesJson="{"
+                  first=true
+                  for service in "${servicesToBuild[@]}"; do
+                    matrixKey="${service//-/_}"
+                    if [ "$first" = true ]; then
+                      first=false
+                    else
+                      servicesJson+=","
+                    fi
+                    servicesJson+="\"${matrixKey}\":{\"serviceName\":\"${service}\"}"
+                  done
+                  servicesJson+="}"
+                fi
+
+                echo ""
+                echo "=========================================="
+                echo "OUTPUT VARIABLES:"
+                echo "=========================================="
+                echo "servicesJson: $servicesJson"
+                echo "buildAll: $buildAll"
+                echo "=========================================="
+
+                # Determine if there are services to build
+                if [ "$servicesJson" != "{}" ] && [ -n "$servicesJson" ]; then
+                  hasServicesStr="true"
+                  echo "##[section]Services will be built in Stage 2"
+                else
+                  hasServicesStr="false"
+                  echo "##[warning]No services to build - Stage 2 will be skipped"
+                fi
+                echo "hasServices: $hasServicesStr"
+
+                # Set output variables for next stage
+                echo "##vso[task.setvariable variable=servicesJson;isOutput=true]$servicesJson"
+                echo "##vso[task.setvariable variable=buildAll;isOutput=true]$buildAll"
+                echo "##vso[task.setvariable variable=hasServices;isOutput=true]$hasServicesStr"
+
+                echo "Output variables set successfully"
+
+  # Stage 2: Build & Push Services
+  - stage: BuildAndPush
+    displayName: 'Build & Push Services'
+    dependsOn: DetectChanges
+    # Only run if hasServices is true - use 'dependencies' syntax for stage conditions
+    condition: and(succeeded(), eq(dependencies.DetectChanges.outputs['DetectServices.detectChanges.hasServices'], 'true'))
+    jobs:
+      - job: BuildServices
+        displayName: 'Build Service'
+        strategy:
+          maxParallel: 5
+          matrix: $[ stageDependencies.DetectChanges.DetectServices.outputs['detectChanges.servicesJson'] ]
+        steps:
+          - checkout: self
+            displayName: 'Checkout source'
+
+          - task: AzureCLI@2
+            displayName: 'Build & Push $(serviceName)'
+            env:
+              SERVICENAME: $(serviceName)
+              ENVIRONMENT: $(environment)
+              ACRNAME: $(acrName)
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              workingDirectory: '$(Build.SourcesDirectory)'
+              inlineScript: |
+                set -e
+
+                # Get variables from environment (passed via env: mapping)
+                serviceName="$SERVICENAME"
+                buildEnv="$ENVIRONMENT"
+                acr="$ACRNAME"
+                shortSha=$(echo "$(Build.SourceVersion)" | cut -c1-7)
+
+                echo "serviceName from env: $serviceName"
+
+                if [ -z "$serviceName" ]; then
+                  echo "##vso[task.logissue type=warning]No serviceName provided - skipping build job"
+                  echo "This can happen when no services were detected for building."
+                  exit 0
+                fi
+
+                echo "=========================================="
+                echo "Working Directory: $PWD"
+                echo "=========================================="
+                echo "Building Service: $serviceName"
+                echo "Environment: $buildEnv"
+                echo "ACR: $acr"
+                echo "Short SHA: $shortSha"
+                echo "=========================================="
+
+                # Casino-engine sub-services list
+                casinoEngineServices="aggregator-integration content-service free-rounds game-catalog lobby-service provider-integration session-service"
+
+                # Determine Dockerfile path and build context based on service type
+                if echo "$casinoEngineServices" | grep -qw "$serviceName"; then
+                  # Casino-engine sub-service
+                  dockerfilePath="agents/casino-engine/services/$serviceName/Dockerfile"
+                  buildContext="agents/casino-engine"
+                  echo "Casino-engine sub-service detected: $serviceName"
+                else
+                  # Regular service
+                  dockerfilePath="agents/$serviceName/Dockerfile"
+                  buildContext="."
+                fi
+
+                # Check if Dockerfile exists
+                if [ ! -f "$dockerfilePath" ]; then
+                  echo "##vso[task.logissue type=warning]Dockerfile not found at $dockerfilePath - skipping $serviceName"
+                  exit 0
+                fi
+
+                # Check Docker is running
+                echo "Checking Docker..."
+                docker version || {
+                  echo "##vso[task.logissue type=error]Docker is not running or not accessible"
+                  exit 1
+                }
+
+                # ACR login
+                echo "Logging into ACR: $acr..."
+                az acr login --name "$acr" || {
+                  echo "##vso[task.logissue type=error]Failed to login to ACR"
+                  exit 1
+                }
+
+                # Build Docker image
+                imageTag1="${acr}.azurecr.io/${serviceName}:${buildEnv}-${shortSha}"
+                imageTag2="${acr}.azurecr.io/${serviceName}:${buildEnv}-latest"
+
+                echo "Building image..."
+                echo "Dockerfile: $dockerfilePath"
+                echo "Tags: $imageTag1, $imageTag2"
+                echo "Build Context: $buildContext"
+
+                # Build context varies: repo root for regular services, agents/casino-engine for sub-services
+                docker build -t "$imageTag1" -t "$imageTag2" -f "$dockerfilePath" "$buildContext" || {
+                  echo "##vso[task.logissue type=error]Docker build failed for $serviceName"
+                  exit 1
+                }
+
+                # Push images
+                echo "Pushing $imageTag1..."
+                docker push "$imageTag1" || {
+                  echo "##vso[task.logissue type=error]Failed to push $imageTag1"
+                  exit 1
+                }
+
+                echo "Pushing $imageTag2..."
+                docker push "$imageTag2" || {
+                  echo "##vso[task.logissue type=error]Failed to push $imageTag2"
+                  exit 1
+                }
+
+                echo "=========================================="
+                echo "Successfully built and pushed $serviceName"
+                echo "Images:"
+                echo "  - $imageTag1"
+                echo "  - $imageTag2"
+                echo "=========================================="

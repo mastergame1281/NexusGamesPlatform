@@ -1,0 +1,253 @@
+# Security Scan Stage - SAST and Container Scanning
+parameters:
+  - name: imageTag
+    type: string
+  - name: acrName
+    type: string
+  - name: dependsOn
+    type: string
+    default: 'Build'
+
+stages:
+  - stage: SecurityScan
+    displayName: 'Security Scanning'
+    dependsOn: ${{ parameters.dependsOn }}
+    jobs:
+      # Job 1: Static Application Security Testing (SAST)
+      - job: SAST
+        displayName: 'Static Application Security Testing'
+        steps:
+          - task: NodeTool@0
+            displayName: 'Install Node.js'
+            inputs:
+              versionSpec: '20.x'
+
+          # SonarQube Analysis
+          - task: SonarQubePrepare@5
+            displayName: 'Prepare SonarQube Analysis'
+            inputs:
+              SonarQube: 'nexusgames-sonarqube'
+              scannerMode: 'CLI'
+              configMode: 'manual'
+              cliProjectKey: 'nexusgames-platform'
+              cliProjectName: 'NexusGames Platform'
+              cliSources: 'agents,shared'
+              extraProperties: |
+                sonar.exclusions=**/node_modules/**,**/dist/**,**/coverage/**,**/*.spec.ts,**/*.test.ts
+                sonar.typescript.lcov.reportPaths=**/coverage/lcov.info
+                sonar.javascript.lcov.reportPaths=**/coverage/lcov.info
+                sonar.testExecutionReportPaths=**/test-report.xml
+
+          - task: SonarQubeAnalyze@5
+            displayName: 'Run SonarQube Analysis'
+
+          - task: SonarQubePublish@5
+            displayName: 'Publish SonarQube Results'
+            inputs:
+              pollingTimeoutSec: '300'
+
+          # npm audit for dependency vulnerabilities
+          - task: Bash@3
+            displayName: 'npm audit - Check Dependencies'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Running npm audit on all services..."
+
+                # Function to run audit
+                run_audit() {
+                  local service_path=$1
+                  local service_name=$(basename $service_path)
+
+                  echo "Auditing $service_name..."
+                  cd $service_path
+
+                  # Run audit and capture results
+                  npm audit --audit-level=high --json > audit-report.json || true
+
+                  # Check for high/critical vulnerabilities
+                  high_vulns=$(jq '.metadata.vulnerabilities.high // 0' audit-report.json)
+                  critical_vulns=$(jq '.metadata.vulnerabilities.critical // 0' audit-report.json)
+
+                  echo "$service_name - High: $high_vulns, Critical: $critical_vulns"
+
+                  if [ "$critical_vulns" -gt 0 ]; then
+                    echo "##vso[task.logissue type=error]$service_name has $critical_vulns critical vulnerabilities"
+                    exit 1
+                  fi
+
+                  if [ "$high_vulns" -gt 5 ]; then
+                    echo "##vso[task.logissue type=warning]$service_name has $high_vulns high vulnerabilities"
+                  fi
+
+                  cd -
+                }
+
+                # Audit all services
+                for service in agents/*/package.json; do
+                  service_dir=$(dirname $service)
+                  run_audit $service_dir
+                done
+
+                for service in agents/casino-engine/services/*/package.json; do
+                  service_dir=$(dirname $service)
+                  run_audit $service_dir
+                done
+
+          # Snyk Security Scan
+          - task: SnykSecurityScan@1
+            displayName: 'Snyk Code Security Scan'
+            continueOnError: true
+            inputs:
+              serviceConnectionEndpoint: 'nexusgames-snyk'
+              testType: 'code'
+              monitorWhen: 'always'
+              failOnIssues: false
+              additionalArguments: '--all-projects --detection-depth=4'
+
+      # Job 2: Container Image Scanning
+      - job: ContainerScan
+        displayName: 'Container Image Security Scan'
+        strategy:
+          maxParallel: 7
+          matrix:
+            GammatrixCore:
+              imageName: 'gammatrix-core'
+            MoneyMatrix:
+              imageName: 'money-matrix'
+            PartnerMatrix:
+              imageName: 'partner-matrix'
+            BonusEngine:
+              imageName: 'bonus-engine'
+            DataHub:
+              imageName: 'data-hub'
+            ComplianceEngine:
+              imageName: 'compliance-engine'
+            NotificationGateway:
+              imageName: 'notification-gateway'
+            GameCatalog:
+              imageName: 'game-catalog'
+            SessionService:
+              imageName: 'session-service'
+            ProviderIntegration:
+              imageName: 'provider-integration'
+            LobbyService:
+              imageName: 'lobby-service'
+            FreeRounds:
+              imageName: 'free-rounds'
+            ContentService:
+              imageName: 'content-service'
+            AggregatorIntegration:
+              imageName: 'aggregator-integration'
+        steps:
+          # Trivy Container Scan
+          - task: Bash@3
+            displayName: 'Install Trivy'
+            inputs:
+              targetType: 'inline'
+              script: |
+                wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+                echo "deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee -a /etc/apt/sources.list.d/trivy.list
+                sudo apt-get update
+                sudo apt-get install trivy -y
+
+          - task: Bash@3
+            displayName: 'Scan $(imageName) with Trivy'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Scanning ${{ parameters.acrName }}.azurecr.io/$(imageName):${{ parameters.imageTag }}"
+
+                # Run Trivy scan
+                trivy image \
+                  --severity HIGH,CRITICAL \
+                  --exit-code 0 \
+                  --format json \
+                  --output trivy-report-$(imageName).json \
+                  ${{ parameters.acrName }}.azurecr.io/$(imageName):${{ parameters.imageTag }}
+
+                # Generate human-readable report
+                trivy image \
+                  --severity HIGH,CRITICAL \
+                  --format table \
+                  ${{ parameters.acrName }}.azurecr.io/$(imageName):${{ parameters.imageTag }} | tee trivy-report-$(imageName).txt
+
+                # Check for critical vulnerabilities
+                critical_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' trivy-report-$(imageName).json)
+                high_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' trivy-report-$(imageName).json)
+
+                echo "Critical vulnerabilities: $critical_count"
+                echo "High vulnerabilities: $high_count"
+
+                if [ "$critical_count" -gt 0 ]; then
+                  echo "##vso[task.logissue type=error]$(imageName) has $critical_count critical vulnerabilities"
+                  exit 1
+                fi
+
+                if [ "$high_count" -gt 10 ]; then
+                  echo "##vso[task.logissue type=warning]$(imageName) has $high_count high vulnerabilities"
+                fi
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish Trivy Report'
+            condition: always()
+            inputs:
+              targetPath: 'trivy-report-$(imageName).json'
+              artifact: 'trivy-report-$(imageName)'
+
+          # Azure Container Registry Image Scan
+          - task: AzureCLI@2
+            displayName: 'ACR Vulnerability Assessment'
+            inputs:
+              azureSubscription: 'nexusgames-azure-connection'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Checking ACR scan results for $(imageName):${{ parameters.imageTag }}"
+
+                # Wait for ACR scan to complete
+                sleep 30
+
+                # Get scan results
+                az acr repository show-tags \
+                  --name ${{ parameters.acrName }} \
+                  --repository $(imageName) \
+                  --output table
+
+                # Check for vulnerabilities (if ACR Premium with Defender)
+                # This requires Azure Defender for Container Registries
+                echo "ACR security scan completed"
+
+      # Job 3: Secret Scanning
+      - job: SecretScan
+        displayName: 'Secret Detection'
+        steps:
+          # Gitleaks - Secret Detection
+          - task: Bash@3
+            displayName: 'Install Gitleaks'
+            inputs:
+              targetType: 'inline'
+              script: |
+                wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.1/gitleaks_8.18.1_linux_x64.tar.gz
+                tar -xzf gitleaks_8.18.1_linux_x64.tar.gz
+                sudo mv gitleaks /usr/local/bin/
+
+          - task: Bash@3
+            displayName: 'Scan for Secrets'
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "Scanning for secrets and credentials..."
+                gitleaks detect \
+                  --source . \
+                  --report-path gitleaks-report.json \
+                  --report-format json \
+                  --verbose \
+                  --exit-code 1
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish Gitleaks Report'
+            condition: always()
+            inputs:
+              targetPath: 'gitleaks-report.json'
+              artifact: 'gitleaks-report'

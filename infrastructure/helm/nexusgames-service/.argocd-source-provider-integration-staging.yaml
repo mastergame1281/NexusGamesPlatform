@@ -1,8 +1,0 @@
-helm:
-  parameters:
-  - name: image.name
-    value: nexusgamesstagingacr.azurecr.io/provider-integration
-    forcestring: true
-  - name: image.tag
-    value: staging-c99c8ab
-    forcestring: true
