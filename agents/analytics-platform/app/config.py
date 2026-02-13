@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # Application
     APP_NAME: str = "Analytics Platform"
-    APP_VERSION: str = "2.0.3"
+    APP_VERSION: str = "2.0.7"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
 
