@@ -357,12 +357,21 @@ stages:
 
                 Triggered by tag: ${SERVICENAME}-v${VERSION}"
 
-                # Push to main branch of infra repo
+                # Push to main branch of infra repo (retry with rebase for concurrent releases)
                 echo "Pushing to main branch..."
-                git push origin main || {
-                  echo "##vso[task.logissue type=error]Failed to push to infra repo main branch"
-                  exit 1
-                }
+                MAX_RETRIES=3
+                for i in $(seq 1 $MAX_RETRIES); do
+                  if git push origin main; then
+                    echo "Push succeeded."
+                    break
+                  fi
+                  if [ "$i" -eq "$MAX_RETRIES" ]; then
+                    echo "##vso[task.logissue type=error]Failed to push to infra repo after $MAX_RETRIES retries"
+                    exit 1
+                  fi
+                  echo "Push failed (attempt $i/$MAX_RETRIES), pulling with rebase..."
+                  git pull --rebase origin main
+                done
 
                 echo ""
                 echo "=========================================="
