@@ -218,53 +218,7 @@ stages:
                 # This requires Azure Defender for Container Registries
                 echo "ACR security scan completed"
 
-      # Job 3: Infrastructure as Code Security
-      - job: IaCScan
-        displayName: 'Infrastructure Security Scan'
-        steps:
-          # Checkov - IaC Security Scanner
-          - task: Bash@3
-            displayName: 'Install Checkov'
-            inputs:
-              targetType: 'inline'
-              script: |
-                pip install checkov
-
-          - task: Bash@3
-            displayName: 'Scan Terraform with Checkov'
-            inputs:
-              targetType: 'inline'
-              script: |
-                echo "Scanning Terraform configurations..."
-                checkov -d infrastructure/terraform \
-                  --framework terraform \
-                  --output cli \
-                  --output junitxml \
-                  --output-file-path . \
-                  --soft-fail
-
-          - task: Bash@3
-            displayName: 'Scan Kubernetes Manifests'
-            inputs:
-              targetType: 'inline'
-              script: |
-                echo "Scanning Kubernetes manifests..."
-                checkov -d infrastructure/k8s \
-                  --framework kubernetes \
-                  --output cli \
-                  --output junitxml \
-                  --output-file-path . \
-                  --soft-fail
-
-          - task: PublishTestResults@2
-            displayName: 'Publish Checkov Results'
-            condition: always()
-            inputs:
-              testResultsFormat: 'JUnit'
-              testResultsFiles: 'results_junitxml.xml'
-              testRunTitle: 'Checkov IaC Security Scan'
-
-      # Job 4: Secret Scanning
+      # Job 3: Secret Scanning
       - job: SecretScan
         displayName: 'Secret Detection'
         steps:

@@ -1,4 +1,4 @@
-# infrastructure/pipelines/production-release.yml
+# pipelines/production-release.yml
 # Production release pipeline - triggers on semantic version tags
 # Example tag: auth-service-v1.0.0 -> builds auth-service:1.0.0 and updates ArgoCD
 
@@ -251,7 +251,7 @@ stages:
                 echo "  - $imageTagLatest"
                 echo "=========================================="
 
-  # Stage 3: Update ArgoCD Source File
+  # Stage 3: Update ArgoCD Source File (cross-repo)
   - stage: UpdateArgoCD
     displayName: 'Stage 3: Update ArgoCD'
     dependsOn:
@@ -265,12 +265,8 @@ stages:
       - job: UpdateArgoCDSource
         displayName: 'Update ArgoCD Source File'
         steps:
-          - checkout: self
-            persistCredentials: true
-            displayName: 'Checkout source'
-
           - task: Bash@3
-            displayName: 'Update ArgoCD Source and Push'
+            displayName: 'Update ArgoCD Source in Infra Repo'
             env:
               SERVICENAME: $(serviceName)
               VERSION: $(version)
@@ -289,28 +285,24 @@ stages:
                 echo "ACR: $ACRNAME"
                 echo "=========================================="
 
-                # Configure git first
+                # Clone the infrastructure repo
+                echo "Cloning NexusGames-Infrastructure repo..."
+                git clone "https://${GITHUB_TOKEN}@github.com/hasansg1980/NexusGames-Infrastructure.git" infra-repo || {
+                  echo "##vso[task.logissue type=error]Failed to clone infra repo"
+                  exit 1
+                }
+
+                cd infra-repo
+
+                # Checkout main branch
+                git checkout main
+
+                # Configure git
                 git config user.email "azure-pipelines@nexusgames.io"
                 git config user.name "Azure Pipelines"
 
-                # Fetch and checkout prod branch BEFORE making changes
-                echo "Fetching prod branch..."
-                git fetch origin prod || {
-                  echo "##vso[task.logissue type=warning]Could not fetch prod branch, it may not exist yet"
-                }
-
-                # Checkout prod branch
-                echo "Checking out prod branch..."
-                git checkout prod || git checkout -b prod origin/prod || {
-                  echo "Creating new prod branch..."
-                  git checkout -b prod
-                }
-
-                # Pull latest changes
-                git pull origin prod --rebase || true
-
-                # Define ArgoCD source file path
-                argocdSourceFile="infrastructure/helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod.yaml"
+                # Define ArgoCD source file path (no infrastructure/ prefix)
+                argocdSourceFile="helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod.yaml"
 
                 echo ""
                 echo "ArgoCD source file: $argocdSourceFile"
@@ -325,8 +317,7 @@ stages:
                   echo ""
                 fi
 
-                # Update the image.tag value in the ArgoCD source file
-                # The file format uses YAML with helm.parameters array
+                # Write the ArgoCD source file
                 cat > "$argocdSourceFile" << EOF
                 helm:
                   parameters:
@@ -366,10 +357,10 @@ stages:
 
                 Triggered by tag: ${SERVICENAME}-v${VERSION}"
 
-                # Push to prod branch
-                echo "Pushing to prod branch..."
-                git push origin prod || {
-                  echo "##vso[task.logissue type=error]Failed to push to prod branch"
+                # Push to main branch of infra repo
+                echo "Pushing to main branch..."
+                git push origin main || {
+                  echo "##vso[task.logissue type=error]Failed to push to infra repo main branch"
                   exit 1
                 }
 
