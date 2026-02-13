@@ -14,16 +14,10 @@ spec:
               elements:
                 - env: prod
                   branch: prod
+          # Kafka and Redis now managed by dedicated ArgoCD apps:
+          # kafka-prod-linode (kafka namespace) and redis-prod-linode (redis namespace)
           - list:
-              elements:
-                - name: kafka
-                  path: infrastructure/helm/services/kafka
-                  namespace: messaging
-                  releaseName: kafka
-                - name: redis
-                  path: infrastructure/helm/services/redis
-                  namespace: infrastructure
-                  releaseName: redis-prod
+              elements: []
   template:
     metadata:
       name: '{{name}}'
