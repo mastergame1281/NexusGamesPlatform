@@ -1,3 +1,0 @@
-# ArgoCD source values for data-hub-prod
-# Disabled - no image available yet
-replicaCount: 0
