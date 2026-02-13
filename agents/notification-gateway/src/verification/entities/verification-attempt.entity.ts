@@ -54,8 +54,11 @@ export class VerificationAttempt {
   @Column({ type: 'enum', enum: VerificationStatus, default: VerificationStatus.PENDING })
   status: VerificationStatus;
 
-  @Column({ name: 'external_id' })
-  externalId: string; // Twilio verification SID
+  @Column({ name: 'external_id', nullable: true })
+  externalId?: string; // Twilio verification SID or Knock workflow run ID
+
+  @Column({ length: 6, nullable: true })
+  otp?: string; // Self-generated OTP for email via Knock
 
   @Column({ name: 'attempts_count', default: 0 })
   attemptsCount: number;

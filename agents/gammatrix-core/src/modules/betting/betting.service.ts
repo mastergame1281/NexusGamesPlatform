@@ -94,10 +94,10 @@ export class BettingService {
         this.logger.log(`Created new round: ${round.id} for ${dto.provider}/${dto.externalRoundId}`);
       }
 
-      // Get current wallet balance
-      const wallet = await this.walletService.findOne(dto.walletId);
-      const balanceBefore = wallet.availableBalance;
-      let balanceAfter = balanceBefore;
+      // Compute balanceBefore from the lock-protected debit/credit result
+      // to avoid race conditions with concurrent bets (e.g. Aviator dual-panel)
+      let balanceBefore: number;
+      let balanceAfter: number;
       let walletTransactionId: string | undefined = undefined;
 
       // Process wallet operation based on action
@@ -116,6 +116,7 @@ export class BettingService {
           },
         );
         balanceAfter = updatedWallet.availableBalance;
+        balanceBefore = balanceAfter + dto.amount;
 
         // Update round totals
         round.totalBetAmount = Number(round.totalBetAmount) + dto.amount;
@@ -135,6 +136,7 @@ export class BettingService {
           },
         );
         balanceAfter = updatedWallet.availableBalance;
+        balanceBefore = balanceAfter - dto.amount;
 
         // Update round totals based on action
         if (dto.action === BetAction.WIN || dto.action === BetAction.BONUS) {
@@ -312,8 +314,10 @@ export class BettingService {
    * Get rounds with pagination and filters
    */
   async getRounds(query: GetRoundsQueryDto): Promise<PaginatedRoundsResponseDto> {
-    const page = query.page || 1;
-    const pageSize = Math.min(query.pageSize || 20, 100);
+    const pageSize = Math.min(query.limit || query.pageSize || 20, 100);
+    // Support both 0-based (page=0) and 1-based (page=1) pagination
+    const rawPage = query.page ?? 1;
+    const page = rawPage === 0 ? 1 : rawPage;
 
     const where: any = {};
 

@@ -253,11 +253,11 @@ export class AuthService {
       await this.authServiceClient.syncUser({
         id: affiliate.id,
         email: affiliate.contactEmail,
-        username: affiliate.contactEmail,
+        username: affiliate.username || affiliate.contactEmail,
         passwordHash,
         type: 'affiliate',
         status: affiliate.status.toLowerCase(),
-        tenantId: 'default',
+        tenantId: affiliate.tenantId || 'default',
       });
     } catch (error) {
       this.logger.error(`Failed to sync password to auth-service: ${error.message}`);
@@ -692,11 +692,12 @@ export class AuthService {
     if (dto.contactPhone !== undefined) updateData.contactPhone = dto.contactPhone;
     if (dto.contactEmail !== undefined) updateData.contactEmail = dto.contactEmail;
 
-    // Store WhatsApp/Viber in metadata
+    // Store WhatsApp/Viber/Telegram in metadata
     const metadata = (affiliate.metadata || {}) as Record<string, any>;
     if (dto.whatsApp !== undefined) metadata.whatsApp = dto.whatsApp;
     if (dto.viber !== undefined) metadata.viber = dto.viber;
-    if (dto.whatsApp !== undefined || dto.viber !== undefined) {
+    if (dto.telegram !== undefined) metadata.telegram = dto.telegram;
+    if (dto.whatsApp !== undefined || dto.viber !== undefined || dto.telegram !== undefined) {
       updateData.metadata = metadata;
     }
 
@@ -717,12 +718,14 @@ export class AuthService {
           contactEmail: affiliate.contactEmail,
           whatsApp: (affiliate.metadata as Record<string, any>)?.whatsApp,
           viber: (affiliate.metadata as Record<string, any>)?.viber,
+          telegram: (affiliate.metadata as Record<string, any>)?.telegram,
         },
         newState: {
           contactPhone: updated.contactPhone,
           contactEmail: updated.contactEmail,
           whatsApp: metadata.whatsApp,
           viber: metadata.viber,
+          telegram: metadata.telegram,
         },
       },
     });

@@ -2,13 +2,10 @@ import {
   Controller,
   Get,
   Post,
-  Put,
-  Delete,
   Body,
   Param,
   Query,
-  UseGuards,
-  Request,
+  Headers,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -19,6 +16,7 @@ import {
   ApiBearerAuth,
   ApiParam,
   ApiQuery,
+  ApiHeader,
 } from '@nestjs/swagger';
 import { ApprovalQueueService } from '../services/approval-queue.service';
 import {
@@ -37,6 +35,7 @@ import { ApprovalStatus, ApprovalTier } from '../entities/withdrawal-approval.en
 @ApiTags('Withdrawal Approval Queue')
 @Controller('approval-queue')
 @ApiBearerAuth()
+@ApiHeader({ name: 'x-tenant-id', required: false, description: 'Tenant ID' })
 export class ApprovalQueueController {
   constructor(private readonly queueService: ApprovalQueueService) {}
 
@@ -44,18 +43,25 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get withdrawal approval queue' })
   @ApiResponse({ status: 200, description: 'Queue retrieved', type: PaginatedApprovalsDto })
   async getQueue(
+    @Headers('x-tenant-id') tenantId: string,
     @Query() filters: ApprovalQueueFilterDto,
   ): Promise<PaginatedApprovalsDto> {
-    const { page = 0, limit = 20, ...filterParams } = filters;
-    return this.queueService.getQueue(filterParams, page, limit);
+    const { page = 1, limit = 20, ...filterParams } = filters;
+    const pageNum = Math.max(1, Number(page));
+    return this.queueService.getQueue(
+      { ...filterParams, tenantId: tenantId || filterParams.tenantId },
+      pageNum - 1,
+      limit,
+    );
   }
+
+  // Static routes MUST come before :id parameterized routes
 
   @Get('stats')
   @ApiOperation({ summary: 'Get queue statistics' })
   @ApiResponse({ status: 200, description: 'Statistics retrieved', type: ApprovalQueueStatsDto })
-  @ApiQuery({ name: 'tenantId', required: false })
   async getStats(
-    @Query('tenantId') tenantId?: string,
+    @Headers('x-tenant-id') tenantId: string,
   ): Promise<ApprovalQueueStatsDto> {
     return this.queueService.getQueueStats(tenantId);
   }
@@ -64,10 +70,11 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get pending approvals for review' })
   @ApiResponse({ status: 200, description: 'Pending approvals retrieved', type: PaginatedApprovalsDto })
   async getPendingApprovals(
+    @Headers('x-tenant-id') tenantId: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
-    @Query('tenantId') tenantId?: string,
   ): Promise<PaginatedApprovalsDto> {
+    const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
         status: [
@@ -77,7 +84,7 @@ export class ApprovalQueueController {
         ],
         tenantId,
       },
-      page,
+      pageNum - 1,
       limit,
     );
   }
@@ -86,16 +93,17 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get overdue SLA approvals' })
   @ApiResponse({ status: 200, description: 'Overdue approvals retrieved', type: PaginatedApprovalsDto })
   async getOverdueApprovals(
+    @Headers('x-tenant-id') tenantId: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
-    @Query('tenantId') tenantId?: string,
   ): Promise<PaginatedApprovalsDto> {
+    const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
         overdueSla: true,
         tenantId,
       },
-      page,
+      pageNum - 1,
       limit,
     );
   }
@@ -108,6 +116,7 @@ export class ApprovalQueueController {
     @Query('page') page = 1,
     @Query('limit') limit = 20,
   ): Promise<PaginatedApprovalsDto> {
+    const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
         assignedTo,
@@ -117,7 +126,7 @@ export class ApprovalQueueController {
           ApprovalStatus.AWAITING_SENIOR_APPROVAL,
         ],
       },
-      page,
+      pageNum - 1,
       limit,
     );
   }

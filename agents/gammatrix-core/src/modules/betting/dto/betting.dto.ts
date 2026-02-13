@@ -303,7 +303,7 @@ export class GetRoundsQueryDto {
   @IsString()
   endDate?: string;
 
-  @ApiPropertyOptional({ description: 'Page number', default: 1 })
+  @ApiPropertyOptional({ description: 'Page number (0-based)', default: 0 })
   @IsOptional()
   @IsNumber()
   page?: number;
@@ -312,6 +312,11 @@ export class GetRoundsQueryDto {
   @IsOptional()
   @IsNumber()
   pageSize?: number;
+
+  @ApiPropertyOptional({ description: 'Page size (alias for pageSize)', default: 20 })
+  @IsOptional()
+  @IsNumber()
+  limit?: number;
 }
 
 // ============ Response DTOs ============

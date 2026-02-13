@@ -29,10 +29,10 @@ export class CommissionService {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    // Get player attribution within tenant
+    // Get player attribution within tenant, including tier for fallback
     const attribution = await this.prisma.playerAttribution.findFirst({
       where: { playerId, tenantId },
-      include: { affiliate: { include: { deals: true } } },
+      include: { affiliate: { include: { deals: true, tier: true } } },
     });
 
     if (!attribution || !attribution.affiliate) {
@@ -41,13 +41,21 @@ export class CommissionService {
 
     const calculations = [];
 
-    // Get active deal for affiliate
+    // Get active deal for affiliate (custom deal first, then tier fallback)
     const activeDeal = attribution.affiliate.deals.find((d: any) => d.isActive);
+
     if (!activeDeal) {
-      return { success: false, reason: 'No active deal' };
+      // Fallback to tier dealConfig for batch-style calculation
+      const tier = attribution.affiliate.tier as any;
+      if (!tier?.dealConfig) {
+        return { success: false, reason: 'No active deal or tier config' };
+      }
+
+      // Use accumulateActivity to track, commissions calculated by batch processor
+      return { success: true, reason: 'Using tier config (calculated by scheduler)' };
     }
 
-    // Calculate for direct affiliate
+    // Calculate for direct affiliate using custom deal
     const commission = await this.commissionEngine.calculate({
       dealId: activeDeal.id,
       affiliateId: attribution.affiliateId,
@@ -145,6 +153,7 @@ export class CommissionService {
 
   /**
    * Get paginated commission list with filtering
+   * Period can be: daily, weekly, monthly, yearly OR a specific period like "2026-01"
    */
   async getCommissionList(tenantId: string, query: CommissionListQueryDto) {
     if (!tenantId) {
@@ -155,7 +164,18 @@ export class CommissionService {
 
     if (query.affiliateId) where.affiliateId = query.affiliateId;
     if (query.status) where.status = query.status;
-    if (query.period) where.period = query.period;
+
+    // Handle period - convert period types (daily, weekly, monthly, yearly) to date ranges
+    if (query.period) {
+      const periodTypes = ['daily', 'weekly', 'monthly', 'yearly'];
+      if (periodTypes.includes(query.period.toLowerCase())) {
+        // Convert period type to date range filter on calculationDate
+        where.calculationDate = this.getPeriodDateRange(query.period.toLowerCase());
+      } else {
+        // Assume it's a specific period value like "2026-01" or "2026-01-17"
+        where.period = query.period;
+      }
+    }
 
     const page = query.page || 1;
     const limit = query.limit || 10;

@@ -8,6 +8,7 @@ import { Bonus } from '../bonus/entities/bonus.entity';
 import { DepositWagering, DepositWageringStatus } from '../bonus/entities/deposit-wagering.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
+import { normalizePlayerId } from '../../common/utils/player-id.util';
 
 interface BetEvent {
   playerId: string;
@@ -25,6 +26,7 @@ interface TrackWageringInput {
   gameId?: string;
   gameCategory?: string;
   contributionPercent?: number;
+  betId?: string;
 }
 
 @Injectable()
@@ -32,9 +34,13 @@ export class WageringService {
   private readonly logger = new Logger(WageringService.name);
   private readonly defaultContributions: Record<string, number> = {
     slots: 100,
+    slot: 100,
     'table-games': 10,
+    'table_games': 10,
     'live-casino': 10,
+    'live_casino': 10,
     'video-poker': 50,
+    'video_poker': 50,
     roulette: 10,
     blackjack: 10,
     baccarat: 10,
@@ -56,22 +62,29 @@ export class WageringService {
   ) {}
 
   async processBet(event: BetEvent): Promise<void> {
+    const playerId = normalizePlayerId(event.playerId);
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
-        playerId: event.playerId,
+        playerId,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
     });
 
-    if (!activeBonuses.length) return;
+    if (!activeBonuses.length) {
+      this.logger.warn(
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${playerId} ` +
+        `(game=${event.gameId}, category=${event.gameCategory}, bet=${event.betAmount})`,
+      );
+      return;
+    }
 
     for (const playerBonus of activeBonuses) {
       // ABUSE PREVENTION: Validate bet against bonus rules
       if (this.abusePreventionService) {
         const validation = await this.abusePreventionService.validateWageringBet(
           playerBonus.bonusId,
-          event.playerId,
+          playerId,
           playerBonus.tenantId,
           event.betAmount,
           event.gameId,
@@ -79,9 +92,9 @@ export class WageringService {
 
         if (!validation.isValid) {
           this.logger.warn(
-            `Bet validation failed for player ${event.playerId}: ${validation.reason}`,
+            `Wagering skipped: abuse prevention blocked bet for player ${playerId} ` +
+            `(reason=${validation.reason}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
           );
-          // Skip processing this bet for wagering - it's invalid
           continue;
         }
       }
@@ -91,12 +104,19 @@ export class WageringService {
         playerBonus.bonus.gameContributions,
       );
 
+      if (contributionRate === 0) {
+        this.logger.warn(
+          `Wagering skipped: zero contribution rate for player ${playerId} ` +
+          `(category=${event.gameCategory}, game=${event.gameId}, bet=${event.betAmount}, bonus=${playerBonus.id})`,
+        );
+      }
+
       const wageringContribution = (event.betAmount * contributionRate) / 100;
 
       const transaction = this.transactionRepo.create({
         tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
-        playerId: event.playerId,
+        playerId: playerId,
         gameId: event.gameId,
         gameName: event.gameName,
         gameCategory: event.gameCategory,
@@ -108,14 +128,15 @@ export class WageringService {
 
       await this.transactionRepo.save(transaction);
 
-      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events (parameterized)
       await this.playerBonusRepo
         .createQueryBuilder()
         .update(PlayerBonus)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :wageringContribution`,
           status: PlayerBonusStatus.WAGERING,
         })
+        .setParameter('wageringContribution', wageringContribution)
         .where('id = :id', { id: playerBonus.id })
         .execute();
 
@@ -137,7 +158,7 @@ export class WageringService {
 
       this.eventEmitter.emit('wagering.updated', {
         playerBonusId: playerBonus.id,
-        playerId: event.playerId,
+        playerId: playerId,
         wageringCompleted: updatedBonus?.wageringCompleted || playerBonus.wageringCompleted,
         wageringRequired: playerBonus.wageringRequired,
         progress: ((updatedBonus?.wageringCompleted || 0) / playerBonus.wageringRequired) * 100,
@@ -145,7 +166,7 @@ export class WageringService {
     }
 
     // Also track deposit wagering (1x AML requirement)
-    await this.trackDepositWagering(event.playerId, event.betAmount);
+    await this.trackDepositWagering(playerId, event.betAmount);
   }
 
   async getWageringProgress(playerBonusId: string): Promise<{
@@ -186,9 +207,11 @@ export class WageringService {
    * Get player's tenantId from their bonus records
    */
   async getPlayerTenantId(playerId: string): Promise<string | null> {
+    const normalized = normalizePlayerId(playerId);
     const playerBonus = await this.playerBonusRepo.findOne({
-      where: { playerId },
+      where: { playerId: normalized },
       select: ['tenantId'],
+      order: { createdAt: 'DESC' },
     });
     return playerBonus?.tenantId || null;
   }
@@ -203,8 +226,9 @@ export class WageringService {
     percentage: number;
     status: string;
   }>> {
+    const normalized = normalizePlayerId(playerId);
     const whereCondition: any = {
-      playerId,
+      playerId: normalized,
       status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
     };
 
@@ -245,7 +269,8 @@ export class WageringService {
     const page = options?.page ?? 0;
     const limit = Math.min(options?.limit ?? 20, 100);
 
-    const whereCondition: any = { playerId };
+    const normalized = normalizePlayerId(playerId);
+    const whereCondition: any = { playerId: normalized };
     if (tenantId) {
       whereCondition.tenantId = tenantId;
     }
@@ -277,9 +302,10 @@ export class WageringService {
   }> {
     const patterns: string[] = [];
 
+    const normalized = normalizePlayerId(playerId);
     const recentTransactions = await this.transactionRepo
       .createQueryBuilder('t')
-      .where('t.playerId = :playerId', { playerId })
+      .where('t.playerId = :playerId', { playerId: normalized })
       .andWhere("t.createdAt > NOW() - INTERVAL '24 hours'")
       .getMany();
 
@@ -338,9 +364,20 @@ export class WageringService {
       return;
     }
 
+    // Load parent Bonus entity to check sticky flag
+    const bonus = await this.bonusRepo.findOne({ where: { id: playerBonus.bonusId } });
+
     playerBonus.status = PlayerBonusStatus.COMPLETED;
     playerBonus.completedAt = new Date();
-    playerBonus.withdrawableAmount = playerBonus.bonusBalance;
+
+    // Sticky bonus: only winnings above the original bonus amount are withdrawable
+    if (bonus?.isSticky) {
+      const originalBonusAmount = Number(playerBonus.bonusAmount) || 0;
+      const currentBalance = Number(playerBonus.bonusBalance) || 0;
+      playerBonus.withdrawableAmount = Math.max(0, currentBalance - originalBonusAmount);
+    } else {
+      playerBonus.withdrawableAmount = playerBonus.bonusBalance;
+    }
 
     await this.playerBonusRepo.save(playerBonus);
 
@@ -363,16 +400,35 @@ export class WageringService {
    * Track wagering from Kafka bet events
    */
   async trackWagering(input: TrackWageringInput): Promise<void> {
+    const playerId = normalizePlayerId(input.playerId);
+
+    // Deduplication: skip if this betId was already processed
+    if (input.betId && input.betId !== 'unknown') {
+      const existing = await this.transactionRepo
+        .createQueryBuilder('t')
+        .where('t.playerId = :playerId', { playerId })
+        .andWhere("t.metadata->>'betId' = :betId", { betId: input.betId })
+        .select('t.id')
+        .getOne();
+      if (existing) {
+        this.logger.debug(`Duplicate bet detected (betId=${input.betId}), skipping wagering`);
+        return;
+      }
+    }
+
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
-        playerId: input.playerId,
+        playerId,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
     });
 
     if (!activeBonuses.length) {
-      this.logger.debug(`No active bonuses for player ${input.playerId}`);
+      this.logger.warn(
+        `Wagering skipped: no ACTIVE/WAGERING bonus found for player ${playerId} ` +
+        `(game=${input.gameId}, category=${input.gameCategory}, bet=${input.betAmount})`,
+      );
       return;
     }
 
@@ -382,12 +438,18 @@ export class WageringService {
 
       const wageringContribution = (input.betAmount * contributionRate) / 100;
 
-      if (wageringContribution === 0) continue;
+      if (wageringContribution === 0) {
+        this.logger.warn(
+          `Wagering skipped: zero contribution for player ${playerId} ` +
+          `(category=${input.gameCategory}, game=${input.gameId}, bet=${input.betAmount}, rate=${contributionRate}, bonus=${playerBonus.id})`,
+        );
+        continue;
+      }
 
       const transaction = this.transactionRepo.create({
         tenantId: playerBonus.tenantId,
         playerBonusId: playerBonus.id,
-        playerId: input.playerId,
+        playerId,
         gameId: input.gameId || 'unknown',
         gameName: input.gameId || 'Unknown Game',
         gameCategory: input.gameCategory || 'slots',
@@ -395,18 +457,20 @@ export class WageringService {
         winAmount: 0,
         contributionRate,
         wageringContribution,
+        metadata: input.betId ? { betId: input.betId } : undefined,
       });
 
       await this.transactionRepo.save(transaction);
 
-      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events
+      // ATOMIC INCREMENT: Prevent race condition with concurrent bet events (parameterized)
       await this.playerBonusRepo
         .createQueryBuilder()
         .update(PlayerBonus)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${wageringContribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :wageringContribution`,
           status: PlayerBonusStatus.WAGERING,
         })
+        .setParameter('wageringContribution', wageringContribution)
         .where('id = :id', { id: playerBonus.id })
         .execute();
 
@@ -427,25 +491,39 @@ export class WageringService {
       }
 
       this.logger.debug(
-        `Wagering updated for player ${input.playerId}: ${completed}/${required}`,
+        `Wagering updated for player ${playerId}: ${completed}/${required}`,
       );
     }
+
+    // Also track deposit wagering (1x AML requirement)
+    await this.trackDepositWagering(playerId, input.betAmount);
   }
 
   private getContributionRate(
     gameCategory: string,
     customContributions?: Record<string, number>,
   ): number {
-    if (customContributions && customContributions[gameCategory] !== undefined) {
-      return customContributions[gameCategory];
+    const normalized = gameCategory.toLowerCase().replace(/_/g, '-');
+
+    if (customContributions) {
+      if (customContributions[gameCategory] !== undefined) {
+        return customContributions[gameCategory];
+      }
+      if (customContributions[normalized] !== undefined) {
+        return customContributions[normalized];
+      }
     }
 
-    return this.defaultContributions[gameCategory] || 0;
+    return this.defaultContributions[normalized] || this.defaultContributions[gameCategory] || 0;
   }
 
   /**
-   * Track wagering progress for deposit-based 1x AML requirement
-   * Processes pending deposits in FIFO order
+   * Track wagering progress for deposit-based 1x AML requirement.
+   * Processes pending deposits in FIFO order.
+   *
+   * NOTE: This intentionally does NOT apply game contribution rates.
+   * Deposit wagering is a flat 1x turnover requirement for AML compliance,
+   * where every bet counts at 100% regardless of game category.
    */
   private async trackDepositWagering(playerId: string, betAmount: number): Promise<void> {
     const pendingDeposits = await this.depositWageringRepo.find({
@@ -468,13 +546,14 @@ export class WageringService {
 
       if (contribution <= 0) continue;
 
-      // Atomic increment
+      // Atomic increment (parameterized)
       await this.depositWageringRepo
         .createQueryBuilder()
         .update(DepositWagering)
         .set({
-          wageringCompleted: () => `"wageringCompleted" + ${contribution}`,
+          wageringCompleted: () => `"wageringCompleted" + :contribution`,
         })
+        .setParameter('contribution', contribution)
         .where('id = :id', { id: deposit.id })
         .execute();
 

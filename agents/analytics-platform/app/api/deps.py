@@ -2,6 +2,7 @@
 from typing import Optional
 
 from fastapi import Depends, Header, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import (
     get_current_user,
@@ -12,9 +13,10 @@ from app.core.security import (
     CurrentUser,
 )
 from app.core.pii_filter import PIIFilter
-from app.db.session import get_db
+from app.db.session import get_db, get_read_db
 from app.services.analytics_service import AnalyticsService
 from app.services.dashboard_service import DashboardService
+from app.services.affiliate_service import AffiliateService
 from app.services.report_service import ReportService
 from app.services.sar_service import SARService
 from app.config import settings
@@ -25,16 +27,48 @@ def get_pii_filter() -> PIIFilter:
     return PIIFilter(salt=settings.PII_SALT)
 
 
-def get_analytics_service(
+async def get_analytics_service(
+    db: AsyncSession = Depends(get_db),
     pii_filter: PIIFilter = Depends(get_pii_filter),
 ) -> AnalyticsService:
-    """Get analytics service instance."""
-    return AnalyticsService(pii_filter=pii_filter)
+    """Get analytics service instance with DB session."""
+    return AnalyticsService(db=db, pii_filter=pii_filter)
 
 
-def get_dashboard_service() -> DashboardService:
-    """Get dashboard service instance."""
-    return DashboardService()
+async def get_dashboard_service(
+    db: AsyncSession = Depends(get_db),
+) -> DashboardService:
+    """Get dashboard service instance with DB session."""
+    return DashboardService(db=db)
+
+
+async def get_affiliate_service(
+    db: AsyncSession = Depends(get_db),
+) -> AffiliateService:
+    """Get affiliate service instance with DB session."""
+    return AffiliateService(db=db)
+
+
+async def get_analytics_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+    pii_filter: PIIFilter = Depends(get_pii_filter),
+) -> AnalyticsService:
+    """Get analytics service instance with read replica DB session."""
+    return AnalyticsService(db=db, pii_filter=pii_filter)
+
+
+async def get_dashboard_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+) -> DashboardService:
+    """Get dashboard service instance with read replica DB session."""
+    return DashboardService(db=db)
+
+
+async def get_affiliate_service_readonly(
+    db: AsyncSession = Depends(get_read_db),
+) -> AffiliateService:
+    """Get affiliate service instance with read replica DB session."""
+    return AffiliateService(db=db)
 
 
 def get_report_service() -> ReportService:
@@ -53,7 +87,7 @@ def get_tenant_id(
 ) -> Optional[str]:
     """
     Get tenant ID from request.
-    
+
     Priority:
     1. X-Tenant-ID header
     2. User's tenant from JWT
@@ -61,10 +95,10 @@ def get_tenant_id(
     """
     if x_tenant_id:
         return x_tenant_id
-    
+
     if hasattr(request.state, "tenant_id"):
         return request.state.tenant_id
-    
+
     return None
 
 
@@ -77,9 +111,14 @@ __all__ = [
     "verify_internal_api_key",
     "CurrentUser",
     "get_db",
+    "get_read_db",
     "get_pii_filter",
     "get_analytics_service",
+    "get_analytics_service_readonly",
     "get_dashboard_service",
+    "get_dashboard_service_readonly",
+    "get_affiliate_service",
+    "get_affiliate_service_readonly",
     "get_report_service",
     "get_sar_service",
     "get_tenant_id",

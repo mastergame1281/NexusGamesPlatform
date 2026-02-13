@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, We've updated our Terms of Service effective {{effective_date}}. Summary: {{summary}}

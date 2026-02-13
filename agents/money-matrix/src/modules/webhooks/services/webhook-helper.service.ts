@@ -54,8 +54,17 @@ export class WebhookHelperService {
 
   /**
    * Credit wallet after successful deposit
+   * Includes idempotency guard to prevent double-crediting on webhook replays
    */
   async creditWalletAfterDeposit(transaction: any): Promise<void> {
+    // Idempotency guard: check if wallet was already credited for this transaction
+    if (transaction.metadata?.walletCredited) {
+      this.logger.warn(
+        `Wallet already credited for transaction ${transaction.id}, skipping duplicate credit`,
+      );
+      return;
+    }
+
     let walletId = transaction.metadata?.walletId;
 
     if (!walletId) {
@@ -81,6 +90,14 @@ export class WebhookHelperService {
       description: `Deposit via ${transaction.paymentMethod}`,
       fee: parseFloat(transaction.fee),
     });
+
+    // Mark transaction as wallet-credited to prevent duplicate credits on webhook replays
+    transaction.metadata = {
+      ...transaction.metadata,
+      walletCredited: true,
+      walletCreditedAt: new Date().toISOString(),
+    };
+    await this.saveTransaction(transaction);
 
     this.logger.log(
       `Credited wallet for transaction ${transaction.id}, amount: ${transaction.amount} (fee ${transaction.fee} absorbed by operator)`,

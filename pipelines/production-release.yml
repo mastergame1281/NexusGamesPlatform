@@ -1,0 +1,385 @@
+# pipelines/production-release.yml
+# Production release pipeline - triggers on semantic version tags
+# Example tag: auth-service-v1.0.0 -> builds auth-service:1.0.0 and updates ArgoCD
+
+trigger:
+  tags:
+    include:
+      - '*-v*.*.*'
+
+variables:
+  - group: nexusgames-common
+  - group: nexusgames-prod-secrets
+  - name: acrName
+    value: 'nexusgamesprodacr'
+  - name: azureSubscription
+    value: 'nexusgames-azure-connection'
+
+pool:
+  name: 'Azure Pipelines'
+
+stages:
+  # Stage 1: Parse Tag and Validate
+  - stage: ParseTag
+    displayName: 'Stage 1: Parse Tag'
+    jobs:
+      - job: ParseAndValidate
+        displayName: 'Parse Tag and Validate Version'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            displayName: 'Checkout source'
+
+          - task: Bash@3
+            name: parseTag
+            displayName: 'Parse Tag and Validate'
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+
+                echo "=========================================="
+                echo "STAGE 1: Parsing release tag..."
+                echo "=========================================="
+
+                # Get the tag name from the build source branch
+                # Format: refs/tags/{service}-v{version}
+                fullRef="$(Build.SourceBranch)"
+                echo "Full ref: $fullRef"
+
+                # Extract tag name (remove refs/tags/ prefix)
+                tagName="${fullRef#refs/tags/}"
+                echo "Tag name: $tagName"
+
+                # Validate tag format: {service}-v{major}.{minor}.{patch}
+                if [[ ! "$tagName" =~ ^(.+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+                  echo "##vso[task.logissue type=error]Invalid tag format: $tagName"
+                  echo "Expected format: {service-name}-v{major}.{minor}.{patch}"
+                  echo "Example: auth-service-v1.0.0"
+                  exit 1
+                fi
+
+                # Extract service name and version
+                serviceName="${BASH_REMATCH[1]}"
+                version="${BASH_REMATCH[2]}"
+
+                echo ""
+                echo "Parsed values:"
+                echo "  Service: $serviceName"
+                echo "  Version: $version"
+                echo ""
+
+                # Casino-engine sub-services list
+                casinoEngineServices="aggregator-integration content-service free-rounds game-catalog lobby-service provider-integration session-service"
+
+                # Determine service path based on service type
+                if echo "$casinoEngineServices" | grep -qw "$serviceName"; then
+                  # Casino-engine sub-service
+                  servicePath="agents/casino-engine/services/$serviceName"
+                  dockerfilePath="agents/casino-engine/services/$serviceName/Dockerfile"
+                  buildContext="agents/casino-engine"
+                  isCasinoEngine="true"
+                  echo "Service type: Casino-engine sub-service"
+                else
+                  # Regular service
+                  servicePath="agents/$serviceName"
+                  dockerfilePath="agents/$serviceName/Dockerfile"
+                  buildContext="."
+                  isCasinoEngine="false"
+                  echo "Service type: Regular agent"
+                fi
+
+                echo "Service path: $servicePath"
+                echo "Dockerfile path: $dockerfilePath"
+                echo "Build context: $buildContext"
+                echo ""
+
+                # Validate service directory exists
+                if [ ! -d "$servicePath" ]; then
+                  echo "##vso[task.logissue type=error]Service directory not found: $servicePath"
+                  exit 1
+                fi
+
+                # Validate Dockerfile exists
+                if [ ! -f "$dockerfilePath" ]; then
+                  echo "##vso[task.logissue type=error]Dockerfile not found: $dockerfilePath"
+                  exit 1
+                fi
+
+                # Validate version matches package.json
+                packageJsonPath="$servicePath/package.json"
+                if [ -f "$packageJsonPath" ]; then
+                  packageVersion=$(grep -o '"version":\s*"[^"]*"' "$packageJsonPath" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+                  echo "package.json version: $packageVersion"
+
+                  if [ "$packageVersion" != "$version" ]; then
+                    echo "##vso[task.logissue type=error]Version mismatch!"
+                    echo "Tag version: $version"
+                    echo "package.json version: $packageVersion"
+                    echo ""
+                    echo "Please update package.json to match the tag version before releasing."
+                    exit 1
+                  fi
+                  echo "Version validation: PASSED"
+                else
+                  echo "##vso[task.logissue type=warning]package.json not found at $packageJsonPath - skipping version validation"
+                fi
+
+                echo ""
+                echo "=========================================="
+                echo "OUTPUT VARIABLES:"
+                echo "=========================================="
+                echo "serviceName: $serviceName"
+                echo "version: $version"
+                echo "servicePath: $servicePath"
+                echo "dockerfilePath: $dockerfilePath"
+                echo "buildContext: $buildContext"
+                echo "isCasinoEngine: $isCasinoEngine"
+                echo "=========================================="
+
+                # Set output variables for next stages
+                echo "##vso[task.setvariable variable=serviceName;isOutput=true]$serviceName"
+                echo "##vso[task.setvariable variable=version;isOutput=true]$version"
+                echo "##vso[task.setvariable variable=servicePath;isOutput=true]$servicePath"
+                echo "##vso[task.setvariable variable=dockerfilePath;isOutput=true]$dockerfilePath"
+                echo "##vso[task.setvariable variable=buildContext;isOutput=true]$buildContext"
+                echo "##vso[task.setvariable variable=isCasinoEngine;isOutput=true]$isCasinoEngine"
+
+                echo ""
+                echo "Tag parsing completed successfully!"
+
+  # Stage 2: Build and Push Docker Image
+  - stage: BuildAndPush
+    displayName: 'Stage 2: Build & Push'
+    dependsOn: ParseTag
+    condition: succeeded()
+    variables:
+      serviceName: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.serviceName'] ]
+      version: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.version'] ]
+      servicePath: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.servicePath'] ]
+      dockerfilePath: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.dockerfilePath'] ]
+      buildContext: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.buildContext'] ]
+    jobs:
+      - job: BuildAndPushImage
+        displayName: 'Build & Push Docker Image'
+        steps:
+          - checkout: self
+            displayName: 'Checkout source'
+
+          - task: AzureCLI@2
+            displayName: 'Build & Push $(serviceName):$(version)'
+            env:
+              SERVICENAME: $(serviceName)
+              VERSION: $(version)
+              DOCKERFILEPATH: $(dockerfilePath)
+              BUILDCONTEXT: $(buildContext)
+              ACRNAME: $(acrName)
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              workingDirectory: '$(Build.SourcesDirectory)'
+              inlineScript: |
+                set -e
+
+                echo "=========================================="
+                echo "STAGE 2: Building Docker image..."
+                echo "=========================================="
+                echo "Service: $SERVICENAME"
+                echo "Version: $VERSION"
+                echo "ACR: $ACRNAME"
+                echo "Dockerfile: $DOCKERFILEPATH"
+                echo "Build Context: $BUILDCONTEXT"
+                echo "=========================================="
+
+                # Check Docker is running
+                echo "Checking Docker..."
+                docker version || {
+                  echo "##vso[task.logissue type=error]Docker is not running or not accessible"
+                  exit 1
+                }
+
+                # ACR login
+                echo ""
+                echo "Logging into ACR: $ACRNAME..."
+                az acr login --name "$ACRNAME" || {
+                  echo "##vso[task.logissue type=error]Failed to login to ACR"
+                  exit 1
+                }
+
+                # Define image tags
+                imageTagVersion="${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}"
+                imageTagLatest="${ACRNAME}.azurecr.io/${SERVICENAME}:prod-latest"
+
+                echo ""
+                echo "Building image..."
+                echo "Tags:"
+                echo "  - $imageTagVersion"
+                echo "  - $imageTagLatest"
+                echo ""
+
+                # Build Docker image with version tag and prod-latest tag
+                docker build \
+                  -t "$imageTagVersion" \
+                  -t "$imageTagLatest" \
+                  -f "$DOCKERFILEPATH" \
+                  "$BUILDCONTEXT" || {
+                  echo "##vso[task.logissue type=error]Docker build failed for $SERVICENAME"
+                  exit 1
+                }
+
+                # Push version tag
+                echo ""
+                echo "Pushing $imageTagVersion..."
+                docker push "$imageTagVersion" || {
+                  echo "##vso[task.logissue type=error]Failed to push $imageTagVersion"
+                  exit 1
+                }
+
+                # Push prod-latest tag
+                echo "Pushing $imageTagLatest..."
+                docker push "$imageTagLatest" || {
+                  echo "##vso[task.logissue type=error]Failed to push $imageTagLatest"
+                  exit 1
+                }
+
+                echo ""
+                echo "=========================================="
+                echo "Successfully built and pushed $SERVICENAME"
+                echo "Images:"
+                echo "  - $imageTagVersion"
+                echo "  - $imageTagLatest"
+                echo "=========================================="
+
+  # Stage 3: Update ArgoCD Source File (cross-repo)
+  - stage: UpdateArgoCD
+    displayName: 'Stage 3: Update ArgoCD'
+    dependsOn:
+      - ParseTag
+      - BuildAndPush
+    condition: succeeded()
+    variables:
+      serviceName: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.serviceName'] ]
+      version: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.version'] ]
+    jobs:
+      - job: UpdateArgoCDSource
+        displayName: 'Update ArgoCD Source File'
+        steps:
+          - task: Bash@3
+            displayName: 'Update ArgoCD Source in Infra Repo'
+            env:
+              SERVICENAME: $(serviceName)
+              VERSION: $(version)
+              ACRNAME: $(acrName)
+              GITHUB_TOKEN: $(GITHUB_TOKEN)
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+
+                echo "=========================================="
+                echo "STAGE 3: Updating ArgoCD source file..."
+                echo "=========================================="
+                echo "Service: $SERVICENAME"
+                echo "Version: $VERSION"
+                echo "ACR: $ACRNAME"
+                echo "=========================================="
+
+                # Clone the infrastructure repo
+                echo "Cloning NexusGames-Infrastructure repo..."
+                git clone "https://${GITHUB_TOKEN}@github.com/hasansg1980/NexusGames-Infrastructure.git" infra-repo || {
+                  echo "##vso[task.logissue type=error]Failed to clone infra repo"
+                  exit 1
+                }
+
+                cd infra-repo
+
+                # Checkout main branch
+                git checkout main
+
+                # Configure git
+                git config user.email "azure-pipelines@nexusgames.io"
+                git config user.name "Azure Pipelines"
+
+                # Define ArgoCD source file path (no infrastructure/ prefix)
+                argocdSourceFile="helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod.yaml"
+
+                echo ""
+                echo "ArgoCD source file: $argocdSourceFile"
+
+                # Create directory if it doesn't exist
+                mkdir -p "$(dirname "$argocdSourceFile")"
+
+                # Show current content if file exists
+                if [ -f "$argocdSourceFile" ]; then
+                  echo "Current content:"
+                  cat "$argocdSourceFile"
+                  echo ""
+                fi
+
+                # Write the ArgoCD source file
+                cat > "$argocdSourceFile" << EOF
+                helm:
+                  parameters:
+                  - name: image.name
+                    value: ${ACRNAME}.azurecr.io/${SERVICENAME}
+                    forcestring: true
+                  - name: image.tag
+                    value: ${VERSION}
+                    forcestring: true
+                  - name: ingress.enabled
+                    value: "false"
+                    forcestring: true
+                EOF
+
+                # Remove leading spaces from heredoc
+                sed -i 's/^                //' "$argocdSourceFile"
+
+                echo "Updated content:"
+                cat "$argocdSourceFile"
+                echo ""
+
+                # Stage the changes
+                git add "$argocdSourceFile"
+
+                # Check if there are changes to commit
+                if git diff --cached --quiet; then
+                  echo "##vso[task.logissue type=warning]No changes to commit - version may already be set"
+                  exit 0
+                fi
+
+                # Commit the changes
+                echo "Committing changes..."
+                git commit -m "release(${SERVICENAME}): update to version ${VERSION}
+
+                - Updated ArgoCD source file for production deployment
+                - Image: ${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}
+
+                Triggered by tag: ${SERVICENAME}-v${VERSION}"
+
+                # Push to main branch of infra repo (retry with rebase for concurrent releases)
+                echo "Pushing to main branch..."
+                MAX_RETRIES=3
+                for i in $(seq 1 $MAX_RETRIES); do
+                  if git push origin main; then
+                    echo "Push succeeded."
+                    break
+                  fi
+                  if [ "$i" -eq "$MAX_RETRIES" ]; then
+                    echo "##vso[task.logissue type=error]Failed to push to infra repo after $MAX_RETRIES retries"
+                    exit 1
+                  fi
+                  echo "Push failed (attempt $i/$MAX_RETRIES), pulling with rebase..."
+                  git pull --rebase origin main
+                done
+
+                echo ""
+                echo "=========================================="
+                echo "PRODUCTION RELEASE COMPLETE"
+                echo "=========================================="
+                echo "Service: $SERVICENAME"
+                echo "Version: $VERSION"
+                echo "Image: ${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}"
+                echo ""
+                echo "ArgoCD will automatically sync the new version."
+                echo "=========================================="

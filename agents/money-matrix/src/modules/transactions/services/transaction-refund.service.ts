@@ -52,18 +52,20 @@ export class TransactionRefundService {
     );
 
     try {
-      // Debit the wallet first
-      if (walletId) {
-        await this.debitWalletForRefund(walletId, refundAmount, refundTransaction.id, transaction.id);
-      }
-
-      // Process refund with provider
+      // Process refund with provider FIRST before touching the wallet
       const result = await this.processWithProvider(transaction, refundAmount);
 
       if (result.success) {
+        // Provider confirmed - now debit the wallet
+        if (walletId) {
+          await this.debitWalletForRefund(walletId, refundAmount, refundTransaction.id, transaction.id);
+        }
         await this.handleSuccessfulRefund(refundTransaction, transaction, result, refundAmount, reason);
       } else {
-        await this.handleFailedRefund(refundTransaction, walletId, refundAmount, result);
+        // Provider rejected - no wallet operation needed since we didn't debit yet
+        refundTransaction.status = TransactionStatus.FAILED;
+        refundTransaction.errorCode = result.errorCode || 'REFUND_FAILED';
+        refundTransaction.errorMessage = result.errorMessage || 'Refund processing failed';
       }
 
       refundTransaction.processedAt = new Date();

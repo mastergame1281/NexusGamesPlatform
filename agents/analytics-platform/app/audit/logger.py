@@ -165,6 +165,38 @@ class AuditLogger:
             }
         )
 
+    async def log_report_event(
+        self,
+        report_id: str,
+        report_type: str,
+        tenant_id: str,
+        action: str,
+        actor_id: Optional[str] = None,
+        request_id: Optional[str] = None,
+    ) -> None:
+        """
+        Log report generation and submission events.
+
+        Args:
+            report_id: ID of the report.
+            report_type: Type of report generated.
+            tenant_id: Tenant context.
+            action: The action (generated, submitted, downloaded).
+            actor_id: Optional ID of the user.
+            request_id: Optional request correlation ID.
+        """
+        await self.log(
+            {
+                "action": f"report:{action}",
+                "report_id": report_id,
+                "report_type": report_type,
+                "tenant_id": tenant_id,
+                "actor_id": actor_id,
+                "request_id": request_id,
+                "compliance": "REGULATORY",
+            }
+        )
+
     async def log_analytics_query(
         self,
         actor_id: str,

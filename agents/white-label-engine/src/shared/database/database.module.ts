@@ -19,13 +19,34 @@ import { UsageRecord } from '../../modules/billing/entities/usage-record.entity'
       useFactory: (configService: ConfigService) => {
         const nodeEnv = configService.get('NODE_ENV');
         const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+
+        const dbHost = configService.get<string>('DB_HOST', 'localhost');
+        const dbPort = configService.get<number>('DB_PORT', 5432);
+        const dbUsername = configService.get<string>('DB_USERNAME', 'pgadmin');
+        const dbPassword = configService.get<string>('DB_PASSWORD');
+        const dbDatabase = configService.get<string>('DB_NAME', 'whitelabelengine');
+        const sslConfig = configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false;
+        const readHost = configService.get<string>('DB_READ_HOST') || dbHost;
+        const readPort = configService.get<number>('DB_READ_PORT') || dbPort;
+
         return {
           type: 'postgres',
-          host: configService.get<string>('DB_HOST', 'localhost'),
-          port: configService.get<number>('DB_PORT', 5432),
-          username: configService.get<string>('DB_USERNAME', 'pgadmin'),
-          password: configService.get<string>('DB_PASSWORD'),
-          database: configService.get<string>('DB_NAME', 'whitelabelengine'),
+          replication: {
+            master: {
+              host: dbHost,
+              port: dbPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            },
+            slaves: [{
+              host: readHost,
+              port: readPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            }],
+          },
           entities: [
             Tenant,
             TenantDomain,
@@ -41,7 +62,8 @@ import { UsageRecord } from '../../modules/billing/entities/usage-record.entity'
           // SAFETY: Never allow synchronize in production
           synchronize: !isProduction && configService.get('DB_SYNC') === 'true',
           logging: configService.get('NODE_ENV') === 'development',
-          ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          ssl: sslConfig,
+          extra: sslConfig ? { ssl: sslConfig } : {},
         };
       },
       inject: [ConfigService],

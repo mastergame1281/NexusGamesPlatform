@@ -45,19 +45,41 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
       useFactory: (configService: ConfigService) => {
         const nodeEnv = configService.get('NODE_ENV');
         const isProduction = nodeEnv === 'production' || nodeEnv === 'prod';
+
+        const dbHost = configService.get('DB_HOST');
+        const dbPort = configService.get('DB_PORT');
+        const dbUsername = configService.get('DB_USERNAME');
+        const dbPassword = configService.get('DB_PASSWORD');
+        const dbDatabase = configService.get('DB_DATABASE');
+        const sslConfig = configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false;
+        const readHost = configService.get('DB_READ_HOST') || dbHost;
+        const readPort = configService.get('DB_READ_PORT') || dbPort;
+
         return {
           type: 'postgres',
-          host: configService.get('DB_HOST'),
-          port: configService.get('DB_PORT'),
-          username: configService.get('DB_USERNAME'),
-          password: configService.get('DB_PASSWORD'),
-          database: configService.get('DB_DATABASE'),
+          replication: {
+            master: {
+              host: dbHost,
+              port: dbPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            },
+            slaves: [{
+              host: readHost,
+              port: readPort,
+              username: dbUsername,
+              password: dbPassword,
+              database: dbDatabase,
+            }],
+          },
           entities: [__dirname + '/**/*.entity.js'],
           // SAFETY: Never allow synchronize or dropSchema in production
           synchronize: !isProduction && configService.get('DB_SYNC') === 'true',
           dropSchema: !isProduction && configService.get('DB_DROP_SCHEMA') === 'true',
           logging: configService.get('NODE_ENV') === 'development',
-          ssl: configService.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
+          ssl: sslConfig,
+          extra: sslConfig ? { ssl: sslConfig } : {},
         };
       },
     }),

@@ -1,9 +1,9 @@
-import { IsString, IsNumber, IsOptional, Min } from 'class-validator';
+import { IsString, IsUUID, IsNumber, IsOptional, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ConsumeBonusDto {
-  @ApiProperty({ description: 'Player ID' })
-  @IsString()
+  @ApiProperty({ description: 'Player UUID' })
+  @IsUUID()
   playerId: string;
 
   @ApiProperty({ description: 'Tenant ID' })
@@ -31,6 +31,41 @@ export class ConsumeBonusDto {
   @ApiProperty({ description: 'Currency code' })
   @IsString()
   currency: string;
+}
+
+export class ReverseConsumptionDto {
+  @ApiProperty({ description: 'Player UUID' })
+  @IsUUID()
+  playerId: string;
+
+  @ApiProperty({ description: 'Unique bet ID of the original consumption' })
+  @IsString()
+  betId: string;
+
+  @ApiProperty({ description: 'Amount of bonus that was deducted' })
+  @IsNumber()
+  @Min(0)
+  bonusDeducted: number;
+
+  @ApiPropertyOptional({ description: 'Player bonus ID to credit back' })
+  @IsString()
+  @IsOptional()
+  playerBonusId?: string;
+
+  @ApiProperty({ description: 'Reason for reversal' })
+  @IsString()
+  reason: string;
+}
+
+export class ReverseConsumptionResponseDto {
+  @ApiProperty({ description: 'Whether the reversal was applied' })
+  reversed: boolean;
+
+  @ApiProperty({ description: 'Amount credited back to bonus balance' })
+  amountCredited: number;
+
+  @ApiPropertyOptional({ description: 'Bonus balance after reversal' })
+  bonusBalanceAfter?: number;
 }
 
 export class ConsumeBonusResponseDto {

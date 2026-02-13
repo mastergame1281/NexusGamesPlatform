@@ -1,0 +1,9 @@
+{{ tenant.name | default: vars.app_name }} ({{ tenant.app_url | default: vars.app_url }})
+
+{{ content }}
+
+--
+
+{{ tenant.name | default: vars.app_name }}
+
+{{ footer_links }}

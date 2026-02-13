@@ -41,13 +41,11 @@ export class GscCallbackAuthGuard implements CanActivate {
     }
 
     // 2. Verify request_time is within acceptable window (5 minutes)
-    // TEMPORARILY DISABLED FOR DEBUGGING - GSC sending old timestamps
-    // if (!GscSignatureUtil.isRequestTimeValid(request_time, 5)) {
-    //   this.logger.warn(`Request time expired: ${request_time}`);
-    //   request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Request time expired' };
-    //   return true;
-    // }
-    this.logger.debug(`Timestamp validation DISABLED - request_time: ${request_time}`);
+    if (!GscSignatureUtil.isRequestTimeValid(request_time, 5)) {
+      this.logger.warn(`Request time expired: ${request_time}`);
+      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Request time expired' };
+      return true;
+    }
 
     // 3. Verify IP is in whitelist
     const clientIp = this.getClientIp(request);

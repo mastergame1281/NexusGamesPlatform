@@ -26,6 +26,15 @@ export interface ActiveBonusResponse {
   playerBonusId?: string;
 }
 
+export interface ReverseConsumptionRequest {
+  playerId: string;
+  tenantId: string;
+  betId: string;
+  bonusDeducted: number;
+  playerBonusId?: string;
+  reason: string;
+}
+
 export interface WithdrawalEligibilityResponse {
   canWithdraw: boolean;
   reason?: string;
@@ -102,13 +111,9 @@ export class BonusEngineClient {
       return response.data;
     } catch (error: any) {
       this.logger.error(`Failed to consume bonus: ${error.message}`, error.response?.data);
-      // On failure, assume all from real money (fail-open for gameplay)
-      return {
-        bonusDeducted: 0,
-        realMoneyNeeded: dto.amount,
-        bonusBalanceAfter: 0,
-        wageringContribution: dto.amount,
-      };
+      // Reject bet when bonus engine is unreachable to prevent draining real money
+      // Player can retry when bonus engine recovers
+      throw new Error(`Bonus engine unavailable, cannot process bet: ${error.message}`);
     }
   }
 
@@ -181,6 +186,43 @@ export class BonusEngineClient {
       );
       // On failure, allow withdrawal (fail-open)
       return { canWithdraw: true };
+    }
+  }
+
+  /**
+   * Reverse a bonus consumption when bet placement fails after bonus was consumed.
+   * Credits back the bonusDeducted amount to the player's bonus balance.
+   */
+  async reverseConsumption(dto: ReverseConsumptionRequest): Promise<void> {
+    try {
+      this.logger.log(
+        `Reversing bonus consumption for bet ${dto.betId}: amount=${dto.bonusDeducted}, playerBonusId=${dto.playerBonusId}`,
+      );
+
+      await firstValueFrom(
+        this.httpService.post(
+          `${this.bonusEngineUrl}/api/v1/bonus/reverse-consumption`,
+          {
+            playerId: dto.playerId,
+            betId: dto.betId,
+            bonusDeducted: dto.bonusDeducted,
+            playerBonusId: dto.playerBonusId,
+            reason: dto.reason,
+          },
+          {
+            headers: this.getHeaders(dto.tenantId),
+            timeout: 5000,
+          },
+        ),
+      );
+
+      this.logger.log(`Bonus consumption reversed successfully for bet ${dto.betId}`);
+    } catch (error: any) {
+      this.logger.error(
+        `Failed to reverse bonus consumption for bet ${dto.betId}: ${error.message}`,
+        error.response?.data,
+      );
+      throw error;
     }
   }
 }

@@ -26,6 +26,7 @@ RUN poetry config virtualenvs.create false \
 
 # Copy application code
 COPY agents/analytics-platform/app ./app
+COPY agents/analytics-platform/migrations ./migrations
 
 # Stage 2: Production
 FROM python:3.12-slim
@@ -39,8 +40,9 @@ RUN groupadd -r appgroup && useradd -r -g appgroup -u 1001 appuser
 COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 
-# Copy application code
+# Copy application code and migrations
 COPY --from=builder /app/app ./app
+COPY --from=builder /app/migrations ./migrations
 
 # Set ownership to non-root user
 RUN chown -R appuser:appgroup /app

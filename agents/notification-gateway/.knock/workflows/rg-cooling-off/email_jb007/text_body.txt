@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your cooling-off period will end on {{cooldown_end_date}}.

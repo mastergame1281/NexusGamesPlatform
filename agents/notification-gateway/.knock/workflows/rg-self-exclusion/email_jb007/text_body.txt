@@ -1,0 +1,1 @@
+Hi {{recipient.name}}, Your self-exclusion has been activated for {{period}} until {{end_date}}.

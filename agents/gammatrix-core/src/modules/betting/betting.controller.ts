@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { BettingService } from './betting.service';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { ServiceOrJwtAuthGuard } from '../../common/guards/service-or-jwt-auth.guard';
 import {
   PlaceBetDto,
   SettleRoundDto,
@@ -31,17 +32,17 @@ import { GameRoundStatus } from './entities/game-round.entity';
 
 @ApiTags('betting')
 @Controller('betting')
-@UseGuards(ServiceAuthGuard)
 @ApiBearerAuth()
-@ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
 export class BettingController {
   constructor(private bettingService: BettingService) {}
 
-  // ============ Bet Operations ============
+  // ============ Bet Operations (internal service use) ============
 
   @Post('bet')
+  @UseGuards(ServiceAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Place a bet or process win/refund (unified endpoint)' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
   @ApiResponse({ status: 200, description: 'Bet processed successfully', type: PlaceBetResponseDto })
   @ApiResponse({ status: 400, description: 'Invalid request or insufficient balance' })
   @ApiResponse({ status: 409, description: 'Duplicate bet (idempotency - returns existing bet)' })
@@ -52,8 +53,10 @@ export class BettingController {
   // ============ Round Operations ============
 
   @Post('rounds/:roundId/settle')
+  @UseGuards(ServiceAuthGuard)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Settle a game round' })
+  @ApiOperation({ summary: 'Settle a game round (internal service use)' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
   @ApiResponse({ status: 200, description: 'Round settled', type: GameRoundResponseDto })
   @ApiResponse({ status: 404, description: 'Round not found' })
   async settleRound(
@@ -65,6 +68,7 @@ export class BettingController {
   }
 
   @Get('rounds')
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get game rounds with pagination and filters' })
   @ApiQuery({ name: 'playerId', required: false })
   @ApiQuery({ name: 'provider', required: false })
@@ -80,6 +84,7 @@ export class BettingController {
   }
 
   @Get('rounds/:roundId')
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get a game round by ID' })
   @ApiResponse({ status: 200, description: 'Round found', type: GameRoundResponseDto })
   @ApiResponse({ status: 404, description: 'Round not found' })
@@ -88,7 +93,9 @@ export class BettingController {
   }
 
   @Get('rounds/external/:provider/:externalRoundId')
-  @ApiOperation({ summary: 'Get a game round by provider and external round ID' })
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Get a game round by provider and external round ID (internal)' })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: false })
   @ApiResponse({ status: 200, description: 'Round found', type: GameRoundResponseDto })
   @ApiResponse({ status: 404, description: 'Round not found' })
   async getRoundByExternalId(
@@ -99,6 +106,7 @@ export class BettingController {
   }
 
   @Get('rounds/:roundId/bets')
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get all bets for a game round' })
   @ApiResponse({ status: 200, description: 'Bets for round' })
   async getBetsForRound(@Param('roundId') roundId: string) {
@@ -109,6 +117,7 @@ export class BettingController {
   // ============ Player Stats ============
 
   @Get('players/:playerId/stats')
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get betting statistics for a player' })
   @ApiQuery({ name: 'startDate', required: false })
   @ApiQuery({ name: 'endDate', required: false })
@@ -126,6 +135,7 @@ export class BettingController {
   }
 
   @Get('players/:playerId/rounds')
+  @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get game rounds for a player' })
   @ApiQuery({ name: 'status', enum: GameRoundStatus, required: false })
   @ApiQuery({ name: 'startDate', required: false })

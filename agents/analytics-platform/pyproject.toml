@@ -4,8 +4,8 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
 name = "analytics-platform"
-version = "1.0.9"
-description = "Analytics Platform Service"
+version = "2.0.6"
+description = "Analytics Platform Service - Data analytics, dashboards, real-time KPIs, and regulatory reporting"
 authors = ["NexusGames <dev@nexusgames.com>"]
 packages = [{include = "app"}]
 
@@ -13,16 +13,22 @@ packages = [{include = "app"}]
 python = "^3.11"
 fastapi = "^0.109.0"
 uvicorn = {extras = ["standard"], version = "^0.27.0"}
+websockets = "^12.0"
 pydantic = "^2.5.3"
 pydantic-settings = "^2.1.0"
 python-jose = {extras = ["cryptography"], version = "^3.3.0"}
 asyncpg = "^0.29.0"
 sqlalchemy = {extras = ["asyncio"], version = "^2.0.25"}
 httpx = "^0.26.0"
+aiokafka = "^0.10.0"
+posthog = "^3.3.1"
+redis = "^5.0.1"
+structlog = "^24.1.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.4"
 pytest-asyncio = "^0.23.3"
+pytest-cov = "^4.1.0"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

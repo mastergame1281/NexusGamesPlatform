@@ -92,18 +92,40 @@ export class APayWebhookHandler {
         return { success: true, action: 'already_processed', transactionId };
       }
 
-      await this.helper.updateTransactionStatus(transactionId, TransactionStatus.SUCCESS);
-
       transaction.externalTransactionId = payload.order_id;
-      transaction.completedAt = new Date();
-      await this.helper.saveTransaction(transaction);
 
+      // Credit wallet BEFORE marking transaction as SUCCESS
       if (transaction.type === 'deposit') {
-        await this.helper.creditWalletAfterDeposit(transaction);
+        try {
+          await this.helper.creditWalletAfterDeposit(transaction);
+        } catch (creditError) {
+          // Credit failed - do NOT mark transaction as SUCCESS
+          this.logger.error(
+            `Failed to credit wallet for deposit ${transactionId}: ${creditError.message}`,
+          );
+          await this.helper.updateTransactionStatus(transactionId, TransactionStatus.PROCESSING);
+          transaction.errorCode = 'WALLET_CREDIT_FAILED';
+          transaction.errorMessage = `Payment succeeded but wallet credit failed: ${creditError.message}`;
+          await this.helper.saveTransaction(transaction);
+
+          await this.helper.updateWebhookLog(webhookLog, WebhookStatus.FAILED, transactionId, creditError.message);
+
+          this.helper.emitFailedEvent(transaction, 'apay', transaction.errorMessage, {
+            paymentSystem: payload.payment_system,
+            requiresManualIntervention: true,
+          });
+
+          return { success: false, error: creditError.message, transactionId };
+        }
 
         // Auto-claim bonus if selected during deposit (fire-and-forget)
         await this.helper.claimBonusAfterDeposit(transaction);
       }
+
+      // Only mark as SUCCESS after wallet is credited
+      await this.helper.updateTransactionStatus(transactionId, TransactionStatus.SUCCESS);
+      transaction.completedAt = new Date();
+      await this.helper.saveTransaction(transaction);
 
       this.helper.emitSuccessEvent(transaction, 'apay', transaction.externalTransactionId, {
         paymentSystem: payload.payment_system,

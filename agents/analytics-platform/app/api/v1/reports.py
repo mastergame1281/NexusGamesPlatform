@@ -132,6 +132,7 @@ async def create_sar(
 @router.get("/sar", response_model=List[SARReport])
 async def list_sars(
     status: Optional[SARStatus] = Query(None),
+    page: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     current_user: CurrentUser = Depends(require_roles("analyst", "compliance_officer", "admin")),
     sar_service: SARService = Depends(get_sar_service),
@@ -141,6 +142,7 @@ async def list_sars(
         tenant_id=current_user.tenant_id or "default",
         status=status,
         limit=limit,
+        offset=page * limit,
     )
 
 

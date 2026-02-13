@@ -10,6 +10,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThan } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { randomInt } from 'crypto';
 
 import { TwilioVerifyService } from './twilio-verify.service';
 import {
@@ -20,6 +21,8 @@ import {
 } from './entities/verification-attempt.entity';
 import { VerifiedContact } from './entities/verified-contact.entity';
 import { AuditService } from '../audit/audit.service';
+import { KnockService } from '../knock/knock.service';
+import { KnockWorkflowService } from '../knock/knock-workflow.service';
 
 export interface SendOtpRequest {
   userId?: string;
@@ -28,6 +31,7 @@ export interface SendOtpRequest {
   purpose: VerificationPurpose;
   ipAddress?: string;
   userAgent?: string;
+  tenantId?: string;
 }
 
 export interface VerifyOtpRequest {
@@ -57,6 +61,8 @@ export class VerificationService {
     @InjectRepository(VerifiedContact)
     private readonly verifiedRepo: Repository<VerifiedContact>,
     private readonly twilio: TwilioVerifyService,
+    private readonly knockService: KnockService,
+    private readonly knockWorkflow: KnockWorkflowService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
   ) {
@@ -77,18 +83,47 @@ export class VerificationService {
     // Cancel any pending verifications for this contact/purpose
     await this.cancelPendingVerifications(normalizedContact, request.purpose);
 
-    // Send via Twilio
-    const result = await this.twilio.sendVerification(normalizedContact, request.type);
+    const expiresAt = new Date(Date.now() + this.otpExpiryMinutes * 60 * 1000);
+    let externalId: string | undefined;
+    let otp: string | undefined;
+
+    if (request.type === VerificationType.EMAIL) {
+      // Email: generate OTP locally and send via Knock → Resend
+      otp = this.generateOtp();
+
+      // Identify user in Knock so email channel is set
+      const knockUserId = request.userId || normalizedContact;
+      await this.knockService.identifyUser({
+        id: knockUserId,
+        email: normalizedContact,
+      });
+
+      // Trigger email-verification workflow
+      const knockResult = await this.knockWorkflow.notifyEmailVerification(
+        knockUserId,
+        {
+          otp,
+          email: normalizedContact,
+          expiresInMinutes: this.otpExpiryMinutes,
+        },
+        request.tenantId,
+      );
+      externalId = knockResult.workflowRunId;
+    } else {
+      // SMS/WhatsApp: send via Twilio Verify
+      const result = await this.twilio.sendVerification(normalizedContact, request.type);
+      externalId = result.sid;
+    }
 
     // Create attempt record
-    const expiresAt = new Date(Date.now() + this.otpExpiryMinutes * 60 * 1000);
     const attempt = this.attemptRepo.create({
       userId: request.userId,
       contact: normalizedContact,
       type: request.type,
       purpose: request.purpose,
       status: VerificationStatus.PENDING,
-      externalId: result.sid,
+      externalId,
+      otp,
       expiresAt,
       ipAddress: request.ipAddress,
       userAgent: request.userAgent,
@@ -106,12 +141,13 @@ export class VerificationService {
         type: request.type,
         purpose: request.purpose,
         contact: this.maskContact(normalizedContact),
+        channel: request.type === VerificationType.EMAIL ? 'knock' : 'twilio',
       },
       ipAddress: request.ipAddress,
     });
 
     this.logger.log(
-      `OTP sent to ${this.maskContact(normalizedContact)} for ${request.purpose}`,
+      `OTP sent to ${this.maskContact(normalizedContact)} for ${request.purpose} via ${request.type === VerificationType.EMAIL ? 'Knock' : 'Twilio'}`,
     );
 
     return {
@@ -156,10 +192,23 @@ export class VerificationService {
     attempt.attemptsCount += 1;
     await this.attemptRepo.save(attempt);
 
-    // Verify with Twilio
-    const result = await this.twilio.checkVerification(normalizedContact, request.code);
+    let isValid: boolean;
+    let failureStatus: string | undefined;
 
-    if (!result.valid) {
+    if (attempt.type === VerificationType.EMAIL) {
+      // Email: verify against locally stored OTP
+      isValid = attempt.otp === request.code;
+      if (!isValid) {
+        failureStatus = 'pending'; // code mismatch
+      }
+    } else {
+      // SMS/WhatsApp: verify with Twilio
+      const result = await this.twilio.checkVerification(normalizedContact, request.code);
+      isValid = result.valid;
+      failureStatus = result.status;
+    }
+
+    if (!isValid) {
       const remaining = attempt.maxAttempts - attempt.attemptsCount;
 
       // Audit failed attempt
@@ -170,17 +219,17 @@ export class VerificationService {
           resourceType: 'verification',
           resourceId: attempt.id,
           attemptsRemaining: remaining,
-          status: result.status,
+          status: failureStatus,
         },
       });
 
-      if (result.status === 'max_attempts_reached' || remaining <= 0) {
+      if (failureStatus === 'max_attempts_reached' || remaining <= 0) {
         attempt.status = VerificationStatus.MAX_ATTEMPTS;
         await this.attemptRepo.save(attempt);
         throw new HttpException('Maximum verification attempts reached', HttpStatus.TOO_MANY_REQUESTS);
       }
 
-      if (result.status === 'expired') {
+      if (failureStatus === 'expired') {
         attempt.status = VerificationStatus.EXPIRED;
         await this.attemptRepo.save(attempt);
         throw new GoneException('Verification code expired');
@@ -326,6 +375,7 @@ export class VerificationService {
     contact: string,
     purpose: VerificationPurpose,
     ipAddress?: string,
+    tenantId?: string,
   ): Promise<VerificationResult> {
     const normalizedContact = this.normalizeContact(
       contact,
@@ -364,6 +414,7 @@ export class VerificationService {
       type: attempt.type,
       purpose,
       ipAddress,
+      tenantId,
     });
   }
 
@@ -421,8 +472,15 @@ export class VerificationService {
     for (const attempt of pending) {
       attempt.status = VerificationStatus.CANCELLED;
       await this.attemptRepo.save(attempt);
-      await this.twilio.cancelVerification(attempt.externalId);
+      // Only cancel via Twilio for SMS/WhatsApp (email uses Knock, no cancel needed)
+      if (attempt.type !== VerificationType.EMAIL && attempt.externalId) {
+        await this.twilio.cancelVerification(attempt.externalId);
+      }
     }
+  }
+
+  private generateOtp(): string {
+    return randomInt(100000, 999999).toString();
   }
 
   private async saveVerifiedContact(

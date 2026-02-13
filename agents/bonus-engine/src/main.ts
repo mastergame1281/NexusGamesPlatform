@@ -30,6 +30,15 @@ async function bootstrap() {
         },
         consumer: {
           groupId: 'bonus-engine-consumer',
+          sessionTimeout: 30000,
+          allowAutoOffsetReset: true,
+        },
+        subscribe: {
+          fromBeginning: false,
+        },
+        run: {
+          autoCommit: true,
+          autoCommitInterval: 5000,
         },
       },
     });

@@ -6,12 +6,14 @@ import { Bonus, BonusStatus, BonusType } from './entities/bonus.entity';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { CreateBonusDto } from './dto/create-bonus.dto';
 import { ClaimBonusDto } from './dto/claim-bonus.dto';
-import { ConsumeBonusDto, ConsumeBonusResponseDto } from './dto/consume-bonus.dto';
+import { ConsumeBonusDto, ConsumeBonusResponseDto, ReverseConsumptionDto, ReverseConsumptionResponseDto } from './dto/consume-bonus.dto';
 import { CreateDepositWageringDto, DepositWageringResponseDto } from './dto/deposit-wagering.dto';
 import { WithdrawalEligibilityResponseDto } from './dto/withdrawal-eligibility.dto';
 import { DepositWagering, DepositWageringStatus } from './entities/deposit-wagering.entity';
+import { BonusConsumptionLog } from './entities/bonus-consumption-log.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
+import { normalizePlayerId } from '../../common/utils/player-id.util';
 import dayjs from 'dayjs';
 
 export interface BonusFilters {
@@ -37,6 +39,8 @@ export class BonusService {
     private playerBonusRepo: Repository<PlayerBonus>,
     @InjectRepository(DepositWagering)
     private depositWageringRepo: Repository<DepositWagering>,
+    @InjectRepository(BonusConsumptionLog)
+    private consumptionLogRepo: Repository<BonusConsumptionLog>,
     private eventEmitter: EventEmitter2,
     @Optional() private kafkaService?: KafkaService,
     @Optional() @Inject(forwardRef(() => AbusePreventionService))
@@ -138,6 +142,7 @@ export class BonusService {
 
   /**
    * Update bonus - with tenant validation
+   * If a DRAFT bonus is updated without an explicit status, it transitions to ACTIVE.
    */
   async updateBonus(tenantId: string, id: string, updates: Partial<Bonus>): Promise<Bonus> {
     if (!tenantId) {
@@ -157,6 +162,11 @@ export class BonusService {
       if (existingCode && existingCode.id !== id) {
         throw new ConflictException('Bonus code already exists for this tenant');
       }
+    }
+
+    // If bonus is in DRAFT and no explicit status was provided, activate it on save
+    if (bonus.status === BonusStatus.DRAFT && updates.status === undefined) {
+      updates.status = BonusStatus.ACTIVE;
     }
 
     Object.assign(bonus, updates);
@@ -228,6 +238,9 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    // Normalize player ID to ensure consistent format
+    dto.playerId = normalizePlayerId(dto.playerId);
+
     // Validate bonus belongs to tenant
     const bonus = await this.findOne(tenantId, dto.bonusId);
 
@@ -284,7 +297,7 @@ export class BonusService {
     }
 
     const bonusAmount = this.calculateBonusAmount(bonus, dto.depositAmount);
-    const wageringRequired = bonusAmount * bonus.wageringMultiplier;
+    const wageringRequired = ((dto.depositAmount || 0) + bonusAmount) * bonus.wageringMultiplier;
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
     const playerBonus = this.playerBonusRepo.create({
@@ -300,7 +313,15 @@ export class BonusService {
       activatedAt: new Date(),
     });
 
-    await this.playerBonusRepo.save(playerBonus);
+    try {
+      await this.playerBonusRepo.save(playerBonus);
+    } catch (err: any) {
+      // Unique constraint violation (concurrent duplicate claim)
+      if (err?.code === '23505') {
+        throw new ConflictException('Player already has this bonus');
+      }
+      throw err;
+    }
 
     this.eventEmitter.emit('bonus.claimed', {
       playerBonusId: playerBonus.id,
@@ -330,11 +351,12 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const query = this.playerBonusRepo
       .createQueryBuilder('pb')
       .leftJoinAndSelect('pb.bonus', 'bonus')
       .where('pb.tenantId = :tenantId', { tenantId })
-      .andWhere('pb.playerId = :playerId', { playerId });
+      .andWhere('pb.playerId = :playerId', { playerId: normalized });
 
     if (filters?.status) {
       query.andWhere('pb.status = :status', { status: filters.status });
@@ -357,6 +379,7 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const now = new Date();
 
     // Get all active bonuses
@@ -374,7 +397,7 @@ export class BonusService {
     const existingBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: Not(In([PlayerBonusStatus.CANCELLED, PlayerBonusStatus.EXPIRED, PlayerBonusStatus.FORFEITED])),
       },
     });
@@ -427,8 +450,9 @@ export class BonusService {
   }
 
   async forfeitBonus(tenantId: string, playerBonusId: string, playerId: string): Promise<PlayerBonus> {
+    const normalized = normalizePlayerId(playerId);
     const playerBonus = await this.playerBonusRepo.findOne({
-      where: { id: playerBonusId, playerId, tenantId },
+      where: { id: playerBonusId, playerId: normalized, tenantId },
     });
 
     if (!playerBonus) throw new NotFoundException('Player bonus not found');
@@ -473,11 +497,11 @@ export class BonusService {
       where: {
         tenantId,
         playerId,
-        status: PlayerBonusStatus.ACTIVE,
+        status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
     });
 
-    const maxActive = parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '5');
+    const maxActive = parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '1');
     if (activeBonuses >= maxActive) {
       return { eligible: false, reason: 'Max active bonuses reached' };
     }
@@ -511,11 +535,30 @@ export class BonusService {
   }
 
   async consumeBonus(dto: ConsumeBonusDto): Promise<ConsumeBonusResponseDto> {
+    const normalized = normalizePlayerId(dto.playerId);
+
+    // IDEMPOTENCY: Check if this betId was already processed
+    if (dto.betId) {
+      const existingLog = await this.consumptionLogRepo.findOne({
+        where: { betId: dto.betId },
+      });
+      if (existingLog) {
+        this.logger.log(`Duplicate consumeBonus for betId=${dto.betId}, returning cached result`);
+        return {
+          bonusDeducted: Number(existingLog.bonusDeducted),
+          realMoneyNeeded: Number(existingLog.realMoneyNeeded),
+          bonusBalanceAfter: Number(existingLog.bonusBalanceAfter),
+          playerBonusId: existingLog.playerBonusId || undefined,
+          wageringContribution: Number(existingLog.wageringContribution),
+        };
+      }
+    }
+
     // Find active bonuses for player, ordered by creation date (FIFO)
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId: dto.tenantId,
-        playerId: dto.playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       relations: ['bonus'],
@@ -549,14 +592,15 @@ export class BonusService {
     const realMoneyNeeded = dto.amount - bonusToDeduct;
     const newBalance = currentBalance - bonusToDeduct;
 
-    // Atomic decrement with pessimistic locking
+    // Atomic decrement with pessimistic locking (parameterized to prevent SQL injection)
     await this.playerBonusRepo
       .createQueryBuilder()
       .update(PlayerBonus)
       .set({
-        bonusBalance: () => `"bonusBalance" - ${bonusToDeduct}`,
+        bonusBalance: () => `"bonusBalance" - :bonusToDeduct`,
         status: PlayerBonusStatus.WAGERING,
       })
+      .setParameter('bonusToDeduct', bonusToDeduct)
       .where('id = :id AND "bonusBalance" >= :amount', {
         id: playerBonus.id,
         amount: bonusToDeduct,
@@ -570,13 +614,96 @@ export class BonusService {
     // Re-fetch to get actual balance after update
     const updated = await this.playerBonusRepo.findOne({ where: { id: playerBonus.id } });
 
-    return {
+    const result: ConsumeBonusResponseDto = {
       bonusDeducted: bonusToDeduct,
       realMoneyNeeded,
       bonusBalanceAfter: Number(updated?.bonusBalance) || newBalance,
       playerBonusId: playerBonus.id,
       wageringContribution,
     };
+
+    // Log consumption for idempotency
+    if (dto.betId) {
+      try {
+        await this.consumptionLogRepo.save(this.consumptionLogRepo.create({
+          betId: dto.betId,
+          tenantId: dto.tenantId,
+          playerId: normalized,
+          bonusDeducted: result.bonusDeducted,
+          realMoneyNeeded: result.realMoneyNeeded,
+          bonusBalanceAfter: result.bonusBalanceAfter,
+          playerBonusId: result.playerBonusId,
+          wageringContribution: result.wageringContribution,
+        }));
+      } catch (err) {
+        // Unique constraint violation means a concurrent request already logged this betId
+        if (err?.code === '23505') {
+          this.logger.warn(`Concurrent duplicate betId=${dto.betId}, returning computed result`);
+        } else {
+          this.logger.error(`Failed to save consumption log for betId=${dto.betId}`, err?.stack);
+        }
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Reverse a bonus consumption when a bet fails after bonus was already consumed.
+   * Credits back the bonusDeducted amount to the player's bonus balance.
+   */
+  async reverseConsumption(dto: ReverseConsumptionDto): Promise<ReverseConsumptionResponseDto> {
+    const normalized = normalizePlayerId(dto.playerId);
+
+    // Idempotency: check if this betId was already reversed
+    const consumptionLog = await this.consumptionLogRepo.findOne({
+      where: { betId: dto.betId },
+    });
+
+    if (!consumptionLog) {
+      this.logger.warn(`No consumption log found for betId=${dto.betId}, nothing to reverse`);
+      return { reversed: false, amountCredited: 0 };
+    }
+
+    // If already reversed (bonusDeducted set to 0), return idempotent response
+    if (Number(consumptionLog.bonusDeducted) === 0) {
+      this.logger.log(`Consumption for betId=${dto.betId} already reversed`);
+      return { reversed: true, amountCredited: 0, bonusBalanceAfter: Number(consumptionLog.bonusBalanceAfter) };
+    }
+
+    const playerBonusId = dto.playerBonusId || consumptionLog.playerBonusId;
+    const amountToCredit = Math.min(dto.bonusDeducted, Number(consumptionLog.bonusDeducted));
+
+    if (!playerBonusId || amountToCredit <= 0) {
+      this.logger.warn(`Cannot reverse consumption for betId=${dto.betId}: no playerBonusId or zero amount`);
+      return { reversed: false, amountCredited: 0 };
+    }
+
+    // Atomic increment: credit back the bonus balance
+    await this.playerBonusRepo
+      .createQueryBuilder()
+      .update(PlayerBonus)
+      .set({
+        bonusBalance: () => `"bonusBalance" + :amountToCredit`,
+      })
+      .setParameter('amountToCredit', amountToCredit)
+      .where('id = :id', { id: playerBonusId })
+      .execute();
+
+    // Mark consumption log as reversed (set bonusDeducted to 0)
+    await this.consumptionLogRepo.update(consumptionLog.id, {
+      bonusDeducted: 0,
+    });
+
+    // Fetch updated balance
+    const updated = await this.playerBonusRepo.findOne({ where: { id: playerBonusId } });
+    const bonusBalanceAfter = Number(updated?.bonusBalance) || 0;
+
+    this.logger.log(
+      `Reversed bonus consumption for betId=${dto.betId}: credited ${amountToCredit} back to playerBonus ${playerBonusId} (reason: ${dto.reason})`,
+    );
+
+    return { reversed: true, amountCredited: amountToCredit, bonusBalanceAfter };
   }
 
   private getGameContributionRate(gameType?: string, customContributions?: Record<string, number>): number {
@@ -604,10 +731,11 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     const activeBonus = await this.playerBonusRepo.findOne({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
       order: { createdAt: 'ASC' },
@@ -641,9 +769,11 @@ export class BonusService {
 
     const wageringRequired = dto.amount; // 1x multiplier
 
+    const normalizedPlayerId = normalizePlayerId(dto.playerId);
+
     const depositWagering = this.depositWageringRepo.create({
       tenantId: dto.tenantId,
-      playerId: dto.playerId,
+      playerId: normalizedPlayerId,
       depositId: dto.depositId,
       depositAmount: dto.amount,
       wageringRequired,
@@ -669,11 +799,12 @@ export class BonusService {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const normalized = normalizePlayerId(playerId);
     // Check for active bonuses with incomplete wagering
     const activeBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
       },
     });
@@ -700,7 +831,7 @@ export class BonusService {
     const pendingDeposits = await this.depositWageringRepo.find({
       where: {
         tenantId,
-        playerId,
+        playerId: normalized,
         status: DepositWageringStatus.PENDING,
       },
     });

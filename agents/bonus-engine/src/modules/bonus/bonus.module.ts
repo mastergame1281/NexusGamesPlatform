@@ -9,11 +9,12 @@ import { Bonus } from './entities/bonus.entity';
 import { PlayerBonus } from './entities/player-bonus.entity';
 import { BonusTemplate } from './entities/bonus-template.entity';
 import { DepositWagering } from './entities/deposit-wagering.entity';
+import { BonusConsumptionLog } from './entities/bonus-consumption-log.entity';
 import { AbusePreventionModule } from '../abuse-prevention/abuse-prevention.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate, DepositWagering]),
+    TypeOrmModule.forFeature([Bonus, PlayerBonus, BonusTemplate, DepositWagering, BonusConsumptionLog]),
     forwardRef(() => AbusePreventionModule),
   ],
   controllers: [BonusController],

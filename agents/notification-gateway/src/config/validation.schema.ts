@@ -51,4 +51,7 @@ export const validationSchema = Joi.object({
   OTP_EXPIRY_MINUTES: Joi.number().min(1).max(30).default(10),
   MAX_DAILY_OTP_ATTEMPTS: Joi.number().min(1).max(20).default(5),
   OTP_COOLDOWN_MINUTES: Joi.number().min(0).max(10).default(1),
+
+  // SMS Provider Configuration
+  SMS_DEFAULT_PROVIDER: Joi.string().allow('').default(''),
 });

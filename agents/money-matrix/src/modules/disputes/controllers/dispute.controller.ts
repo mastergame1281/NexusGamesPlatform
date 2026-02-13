@@ -73,18 +73,18 @@ export class DisputeController {
     return this.slaMonitorService.getSlaMetrics();
   }
 
-  @Get(':id')
-  @ApiOperation({ summary: 'Get dispute by ID' })
-  @ApiParam({ name: 'id', description: 'Dispute UUID' })
-  async getDispute(@Param('id', ParseUUIDPipe) id: string) {
-    return this.disputeService.getDispute(id);
-  }
-
   @Get('reference/:reference')
   @ApiOperation({ summary: 'Get dispute by reference' })
   @ApiParam({ name: 'reference', description: 'Dispute reference (DSP-XXXXXXXX)' })
   async getDisputeByReference(@Param('reference') reference: string) {
     return this.disputeService.getDisputeByReference(reference);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get dispute by ID' })
+  @ApiParam({ name: 'id', description: 'Dispute UUID' })
+  async getDispute(@Param('id', ParseUUIDPipe) id: string) {
+    return this.disputeService.getDispute(id);
   }
 
   // =====================
@@ -184,6 +184,13 @@ export class DisputeController {
     return this.evidenceService.getDisputeEvidence(id, includeConfidential === 'true');
   }
 
+  @Get(':id/evidence/stats')
+  @ApiOperation({ summary: 'Get evidence statistics for dispute' })
+  @ApiParam({ name: 'id', description: 'Dispute UUID' })
+  async getEvidenceStats(@Param('id', ParseUUIDPipe) id: string) {
+    return this.evidenceService.getEvidenceStats(id);
+  }
+
   @Post(':id/evidence')
   @ApiOperation({ summary: 'Add evidence to dispute' })
   @ApiParam({ name: 'id', description: 'Dispute UUID' })
@@ -238,13 +245,6 @@ export class DisputeController {
     return { success: true };
   }
 
-  @Get(':id/evidence/stats')
-  @ApiOperation({ summary: 'Get evidence statistics for dispute' })
-  @ApiParam({ name: 'id', description: 'Dispute UUID' })
-  async getEvidenceStats(@Param('id', ParseUUIDPipe) id: string) {
-    return this.evidenceService.getEvidenceStats(id);
-  }
-
   // =====================
   // Comment Endpoints
   // =====================
@@ -257,6 +257,13 @@ export class DisputeController {
     @Query('playerView') playerView?: string,
   ) {
     return this.commentService.getComments(id, playerView === 'true');
+  }
+
+  @Get(':id/comments/stats')
+  @ApiOperation({ summary: 'Get comment statistics for dispute' })
+  @ApiParam({ name: 'id', description: 'Dispute UUID' })
+  async getCommentStats(@Param('id', ParseUUIDPipe) id: string) {
+    return this.commentService.getCommentCounts(id);
   }
 
   @Post(':id/comments')
@@ -277,32 +284,6 @@ export class DisputeController {
       authorName,
       authorEmail,
     });
-  }
-
-  @Put(':id/comments/:commentId')
-  @ApiOperation({ summary: 'Update comment' })
-  @ApiParam({ name: 'id', description: 'Dispute UUID' })
-  @ApiParam({ name: 'commentId', description: 'Comment UUID' })
-  async updateComment(
-    @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Body() dto: UpdateCommentDto,
-    @Req() req: any,
-  ) {
-    const userId = req.user?.sub || 'unknown';
-    return this.commentService.updateComment(commentId, dto.content, userId);
-  }
-
-  @Delete(':id/comments/:commentId')
-  @ApiOperation({ summary: 'Delete comment' })
-  @ApiParam({ name: 'id', description: 'Dispute UUID' })
-  @ApiParam({ name: 'commentId', description: 'Comment UUID' })
-  async deleteComment(
-    @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Req() req: any,
-  ) {
-    const userId = req.user?.sub || 'unknown';
-    await this.commentService.deleteComment(commentId, userId);
-    return { success: true };
   }
 
   @Post(':id/comments/player-message')
@@ -337,10 +318,29 @@ export class DisputeController {
     );
   }
 
-  @Get(':id/comments/stats')
-  @ApiOperation({ summary: 'Get comment statistics for dispute' })
+  @Put(':id/comments/:commentId')
+  @ApiOperation({ summary: 'Update comment' })
   @ApiParam({ name: 'id', description: 'Dispute UUID' })
-  async getCommentStats(@Param('id', ParseUUIDPipe) id: string) {
-    return this.commentService.getCommentCounts(id);
+  @ApiParam({ name: 'commentId', description: 'Comment UUID' })
+  async updateComment(
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() dto: UpdateCommentDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.sub || 'unknown';
+    return this.commentService.updateComment(commentId, dto.content, userId);
+  }
+
+  @Delete(':id/comments/:commentId')
+  @ApiOperation({ summary: 'Delete comment' })
+  @ApiParam({ name: 'id', description: 'Dispute UUID' })
+  @ApiParam({ name: 'commentId', description: 'Comment UUID' })
+  async deleteComment(
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.sub || 'unknown';
+    await this.commentService.deleteComment(commentId, userId);
+    return { success: true };
   }
 }

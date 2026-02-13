@@ -93,7 +93,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
         return;
       }
 
-      this.logger.log(`Marking ${timedOutTransactions.length} timed out Pay2Local transactions as failed`);
+      this.logger.log(`Marking ${timedOutTransactions.length} timed out Pay2Local transactions as expired`);
 
       for (const transaction of timedOutTransactions) {
         await this.markTransactionTimedOut(transaction);
@@ -170,15 +170,19 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
+    // Credit wallet BEFORE marking transaction as SUCCESS
+    if (transaction.type === 'deposit') {
+      const credited = await this.creditWallet(transaction);
+      if (!credited) {
+        this.logger.warn(`Wallet credit failed for ${transaction.id}, keeping AUTHORIZED for retry`);
+        return;
+      }
+    }
 
+    // Only mark as SUCCESS after wallet is credited
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
     transaction.completedAt = new Date();
     await this.transactionRepo.save(transaction);
-
-    // Credit wallet for deposits
-    if (transaction.type === 'deposit') {
-      await this.creditWallet(transaction);
-    }
 
     this.eventEmitter.emit('transaction.status.success', {
       transaction,
@@ -221,7 +225,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
     this.logger.log(`Transaction ${transaction.id} timed out`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
+    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
 
     transaction.errorCode = 'TIMEOUT';
     transaction.errorMessage = 'Transaction timed out after 15 minutes';
@@ -241,12 +245,18 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   /**
    * Credit wallet after successful deposit
    */
-  private async creditWallet(transaction: Transaction): Promise<void> {
+  private async creditWallet(transaction: Transaction): Promise<boolean> {
     const walletId = transaction.metadata?.walletId;
 
     if (!walletId) {
       this.logger.warn(`No walletId for transaction ${transaction.id}`);
-      return;
+      return false;
+    }
+
+    // Idempotency guard: skip if wallet was already credited (same check as webhook-helper)
+    if (transaction.metadata?.walletCredited) {
+      this.logger.warn(`Wallet already credited for ${transaction.id}, skipping`);
+      return true;
     }
 
     try {
@@ -261,9 +271,20 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
         fee: parseFloat(transaction.fee),
       });
 
+      // Mark as credited to prevent duplicate wallet credits on retry
+      transaction.metadata = {
+        ...transaction.metadata,
+        walletCredited: true,
+        walletCreditedAt: new Date().toISOString(),
+        walletCreditSource: 'status_poll',
+      };
+      await this.transactionRepo.save(transaction);
+
       this.logger.log(`Credited wallet for transaction ${transaction.id} (fee ${transaction.fee} absorbed by operator)`);
+      return true;
     } catch (error) {
       this.logger.error(`Failed to credit wallet for ${transaction.id}: ${error.message}`);
+      return false;
     }
   }
 

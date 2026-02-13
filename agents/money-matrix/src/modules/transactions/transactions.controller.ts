@@ -10,13 +10,19 @@ import {
   HttpStatus,
   Logger,
   UseGuards,
+  Inject,
+  Optional,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './services/transaction.service';
 import { CreateTransactionDto, RefundTransactionDto } from './dto/create-transaction.dto';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload, JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 import { Roles } from '@common/guards/roles.guard';
+import { ApprovalEngineService } from '@modules/withdrawal-approval/services/approval-engine.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { ApprovalRule } from '@modules/withdrawal-approval/entities/approval-rule.entity';
 
 @ApiTags('Transactions')
 @Controller('transactions')
@@ -177,7 +183,11 @@ export class TransactionsController {
 export class WithdrawalsController {
   private readonly logger = new Logger(WithdrawalsController.name);
 
-  constructor(private readonly transactionService: TransactionService) {}
+  constructor(
+    private readonly transactionService: TransactionService,
+    @Optional() private readonly approvalEngineService?: ApprovalEngineService,
+    @Optional() @InjectRepository(ApprovalRule) private readonly ruleRepo?: Repository<ApprovalRule>,
+  ) {}
 
   /**
    * Get pending withdrawals for approval
@@ -218,6 +228,41 @@ export class WithdrawalsController {
   ) {
     this.logger.log(`Withdrawal ${id} status update to ${dto.status} by ${user.sub}`);
     return this.transactionService.updateWithdrawalStatus(id, dto.status, user.sub, dto.reason);
+  }
+
+  /**
+   * Seed default approval rules
+   * POST /withdrawals/approval-rules/seed
+   */
+  @Post('approval-rules/seed')
+  @Roles('admin')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Seed default withdrawal approval rules' })
+  @ApiQuery({ name: 'tenantId', required: false })
+  @ApiResponse({ status: 201, description: 'Default rules seeded' })
+  @ApiResponse({ status: 500, description: 'Approval engine not available' })
+  async seedApprovalRules(
+    @Query('tenantId') tenantId?: string,
+    @Query('createdBy') createdBy?: string,
+  ): Promise<{ created: number }> {
+    if (!this.approvalEngineService || !this.ruleRepo) {
+      throw new Error('Approval engine service not available');
+    }
+
+    const defaultRules = this.approvalEngineService.getDefaultRules();
+    const rules = defaultRules.map(ruleData =>
+      this.ruleRepo!.create({
+        ...ruleData,
+        tenantId,
+        createdBy,
+        conditions: [],
+        isActive: true,
+      }),
+    );
+
+    await this.ruleRepo.save(rules);
+    return { created: rules.length };
   }
 
   /**

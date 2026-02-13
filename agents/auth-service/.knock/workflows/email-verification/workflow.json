@@ -1,0 +1,60 @@
+{
+  "name": "Email Verification",
+  "steps": [
+    {
+      "channel_key": "resend",
+      "channel_type": "email",
+      "conditions": {
+        "all": [
+          {
+            "argument": "jb007",
+            "operator": "not_equal_to",
+            "variable": "tenant.id"
+          }
+        ]
+      },
+      "ref": "email_1",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": "default"
+        },
+        "subject": "Your verification code: {{ data.otp }}",
+        "html_body@": "email_1\\html_body.html"
+      },
+      "type": "channel"
+    },
+    {
+      "channel_key": "resend-jb007",
+      "channel_type": "email",
+      "conditions": {
+        "all": [
+          {
+            "argument": "jb007",
+            "operator": "equal_to",
+            "variable": "tenant.id"
+          }
+        ]
+      },
+      "ref": "email_jb007",
+      "template": {
+        "settings": {
+          "attachment_key": "attachments",
+          "layout_key": "default"
+        },
+        "subject": "Your verification code: {{ data.otp }}",
+        "html_body@": "email_jb007\\html_body.html"
+      },
+      "type": "channel"
+    }
+  ],
+  "trigger_frequency": "every_trigger",
+  "__readonly": {
+    "environment": "development",
+    "key": "email-verification",
+    "active": true,
+    "valid": true,
+    "created_at": "2026-02-04T20:38:10.383880Z"
+  },
+  "$schema": "https://schemas.knock.app/cli/workflow.json"
+}

@@ -14,7 +14,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# SQLAlchemy async engine
+# SQLAlchemy async engine (primary - read/write)
 engine = create_async_engine(
     settings.async_database_url,
     echo=settings.DEBUG,
@@ -23,9 +23,27 @@ engine = create_async_engine(
     max_overflow=10,
 )
 
-# Session factory
+# SQLAlchemy async engine (read replica)
+read_engine = create_async_engine(
+    settings.async_database_read_url,
+    echo=settings.DEBUG,
+    pool_pre_ping=True,
+    pool_size=5,
+    max_overflow=10,
+)
+
+# Session factory (primary - read/write)
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autocommit=False,
+    autoflush=False,
+)
+
+# Session factory (read replica)
+AsyncReadSessionLocal = async_sessionmaker(
+    bind=read_engine,
     class_=AsyncSession,
     expire_on_commit=False,
     autocommit=False,
@@ -46,13 +64,18 @@ async def init_db() -> None:
     logger.info("Initializing database connection...")
     try:
         async with engine.begin() as conn:
-            # Test connection
             await conn.run_sync(lambda c: None)
         logger.info("Database connection established successfully")
     except Exception as e:
         logger.error(f"Failed to connect to database: {e}")
-        # Don't raise - allow app to start even if DB is temporarily unavailable
-        # Health checks will catch this
+
+    logger.info("Initializing read replica connection...")
+    try:
+        async with read_engine.begin() as conn:
+            await conn.run_sync(lambda c: None)
+        logger.info("Read replica connection established successfully")
+    except Exception as e:
+        logger.error(f"Failed to connect to read replica: {e}")
 
 
 async def close_db() -> None:
@@ -64,6 +87,7 @@ async def close_db() -> None:
     """
     logger.info("Closing database connections...")
     await engine.dispose()
+    await read_engine.dispose()
     logger.info("Database connections closed")
 
 
@@ -90,6 +114,20 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
+        finally:
+            await session.close()
+
+
+async def get_read_db() -> AsyncGenerator[AsyncSession, None]:
+    """
+    Dependency to get a read-only database session (routed to read replica).
+
+    Yields:
+        AsyncSession: An async database session connected to the read replica.
+    """
+    async with AsyncReadSessionLocal() as session:
+        try:
+            yield session
         finally:
             await session.close()
 

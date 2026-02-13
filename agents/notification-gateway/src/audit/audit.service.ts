@@ -57,22 +57,27 @@ export class AuditService {
   /**
    * Log an audit event
    */
-  async log(entry: AuditLogEntry): Promise<AuditLog> {
-    const auditLog = this.auditLogRepo.create({
-      action: entry.action,
-      playerId: entry.playerId || null,
-      metadata: entry.metadata || {},
-      ipAddress: entry.ipAddress,
-      userAgent: entry.userAgent,
-    });
+  async log(entry: AuditLogEntry): Promise<AuditLog | null> {
+    try {
+      const auditLog = this.auditLogRepo.create({
+        action: entry.action,
+        playerId: entry.playerId || null,
+        metadata: entry.metadata || {},
+        ipAddress: entry.ipAddress,
+        userAgent: entry.userAgent,
+      });
 
-    const saved = await this.auditLogRepo.save(auditLog);
+      const saved = await this.auditLogRepo.save(auditLog);
 
-    this.logger.debug(
-      `Audit: ${entry.action}${entry.playerId ? ` (player: ${entry.playerId})` : ''}`,
-    );
+      this.logger.debug(
+        `Audit: ${entry.action}${entry.playerId ? ` (player: ${entry.playerId})` : ''}`,
+      );
 
-    return saved;
+      return saved;
+    } catch (error) {
+      this.logger.error(`Failed to write audit log: ${error.message}`);
+      return null;
+    }
   }
 
   /**

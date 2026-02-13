@@ -4,6 +4,7 @@ import { BonusService } from '../../modules/bonus/bonus.service';
 import { WageringService } from '../../modules/wagering/wagering.service';
 import { LoyaltyService } from '../../modules/loyalty/loyalty.service';
 import { GamificationService } from '../../modules/gamification/gamification.service';
+import { normalizePlayerId } from '../../common/utils/player-id.util';
 
 interface PlayerRegisteredEvent {
   playerId: string;
@@ -33,15 +34,6 @@ interface BetWonEvent {
   roundId: string;
   betId: string;
   winAmount: number;
-  currency: string;
-  timestamp: string;
-}
-
-interface TransactionCompletedEvent {
-  playerId: string;
-  transactionId: string;
-  type: 'DEPOSIT' | 'WITHDRAWAL' | 'BET' | 'WIN' | 'BONUS';
-  amount: number;
   currency: string;
   timestamp: string;
 }
@@ -110,11 +102,8 @@ export class KafkaListener implements OnModuleInit {
       this.handleBetWon.bind(this),
     );
 
-    // Handle deposit completed - check for deposit bonuses
-    this.kafkaService.registerHandler(
-      KafkaTopics.TRANSACTION_COMPLETED,
-      this.handleTransactionCompleted.bind(this),
-    );
+    // NOTE: TRANSACTION_COMPLETED handler is in player-events.handler.ts (more complete logic)
+    // Do NOT register a duplicate handler here to avoid double-processing deposits.
 
     // Handle withdrawal requests - validate wagering requirements
     this.kafkaService.registerHandler(
@@ -130,25 +119,26 @@ export class KafkaListener implements OnModuleInit {
    * - Initialize gamification profile
    */
   private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
-    this.logger.log(`Processing player registration: ${event.playerId}`);
+    const playerId = normalizePlayerId(event.playerId);
+    this.logger.log(`Processing player registration: ${playerId}`);
 
     try {
       // Initialize loyalty for new player
-      await this.loyaltyService.getOrCreatePlayerLoyalty(event.playerId);
+      await this.loyaltyService.getOrCreatePlayerLoyalty(playerId);
 
       // Initialize gamification level
-      await this.gamificationService.getOrCreatePlayerLevel(event.playerId);
+      await this.gamificationService.getOrCreatePlayerLevel(playerId);
 
       // Check for auto-claim welcome bonuses
       const welcomeBonuses = await this.bonusService.findAutoclaimBonuses(event.tenantId, 'WELCOME');
       for (const bonus of welcomeBonuses) {
         try {
           await this.bonusService.claimBonus(event.tenantId, {
-            playerId: event.playerId,
+            playerId,
             bonusId: bonus.id,
             playerTenantId: event.tenantId, // Player's tenant from registration event
           });
-          this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${event.playerId}`);
+          this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${playerId}`);
         } catch (error) {
           this.logger.warn(`Failed to auto-claim bonus ${bonus.id}: ${error.message}`);
         }
@@ -166,7 +156,7 @@ export class KafkaListener implements OnModuleInit {
   private async handleBetPlaced(event: BetPlacedEvent) {
     // Normalize field names (handle both aggregator and gammatrix-core formats)
     const normalizedEvent = {
-      playerId: event.playerId,
+      playerId: normalizePlayerId(event.playerId),
       betId: event.betId || event.transactionId || 'unknown',
       roundId: event.roundId,
       amount: event.amount ?? event.betAmount ?? 0,
@@ -198,6 +188,7 @@ export class KafkaListener implements OnModuleInit {
         gameId: normalizedEvent.gameId,
         gameCategory: normalizedEvent.gameCategory,
         contributionPercent,
+        betId: normalizedEvent.betId,
       });
 
       // Award gamification points for betting (only if tenantId resolved)
@@ -239,70 +230,24 @@ export class KafkaListener implements OnModuleInit {
    * - Check achievements
    */
   private async handleBetWon(event: BetWonEvent) {
-    this.logger.debug(`Processing bet won: ${event.betId} for player ${event.playerId}`);
+    const playerId = normalizePlayerId(event.playerId);
+    this.logger.debug(`Processing bet won: ${event.betId} for player ${playerId}`);
 
     try {
       // Award loyalty points based on win
       await this.loyaltyService.awardPoints(
-        event.playerId,
+        playerId,
         Math.floor(event.winAmount * 0.05),
         'bet_win',
       );
 
       // Check achievements
-      await this.gamificationService.checkAchievementsByType(event.playerId, 'WIN', {
+      await this.gamificationService.checkAchievementsByType(playerId, 'WIN', {
         amount: event.winAmount,
       });
 
     } catch (error) {
       this.logger.error(`Error handling bet won: ${error.message}`);
-    }
-  }
-
-  /**
-   * Handle transaction completed
-   * - Check for deposit bonuses
-   * - Award loyalty points for deposits
-   */
-  private async handleTransactionCompleted(event: TransactionCompletedEvent) {
-    if (event.type !== 'DEPOSIT') {
-      return; // Only process deposits
-    }
-
-    this.logger.log(`Processing deposit: ${event.transactionId} for player ${event.playerId}`);
-
-    try {
-      // Award loyalty points for deposit
-      await this.loyaltyService.awardPoints(
-        event.playerId,
-        Math.floor(event.amount * 0.1),
-        'deposit',
-      );
-
-      // Check for auto-claim deposit bonuses (tenantId may not be available in all events)
-      const tenantId = (event as any).tenantId || 'default';
-      const depositBonuses = await this.bonusService.findAutoclaimBonuses(tenantId, 'DEPOSIT');
-      for (const bonus of depositBonuses) {
-        // Check if deposit meets minimum requirement
-        if (bonus.minDeposit && event.amount < bonus.minDeposit) {
-          continue;
-        }
-
-        try {
-          await this.bonusService.claimBonus(tenantId, {
-            playerId: event.playerId,
-            bonusId: bonus.id,
-            depositAmount: event.amount,
-            playerTenantId: tenantId, // Player's tenant from deposit event
-          });
-          this.logger.log(`Auto-claimed deposit bonus ${bonus.id} for player ${event.playerId}`);
-        } catch (error) {
-          this.logger.warn(`Failed to auto-claim deposit bonus ${bonus.id}: ${error.message}`);
-        }
-      }
-
-    } catch (error) {
-      this.logger.error(`Error handling deposit: ${error.message}`);
     }
   }
 
@@ -319,12 +264,13 @@ export class KafkaListener implements OnModuleInit {
       return;
     }
 
-    this.logger.log(`Validating withdrawal ${payload.transactionId} for player ${payload.playerId}`);
+    const playerId = normalizePlayerId(payload.playerId);
+    this.logger.log(`Validating withdrawal ${payload.transactionId} for player ${playerId}`);
 
     try {
       // Get all active/wagering bonuses for this player
       const wageringProgress = await this.wageringService.getPlayerWageringProgress(
-        payload.playerId,
+        playerId,
         payload.tenantId,
       );
 
@@ -335,12 +281,12 @@ export class KafkaListener implements OnModuleInit {
 
       if (incompleteWagering.length > 0) {
         this.logger.warn(
-          `Withdrawal blocked for player ${payload.playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering`,
+          `Withdrawal blocked for player ${playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering`,
         );
 
         // Publish withdrawal blocked event for money-matrix to handle
         await this.kafkaService.publishWithdrawalBlocked({
-          playerId: payload.playerId,
+          playerId,
           tenantId: payload.tenantId,
           transactionId: payload.transactionId,
           reason: 'INCOMPLETE_WAGERING',

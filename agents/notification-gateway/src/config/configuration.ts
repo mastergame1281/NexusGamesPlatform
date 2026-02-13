@@ -64,4 +64,9 @@ export default () => ({
     maxDailyAttempts: parseInt(process.env.MAX_DAILY_OTP_ATTEMPTS || '5', 10),
     cooldownMinutes: parseInt(process.env.OTP_COOLDOWN_MINUTES || '1', 10),
   },
+
+  // SMS Provider Configuration
+  sms: {
+    defaultProvider: process.env.SMS_DEFAULT_PROVIDER || '',
+  },
 });

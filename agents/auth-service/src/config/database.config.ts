@@ -11,21 +11,43 @@ export const databaseConfig = (
   if (forceSynchronize && isProduction) {
     console.warn('[TypeORM] WARNING: DB_FORCE_SYNCHRONIZE enabled in production - disable after initial setup');
   }
+
+  const dbHost = config.get<string>('DB_HOST', 'localhost');
+  const dbPort = config.get<number>('DB_PORT', 5432);
+  const dbUsername = config.get<string>('DB_USERNAME', 'postgres');
+  const dbPassword = config.get<string>('DB_PASSWORD', 'postgres');
+  const dbDatabase = config.get<string>('DB_DATABASE', 'auth_service');
+  const sslConfig = config.get<boolean>('DB_SSL', false)
+    ? { rejectUnauthorized: false }
+    : false;
+  const readHost = config.get<string>('DB_READ_HOST') || dbHost;
+  const readPort = config.get<number>('DB_READ_PORT') || dbPort;
+
   return {
     type: 'postgres',
-    host: config.get<string>('DB_HOST', 'localhost'),
-    port: config.get<number>('DB_PORT', 5432),
-    username: config.get<string>('DB_USERNAME', 'postgres'),
-    password: config.get<string>('DB_PASSWORD', 'postgres'),
-    database: config.get<string>('DB_DATABASE', 'auth_service'),
+    replication: {
+      master: {
+        host: dbHost,
+        port: dbPort,
+        username: dbUsername,
+        password: dbPassword,
+        database: dbDatabase,
+      },
+      slaves: [{
+        host: readHost,
+        port: readPort,
+        username: dbUsername,
+        password: dbPassword,
+        database: dbDatabase,
+      }],
+    },
     entities: [__dirname + '/../**/*.entity{.ts,.js}'],
     // SAFETY: synchronize disabled in production unless DB_FORCE_SYNCHRONIZE=true
     synchronize: forceSynchronize || (!isProduction && config.get<boolean>('DB_SYNCHRONIZE', false)),
     logging: config.get<boolean>('DB_LOGGING', false),
     migrations: [__dirname + '/../migrations/**/*{.ts,.js}'],
     migrationsRun: config.get<string>('DB_MIGRATIONS_RUN', 'false') === 'true',
-    ssl: config.get<boolean>('DB_SSL', false)
-      ? { rejectUnauthorized: false }
-      : false,
+    ssl: sslConfig,
+    extra: sslConfig ? { ssl: sslConfig } : {},
   };
 };

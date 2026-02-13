@@ -346,14 +346,31 @@ export class TransactionService {
 
     const walletId = transaction.metadata?.walletId;
 
-    // If withdrawal with reserved funds, release them
+    // If withdrawal with reserved funds, release them with retry
     if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
-      try {
-        await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
-        this.logger.log(`Released reserved funds for cancelled withdrawal: ${transactionId}`);
-      } catch (error) {
-        this.logger.error(`Failed to release funds on cancel: ${error.message}`);
-        // Continue with cancellation even if release fails
+      const released = await this.releaseWithRetry(
+        walletId,
+        parseFloat(transaction.amount),
+        transactionId,
+      );
+
+      if (!released) {
+        // Flag the transaction for background reconciliation
+        transaction.metadata = {
+          ...transaction.metadata,
+          releaseRequired: true,
+          releaseFailedAt: new Date().toISOString(),
+        };
+
+        // Emit alert event for monitoring
+        this.eventEmitter.emit('transaction.release_failed', {
+          transactionId,
+          walletId,
+          amount: parseFloat(transaction.amount),
+          requiresManualIntervention: true,
+        });
+
+        // Continue with cancellation - the releaseRequired flag will be picked up by reconciliation
       }
     }
 
@@ -370,6 +387,29 @@ export class TransactionService {
     this.logger.log(`Transaction ${transactionId} cancelled: ${reason || 'No reason provided'}`);
 
     return updated;
+  }
+
+  private async releaseWithRetry(
+    walletId: string,
+    amount: number,
+    transactionId: string,
+    maxRetries = 3,
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.releaseFunds(walletId, amount);
+        this.logger.log(`Released reserved funds for transaction ${transactionId} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Release attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
   }
 
   /**
