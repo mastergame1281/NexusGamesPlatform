@@ -306,7 +306,7 @@ stages:
                 git config user.name "Azure Pipelines"
 
                 # Define ArgoCD source file path (no infrastructure/ prefix)
-                argocdSourceFile="helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod.yaml"
+                argocdSourceFile="helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod-linode.yaml"
 
                 echo ""
                 echo "ArgoCD source file: $argocdSourceFile"
