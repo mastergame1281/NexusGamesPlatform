@@ -6,6 +6,9 @@ import {
   HttpStatus,
   GoneException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { HttpService } from '@nestjs/axios';
+import { firstValueFrom } from 'rxjs';
 import { EmailOtpRepository } from '../repositories/email-otp.repository';
 import { OtpPurpose, OtpStatus } from '../entities/email-otp.entity';
 import { KnockEmailService } from './knock-email.service';
@@ -29,12 +32,19 @@ export class EmailVerificationService {
   private readonly OTP_EXPIRY_MINUTES = 10;
   private readonly MAX_DAILY_SENDS = 5;
   private readonly COOLDOWN_MINUTES = 1;
+  private readonly gammatrixUrl: string;
+  private readonly internalApiKey: string;
 
   constructor(
     private readonly otpRepository: EmailOtpRepository,
     private readonly knockEmail: KnockEmailService,
     private readonly userRepository: UserRepository,
-  ) {}
+    private readonly configService: ConfigService,
+    private readonly httpService: HttpService,
+  ) {
+    this.gammatrixUrl = this.configService.get('GAMMATRIX_URL', 'http://gammatrix-core-nexusgames-service.applications.svc.cluster.local:3000');
+    this.internalApiKey = this.configService.get('INTERNAL_API_KEY', 'internal-api-key');
+  }
 
   async sendVerificationOtp(
     userId: string,
@@ -134,7 +144,7 @@ export class EmailVerificationService {
     // Success - mark OTP as verified
     await this.otpRepository.markVerified(otpRecord.id);
 
-    // Update user's emailVerified flag
+    // Update user's emailVerified flag in auth-service DB
     const user = await this.userRepository.findByEmail(email, tenantId);
     if (user) {
       await this.userRepository.update(user.id, {
@@ -142,6 +152,11 @@ export class EmailVerificationService {
         emailVerifiedAt: new Date(),
       });
       this.logger.log(`Email verified for user ${user.id}`);
+
+      // Sync emailVerified to gammatrix-core (fire and forget)
+      this.syncEmailVerifiedToGammatrix(user.id).catch((err) => {
+        this.logger.error(`Failed to sync emailVerified to gammatrix-core for ${user.id}: ${err.message}`);
+      });
     }
 
     return {
@@ -156,6 +171,23 @@ export class EmailVerificationService {
     tenantId: string,
   ): Promise<SendVerificationResult> {
     return this.sendVerificationOtp(userId, email, tenantId);
+  }
+
+  /**
+   * Sync emailVerified flag to gammatrix-core via internal API
+   */
+  private async syncEmailVerifiedToGammatrix(userId: string): Promise<void> {
+    const headers = { 'X-Internal-Api-Key': this.internalApiKey };
+
+    await firstValueFrom(
+      this.httpService.patch(
+        `${this.gammatrixUrl}/api/v1/internal/players/${userId}/email-verified`,
+        {},
+        { headers, timeout: 5000 },
+      ),
+    );
+
+    this.logger.log(`Email verified synced to gammatrix-core for user ${userId}`);
   }
 
   private maskEmail(email: string): string {

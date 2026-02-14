@@ -175,6 +175,25 @@ export class InternalService {
   }
 
   /**
+   * Update player's email_verified flag
+   * Called by auth-service after OTP verification succeeds
+   */
+  async updateEmailVerified(userId: string): Promise<boolean> {
+    const result = await this.playerRepo.update(
+      { id: userId },
+      { emailVerified: true },
+    );
+
+    if (result.affected === 0) {
+      this.logger.warn(`Player not found for email verification sync: ${userId}`);
+      return false;
+    }
+
+    this.logger.log(`Email verified synced for player ${userId}`);
+    return true;
+  }
+
+  /**
    * Get all player IDs for reconciliation with auth-service
    */
   async getAllPlayerIds(): Promise<string[]> {

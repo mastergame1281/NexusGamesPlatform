@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Param,
   UseGuards,
@@ -123,6 +124,30 @@ export class InternalController {
     }
 
     return claims;
+  }
+
+  /**
+   * Update player email_verified flag
+   * PATCH /api/v1/internal/players/:userId/email-verified
+   */
+  @Patch('players/:userId/email-verified')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Mark player email as verified',
+    description: 'Called by auth-service after OTP verification to sync emailVerified flag',
+  })
+  @ApiResponse({ status: 200, description: 'Email verified flag updated' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async updateEmailVerified(@Param('userId') userId: string) {
+    this.logger.log(`Syncing email verified for player: ${userId}`);
+
+    const updated = await this.internalService.updateEmailVerified(userId);
+
+    if (!updated) {
+      throw new NotFoundException(`Player ${userId} not found`);
+    }
+
+    return { success: true, message: 'Email verified flag synced' };
   }
 
   /**
