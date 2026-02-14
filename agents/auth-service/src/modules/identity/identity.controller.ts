@@ -20,40 +20,13 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Request } from 'express';
 
-// Valid tenant IDs - lowercase alphanumeric + hyphens, max 50 chars
-const TENANT_ID_REGEX = /^[a-z0-9][a-z0-9\-]{0,48}[a-z0-9]$/;
-
 /**
- * Normalize and validate tenant ID from request header/body.
- * - Trims whitespace
- * - Lowercases
- * - Rejects UUIDs (tenant IDs should be short slugs like 'goldplay', 'jb007')
- * - Validates format
+ * Normalize tenant ID from request header/body.
+ * Accepts both slugs (goldplay, jb007) and UUIDs.
  */
 function normalizeTenantId(raw: string | undefined): string {
   if (!raw) return 'default';
-
-  const normalized = raw.trim().toLowerCase();
-
-  if (normalized === 'default' || normalized === 'system') {
-    return normalized;
-  }
-
-  // Reject UUID-format tenant IDs (should use slug format)
-  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (UUID_REGEX.test(normalized)) {
-    throw new BadRequestException(
-      'Tenant ID must be a short slug (e.g., "goldplay"), not a UUID',
-    );
-  }
-
-  if (!TENANT_ID_REGEX.test(normalized)) {
-    throw new BadRequestException(
-      'Invalid tenant ID format. Must be lowercase alphanumeric with optional hyphens, 2-50 characters',
-    );
-  }
-
-  return normalized;
+  return raw.trim().toLowerCase();
 }
 
 class SendVerificationDto {
