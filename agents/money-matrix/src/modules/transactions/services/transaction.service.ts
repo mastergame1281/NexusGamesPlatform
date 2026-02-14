@@ -93,8 +93,9 @@ export class TransactionService {
     return saved;
   }
 
-  async processTransaction(transactionId: string, tenantId?: string): Promise<Transaction> {
-    const transaction = await this.findById(transactionId);
+  async processTransaction(transactionId: string, tenantId?: string, preloadedTransaction?: Transaction): Promise<Transaction> {
+    // Use preloaded transaction to avoid read-replica lag after creation
+    const transaction = preloadedTransaction || await this.findById(transactionId);
 
     if (transaction.status !== TransactionStatus.PENDING) {
       throw new BadRequestException('Transaction already processed');

@@ -124,19 +124,19 @@ export class PaymentsService {
       },
     });
 
-    // 7. Process the transaction
+    // 7. Process the transaction (pass transaction to avoid read-replica lag)
     try {
       const processed = await this.transactionService.processTransaction(
         transaction.id,
         tenantId,
+        transaction,
       );
 
       return this.toStatusResponse(processed);
     } catch (error) {
       this.logger.error(`Deposit processing failed: ${error.message}`);
-      // Return the failed transaction status
-      const failed = await this.transactionService.findById(transaction.id);
-      return this.toStatusResponse(failed);
+      // Return the transaction we already have (avoid replica read)
+      return this.toStatusResponse(transaction);
     }
   }
 
@@ -297,11 +297,12 @@ export class PaymentsService {
       },
     });
 
-    // 10. Process the transaction (only if wagering check passed)
+    // 10. Process the transaction (pass transaction to avoid read-replica lag)
     try {
       const processed = await this.transactionService.processTransaction(
         transaction.id,
         tenantId,
+        transaction,
       );
 
       return this.toStatusResponse(processed);
@@ -309,24 +310,20 @@ export class PaymentsService {
       this.logger.error(`Withdrawal processing failed: ${error.message}`);
 
       // Safety net: ensure reserved funds are released if transaction processing threw
-      // The post-processor should have already handled this, but double-check
-      try {
-        const failed = await this.transactionService.findById(transaction.id);
-        if (failed?.metadata?.fundsReserved && !failed?.metadata?.fundsReleased && walletId) {
+      if (transaction?.metadata?.fundsReserved && !transaction?.metadata?.fundsReleased && walletId) {
+        try {
           this.logger.warn(`Safety net: releasing unreleased funds for ${transaction.id}`);
           await this.walletsService.releaseFunds(walletId, dto.amount);
-          await this.transactionService.updateTransactionMetadata(failed.id, {
-            ...failed.metadata,
+          await this.transactionService.updateTransactionMetadata(transaction.id, {
+            ...transaction.metadata,
             fundsReleased: true,
             releasedAt: new Date().toISOString(),
           });
+        } catch (releaseError) {
+          this.logger.error(`Safety net fund release failed for ${transaction.id}: ${releaseError.message}`);
         }
-        return this.toStatusResponse(failed);
-      } catch (releaseError) {
-        this.logger.error(`Safety net fund release failed for ${transaction.id}: ${releaseError.message}`);
-        const failed = await this.transactionService.findById(transaction.id);
-        return this.toStatusResponse(failed);
       }
+      return this.toStatusResponse(transaction);
     }
   }
 
