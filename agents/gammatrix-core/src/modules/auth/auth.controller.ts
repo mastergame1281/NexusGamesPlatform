@@ -164,8 +164,9 @@ export class AuthController {
   @Post('email/send-verification')
   @Public()
   @ApiOperation({ summary: 'Send verification code to email address' })
-  async sendEmailVerification(@Body() dto: SendEmailOtpDto) {
-    return this.authService.sendEmailOtp(dto.email);
+  async sendEmailVerification(@Body() dto: SendEmailOtpDto, @Req() req: Request) {
+    const tenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    return this.authService.sendEmailOtp(dto.email, undefined, tenantId);
   }
 
   @Post('email/verify')

@@ -1,11 +1,16 @@
-import { IsEmail, IsString, IsNotEmpty, Length, Matches } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail, IsString, IsNotEmpty, IsOptional, Length, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SendEmailOtpDto {
   @ApiProperty({ example: 'user@example.com', description: 'Email address to send OTP' })
   @IsEmail()
   @IsNotEmpty()
   email: string;
+
+  @ApiPropertyOptional({ example: 'jb007', description: 'Tenant ID for email channel routing' })
+  @IsString()
+  @IsOptional()
+  tenantId?: string;
 }
 
 export class VerifyEmailOtpDto {

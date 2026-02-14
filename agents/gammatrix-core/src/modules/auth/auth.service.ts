@@ -404,13 +404,13 @@ export class AuthService {
   /**
    * Send email OTP for verification
    */
-  async sendEmailOtp(email: string, playerId?: string) {
+  async sendEmailOtp(email: string, playerId?: string, tenantId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'email_change' : 'registration';
-    const result = await this.notificationGatewayClient.sendEmailOtp(email, purpose, playerId);
+    const result = await this.notificationGatewayClient.sendEmailOtp(email, purpose, playerId, tenantId);
 
     if (!result.success) {
       throw new Error(result.error || 'Failed to send email OTP');
