@@ -19,7 +19,7 @@ export class VerifyEmailOtpDto {
   @IsNotEmpty()
   @Length(4, 8)
   @Matches(/^\d+$/, { message: 'OTP must contain only digits' })
-  otp: string;
+  code: string;
 }
 
 export class SendPhoneOtpDto {
@@ -42,5 +42,5 @@ export class VerifyPhoneOtpDto {
   @IsNotEmpty()
   @Length(4, 8)
   @Matches(/^\d+$/, { message: 'OTP must contain only digits' })
-  otp: string;
+  code: string;
 }

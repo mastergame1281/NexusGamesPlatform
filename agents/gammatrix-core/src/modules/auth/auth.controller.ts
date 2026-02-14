@@ -159,33 +159,33 @@ export class AuthController {
     return this.authService.getAdminProfile(req.user.sub || req.user.id);
   }
 
-  // ==================== EMAIL/PHONE OTP VERIFICATION ====================
+  // ==================== EMAIL/PHONE VERIFICATION ====================
 
-  @Post('email/send-otp')
+  @Post('email/send-verification')
   @Public()
-  @ApiOperation({ summary: 'Send OTP to email address' })
-  async sendEmailOtp(@Body() dto: SendEmailOtpDto) {
+  @ApiOperation({ summary: 'Send verification code to email address' })
+  async sendEmailVerification(@Body() dto: SendEmailOtpDto) {
     return this.authService.sendEmailOtp(dto.email);
   }
 
   @Post('email/verify')
   @Public()
-  @ApiOperation({ summary: 'Verify email OTP' })
+  @ApiOperation({ summary: 'Verify email with OTP code' })
   async verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
-    return this.authService.verifyEmailOtp(dto.email, dto.otp);
+    return this.authService.verifyEmailOtp(dto.email, dto.code);
   }
 
-  @Post('phone/send-otp')
+  @Post('phone/send-verification')
   @Public()
-  @ApiOperation({ summary: 'Send OTP to phone number' })
-  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto) {
+  @ApiOperation({ summary: 'Send verification code to phone number' })
+  async sendPhoneVerification(@Body() dto: SendPhoneOtpDto) {
     return this.authService.sendPhoneOtp(dto.phone);
   }
 
   @Post('phone/verify')
   @Public()
-  @ApiOperation({ summary: 'Verify phone OTP' })
+  @ApiOperation({ summary: 'Verify phone number with OTP code' })
   async verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto) {
-    return this.authService.verifyPhoneOtp(dto.phone, dto.otp);
+    return this.authService.verifyPhoneOtp(dto.phone, dto.code);
   }
 }

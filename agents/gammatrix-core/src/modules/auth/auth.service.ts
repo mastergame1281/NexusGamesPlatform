@@ -423,13 +423,13 @@ export class AuthService {
   /**
    * Verify email OTP and update player emailVerified flag
    */
-  async verifyEmailOtp(email: string, otp: string, playerId?: string) {
+  async verifyEmailOtp(email: string, code: string, playerId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'email_change' : 'registration';
-    const result = await this.notificationGatewayClient.verifyEmailOtp(email, otp, purpose);
+    const result = await this.notificationGatewayClient.verifyEmailOtp(email, code, purpose);
 
     if (!result.success) {
       return result;
@@ -473,13 +473,13 @@ export class AuthService {
   /**
    * Verify phone OTP and update player phoneVerified flag
    */
-  async verifyPhoneOtp(phone: string, otp: string, playerId?: string) {
+  async verifyPhoneOtp(phone: string, code: string, playerId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'phone_change' : 'registration';
-    const result = await this.notificationGatewayClient.verifyPhoneOtp(phone, otp, purpose);
+    const result = await this.notificationGatewayClient.verifyPhoneOtp(phone, code, purpose);
 
     if (!result.success) {
       return result;
