@@ -4,9 +4,10 @@ import { InternalController } from './internal.controller';
 import { InternalService } from './internal.service';
 import { InternalApiKeyGuard } from './guards/internal-api-key.guard';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { CommissionModule } from '../commission/commission.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule],
+  imports: [ConfigModule, PrismaModule, CommissionModule],
   controllers: [InternalController],
   providers: [InternalService, InternalApiKeyGuard],
   exports: [InternalService],

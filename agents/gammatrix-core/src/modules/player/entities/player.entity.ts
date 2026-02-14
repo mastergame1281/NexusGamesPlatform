@@ -21,9 +21,8 @@ export enum VipTier {
 }
 
 @Entity('players')
-@Index(['email'], { unique: true })
-@Index(['username'], { unique: true })
-@Index(['tenantId', 'email'])
+@Index(['email', 'tenantId'], { unique: true })
+@Index(['username', 'tenantId'], { unique: true })
 export class Player {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -32,10 +31,10 @@ export class Player {
   @Index()
   tenantId: string;
 
-  @Column({ unique: true })
+  @Column()
   email: string;
 
-  @Column({ unique: true })
+  @Column()
   username: string;
 
   @Column({ select: false })

@@ -184,9 +184,13 @@ export class SeamlessWalletService {
         // Get wallet ID for operations
         const walletId = await this.gscWalletClient.getWalletId(playerId, internalCurrency);
 
-        // Get before balance
+        // Get before balance (used for validation and early-exit responses only;
+        // the authoritative balance snapshots come from inside the pessimistic_write lock
+        // via betResponse.balanceBefore/balanceAfter to prevent balance chain breaks)
         let beforeBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
         let lastBalance = beforeBalance;
+        // Track the lock-authoritative balance from the first bet operation
+        let lockBeforeBalance: number | null = null;
 
         // Validate all transaction actions first
         const actionValidation = this.transactionValidator.validateActions(item.transactions);
@@ -304,6 +308,7 @@ export class SeamlessWalletService {
                     playerBonusId: bonusConsumeResult.playerBonusId,
                   },
                 });
+                if (lockBeforeBalance === null) lockBeforeBalance = betResponse.balanceBefore;
                 lastBalance = betResponse.balanceAfter;
                 this.logger.log(`Bet placed via unified API: ${betResponse.bet.id}, realBalance: ${lastBalance}`);
               } catch (betError) {
@@ -435,6 +440,7 @@ export class SeamlessWalletService {
                     memberAccount: item.member_account,
                   },
                 });
+                if (lockBeforeBalance === null) lockBeforeBalance = betResponse.balanceBefore;
                 lastBalance = betResponse.balanceAfter;
                 this.logger.log(`Bet placed via unified API: ${betResponse.bet.id}, balance: ${lastBalance}`);
               } catch (betError) {
@@ -495,12 +501,14 @@ export class SeamlessWalletService {
           // Kafka event is now published by the unified betting service
         }
 
-        this.logger.log(`Withdraw complete for ${item.member_account}: before=${beforeBalance} after=${lastBalance}`);
+        // Use lock-authoritative beforeBalance when available to prevent balance chain breaks
+        const reportedBeforeBalance = lockBeforeBalance !== null ? lockBeforeBalance : beforeBalance;
+        this.logger.log(`Withdraw complete for ${item.member_account}: before=${reportedBeforeBalance} after=${lastBalance}`);
 
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
-          before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+          before_balance: this.currencyService.toGscAmount(reportedBeforeBalance, currency),
           balance: this.currencyService.toGscAmount(lastBalance, currency),
           code: GscErrorCode.SUCCESS,
           message: ''
@@ -558,9 +566,13 @@ export class SeamlessWalletService {
         // Get wallet ID for operations
         const walletId = await this.gscWalletClient.getWalletId(playerId, internalCurrency);
 
-        // Get before balance
+        // Get before balance (used for validation and early-exit responses only;
+        // the authoritative balance snapshots come from inside the pessimistic_write lock
+        // via betResponse.balanceBefore/balanceAfter to prevent balance chain breaks)
         let beforeBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
         let lastBalance = beforeBalance;
+        // Track the lock-authoritative balance from the first deposit operation
+        let lockBeforeBalance: number | null = null;
 
         // Validate deposit actions (wager existence, duplicate detection)
         let hasValidationError = false;
@@ -647,6 +659,7 @@ export class SeamlessWalletService {
                   tipAmount: tx.tip_amount,
                 },
               });
+              if (lockBeforeBalance === null) lockBeforeBalance = betResponse.balanceBefore;
               lastBalance = betResponse.balanceAfter;
               this.logger.log(`Win/refund processed via unified API: ${betResponse.bet.id}, balance: ${lastBalance}`);
             } catch (betError) {
@@ -698,12 +711,14 @@ export class SeamlessWalletService {
           // Kafka events are now published by the unified betting service
         }
 
-        this.logger.log(`Deposit complete for ${item.member_account}: before=${beforeBalance} after=${lastBalance}`);
+        // Use lock-authoritative beforeBalance when available to prevent balance chain breaks
+        const reportedBeforeBalance = lockBeforeBalance !== null ? lockBeforeBalance : beforeBalance;
+        this.logger.log(`Deposit complete for ${item.member_account}: before=${reportedBeforeBalance} after=${lastBalance}`);
 
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
-          before_balance: this.currencyService.toGscAmount(beforeBalance, currency),
+          before_balance: this.currencyService.toGscAmount(reportedBeforeBalance, currency),
           balance: this.currencyService.toGscAmount(lastBalance, currency),
           code: GscErrorCode.SUCCESS,
           message: ''

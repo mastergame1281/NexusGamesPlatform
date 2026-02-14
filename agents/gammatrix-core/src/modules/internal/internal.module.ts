@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { HttpModule } from '@nestjs/axios';
 import { InternalController } from './internal.controller';
 import { InternalService } from './internal.service';
 import { InternalApiKeyGuard } from './guards/internal-api-key.guard';
@@ -14,6 +15,7 @@ import { KafkaModule } from '../../shared/kafka/kafka.module';
     TypeOrmModule.forFeature([Player]),
     WalletModule,
     KafkaModule,
+    HttpModule,
   ],
   controllers: [InternalController],
   providers: [InternalService, InternalApiKeyGuard],

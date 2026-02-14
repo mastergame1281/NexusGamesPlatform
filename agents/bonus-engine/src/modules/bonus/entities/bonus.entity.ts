@@ -108,6 +108,9 @@ export class Bonus {
   @Column({ type: 'enum', enum: BonusReleaseType, default: BonusReleaseType.INSTANT })
   releaseType: BonusReleaseType;
 
+  @Column({ type: 'boolean', default: false })
+  stackable: boolean;
+
   @Column({ type: 'timestamp', nullable: true })
   startDate: Date;
 
@@ -116,6 +119,12 @@ export class Bonus {
 
   @Column({ nullable: true })
   campaignId: string;
+
+  @Column({ type: 'decimal', precision: 18, scale: 2, default: 0 })
+  prizePoolClaimed: number;
+
+  @Column({ type: 'int', nullable: true })
+  maxPlayersCount: number;
 
   @OneToMany(() => PlayerBonus, playerBonus => playerBonus.bonus)
   playerBonuses: PlayerBonus[];

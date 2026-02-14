@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThanOrEqual } from 'typeorm';
+import { Repository, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
 import { AggregatorService } from '../aggregator/aggregator.service';
 import { GscTransaction } from '../entities/gsc-transaction.entity';
 import { Wager } from '../aggregator/base-aggregator.adapter';
+import { BettingClient, BetAction } from '../clients/betting.client';
+import { GscWalletClient } from '../clients/gsc-wallet.client';
 
 export interface ReconciliationReport {
   period: {
@@ -91,6 +94,25 @@ export interface SuspiciousPatternReport {
   checkedAt: Date;
 }
 
+export interface OrphanedBetResult {
+  wagerCode: string;
+  playerId: string;
+  betAmount: number;
+  currency: string;
+  action: 'refunded' | 'settled' | 'skipped' | 'error';
+  detail: string;
+}
+
+export interface OrphanedBetReport {
+  checkedAt: Date;
+  totalOrphaned: number;
+  refunded: number;
+  settled: number;
+  skipped: number;
+  errors: number;
+  results: OrphanedBetResult[];
+}
+
 @Injectable()
 export class ReconciliationService {
   private readonly logger = new Logger(ReconciliationService.name);
@@ -98,7 +120,10 @@ export class ReconciliationService {
   constructor(
     private aggregatorService: AggregatorService,
     @InjectRepository(GscTransaction)
-    private gscTransactionRepository: Repository<GscTransaction>
+    private gscTransactionRepository: Repository<GscTransaction>,
+    private configService: ConfigService,
+    private bettingClient: BettingClient,
+    private gscWalletClient: GscWalletClient,
   ) {}
 
   /**
@@ -674,5 +699,350 @@ export class ReconciliationService {
     );
 
     return report;
+  }
+
+  /**
+   * Find and resolve orphaned BETs - bets older than a threshold with no WIN/SETTLED callback.
+   * For each orphaned bet:
+   *   1. Query the GSC provider for the wager status
+   *   2. If SETTLED on provider side, process the win deposit
+   *   3. If still RUNNING after the auto-refund threshold, refund the player
+   */
+  async reconcileOrphanedBets(): Promise<OrphanedBetReport> {
+    const staleMinutes = this.configService.get<number>('ORPHANED_BET_STALE_MINUTES', 30);
+    const autoRefundMinutes = this.configService.get<number>('ORPHANED_BET_REFUND_MINUTES', 120);
+    const now = new Date();
+    const staleCutoff = new Date(now.getTime() - staleMinutes * 60 * 1000);
+    const refundCutoff = new Date(now.getTime() - autoRefundMinutes * 60 * 1000);
+
+    this.logger.log(
+      `Starting orphaned bet reconciliation: stale>${staleMinutes}min, auto-refund>${autoRefundMinutes}min`,
+    );
+
+    // Find all BET transactions older than staleCutoff that have no corresponding WIN/SETTLED
+    const betTransactions = await this.gscTransactionRepository.find({
+      where: {
+        action: 'BET',
+        reconciled: false,
+        createdAt: LessThanOrEqual(staleCutoff),
+      },
+      order: { createdAt: 'ASC' },
+    });
+
+    if (betTransactions.length === 0) {
+      this.logger.log('No orphaned bets found');
+      return {
+        checkedAt: now,
+        totalOrphaned: 0,
+        refunded: 0,
+        settled: 0,
+        skipped: 0,
+        errors: 0,
+        results: [],
+      };
+    }
+
+    // Find which of these BETs already have a WIN/SETTLED record
+    const wagerCodes = betTransactions.map((tx) => tx.wagerCode);
+    const settledTransactions = await this.gscTransactionRepository
+      .createQueryBuilder('tx')
+      .where('tx.wagerCode IN (:...wagerCodes)', { wagerCodes })
+      .andWhere('tx.action IN (:...actions)', { actions: ['WIN', 'SETTLED', 'settled', 'REFUND', 'ROLLBACK'] })
+      .getMany();
+
+    const settledWagerCodes = new Set(settledTransactions.map((tx) => tx.wagerCode));
+
+    // Filter to only truly orphaned bets (no settlement callback received)
+    const orphanedBets = betTransactions.filter((tx) => !settledWagerCodes.has(tx.wagerCode));
+
+    this.logger.log(
+      `Found ${orphanedBets.length} orphaned bets out of ${betTransactions.length} stale BETs`,
+    );
+
+    const report: OrphanedBetReport = {
+      checkedAt: now,
+      totalOrphaned: orphanedBets.length,
+      refunded: 0,
+      settled: 0,
+      skipped: 0,
+      errors: 0,
+      results: [],
+    };
+
+    for (const bet of orphanedBets) {
+      try {
+        // Query GSC provider for wager status
+        let providerWager: any = null;
+        try {
+          const gscAdapter = this.aggregatorService.getGscAdapter();
+          providerWager = await gscAdapter.getWager(bet.wagerCode);
+        } catch (err) {
+          this.logger.warn(
+            `Failed to query provider for wager ${bet.wagerCode}: ${err.message}`,
+          );
+        }
+
+        if (providerWager && providerWager.status === 'SETTLED') {
+          // Provider says settled - process the win
+          const result = await this.processOrphanedSettlement(bet, providerWager);
+          report.results.push(result);
+          if (result.action === 'settled') report.settled++;
+          else if (result.action === 'error') report.errors++;
+        } else if (bet.createdAt <= refundCutoff) {
+          // Bet is older than refund threshold and provider doesn't show settled - auto-refund
+          const result = await this.processOrphanedRefund(bet);
+          report.results.push(result);
+          if (result.action === 'refunded') report.refunded++;
+          else if (result.action === 'error') report.errors++;
+        } else {
+          // Not old enough for auto-refund, skip for now
+          report.results.push({
+            wagerCode: bet.wagerCode,
+            playerId: bet.playerId,
+            betAmount: Number(bet.betAmount),
+            currency: bet.currency,
+            action: 'skipped',
+            detail: `Waiting for settlement (age: ${Math.round((now.getTime() - bet.createdAt.getTime()) / 60000)}min, refund threshold: ${autoRefundMinutes}min)`,
+          });
+          report.skipped++;
+        }
+      } catch (error) {
+        this.logger.error(
+          `Error processing orphaned bet ${bet.wagerCode}: ${error.message}`,
+        );
+        report.results.push({
+          wagerCode: bet.wagerCode,
+          playerId: bet.playerId,
+          betAmount: Number(bet.betAmount),
+          currency: bet.currency,
+          action: 'error',
+          detail: error.message,
+        });
+        report.errors++;
+      }
+    }
+
+    this.logger.log(
+      `Orphaned bet reconciliation complete: total=${report.totalOrphaned}, ` +
+      `settled=${report.settled}, refunded=${report.refunded}, ` +
+      `skipped=${report.skipped}, errors=${report.errors}`,
+    );
+
+    return report;
+  }
+
+  /**
+   * Process a bet that the provider reports as SETTLED but we never received the callback
+   */
+  private async processOrphanedSettlement(
+    bet: GscTransaction,
+    providerWager: any,
+  ): Promise<OrphanedBetResult> {
+    try {
+      const walletId = await this.gscWalletClient.getWalletId(bet.playerId, bet.currency);
+      if (!walletId) {
+        return {
+          wagerCode: bet.wagerCode,
+          playerId: bet.playerId,
+          betAmount: Number(bet.betAmount),
+          currency: bet.currency,
+          action: 'error',
+          detail: 'Wallet not found for player',
+        };
+      }
+
+      const winAmount = providerWager.prizeAmount || 0;
+
+      if (winAmount > 0) {
+        // Credit the win to the player's wallet
+        await this.bettingClient.placeBet({
+          playerId: bet.playerId,
+          walletId,
+          provider: 'GSC',
+          aggregator: 'GSC',
+          externalBetId: `orphan_settle_${bet.wagerCode}_${Date.now()}`,
+          externalRoundId: bet.roundId || bet.wagerCode,
+          externalWagerCode: bet.wagerCode,
+          action: BetAction.WIN,
+          amount: winAmount,
+          currency: bet.currency,
+          gameCode: bet.gameCode,
+          gameType: this.bettingClient.mapGscGameType(bet.gameType || 'SLOT'),
+          productCode: bet.productCode,
+          wagerStatus: 'SETTLED',
+          providerData: {
+            orphanedBetReconciliation: true,
+            originalBetId: bet.gscTransactionId,
+            providerWager,
+          },
+        });
+      }
+
+      // Record the settlement in gsc_transactions
+      await this.gscTransactionRepository.save({
+        gscTransactionId: `orphan_settle_${bet.wagerCode}_${Date.now()}`,
+        wagerCode: bet.wagerCode,
+        wagerStatus: 'SETTLED',
+        roundId: bet.roundId,
+        action: 'SETTLED',
+        playerId: bet.playerId,
+        memberAccount: bet.memberAccount,
+        amount: winAmount,
+        betAmount: Number(bet.betAmount),
+        validBetAmount: providerWager.validBetAmount || Number(bet.betAmount),
+        prizeAmount: winAmount,
+        tipAmount: providerWager.tipAmount || 0,
+        currency: bet.currency,
+        productCode: bet.productCode,
+        gameCode: bet.gameCode,
+        gameType: bet.gameType,
+        wagerType: bet.wagerType,
+        channelCode: bet.channelCode,
+        settledAt: new Date(),
+        reconciled: true,
+        reconciledAt: new Date(),
+        payload: {
+          orphanedBetReconciliation: true,
+          originalBetId: bet.gscTransactionId,
+          providerWager,
+        },
+      });
+
+      // Mark the original BET as reconciled
+      await this.gscTransactionRepository.update(bet.id, {
+        reconciled: true,
+        reconciledAt: new Date(),
+      });
+
+      this.logger.log(
+        `Orphaned bet ${bet.wagerCode} settled: player=${bet.playerId}, winAmount=${winAmount}`,
+      );
+
+      return {
+        wagerCode: bet.wagerCode,
+        playerId: bet.playerId,
+        betAmount: Number(bet.betAmount),
+        currency: bet.currency,
+        action: 'settled',
+        detail: `Provider confirmed SETTLED, winAmount=${winAmount}`,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to process orphaned settlement for ${bet.wagerCode}: ${error.message}`,
+      );
+      return {
+        wagerCode: bet.wagerCode,
+        playerId: bet.playerId,
+        betAmount: Number(bet.betAmount),
+        currency: bet.currency,
+        action: 'error',
+        detail: `Settlement processing failed: ${error.message}`,
+      };
+    }
+  }
+
+  /**
+   * Auto-refund an orphaned bet that has exceeded the refund threshold
+   */
+  private async processOrphanedRefund(bet: GscTransaction): Promise<OrphanedBetResult> {
+    try {
+      const walletId = await this.gscWalletClient.getWalletId(bet.playerId, bet.currency);
+      if (!walletId) {
+        return {
+          wagerCode: bet.wagerCode,
+          playerId: bet.playerId,
+          betAmount: Number(bet.betAmount),
+          currency: bet.currency,
+          action: 'error',
+          detail: 'Wallet not found for player',
+        };
+      }
+
+      const refundAmount = Math.abs(Number(bet.betAmount));
+
+      // Credit the refund to the player's wallet
+      await this.bettingClient.placeBet({
+        playerId: bet.playerId,
+        walletId,
+        provider: 'GSC',
+        aggregator: 'GSC',
+        externalBetId: `orphan_refund_${bet.wagerCode}_${Date.now()}`,
+        externalRoundId: bet.roundId || bet.wagerCode,
+        externalWagerCode: bet.wagerCode,
+        action: BetAction.REFUND,
+        amount: refundAmount,
+        currency: bet.currency,
+        gameCode: bet.gameCode,
+        gameType: this.bettingClient.mapGscGameType(bet.gameType || 'SLOT'),
+        productCode: bet.productCode,
+        wagerStatus: 'VOID',
+        providerData: {
+          orphanedBetReconciliation: true,
+          reason: 'No settlement callback received within timeout',
+          originalBetId: bet.gscTransactionId,
+        },
+      });
+
+      // Record the refund in gsc_transactions
+      await this.gscTransactionRepository.save({
+        gscTransactionId: `orphan_refund_${bet.wagerCode}_${Date.now()}`,
+        wagerCode: bet.wagerCode,
+        wagerStatus: 'VOID',
+        roundId: bet.roundId,
+        action: 'REFUND',
+        playerId: bet.playerId,
+        memberAccount: bet.memberAccount,
+        amount: refundAmount,
+        betAmount: Number(bet.betAmount),
+        validBetAmount: 0,
+        prizeAmount: 0,
+        tipAmount: 0,
+        currency: bet.currency,
+        productCode: bet.productCode,
+        gameCode: bet.gameCode,
+        gameType: bet.gameType,
+        wagerType: bet.wagerType,
+        channelCode: bet.channelCode,
+        settledAt: new Date(),
+        reconciled: true,
+        reconciledAt: new Date(),
+        payload: {
+          orphanedBetReconciliation: true,
+          reason: 'Auto-refund: no settlement callback received',
+          originalBetId: bet.gscTransactionId,
+        },
+      });
+
+      // Mark the original BET as reconciled
+      await this.gscTransactionRepository.update(bet.id, {
+        reconciled: true,
+        reconciledAt: new Date(),
+      });
+
+      this.logger.log(
+        `Orphaned bet ${bet.wagerCode} refunded: player=${bet.playerId}, amount=${refundAmount}`,
+      );
+
+      return {
+        wagerCode: bet.wagerCode,
+        playerId: bet.playerId,
+        betAmount: Number(bet.betAmount),
+        currency: bet.currency,
+        action: 'refunded',
+        detail: `Auto-refunded ${refundAmount} ${bet.currency}`,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to refund orphaned bet ${bet.wagerCode}: ${error.message}`,
+      );
+      return {
+        wagerCode: bet.wagerCode,
+        playerId: bet.playerId,
+        betAmount: Number(bet.betAmount),
+        currency: bet.currency,
+        action: 'error',
+        detail: `Refund failed: ${error.message}`,
+      };
+    }
   }
 }

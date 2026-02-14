@@ -20,6 +20,42 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Request } from 'express';
 
+// Valid tenant IDs - lowercase alphanumeric + hyphens, max 50 chars
+const TENANT_ID_REGEX = /^[a-z0-9][a-z0-9\-]{0,48}[a-z0-9]$/;
+
+/**
+ * Normalize and validate tenant ID from request header/body.
+ * - Trims whitespace
+ * - Lowercases
+ * - Rejects UUIDs (tenant IDs should be short slugs like 'goldplay', 'jb007')
+ * - Validates format
+ */
+function normalizeTenantId(raw: string | undefined): string {
+  if (!raw) return 'default';
+
+  const normalized = raw.trim().toLowerCase();
+
+  if (normalized === 'default' || normalized === 'system') {
+    return normalized;
+  }
+
+  // Reject UUID-format tenant IDs (should use slug format)
+  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (UUID_REGEX.test(normalized)) {
+    throw new BadRequestException(
+      'Tenant ID must be a short slug (e.g., "goldplay"), not a UUID',
+    );
+  }
+
+  if (!TENANT_ID_REGEX.test(normalized)) {
+    throw new BadRequestException(
+      'Invalid tenant ID format. Must be lowercase alphanumeric with optional hyphens, 2-50 characters',
+    );
+  }
+
+  return normalized;
+}
+
 class SendVerificationDto {
   @IsEmail()
   email: string;
@@ -50,11 +86,9 @@ export class IdentityController {
   @ApiOperation({ summary: 'Register new user' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.register(dto, ip);
   }
 
@@ -65,11 +99,9 @@ export class IdentityController {
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.login(dto, ip, userAgent);
   }
 
@@ -80,11 +112,9 @@ export class IdentityController {
   async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.adminLogin(dto, ip, userAgent);
   }
 
@@ -162,7 +192,7 @@ export class IdentityController {
     @Body() dto: SendVerificationDto,
     @Req() req: Request,
   ) {
-    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+    const tenantId = normalizeTenantId(req.headers['x-tenant-id'] as string);
 
     // Find user by email
     const user = await this.userRepository.findByEmail(dto.email, tenantId);
@@ -190,7 +220,7 @@ export class IdentityController {
     @Body() dto: VerifyEmailDto,
     @Req() req: Request,
   ) {
-    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+    const tenantId = normalizeTenantId(req.headers['x-tenant-id'] as string);
     return this.emailVerificationService.verifyOtp(dto.email, dto.code, tenantId);
   }
 
