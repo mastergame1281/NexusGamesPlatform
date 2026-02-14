@@ -287,8 +287,12 @@ stages:
 
                 # Clone the infrastructure repo
                 echo "Cloning NexusGames-Infrastructure repo..."
-                git clone "https://${GITHUB_TOKEN}@github.com/hasansg1980/NexusGames-Infrastructure.git" infra-repo || {
-                  echo "##vso[task.logissue type=error]Failed to clone infra repo"
+                if [ -z "$GITHUB_TOKEN" ]; then
+                  echo "##vso[task.logissue type=error]GITHUB_TOKEN is empty - check nexusgames-prod-secrets variable group"
+                  exit 1
+                fi
+                git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/hasansg1980/NexusGames-Infrastructure.git" infra-repo || {
+                  echo "##vso[task.logissue type=error]Failed to clone infra repo - GITHUB_TOKEN may be expired or lack repo permissions"
                   exit 1
                 }
 
