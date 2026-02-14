@@ -142,8 +142,7 @@ export class APayStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via A-Pay status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
-
+    transaction.status = TransactionStatus.SUCCESS;
     transaction.completedAt = new Date();
     await this.transactionRepo.save(transaction);
 
@@ -174,8 +173,7 @@ export class APayStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} failed via A-Pay status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
-
+    transaction.status = TransactionStatus.FAILED;
     transaction.errorCode = 'APAY_FAILED';
     transaction.errorMessage = data?.message || 'Payment failed';
     await this.transactionRepo.save(transaction);
@@ -198,8 +196,7 @@ export class APayStatusScheduler implements OnModuleInit {
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
     this.logger.log(`A-Pay transaction ${transaction.id} timed out`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
-
+    transaction.status = TransactionStatus.EXPIRED;
     transaction.errorCode = 'TIMEOUT';
     transaction.errorMessage = 'Transaction timed out after 30 minutes';
     await this.transactionRepo.save(transaction);

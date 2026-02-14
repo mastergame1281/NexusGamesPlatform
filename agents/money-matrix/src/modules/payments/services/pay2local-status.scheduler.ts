@@ -182,7 +182,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     }
 
     // Only mark as SUCCESS after wallet is credited
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
+    transaction.status = TransactionStatus.SUCCESS;
     transaction.completedAt = new Date();
     await this.transactionRepo.save(transaction);
 
@@ -203,8 +203,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} failed via status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
-
+    transaction.status = TransactionStatus.FAILED;
     transaction.errorCode = 'PAY2LOCAL_FAILED';
     transaction.errorMessage = data?.notes || 'Payment rejected';
     await this.transactionRepo.save(transaction);
@@ -227,8 +226,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
     this.logger.log(`Transaction ${transaction.id} timed out`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
-
+    transaction.status = TransactionStatus.EXPIRED;
     transaction.errorCode = 'TIMEOUT';
     transaction.errorMessage = 'Transaction timed out after 15 minutes';
     await this.transactionRepo.save(transaction);
