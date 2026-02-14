@@ -194,6 +194,25 @@ export class InternalService {
   }
 
   /**
+   * Update player's phone_verified flag
+   * Called by auth-service after SMS OTP verification succeeds
+   */
+  async updatePhoneVerified(userId: string): Promise<boolean> {
+    const result = await this.playerRepo.update(
+      { id: userId },
+      { phoneVerified: true },
+    );
+
+    if (result.affected === 0) {
+      this.logger.warn(`Player not found for phone verification sync: ${userId}`);
+      return false;
+    }
+
+    this.logger.log(`Phone verified synced for player ${userId}`);
+    return true;
+  }
+
+  /**
    * Get all player IDs for reconciliation with auth-service
    */
   async getAllPlayerIds(): Promise<string[]> {

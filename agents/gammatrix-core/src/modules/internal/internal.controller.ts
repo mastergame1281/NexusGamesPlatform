@@ -151,6 +151,30 @@ export class InternalController {
   }
 
   /**
+   * Update player phone_verified flag
+   * PATCH /api/v1/internal/players/:userId/phone-verified
+   */
+  @Patch('players/:userId/phone-verified')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Mark player phone as verified',
+    description: 'Called by auth-service after SMS OTP verification to sync phoneVerified flag',
+  })
+  @ApiResponse({ status: 200, description: 'Phone verified flag updated' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async updatePhoneVerified(@Param('userId') userId: string) {
+    this.logger.log(`Syncing phone verified for player: ${userId}`);
+
+    const updated = await this.internalService.updatePhoneVerified(userId);
+
+    if (!updated) {
+      throw new NotFoundException(`Player ${userId} not found`);
+    }
+
+    return { success: true, message: 'Phone verified flag synced' };
+  }
+
+  /**
    * Health check
    * GET /api/v1/internal/health
    */
