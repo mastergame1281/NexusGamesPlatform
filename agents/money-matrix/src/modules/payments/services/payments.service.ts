@@ -307,9 +307,26 @@ export class PaymentsService {
       return this.toStatusResponse(processed);
     } catch (error) {
       this.logger.error(`Withdrawal processing failed: ${error.message}`);
-      // Funds will be released by the transaction service on failure
-      const failed = await this.transactionService.findById(transaction.id);
-      return this.toStatusResponse(failed);
+
+      // Safety net: ensure reserved funds are released if transaction processing threw
+      // The post-processor should have already handled this, but double-check
+      try {
+        const failed = await this.transactionService.findById(transaction.id);
+        if (failed?.metadata?.fundsReserved && !failed?.metadata?.fundsReleased && walletId) {
+          this.logger.warn(`Safety net: releasing unreleased funds for ${transaction.id}`);
+          await this.walletsService.releaseFunds(walletId, dto.amount);
+          await this.transactionService.updateTransactionMetadata(failed.id, {
+            ...failed.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          });
+        }
+        return this.toStatusResponse(failed);
+      } catch (releaseError) {
+        this.logger.error(`Safety net fund release failed for ${transaction.id}: ${releaseError.message}`);
+        const failed = await this.transactionService.findById(transaction.id);
+        return this.toStatusResponse(failed);
+      }
     }
   }
 

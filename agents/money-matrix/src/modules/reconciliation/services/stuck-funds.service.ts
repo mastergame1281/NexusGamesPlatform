@@ -61,6 +61,12 @@ const STUCK_THRESHOLD_HOURS = 2;
 
 const STUCK_ERROR_CODES = ['TIMEOUT', 'WALLET_CREDIT_FAILED', 'WALLET_COMMIT_FAILED'];
 
+// All payment methods routed through supported providers
+const SUPPORTED_PAYMENT_METHODS = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay', 'apay'];
+
+// Payment methods that route through Pay2Local gateway
+const PAY2LOCAL_METHODS = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
+
 @Injectable()
 export class StuckFundsService {
   private readonly logger = new Logger(StuckFundsService.name);
@@ -83,30 +89,44 @@ export class StuckFundsService {
   async detectStuckFunds(): Promise<Transaction[]> {
     const stuckThreshold = new Date(Date.now() - STUCK_THRESHOLD_HOURS * 60 * 60 * 1000);
 
-    // 1. Withdrawals stuck in PROCESSING for > 2 hours
+    // 1. Withdrawals stuck in PROCESSING for > 2 hours (supported providers only)
     const processingStuck = await this.transactionRepo.find({
       where: {
         status: TransactionStatus.PROCESSING,
         type: TransactionType.WITHDRAWAL,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
         createdAt: LessThan(stuckThreshold),
       },
       order: { createdAt: 'ASC' },
     });
 
-    // 2. Withdrawals FAILED where funds are still reserved (not released)
+    // 2. Deposits stuck in AUTHORIZED for > 2 hours (user paid but callback not received)
+    const authorizedDeposits = await this.transactionRepo.find({
+      where: {
+        status: TransactionStatus.AUTHORIZED,
+        type: TransactionType.DEPOSIT,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
+        createdAt: LessThan(stuckThreshold),
+      },
+      order: { createdAt: 'ASC' },
+    });
+
+    // 3. Withdrawals FAILED where funds are still reserved (not released)
     const failedWithReservedFunds = await this.transactionRepo
       .createQueryBuilder('t')
       .where('t.status = :status', { status: TransactionStatus.FAILED })
       .andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL })
+      .andWhere('t.paymentMethod IN (:...methods)', { methods: SUPPORTED_PAYMENT_METHODS })
       .andWhere("t.metadata->>'fundsReserved' = :reserved", { reserved: 'true' })
       .andWhere("(t.metadata->>'fundsReleased' IS NULL OR t.metadata->>'fundsReleased' = 'false')")
       .orderBy('t.createdAt', 'ASC')
       .getMany();
 
-    // 3. Transactions FAILED with specific error codes indicating possible provider-side success
+    // 4. Transactions FAILED with specific error codes indicating possible provider-side success
     const failedWithErrorCodes = await this.transactionRepo.find({
       where: {
         status: TransactionStatus.FAILED,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
         errorCode: In(STUCK_ERROR_CODES),
       },
       order: { createdAt: 'ASC' },
@@ -114,15 +134,15 @@ export class StuckFundsService {
 
     // Deduplicate by transaction ID
     const allStuck = new Map<string, Transaction>();
-    for (const tx of [...processingStuck, ...failedWithReservedFunds, ...failedWithErrorCodes]) {
+    for (const tx of [...processingStuck, ...authorizedDeposits, ...failedWithReservedFunds, ...failedWithErrorCodes]) {
       allStuck.set(tx.id, tx);
     }
 
     const stuckTransactions = Array.from(allStuck.values());
     this.logger.log(
       `Detected ${stuckTransactions.length} stuck transactions ` +
-      `(${processingStuck.length} processing, ${failedWithReservedFunds.length} failed+reserved, ` +
-      `${failedWithErrorCodes.length} failed+error_code)`,
+      `(${processingStuck.length} processing, ${authorizedDeposits.length} authorized_deposits, ` +
+      `${failedWithReservedFunds.length} failed+reserved, ${failedWithErrorCodes.length} failed+error_code)`,
     );
 
     return stuckTransactions;
@@ -137,7 +157,7 @@ export class StuckFundsService {
     const paymentMethod = transaction.paymentMethod?.toLowerCase();
 
     try {
-      if (paymentMethod === 'pay2local') {
+      if (PAY2LOCAL_METHODS.includes(paymentMethod)) {
         return this.verifyWithPay2Local(transaction);
       }
 

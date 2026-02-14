@@ -17,6 +17,9 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   // Timeout for pending transactions (15 minutes)
   private readonly pendingTimeoutMs = 15 * 60 * 1000;
 
+  // All payment methods that route through Pay2Local gateway
+  private readonly pay2localMethods = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
+
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
@@ -44,13 +47,12 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     this.isRunning = true;
 
     try {
-      // Find pending Pay2Local transactions only
-      // Note: Other payment methods (bkash, nagad, upay, rocket) have their own
-      // status check mechanisms and should not be processed by this scheduler
+      // Find pending transactions for all Pay2Local-routed payment methods
+      // bkash, nagad, rocket, upay all route through Pay2Local gateway
       const pendingTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: 'pay2local',
+          paymentMethod: In(this.pay2localMethods),
           createdAt: MoreThan(new Date(Date.now() - this.pendingTimeoutMs)),
         },
         order: { createdAt: 'ASC' },
@@ -79,11 +81,11 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   @Cron(CronExpression.EVERY_5_MINUTES)
   async markTimedOutTransactions() {
     try {
-      // Only timeout Pay2Local transactions - other payment methods have their own timeout handling
+      // Timeout all Pay2Local-routed payment methods (bkash, nagad, rocket, upay)
       const timedOutTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: 'pay2local',
+          paymentMethod: In(this.pay2localMethods),
           createdAt: LessThan(new Date(Date.now() - this.pendingTimeoutMs)),
         },
         take: 100,

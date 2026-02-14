@@ -63,10 +63,20 @@ export class TransactionPostProcessor {
   ): Promise<void> {
     this.logger.log(`Handling failed ${transaction.type} transaction: ${transaction.id}`);
 
-    try {
-      const walletId = transaction.metadata?.walletId;
+    const walletId = transaction.metadata?.walletId;
 
-      // Emit failed transaction event
+    // CRITICAL: Release reserved funds FIRST, before any other operation
+    // Previously, if Kafka emission threw, fund release was skipped entirely
+    if (transaction.type === TransactionType.WITHDRAWAL && walletId && transaction.metadata?.fundsReserved) {
+      try {
+        await this.releaseWithdrawalFunds(transaction, walletId, tenantId);
+      } catch (error) {
+        this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`, error.stack);
+      }
+    }
+
+    // Emit failed transaction event (non-blocking for fund release)
+    try {
       await this.kafkaProducer.emitTransactionFailedEvent({
         payload: createFailedTransactionEventPayload(
           transaction,
@@ -75,13 +85,8 @@ export class TransactionPostProcessor {
           providersAttempted,
         ),
       });
-
-      // If withdrawal failed, release reserved funds
-      if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
-        await this.releaseWithdrawalFunds(transaction, walletId, tenantId);
-      }
     } catch (error) {
-      this.logger.error(`Failed to handle failed transaction: ${error.message}`, error.stack);
+      this.logger.error(`Failed to emit failure event for ${transaction.id}: ${error.message}`);
     }
   }
 
@@ -213,7 +218,15 @@ export class TransactionPostProcessor {
       transaction.id,
     );
 
-    if (!released) {
+    if (released) {
+      // Mark funds as released in transaction metadata
+      transaction.metadata = {
+        ...transaction.metadata,
+        fundsReleased: true,
+        releasedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+    } else {
       // Flag for background reconciliation
       transaction.metadata = {
         ...transaction.metadata,
@@ -228,9 +241,13 @@ export class TransactionPostProcessor {
     }
 
     // Emit withdrawal failed event
-    await this.kafkaProducer.emitWithdrawalEvent({
-      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
-    });
+    try {
+      await this.kafkaProducer.emitWithdrawalEvent({
+        payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to emit withdrawal event for ${transaction.id}: ${error.message}`);
+    }
   }
 
   private async releaseWithRetry(

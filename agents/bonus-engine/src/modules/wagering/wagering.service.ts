@@ -355,11 +355,21 @@ export class WageringService {
     // SAFEGUARD: Double-check wagering requirements are actually met
     const wageringCompleted = Number(playerBonus.wageringCompleted) || 0;
     const wageringRequired = Number(playerBonus.wageringRequired) || 0;
+    const bonusAmount = Number(playerBonus.bonusAmount) || 0;
 
     if (wageringRequired > 0 && wageringCompleted < wageringRequired) {
       this.logger.error(
         `BLOCKED: Attempted to complete bonus ${playerBonus.id} without meeting wagering requirements! ` +
         `Completed: ${wageringCompleted}, Required: ${wageringRequired}`,
+      );
+      return;
+    }
+
+    // SAFEGUARD: Block completion if bonus has monetary value but zero wagering requirement
+    if (wageringRequired === 0 && bonusAmount > 0) {
+      this.logger.error(
+        `BLOCKED: Bonus ${playerBonus.id} has bonusAmount=${bonusAmount} but wageringRequired=0. ` +
+        `This is a configuration error — bonuses with monetary value must have wagering requirements.`,
       );
       return;
     }
