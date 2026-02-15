@@ -489,7 +489,14 @@ export class PaymentsService {
       );
     }
 
-    // 3. Validate service type supports H2H (only p2p_agent)
+    // 3. Check if H2H was already submitted successfully (prevent re-submission)
+    if (transaction.metadata?.h2hCustomerTxnId && !transaction.metadata?.h2hSubmitError) {
+      throw new BadRequestException(
+        `H2H already submitted with TRX ID: ${transaction.metadata.h2hCustomerTxnId}. Create a new deposit to try again.`,
+      );
+    }
+
+    // 4. Validate service type supports H2H (only p2p_agent)
     const serviceType = transaction.paymentDetails?.serviceType;
     if (serviceType !== 'p2p_agent') {
       throw new BadRequestException(
