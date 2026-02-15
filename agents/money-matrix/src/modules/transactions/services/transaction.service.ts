@@ -170,6 +170,15 @@ export class TransactionService {
             actionData: result.metadata,
           };
           this.logger.log(`Transaction ${transaction.id} requires redirect: ${result.redirectUrl}`);
+        } else if (result.metadata?.actionType === 'h2h') {
+          // H2H flow — requires user action (manual transfer + submit) but no redirect
+          transaction.status = TransactionStatus.AUTHORIZED;
+          transaction.metadata = {
+            ...transaction.metadata,
+            actionType: 'h2h',
+            actionData: result.metadata,
+          };
+          this.logger.log(`Transaction ${transaction.id} requires H2H action, agent: ${result.metadata?.agentNumber}`);
         } else {
           // Immediate completion (no redirect required)
           transaction.status = TransactionStatus.SUCCESS;

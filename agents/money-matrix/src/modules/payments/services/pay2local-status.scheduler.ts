@@ -14,8 +14,8 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   private readonly logger = new Logger(Pay2LocalStatusScheduler.name);
   private isRunning = false;
 
-  // Timeout for pending deposit transactions (15 minutes)
-  private readonly depositTimeoutMs = 15 * 60 * 1000;
+  // Timeout for pending deposit transactions (30 minutes — H2H manual transfer needs more time)
+  private readonly depositTimeoutMs = 30 * 60 * 1000;
 
   // Timeout for pending withdrawal transactions (24 hours — manual process via Pay2Local)
   private readonly withdrawalTimeoutMs = 24 * 60 * 60 * 1000;
@@ -172,7 +172,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       } else if (status === 'Rejected' || status === 'Failed' || status === 'Cancelled') {
         await this.handleTransactionFailed(transaction, result.data);
       }
-      // For 'Pending' status, do nothing - will check again next cycle
+      // 'Pending' and 'Incomplete' — user hasn't finished yet, check again next cycle
     } catch (error) {
       this.logger.error(`Error checking status for ${transaction.id}: ${error.message}`);
     }
