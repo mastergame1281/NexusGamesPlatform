@@ -50,8 +50,13 @@ export class WebhooksController {
     this.logger.log(`Received webhook from ${provider}`);
 
     // Get signature from headers based on provider
-    const signature = this.getSignature(provider, headers);
+    let signature = this.getSignature(provider, headers);
     const rawBody = req.rawBody?.toString() || JSON.stringify(payload);
+
+    // Pay2Local may send signature in payload body instead of headers
+    if (!signature && provider.toLowerCase() === 'pay2local' && payload?.signature) {
+      signature = payload.signature;
+    }
 
     // Create webhook log entry
     const webhookLog = this.webhookLogRepo.create({

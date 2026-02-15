@@ -14,8 +14,11 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   private readonly logger = new Logger(Pay2LocalStatusScheduler.name);
   private isRunning = false;
 
-  // Timeout for pending transactions (15 minutes)
-  private readonly pendingTimeoutMs = 15 * 60 * 1000;
+  // Timeout for pending deposit transactions (15 minutes)
+  private readonly depositTimeoutMs = 15 * 60 * 1000;
+
+  // Timeout for pending withdrawal transactions (24 hours — manual process via Pay2Local)
+  private readonly withdrawalTimeoutMs = 24 * 60 * 60 * 1000;
 
   // All payment methods that route through Pay2Local gateway
   private readonly pay2localMethods = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
@@ -49,11 +52,12 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     try {
       // Find pending transactions for all Pay2Local-routed payment methods
       // bkash, nagad, rocket, upay all route through Pay2Local gateway
+      // Use withdrawal timeout (longer) as the window to catch both deposits and withdrawals
       const pendingTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
           paymentMethod: In(this.pay2localMethods),
-          createdAt: MoreThan(new Date(Date.now() - this.pendingTimeoutMs)),
+          createdAt: MoreThan(new Date(Date.now() - this.withdrawalTimeoutMs)),
         },
         order: { createdAt: 'ASC' },
         take: 50, // Process max 50 at a time
@@ -76,26 +80,44 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   }
 
   /**
-   * Mark timed out transactions as failed every 5 minutes
+   * Mark timed out transactions as expired every 5 minutes.
+   * Deposits timeout after 15 minutes, withdrawals after 24 hours (manual process).
    */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async markTimedOutTransactions() {
     try {
-      // Timeout all Pay2Local-routed payment methods (bkash, nagad, rocket, upay)
-      const timedOutTransactions = await this.transactionRepo.find({
+      // Timeout deposits after 15 minutes
+      const timedOutDeposits = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
           paymentMethod: In(this.pay2localMethods),
-          createdAt: LessThan(new Date(Date.now() - this.pendingTimeoutMs)),
+          type: 'deposit' as any,
+          createdAt: LessThan(new Date(Date.now() - this.depositTimeoutMs)),
         },
         take: 100,
       });
+
+      // Timeout withdrawals after 24 hours (Pay2Local manual process takes longer)
+      const timedOutWithdrawals = await this.transactionRepo.find({
+        where: {
+          status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
+          paymentMethod: In(this.pay2localMethods),
+          type: 'withdrawal' as any,
+          createdAt: LessThan(new Date(Date.now() - this.withdrawalTimeoutMs)),
+        },
+        take: 100,
+      });
+
+      const timedOutTransactions = [...timedOutDeposits, ...timedOutWithdrawals];
 
       if (timedOutTransactions.length === 0) {
         return;
       }
 
-      this.logger.log(`Marking ${timedOutTransactions.length} timed out Pay2Local transactions as expired`);
+      this.logger.log(
+        `Marking ${timedOutTransactions.length} timed out Pay2Local transactions as expired ` +
+        `(${timedOutDeposits.length} deposits, ${timedOutWithdrawals.length} withdrawals)`,
+      );
 
       for (const transaction of timedOutTransactions) {
         await this.markTransactionTimedOut(transaction);
@@ -224,16 +246,20 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
    * Mark transaction as timed out
    */
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
-    this.logger.log(`Transaction ${transaction.id} timed out`);
+    const timeoutLabel = transaction.type === 'withdrawal' ? '24 hours' : '15 minutes';
+    this.logger.log(`Transaction ${transaction.id} (${transaction.type}) timed out after ${timeoutLabel}`);
 
     transaction.status = TransactionStatus.EXPIRED;
     transaction.errorCode = 'TIMEOUT';
-    transaction.errorMessage = 'Transaction timed out after 15 minutes';
+    transaction.errorMessage = `Transaction timed out after ${timeoutLabel}`;
     await this.transactionRepo.save(transaction);
 
-    // Release funds for timed out withdrawals
+    // Release funds for timed out withdrawals and clear fundsReserved flag
     if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
       await this.releaseFunds(transaction);
+      // Clear fundsReserved so late webhooks know funds are no longer reserved
+      transaction.metadata = { ...transaction.metadata, fundsReserved: false, fundsReleasedAt: new Date().toISOString() };
+      await this.transactionRepo.save(transaction);
     }
 
     this.eventEmitter.emit('transaction.status.timeout', {

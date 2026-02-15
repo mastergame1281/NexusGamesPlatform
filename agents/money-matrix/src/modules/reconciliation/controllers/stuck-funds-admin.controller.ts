@@ -348,9 +348,11 @@ export class StuckFundsAdminController {
   private mapToStuckFundsResponse(tx: Transaction): StuckFundsResponseDto {
     const stuckSince = tx.createdAt;
     const isResolved = [TransactionStatus.SUCCESS, TransactionStatus.CANCELLED].includes(tx.status);
+    const ageHours = Math.round(
+      (Date.now() - new Date(stuckSince).getTime()) / (1000 * 60 * 60),
+    );
 
     let recommendedAction = 'investigate';
-    const ageHours = (Date.now() - new Date(stuckSince).getTime()) / (1000 * 60 * 60);
     if (ageHours > 24) {
       recommendedAction = 'release';
     } else if (ageHours > 12) {
@@ -359,17 +361,38 @@ export class StuckFundsAdminController {
 
     return {
       transactionId: tx.id,
+      id: tx.id,
       walletId: tx.paymentDetails?.walletId || tx.metadata?.walletId || 'unknown',
       playerId: tx.userId,
+      playerName: tx.metadata?.playerUsername || tx.metadata?.playerName || null,
       amount: tx.amount,
       currency: tx.currency,
+      type: (tx.type || 'unknown').toUpperCase(),
+      provider: tx.paymentMethod || tx.metadata?.providerId || 'unknown',
+      status: this.mapDisplayStatus(tx),
       ourStatus: tx.status,
       providerStatus: tx.metadata?.providerStatus || 'unknown',
+      ageHours,
       stuckSince,
       recommendedAction: isResolved ? 'none' : recommendedAction,
       resolvedAt: isResolved ? tx.completedAt : undefined,
       resolvedBy: tx.metadata?.releasedBy || tx.metadata?.committedBy || undefined,
       metadata: tx.metadata,
     };
+  }
+
+  private mapDisplayStatus(tx: Transaction): string {
+    if (
+      [TransactionStatus.PENDING, TransactionStatus.AUTHORIZED, TransactionStatus.PROCESSING].includes(tx.status)
+    ) {
+      return 'STUCK';
+    }
+    if (tx.status === TransactionStatus.CANCELLED && tx.metadata?.fundsReleased) {
+      return 'RELEASED';
+    }
+    if (tx.status === TransactionStatus.SUCCESS && tx.metadata?.fundsCommitted) {
+      return 'COMMITTED';
+    }
+    return tx.status.toUpperCase();
   }
 }

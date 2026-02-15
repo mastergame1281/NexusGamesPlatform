@@ -11,6 +11,8 @@ import { Request } from 'express';
 
 export const WEBHOOK_PROVIDER_KEY = 'webhook_provider';
 
+type IpMode = 'enforce' | 'log' | 'bypass';
+
 /**
  * Decorator to specify which payment provider's IP whitelist to use
  */
@@ -53,6 +55,7 @@ const DEFAULT_WHITELISTS: Record<string, string[]> = {
 export class WebhookIpGuard implements CanActivate {
   private readonly logger = new Logger(WebhookIpGuard.name);
   private whitelists: Record<string, string[]> = {};
+  private ipModes: Record<string, IpMode> = {};
 
   constructor(
     private readonly configService: ConfigService,
@@ -75,6 +78,17 @@ export class WebhookIpGuard implements CanActivate {
         : DEFAULT_WHITELISTS.stripe,
     };
 
+    // Load per-provider IP modes (enforce | log | bypass)
+    for (const provider of Object.keys(this.whitelists)) {
+      const envKey = `${provider.toUpperCase()}_IP_MODE`;
+      const modeValue = this.configService.get<string>(envKey);
+      if (modeValue && ['enforce', 'log', 'bypass'].includes(modeValue)) {
+        this.ipModes[provider] = modeValue as IpMode;
+      } else {
+        this.ipModes[provider] = 'enforce';
+      }
+    }
+
     // Always allow localhost in development
     const isDev = this.configService.get<string>('NODE_ENV') === 'development';
     if (isDev) {
@@ -84,6 +98,10 @@ export class WebhookIpGuard implements CanActivate {
     }
 
     this.logger.log(`Loaded webhook IP whitelists for: ${Object.keys(this.whitelists).join(', ')}`);
+    const nonDefault = Object.entries(this.ipModes).filter(([, m]) => m !== 'enforce');
+    if (nonDefault.length > 0) {
+      this.logger.log(`IP modes: ${nonDefault.map(([p, m]) => `${p}=${m}`).join(', ')}`);
+    }
   }
 
   canActivate(context: ExecutionContext): boolean {
@@ -95,19 +113,35 @@ export class WebhookIpGuard implements CanActivate {
       return false;
     }
 
+    const providerKey = provider.toLowerCase();
     const clientIp = this.getClientIp(request);
-    const whitelist = this.whitelists[provider.toLowerCase()] || [];
+    const whitelist = this.whitelists[providerKey] || [];
 
-    // Check if bypass is enabled (for testing only - should be false in prod)
+    // Check if global bypass is enabled (for testing only - should be false in prod)
     const bypassEnabled = this.configService.get<string>('WEBHOOK_IP_BYPASS') === 'true';
     if (bypassEnabled) {
       this.logger.warn(`IP whitelist bypass enabled for ${provider} webhook from ${clientIp}`);
       return true;
     }
 
+    // Check per-provider mode
+    const mode = this.ipModes[providerKey] || 'enforce';
+
+    if (mode === 'bypass') {
+      this.logger.warn(`IP check bypassed for ${provider} webhook from ${clientIp} (mode=bypass)`);
+      return true;
+    }
+
     const isAllowed = this.isIpAllowed(clientIp, whitelist);
 
     if (!isAllowed) {
+      if (mode === 'log') {
+        this.logger.warn(
+          `[LOG-ONLY] ${provider} webhook from non-whitelisted IP: ${clientIp} — allowing (mode=log, relying on signature verification)`,
+        );
+        return true;
+      }
+
       this.logger.warn(
         `Blocked ${provider} webhook from unauthorized IP: ${clientIp}`,
       );
@@ -119,6 +153,12 @@ export class WebhookIpGuard implements CanActivate {
   }
 
   private getClientIp(request: Request): string {
+    // Cloudflare sets cf-connecting-ip to the true client IP
+    const cfIp = request.headers['cf-connecting-ip'];
+    if (cfIp) {
+      return Array.isArray(cfIp) ? cfIp[0] : cfIp;
+    }
+
     // Check various headers for the real client IP
     const forwardedFor = request.headers['x-forwarded-for'];
     const realIp = request.headers['x-real-ip'];
