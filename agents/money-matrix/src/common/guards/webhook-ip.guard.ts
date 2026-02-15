@@ -27,12 +27,20 @@ export const WebhookProvider = (provider: string) =>
  */
 const DEFAULT_WHITELISTS: Record<string, string[]> = {
   pay2local: [
-    // Pay2Local API server IPs (DigitalOcean - legacy: api.pay2local.com)
+    // Pay2Local non-AWS IPs (DigitalOcean legacy)
     '139.59.37.176',
-    '13.203.62.247',
-    // Pay2Local API server IPs (AWS ap-south-1 - pay2bd.com)
-    '3.108.160.171',
-    '15.206.104.41',
+    // Pay2Local — AWS ap-south-1 broad ranges (IPs change frequently)
+    '3.6.0.0/15',
+    '3.108.0.0/14',
+    '13.126.0.0/15',
+    '13.200.0.0/14',
+    '13.204.0.0/14',
+    '13.232.0.0/14',
+    '15.206.0.0/15',
+    '35.154.0.0/16',
+    '43.204.0.0/15',
+    '52.66.0.0/16',
+    '65.0.0.0/14',
   ],
   stripe: [
     // Stripe webhook IPs - they publish these
