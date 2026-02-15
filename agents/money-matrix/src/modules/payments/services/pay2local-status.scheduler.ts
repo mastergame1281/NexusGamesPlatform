@@ -6,6 +6,7 @@ import { Transaction, TransactionStatus } from '@modules/transactions/entities/t
 import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PaymentProviderFactory } from '@modules/providers/services/payment-provider.factory';
 
@@ -31,6 +32,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     private readonly gammatrixClient: GammatrixCoreClient,
     private readonly eventEmitter: EventEmitter2,
     private readonly providerFactory: PaymentProviderFactory,
+    private readonly kafkaProducer: KafkaProducerService,
   ) {}
 
   onModuleInit() {
@@ -207,6 +209,9 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       provider: 'pay2local',
       source: 'status_poll',
     });
+
+    // Notify player via Knock (email + SMS + in-app)
+    await this.notifyPlayer(transaction, transaction.type === 'deposit' ? 'money.deposit.completed' : 'money.withdrawal.approved');
   }
 
   /**
@@ -234,6 +239,11 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       provider: 'pay2local',
       source: 'status_poll',
     });
+
+    // Notify player of failure
+    if (transaction.type === 'withdrawal') {
+      await this.notifyPlayer(transaction, 'money.withdrawal.rejected');
+    }
   }
 
   /**
@@ -323,6 +333,25 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       this.logger.log(`Released funds for failed withdrawal ${transaction.id}`);
     } catch (error) {
       this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
+    }
+  }
+
+  /**
+   * Send player notification via Kafka → notification-gateway → Knock (email + SMS + in-app)
+   */
+  private async notifyPlayer(transaction: Transaction, topic: string): Promise<void> {
+    try {
+      await this.kafkaProducer.emit(topic, transaction.id, {
+        playerId: transaction.userId,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        transactionId: transaction.id,
+        method: transaction.paymentMethod,
+        tenantId: transaction.tenantId || transaction.metadata?.tenantId,
+      });
+      this.logger.log(`Notification sent for ${transaction.id} → ${topic}`);
+    } catch (error) {
+      this.logger.error(`Failed to send notification for ${transaction.id}: ${error.message}`);
     }
   }
 }
