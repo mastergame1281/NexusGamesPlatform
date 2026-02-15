@@ -371,6 +371,7 @@ export class Pay2LocalProvider {
     const requestBody: Pay2LocalH2HSubmitApiRequest = {
       merchant_payment_id: merchantPaymentId,
       transaction_id: transactionId,
+      currency: 'BDT',
     };
 
     if (customerNumber) {
