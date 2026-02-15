@@ -88,11 +88,20 @@ export class IdempotencyService {
   ): Promise<{ existing: Transaction | null; idempotencyKey: string }> {
     const idempotencyKey = providedKey || this.generateKey(dto);
 
-    // Check for existing transaction with same key
+    // Check for existing transaction with same key (only if still active)
     const existing = await this.checkByKey(idempotencyKey);
     if (existing) {
-      this.logger.log(`Returning existing transaction for idempotency key: ${idempotencyKey}`);
-      return { existing, idempotencyKey };
+      // Don't return terminal transactions — player should be able to retry
+      const terminalStatuses = [TransactionStatus.EXPIRED, TransactionStatus.FAILED, TransactionStatus.CANCELLED];
+      if (terminalStatuses.includes(existing.status as TransactionStatus)) {
+        this.logger.log(`Ignoring terminal transaction ${existing.id} (${existing.status}) for idempotency key, generating new key`);
+        // Generate a new unique key so the retry doesn't hit the unique constraint
+        const retryKey = idempotencyKey + '_retry_' + Date.now();
+        return { existing: null, idempotencyKey: retryKey };
+      } else {
+        this.logger.log(`Returning existing transaction ${existing.id} for idempotency key`);
+        return { existing, idempotencyKey };
+      }
     }
 
     // Check for recent duplicates
