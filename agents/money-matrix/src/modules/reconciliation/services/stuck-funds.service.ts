@@ -7,11 +7,11 @@ import {
   TransactionStatus,
   TransactionType,
 } from '@modules/transactions/entities/transaction.entity';
-import { Pay2LocalProvider, Pay2LocalConfig } from '@modules/providers/integrations/pay2local.provider';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 import { APayProvider } from '@modules/providers/integrations/apay.provider';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
-import { TenantProviderService } from '@modules/providers/services/tenant-provider.service';
+import { PaymentProviderFactory } from '@modules/providers/services/payment-provider.factory';
 
 export enum StuckFundsAction {
   CREDIT_WALLET = 'CREDIT_WALLET',
@@ -80,7 +80,7 @@ export class StuckFundsService {
     private readonly gammatrixClient: GammatrixCoreClient,
     private readonly kafkaProducer: KafkaProducerService,
     private readonly configService: ConfigService,
-    private readonly tenantProviderService: TenantProviderService,
+    private readonly providerFactory: PaymentProviderFactory,
   ) {}
 
   /**
@@ -367,18 +367,12 @@ export class StuckFundsService {
       return { success: false, errorMessage: 'No tenantId on transaction' };
     }
 
-    let tenantCredentials: Pay2LocalConfig;
+    let tenantProvider: Pay2LocalProvider;
     try {
-      const creds = await this.tenantProviderService.getProviderCredentials(
+      tenantProvider = await this.providerFactory.createProvider<Pay2LocalProvider>(
         transaction.tenantId,
-        transaction.metadata?.providerId || 'pay2local',
+        'pay2local',
       );
-      tenantCredentials = {
-        accessKey: creds.accessKey,
-        publicKey: creds.publicKey,
-        baseUrl: creds.baseUrl,
-        redirectUrl: creds.redirectUrl,
-      };
     } catch {
       return {
         success: false,
@@ -386,7 +380,7 @@ export class StuckFundsService {
       };
     }
 
-    const result = await this.pay2localProvider.checkPaymentStatus(requestId, 'BDT', tenantCredentials);
+    const result = await tenantProvider.checkPaymentStatus(requestId, 'BDT');
     if (!result.success) {
       return { success: false, errorMessage: result.errorMessage };
     }

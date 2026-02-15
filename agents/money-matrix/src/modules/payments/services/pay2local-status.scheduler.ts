@@ -3,11 +3,11 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, LessThan, MoreThan } from 'typeorm';
 import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
-import { Pay2LocalProvider, Pay2LocalConfig } from '@modules/providers/integrations/pay2local.provider';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { TenantProviderService } from '@modules/providers/services/tenant-provider.service';
+import { PaymentProviderFactory } from '@modules/providers/services/payment-provider.factory';
 
 @Injectable()
 export class Pay2LocalStatusScheduler implements OnModuleInit {
@@ -30,7 +30,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     private readonly transactionService: TransactionService,
     private readonly gammatrixClient: GammatrixCoreClient,
     private readonly eventEmitter: EventEmitter2,
-    private readonly tenantProviderService: TenantProviderService,
+    private readonly providerFactory: PaymentProviderFactory,
   ) {}
 
   onModuleInit() {
@@ -140,30 +140,24 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     }
 
     try {
-      // Fetch tenant-specific credentials - required for multi-tenant isolation
+      // Fetch tenant-specific provider - required for multi-tenant isolation
       if (!transaction.tenantId) {
         this.logger.error(`Transaction ${transaction.id} has no tenantId, cannot check status`);
         return;
       }
 
-      let tenantCredentials: Pay2LocalConfig;
+      let tenantProvider: Pay2LocalProvider;
       try {
-        const creds = await this.tenantProviderService.getProviderCredentials(
+        tenantProvider = await this.providerFactory.createProvider<Pay2LocalProvider>(
           transaction.tenantId,
-          transaction.metadata?.providerId || 'pay2local',
+          'pay2local',
         );
-        tenantCredentials = {
-          accessKey: creds.accessKey,
-          publicKey: creds.publicKey,
-          baseUrl: creds.baseUrl,
-          redirectUrl: creds.redirectUrl,
-        };
       } catch (e) {
         this.logger.error(`No Pay2Local credentials configured for tenant ${transaction.tenantId}, skipping status check`);
         return;
       }
 
-      const result = await this.pay2localProvider.checkPaymentStatus(requestId, 'BDT', tenantCredentials);
+      const result = await tenantProvider.checkPaymentStatus(requestId, 'BDT');
 
       if (!result.success) {
         this.logger.warn(`Failed to check status for ${transaction.id}: ${result.errorMessage}`);
