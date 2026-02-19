@@ -29,7 +29,9 @@ interface BetWonEvent {
   roundId: string;
   betId: string;
   winAmount: number;
+  amount?: number;       // Alternative field name from gammatrix-core
   currency: string;
+  tenantId?: string;
   timestamp: string;
 }
 
@@ -183,19 +185,29 @@ export class KafkaListener implements OnModuleInit {
    */
   private async handleBetWon(event: BetWonEvent) {
     const playerId = normalizePlayerId(event.playerId);
+    const winAmount = event.winAmount ?? event.amount ?? 0;
     this.logger.debug(`Processing bet won: ${event.betId} for player ${playerId}`);
 
     try {
+      // Resolve tenantId - from event or from player's existing records
+      const tenantId = await this.resolveTenantId(playerId, event.tenantId);
+
+      if (!tenantId) {
+        this.logger.warn(`Could not resolve tenantId for player ${playerId}, skipping bet won processing`);
+        return;
+      }
+
       // Award loyalty points based on win
       await this.loyaltyService.awardPoints(
         playerId,
-        Math.floor(event.winAmount * 0.05),
+        Math.floor(winAmount * 0.05),
         'bet_win',
+        tenantId,
       );
 
       // Check achievements
       await this.gamificationService.checkAchievementsByType(playerId, 'WIN', {
-        amount: event.winAmount,
+        amount: winAmount,
       });
 
     } catch (error) {
