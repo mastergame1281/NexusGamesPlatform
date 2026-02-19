@@ -8,15 +8,11 @@ trigger:
       - '*-v*.*.*'
 
 variables:
-  - group: nexusgames-common
+  - group: aws-ecr-dev
   - group: nexusgames-prod-secrets
-  - name: acrName
-    value: 'nexusgamesprodacr'
-  - name: azureSubscription
-    value: 'nexusgames-azure-connection'
 
 pool:
-  name: 'Azure Pipelines'
+  vmImage: 'ubuntu-latest'
 
 stages:
   # Stage 1: Parse Tag and Validate
@@ -166,20 +162,21 @@ stages:
           - checkout: self
             displayName: 'Checkout source'
 
-          - task: AzureCLI@2
+          - task: Bash@3
             displayName: 'Build & Push $(serviceName):$(version)'
             env:
               SERVICENAME: $(serviceName)
               VERSION: $(version)
               DOCKERFILEPATH: $(dockerfilePath)
               BUILDCONTEXT: $(buildContext)
-              ACRNAME: $(acrName)
+              ECR_REPOSITORY: $(ECR_REPOSITORY)
+              AWS_REGION: $(AWS_REGION)
+              AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
             inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
+              targetType: 'inline'
               workingDirectory: '$(Build.SourcesDirectory)'
-              inlineScript: |
+              script: |
                 set -e
 
                 echo "=========================================="
@@ -187,7 +184,7 @@ stages:
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "ACR: $ACRNAME"
+                echo "ECR: $ECR_REPOSITORY"
                 echo "Dockerfile: $DOCKERFILEPATH"
                 echo "Build Context: $BUILDCONTEXT"
                 echo "=========================================="
@@ -199,17 +196,20 @@ stages:
                   exit 1
                 }
 
-                # ACR login
+                # Extract registry host (strip repo path for docker login)
+                ECR_REGISTRY="${ECR_REPOSITORY%%/*}"
+
+                # ECR login
                 echo ""
-                echo "Logging into ACR: $ACRNAME..."
-                az acr login --name "$ACRNAME" || {
-                  echo "##vso[task.logissue type=error]Failed to login to ACR"
+                echo "Logging into ECR: $ECR_REGISTRY..."
+                aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" || {
+                  echo "##vso[task.logissue type=error]Failed to login to ECR"
                   exit 1
                 }
 
                 # Define image tags
-                imageTagVersion="${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}"
-                imageTagLatest="${ACRNAME}.azurecr.io/${SERVICENAME}:prod-latest"
+                imageTagVersion="${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
+                imageTagLatest="${ECR_REPOSITORY}/${SERVICENAME}:latest"
 
                 echo ""
                 echo "Building image..."
@@ -218,7 +218,7 @@ stages:
                 echo "  - $imageTagLatest"
                 echo ""
 
-                # Build Docker image with version tag and prod-latest tag
+                # Build Docker image with version tag and latest tag
                 docker build \
                   -t "$imageTagVersion" \
                   -t "$imageTagLatest" \
@@ -236,7 +236,7 @@ stages:
                   exit 1
                 }
 
-                # Push prod-latest tag
+                # Push latest tag
                 echo "Pushing $imageTagLatest..."
                 docker push "$imageTagLatest" || {
                   echo "##vso[task.logissue type=error]Failed to push $imageTagLatest"
@@ -270,7 +270,7 @@ stages:
             env:
               SERVICENAME: $(serviceName)
               VERSION: $(version)
-              ACRNAME: $(acrName)
+              ECR_REPOSITORY: $(ECR_REPOSITORY)
               GITHUB_TOKEN: $(GITHUB_TOKEN)
             inputs:
               targetType: 'inline'
@@ -282,7 +282,7 @@ stages:
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "ACR: $ACRNAME"
+                echo "ECR: $ECR_REPOSITORY"
                 echo "=========================================="
 
                 # Clone the infrastructure repo
@@ -326,7 +326,7 @@ stages:
                 helm:
                   parameters:
                   - name: image.name
-                    value: ${ACRNAME}.azurecr.io/${SERVICENAME}
+                    value: ${ECR_REPOSITORY}/${SERVICENAME}
                     forcestring: true
                   - name: image.tag
                     value: ${VERSION}
@@ -357,7 +357,7 @@ stages:
                 git commit -m "release(${SERVICENAME}): update to version ${VERSION}
 
                 - Updated ArgoCD source file for production deployment
-                - Image: ${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}
+                - Image: ${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}
 
                 Triggered by tag: ${SERVICENAME}-v${VERSION}"
 
@@ -383,7 +383,7 @@ stages:
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "Image: ${ACRNAME}.azurecr.io/${SERVICENAME}:${VERSION}"
+                echo "Image: ${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
                 echo ""
                 echo "ArgoCD will automatically sync the new version."
                 echo "=========================================="
