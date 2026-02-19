@@ -567,8 +567,8 @@ export class DashboardService {
       return {
         registeredUsers: { count: registrations, amount: 0 },
         firstDeposit: { count: ftdCount, amount: ftdAmount },
-        deposits: { count: revenueData._count, amount: ftdAmount > 0 ? ftdAmount : grossRevenue },
-        withdrawals: { count: 0, amount: deductions },
+        deposits: { count: ftdCount, amount: ftdAmount },
+        withdrawals: { count: 0, amount: 0 },
         netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
         commission: { count: 0, amount: commissionAmount },
         bonus: { count: 0, amount: bonusAmount },
