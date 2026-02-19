@@ -105,7 +105,11 @@ export class WebhooksController {
       webhookLog.status = WebhookStatus.VERIFIED;
       await this.webhookLogRepo.save(webhookLog);
     } else {
-      this.logger.warn(`No signature provided for ${provider} webhook`);
+      this.logger.error(`No signature provided for ${provider} webhook - rejecting`);
+      webhookLog.status = WebhookStatus.FAILED;
+      webhookLog.processingError = 'Missing webhook signature';
+      await this.webhookLogRepo.save(webhookLog);
+      throw new UnauthorizedException('Webhook signature is required');
     }
 
     // Process webhook asynchronously

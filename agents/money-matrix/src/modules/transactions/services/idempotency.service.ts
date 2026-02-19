@@ -36,13 +36,16 @@ export class IdempotencyService {
         .digest('hex');
     }
 
-    // Fallback: use transaction attributes (without time-based window)
+    // Fallback: use transaction attributes with a 5-minute time bucket
+    // to prevent permanent collisions for repeated same-amount transactions
+    const timeBucket = Math.floor(Date.now() / (5 * 60 * 1000)); // 5-minute window
     const keyData = {
       userId: dto.userId,
       amount: dto.amount.toFixed(8),
       currency: dto.currency,
       paymentMethod: dto.paymentMethod,
       type: dto.type,
+      timeBucket,
     };
 
     return createHash('sha256')
