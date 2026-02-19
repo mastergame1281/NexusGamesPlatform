@@ -30,7 +30,7 @@ Push git tag: auth-service-v1.0.0
     ↓
 Pipeline triggers on tag pattern: *-v*.*.*
     ↓
-Build Docker image: nexusgamesprodacr.azurecr.io/auth-service:1.0.0
+Build Docker image: <ECR_REPOSITORY>/auth-service:1.0.0
     ↓
 Update .argocd-source-auth-service-prod.yaml with new tag
     ↓
@@ -53,7 +53,7 @@ trigger:
 1. Parse git tag to extract service name and version
 2. Validate version matches `package.json`
 3. Build Docker image with version tag
-4. Push to `nexusgamesprodacr.azurecr.io/{service}:{version}`
+4. Push to ECR `<ECR_REPOSITORY>/{service}:{version}`
 5. Update `.argocd-source-{service}-prod.yaml` with new version
 6. Commit and push the updated ArgoCD source file
 
