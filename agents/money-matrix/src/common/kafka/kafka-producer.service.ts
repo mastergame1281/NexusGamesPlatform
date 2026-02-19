@@ -1,6 +1,6 @@
-import { Injectable, Inject, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { ClientKafka } from '@nestjs/microservices';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Kafka, Producer, logLevel } from 'kafkajs';
 import { v4 as uuidv4 } from 'uuid';
 import {
   WalletDepositEvent,
@@ -20,14 +20,31 @@ export enum KafkaTopic {
 @Injectable()
 export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KafkaProducerService.name);
+  private producer: Producer;
   private isConnected = false;
   private readonly enabled: boolean;
 
-  constructor(
-    @Inject('KAFKA_SERVICE') private readonly kafkaClient: ClientKafka,
-    private readonly configService: ConfigService,
-  ) {
+  constructor(private readonly configService: ConfigService) {
     this.enabled = this.configService.get<string>('KAFKA_ENABLED', 'true') === 'true';
+
+    const brokers = this.configService.get<string>('KAFKA_BROKERS', 'localhost:9092').split(',');
+    const clientId = this.configService.get<string>('KAFKA_CLIENT_ID', 'money-matrix');
+
+    const kafka = new Kafka({
+      clientId,
+      brokers,
+      connectionTimeout: 10000,
+      retry: {
+        initialRetryTime: 100,
+        retries: 5,
+      },
+      logLevel: logLevel.WARN,
+    });
+
+    this.producer = kafka.producer({
+      allowAutoTopicCreation: false,
+      idempotent: true,
+    });
   }
 
   async onModuleInit() {
@@ -37,7 +54,7 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      await this.kafkaClient.connect();
+      await this.producer.connect();
       this.isConnected = true;
       this.logger.log('Kafka producer connected successfully');
     } catch (error) {
@@ -48,7 +65,7 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     if (this.isConnected) {
-      await this.kafkaClient.close();
+      await this.producer.disconnect();
       this.logger.log('Kafka producer disconnected');
     }
   }
@@ -125,14 +142,19 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      this.kafkaClient.emit(topic, {
-        key,
-        value: JSON.stringify(message),
-        headers: {
-          'content-type': 'application/json',
-          'event-source': 'money-matrix',
-          'correlation-id': key,
-        },
+      await this.producer.send({
+        topic,
+        messages: [
+          {
+            key,
+            value: JSON.stringify(message),
+            headers: {
+              'content-type': 'application/json',
+              'event-source': 'money-matrix',
+              'correlation-id': key,
+            },
+          },
+        ],
       });
 
       this.logger.debug(`Emitted to ${topic}: ${key}`);

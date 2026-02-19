@@ -1,6 +1,5 @@
 import { Module, Global, forwardRef } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ConfigModule } from '@nestjs/config';
 import { KafkaProducerService } from './kafka-producer.service';
 import { KafkaConsumerService } from './kafka-consumer.service';
 import { PlayerLimitsModule } from '@modules/player-limits/player-limits.module';
@@ -9,31 +8,6 @@ import { WithdrawalApprovalModule } from '@modules/withdrawal-approval/withdrawa
 @Global()
 @Module({
   imports: [
-    ClientsModule.registerAsync([
-      {
-        name: 'KAFKA_SERVICE',
-        imports: [ConfigModule],
-        inject: [ConfigService],
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.KAFKA,
-          options: {
-            client: {
-              clientId: configService.get<string>('KAFKA_CLIENT_ID', 'money-matrix'),
-              brokers: configService.get<string>('KAFKA_BROKERS', 'localhost:9092').split(','),
-              connectionTimeout: 10000,
-              retry: {
-                initialRetryTime: 100,
-                retries: 5,
-              },
-            },
-            producer: {
-              allowAutoTopicCreation: false,
-              idempotent: true,
-            },
-          },
-        }),
-      },
-    ]),
     ConfigModule,
     forwardRef(() => PlayerLimitsModule),
     forwardRef(() => WithdrawalApprovalModule),
