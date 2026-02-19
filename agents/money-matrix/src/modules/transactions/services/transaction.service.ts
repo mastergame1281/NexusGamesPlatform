@@ -12,6 +12,8 @@ import { BonusEngineClient } from '@clients/bonus-engine.client';
 import { IdempotencyService } from './idempotency.service';
 import { TransactionPostProcessor } from './transaction-post-processor.service';
 import { TransactionRefundService } from './transaction-refund.service';
+import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
+import { WithdrawalApproval, ApprovalStatus } from '@modules/withdrawal-approval/entities/withdrawal-approval.entity';
 import Decimal from 'decimal.js';
 
 @Injectable()
@@ -21,6 +23,8 @@ export class TransactionService {
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
+    @InjectRepository(WithdrawalApproval)
+    private readonly approvalRepo: Repository<WithdrawalApproval>,
     private readonly fraudService: FraudService,
     private readonly routingService: RoutingService,
     private readonly providerService: ProviderService,
@@ -30,6 +34,7 @@ export class TransactionService {
     private readonly idempotencyService: IdempotencyService,
     private readonly postProcessor: TransactionPostProcessor,
     private readonly refundService: TransactionRefundService,
+    private readonly paymentMethodService: PaymentMethodService,
   ) {}
 
   async createTransaction(dto: CreateTransactionDto, idempotencyKey?: string): Promise<Transaction> {
@@ -64,8 +69,9 @@ export class TransactionService {
       return existing;
     }
 
-    // Calculate fees
-    const fee = await this.calculateFee(dto.amount, dto.paymentMethod);
+    // Calculate fees using payment method config
+    const txType = dto.type === TransactionType.WITHDRAWAL ? 'withdrawal' : 'deposit';
+    const fee = await this.calculateFee(dto.amount, dto.paymentMethod, txType);
     const netAmount = new Decimal(dto.amount).minus(fee).toString();
 
     const transaction = this.transactionRepo.create({
@@ -99,6 +105,26 @@ export class TransactionService {
 
     if (transaction.status !== TransactionStatus.PENDING) {
       throw new BadRequestException('Transaction already processed');
+    }
+
+    // Gate withdrawals on approval — must have an approved/auto-approved record
+    if (transaction.type === TransactionType.WITHDRAWAL) {
+      const approval = await this.approvalRepo.findOne({
+        where: { transactionId: transaction.id },
+        order: { createdAt: 'DESC' },
+      });
+
+      if (!approval) {
+        this.logger.warn(`Withdrawal ${transaction.id} has no approval record — triggering approval flow`);
+        this.eventEmitter.emit('transaction.created', transaction);
+        throw new BadRequestException('Withdrawal requires approval before processing');
+      }
+
+      const approvedStatuses = [ApprovalStatus.AUTO_APPROVED, ApprovalStatus.APPROVED];
+      if (!approvedStatuses.includes(approval.status)) {
+        this.logger.warn(`Withdrawal ${transaction.id} approval status is ${approval.status} — not approved`);
+        throw new BadRequestException(`Withdrawal approval status is '${approval.status}', cannot process`);
+      }
     }
 
     // Get tenant ID from transaction column, metadata, or parameter
@@ -323,11 +349,19 @@ export class TransactionService {
     };
   }
 
-  private async calculateFee(amount: number, paymentMethod: string): Promise<Decimal> {
-    // Simple fee calculation - can be made more complex
-    const feePercent = 0.029; // 2.9%
-    const feeFixed = 0.30;
+  private async calculateFee(amount: number, paymentMethod: string, transactionType: 'deposit' | 'withdrawal' = 'deposit'): Promise<Decimal> {
+    // Look up payment method config for accurate fee calculation
+    const method = await this.paymentMethodService.findByCode(paymentMethod);
 
+    if (method) {
+      const { totalFee } = this.paymentMethodService.calculateFee(method, amount, transactionType);
+      return totalFee;
+    }
+
+    // Fallback only if payment method not found in DB
+    this.logger.warn(`Payment method '${paymentMethod}' not found, using fallback fee (2.9% + 0.30)`);
+    const feePercent = 0.029;
+    const feeFixed = 0.30;
     return new Decimal(amount).times(feePercent).plus(feeFixed);
   }
 

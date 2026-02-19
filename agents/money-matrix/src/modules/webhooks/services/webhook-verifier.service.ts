@@ -120,7 +120,7 @@ export class WebhookVerifierService {
       }
 
       // For development/testing, consider valid if format is correct
-      // In production, implement full certificate verification
+      // In production, reject until full certificate verification is implemented
       const isDevelopment =
         this.configService.get<string>('NODE_ENV') === 'development';
 
@@ -131,8 +131,9 @@ export class WebhookVerifierService {
         return { valid: true };
       }
 
-      // TODO: Implement full PayPal certificate verification for production
-      return { valid: true };
+      // Reject in production - full PayPal certificate verification not yet implemented
+      this.logger.error('PayPal webhook rejected: certificate verification not implemented for production');
+      return { valid: false, error: 'PayPal certificate verification not implemented' };
     } catch (error) {
       this.logger.error(`PayPal signature verification failed: ${error.message}`);
       return { valid: false, error: error.message };

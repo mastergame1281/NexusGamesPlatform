@@ -227,14 +227,30 @@ export class APayStatusScheduler implements OnModuleInit {
       return;
     }
 
+    // Idempotency guard: skip if wallet already credited
+    if (transaction.metadata?.walletCredited) {
+      this.logger.debug(`Wallet already credited for transaction ${transaction.id}, skipping`);
+      return;
+    }
+
     try {
-      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+      // Credit FULL amount (operator absorbs fee), consistent with all other credit paths
+      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.amount), {
         transactionId: transaction.id,
         source: 'DEPOSIT',
         providerCode: 'apay',
         externalTransactionId: transaction.externalTransactionId,
         description: `Deposit via A-Pay`,
+        fee: parseFloat(transaction.fee),
       });
+
+      // Mark as credited to prevent double-crediting
+      transaction.metadata = {
+        ...transaction.metadata,
+        walletCredited: true,
+        creditedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
 
       this.logger.log(`Credited wallet for A-Pay transaction ${transaction.id}`);
     } catch (error) {
@@ -296,6 +312,15 @@ export class APayStatusScheduler implements OnModuleInit {
 
     try {
       await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+
+      // Clear fundsReserved flag to prevent stale state on late webhooks
+      transaction.metadata = {
+        ...transaction.metadata,
+        fundsReserved: false,
+        fundsReleasedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+
       this.logger.log(`Released funds for failed A-Pay withdrawal ${transaction.id}`);
     } catch (error) {
       this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
