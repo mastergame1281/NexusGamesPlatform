@@ -275,16 +275,43 @@ export class Pay2LocalWebhookHandler {
       transaction.errorMessage = payload.message || payload.notes || 'Withdrawal failed';
       await this.helper.saveTransaction(transaction);
 
-      // Release reserved funds (only if still reserved)
+      // Release reserved funds (only if still reserved) with retry
       if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
-        try {
-          await this.helper.releaseFundsForWithdrawal(
-            transaction.metadata.walletId,
-            parseFloat(transaction.amount),
-          );
-          this.logger.log(`Released funds for failed withdrawal: ${transactionId}`);
-        } catch (releaseError) {
-          this.logger.error(`Failed to release funds for ${transactionId}: ${releaseError.message}`);
+        let released = false;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await this.helper.releaseFundsForWithdrawal(
+              transaction.metadata.walletId,
+              parseFloat(transaction.amount),
+            );
+            released = true;
+            this.logger.log(`Released funds for failed withdrawal: ${transactionId} (attempt ${attempt})`);
+            break;
+          } catch (releaseError) {
+            this.logger.error(
+              `Release attempt ${attempt}/3 failed for ${transactionId}: ${releaseError.message}`,
+            );
+            if (attempt < 3) {
+              await new Promise((r) => setTimeout(r, 1000 * attempt));
+            }
+          }
+        }
+
+        if (released) {
+          transaction.metadata = {
+            ...transaction.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          };
+          await this.helper.saveTransaction(transaction);
+        } else {
+          transaction.metadata = {
+            ...transaction.metadata,
+            releaseRequired: true,
+            releaseFailedAt: new Date().toISOString(),
+          };
+          await this.helper.saveTransaction(transaction);
+          this.logger.error(`All release attempts failed for ${transactionId}, flagged for reconciliation`);
         }
       } else if (wasExpired) {
         this.logger.log(`Late failure webhook for expired withdrawal ${transactionId} — funds already released, no action needed`);

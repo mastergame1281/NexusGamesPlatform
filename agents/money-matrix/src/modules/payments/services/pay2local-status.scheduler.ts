@@ -190,7 +190,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via status poll`);
 
-    // Credit wallet BEFORE marking transaction as SUCCESS
+    // Perform wallet operation BEFORE marking transaction as SUCCESS
     if (transaction.type === 'deposit') {
       const credited = await this.creditWallet(transaction);
       if (!credited) {
@@ -199,7 +199,15 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       }
     }
 
-    // Only mark as SUCCESS after wallet is credited
+    if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
+      const committed = await this.commitReservedForWithdrawal(transaction);
+      if (!committed) {
+        this.logger.warn(`Wallet commit failed for ${transaction.id}, keeping for retry`);
+        return;
+      }
+    }
+
+    // Only mark as SUCCESS after wallet operation succeeds
     transaction.status = TransactionStatus.SUCCESS;
     transaction.completedAt = new Date();
     await this.transactionRepo.save(transaction);
@@ -334,6 +342,48 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
     }
+  }
+
+  /**
+   * Commit reserved funds after successful withdrawal (with retry)
+   */
+  private async commitReservedForWithdrawal(transaction: Transaction, maxRetries = 3): Promise<boolean> {
+    const walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      this.logger.warn(`No walletId for withdrawal ${transaction.id}`);
+      return false;
+    }
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, parseFloat(transaction.amount), {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: 'pay2local',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via ${transaction.paymentMethod}`,
+        });
+
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+
+        this.logger.log(`Committed reserved funds for withdrawal ${transaction.id} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transaction.id}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
   }
 
   /**

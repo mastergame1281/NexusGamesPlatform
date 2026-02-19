@@ -200,8 +200,40 @@ export class TransactionPostProcessor {
     walletId: string,
     tenantId: string,
   ): Promise<void> {
-    // For withdrawals, funds should have been reserved - now they're released
-    // The actual payout is handled by the provider
+    // Commit reserved funds — deducts from balance + reservedBalance
+    if (transaction.metadata?.fundsReserved) {
+      const committed = await this.commitWithRetry(
+        walletId,
+        parseFloat(transaction.amount),
+        transaction.id,
+        {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: transaction.metadata?.providerCode || 'unknown',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via ${transaction.paymentMethod}`,
+        },
+      );
+
+      if (committed) {
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+      } else {
+        // Flag for background reconciliation
+        transaction.metadata = {
+          ...transaction.metadata,
+          commitRequired: true,
+          commitFailedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+        this.logger.error(`Failed to commit reserved funds for ${transaction.id}, flagged for reconciliation`);
+      }
+    }
+
     await this.kafkaProducer.emitWithdrawalEvent({
       payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'COMPLETED'),
     });
@@ -235,7 +267,7 @@ export class TransactionPostProcessor {
       };
       await this.transactionRepo.save(transaction);
 
-      this.kafkaProducer.emitTransactionFailedEvent({
+      await this.kafkaProducer.emitTransactionFailedEvent({
         payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
       });
     }
@@ -264,6 +296,30 @@ export class TransactionPostProcessor {
       } catch (error) {
         this.logger.error(
           `Release attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
+  }
+
+  private async commitWithRetry(
+    walletId: string,
+    amount: number,
+    transactionId: string,
+    metadata: import('@clients/gammatrix-core.client').DebitMetadata,
+    maxRetries = 3,
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, amount, metadata);
+        this.logger.log(`Committed reserved funds for transaction ${transactionId} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
         );
         if (attempt < maxRetries) {
           await new Promise((r) => setTimeout(r, 1000 * attempt));

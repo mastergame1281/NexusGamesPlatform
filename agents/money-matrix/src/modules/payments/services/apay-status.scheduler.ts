@@ -142,19 +142,23 @@ export class APayStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via A-Pay status poll`);
 
-    transaction.status = TransactionStatus.SUCCESS;
-    transaction.completedAt = new Date();
-    await this.transactionRepo.save(transaction);
-
-    // Credit wallet for deposits
+    // Perform wallet operation BEFORE marking transaction as SUCCESS
     if (transaction.type === 'deposit') {
       await this.creditWallet(transaction);
     }
 
-    // Debit wallet for successful withdrawals
     if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
-      await this.debitWallet(transaction);
+      const committed = await this.commitReservedForWithdrawal(transaction);
+      if (!committed) {
+        this.logger.warn(`Wallet commit failed for ${transaction.id}, keeping for retry`);
+        return;
+      }
     }
+
+    // Only mark as SUCCESS after wallet operation succeeds
+    transaction.status = TransactionStatus.SUCCESS;
+    transaction.completedAt = new Date();
+    await this.transactionRepo.save(transaction);
 
     this.eventEmitter.emit('transaction.status.success', {
       transaction,
@@ -239,29 +243,45 @@ export class APayStatusScheduler implements OnModuleInit {
   }
 
   /**
-   * Debit wallet after successful withdrawal
+   * Commit reserved funds after successful withdrawal (with retry)
    */
-  private async debitWallet(transaction: Transaction): Promise<void> {
+  private async commitReservedForWithdrawal(transaction: Transaction, maxRetries = 3): Promise<boolean> {
     const walletId = transaction.metadata?.walletId;
 
     if (!walletId) {
       this.logger.warn(`No walletId for withdrawal ${transaction.id}`);
-      return;
+      return false;
     }
 
-    try {
-      await this.gammatrixClient.debitWallet(walletId, parseFloat(transaction.amount), {
-        transactionId: transaction.id,
-        source: 'WITHDRAWAL',
-        providerCode: 'apay',
-        externalTransactionId: transaction.externalTransactionId,
-        description: `Withdrawal via A-Pay`,
-      });
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, parseFloat(transaction.amount), {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: 'apay',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via A-Pay`,
+        });
 
-      this.logger.log(`Debited wallet for A-Pay withdrawal ${transaction.id}`);
-    } catch (error) {
-      this.logger.error(`Failed to debit wallet for ${transaction.id}: ${error.message}`);
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+
+        this.logger.log(`Committed reserved funds for A-Pay withdrawal ${transaction.id} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transaction.id}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
     }
+    return false;
   }
 
   /**

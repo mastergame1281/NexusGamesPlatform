@@ -475,13 +475,35 @@ export class TransactionService {
       // Trigger actual processing
       return this.processTransaction(transactionId, tenantId);
     } else {
-      // Reject the withdrawal - release reserved funds
+      // Reject the withdrawal - release reserved funds with retry
       if (walletId) {
-        try {
-          await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
-          this.logger.log(`Released reserved funds for rejected withdrawal: ${transactionId}`);
-        } catch (error) {
-          this.logger.error(`Failed to release funds on rejection: ${error.message}`);
+        const released = await this.releaseWithRetry(
+          walletId,
+          parseFloat(transaction.amount),
+          transactionId,
+        );
+
+        if (released) {
+          transaction.metadata = {
+            ...transaction.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          };
+        } else {
+          // Flag for background reconciliation
+          transaction.metadata = {
+            ...transaction.metadata,
+            releaseRequired: true,
+            releaseFailedAt: new Date().toISOString(),
+          };
+          this.logger.error(`Failed to release funds for rejected withdrawal ${transactionId}, flagged for reconciliation`);
+
+          this.eventEmitter.emit('transaction.release_failed', {
+            transactionId,
+            walletId,
+            amount: parseFloat(transaction.amount),
+            requiresManualIntervention: true,
+          });
         }
       }
 
