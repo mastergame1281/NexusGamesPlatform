@@ -410,6 +410,7 @@ model Commission {
   @@index([tenantId, status])
   @@index([tenantId, period])
   @@index([affiliateId, calculationDate])
+  @@index([affiliateId, period, commissionType])
   @@index([playerId])
   @@index([status])
   @@map("commissions")
