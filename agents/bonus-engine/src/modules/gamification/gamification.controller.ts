@@ -27,15 +27,17 @@ export class GamificationController {
   @Get('player/:playerId/achievements')
   @ApiOperation({ summary: 'Get player achievements' })
   @ApiResponse({ status: 200, description: 'Player achievements retrieved' })
-  async getPlayerAchievements(@Param('playerId') playerId: string) {
-    return this.gamificationService.getPlayerAchievements(playerId);
+  async getPlayerAchievements(@Req() req: AuthenticatedRequest, @Param('playerId') playerId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.gamificationService.getPlayerAchievements(playerId, tenantId);
   }
 
   @Get('player/:playerId/level')
   @ApiOperation({ summary: 'Get player level and points' })
   @ApiResponse({ status: 200, description: 'Player level retrieved' })
-  async getPlayerLevel(@Param('playerId') playerId: string) {
-    return this.gamificationService.getOrCreatePlayerLevel(playerId);
+  async getPlayerLevel(@Req() req: AuthenticatedRequest, @Param('playerId') playerId: string) {
+    const tenantId = this.getTenantId(req);
+    return this.gamificationService.getOrCreatePlayerLevel(playerId, tenantId);
   }
 
   @Get('leaderboards/:id')

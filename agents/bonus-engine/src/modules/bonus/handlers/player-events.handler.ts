@@ -97,7 +97,7 @@ export class PlayerEventsHandler implements OnModuleInit {
       return;
     }
 
-    const { playerId, tenantId, amount, isFirstDeposit } = data as PlayerDepositedEvent;
+    const { playerId, tenantId, amount, isFirstDeposit, transactionId } = data as PlayerDepositedEvent;
 
     if (!tenantId) {
       this.logger.warn(`Deposit event missing tenantId: ${playerId}`);
@@ -133,11 +133,23 @@ export class PlayerEventsHandler implements OnModuleInit {
           continue;
         }
 
+        // Dedup: skip if a player_bonus already exists for this player+bonus with the same transactionId
+        if (transactionId) {
+          const existingForDeposit = await this.bonusService.findPlayerBonusByDepositTransaction(
+            tenantId, playerId, bonus.id, transactionId,
+          );
+          if (existingForDeposit) {
+            this.logger.debug(`Duplicate deposit event: player_bonus already exists for player=${playerId}, bonus=${bonus.id}, txn=${transactionId}`);
+            continue;
+          }
+        }
+
         try {
           await this.bonusService.claimBonus(tenantId, {
             playerId,
             bonusId: bonus.id,
             depositAmount: amount,
+            depositTransactionId: transactionId,
             playerTenantId: tenantId, // Player's tenant from deposit event
           });
           this.logger.log(`Auto-assigned deposit bonus ${bonus.id} to player ${playerId} (tenant: ${tenantId})`);

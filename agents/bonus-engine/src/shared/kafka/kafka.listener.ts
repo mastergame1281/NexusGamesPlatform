@@ -1,8 +1,11 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { KafkaService, KafkaTopics } from './kafka.service';
 import { WageringService } from '../../modules/wagering/wagering.service';
 import { LoyaltyService } from '../../modules/loyalty/loyalty.service';
 import { GamificationService } from '../../modules/gamification/gamification.service';
+import { DepositWagering, DepositWageringStatus } from '../../modules/bonus/entities/deposit-wagering.entity';
 import { normalizePlayerId } from '../../common/utils/player-id.util';
 
 interface BetPlacedEvent {
@@ -62,6 +65,8 @@ export class KafkaListener implements OnModuleInit {
     private readonly wageringService: WageringService,
     private readonly loyaltyService: LoyaltyService,
     private readonly gamificationService: GamificationService,
+    @InjectRepository(DepositWagering)
+    private readonly depositWageringRepo: Repository<DepositWagering>,
   ) {}
 
   async onModuleInit() {
@@ -127,21 +132,19 @@ export class KafkaListener implements OnModuleInit {
         this.logger.warn(`Could not resolve tenantId for player ${normalizedEvent.playerId}, skipping gamification`);
       }
 
-      // Get game contribution percentage based on category
-      const contributionPercent = this.getGameContribution(normalizedEvent.gameCategory);
-
       // Track wagering for active bonuses
-      await this.wageringService.trackWagering({
+      // Contribution rate is resolved by wagering.service.ts (single source of truth)
+      const wageringTracked = await this.wageringService.trackWagering({
         playerId: normalizedEvent.playerId,
+        tenantId: tenantId || undefined,
         betAmount: normalizedEvent.amount,
         gameId: normalizedEvent.gameId,
         gameCategory: normalizedEvent.gameCategory,
-        contributionPercent,
         betId: normalizedEvent.betId,
       });
 
-      // Award gamification points for betting (only if tenantId resolved)
-      if (tenantId) {
+      // Award gamification points only if wagering was actually tracked (not a duplicate)
+      if (wageringTracked && tenantId) {
         await this.gamificationService.awardPoints(
           normalizedEvent.playerId,
           tenantId,
@@ -228,9 +231,24 @@ export class KafkaListener implements OnModuleInit {
         (bonus) => bonus.remaining > 0,
       );
 
-      if (incompleteWagering.length > 0) {
+      // Also check for pending deposit wagering (1x AML requirement)
+      const pendingDepositWagering = await this.depositWageringRepo.find({
+        where: {
+          playerId,
+          status: DepositWageringStatus.PENDING,
+        },
+      });
+
+      const hasIncompleteBonus = incompleteWagering.length > 0;
+      const hasIncompleteDeposit = pendingDepositWagering.length > 0;
+
+      if (hasIncompleteBonus || hasIncompleteDeposit) {
+        const reasons: string[] = [];
+        if (hasIncompleteBonus) reasons.push('INCOMPLETE_WAGERING');
+        if (hasIncompleteDeposit) reasons.push('INCOMPLETE_DEPOSIT_WAGERING');
+
         this.logger.warn(
-          `Withdrawal blocked for player ${playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering`,
+          `Withdrawal blocked for player ${playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering, ${pendingDepositWagering.length} pending deposit wagering(s)`,
         );
 
         // Publish withdrawal blocked event for money-matrix to handle
@@ -238,7 +256,7 @@ export class KafkaListener implements OnModuleInit {
           playerId,
           tenantId: payload.tenantId,
           transactionId: payload.transactionId,
-          reason: 'INCOMPLETE_WAGERING',
+          reason: reasons.join(','),
           incompleteWagering: incompleteWagering.map((bonus) => ({
             playerBonusId: bonus.playerBonusId,
             bonusName: bonus.bonusName,
@@ -261,26 +279,4 @@ export class KafkaListener implements OnModuleInit {
     }
   }
 
-  /**
-   * Get game contribution percentage based on category
-   */
-  private getGameContribution(gameCategory?: string): number {
-    const contributions: Record<string, number> = {
-      'slots': 100,
-      'slot': 100,
-      'table-games': 10,
-      'table_games': 10,
-      'blackjack': 10,
-      'roulette': 20,
-      'poker': 10,
-      'live-casino': 10,
-      'live_casino': 10,
-      'video-poker': 10,
-      'scratch-cards': 100,
-      'lottery': 0,
-      'sports': 0,
-    };
-
-    return contributions[gameCategory?.toLowerCase() || 'slots'] ?? 100;
-  }
 }

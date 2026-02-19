@@ -141,14 +141,17 @@ export class GamificationService {
     }
   }
 
-  async getPlayerAchievements(playerId: string) {
-    const achievements = await this.playerAchievementRepo
+  async getPlayerAchievements(playerId: string, tenantId?: string) {
+    const qb = this.playerAchievementRepo
       .createQueryBuilder('pa')
       .leftJoinAndSelect('pa.achievement', 'achievement')
-      .where('pa.playerId = :playerId', { playerId })
-      .getMany();
+      .where('pa.playerId = :playerId', { playerId });
 
-    return achievements;
+    if (tenantId) {
+      qb.andWhere('pa.tenantId = :tenantId', { tenantId });
+    }
+
+    return qb.getMany();
   }
 
   /**

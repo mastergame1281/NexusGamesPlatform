@@ -90,6 +90,16 @@ export class JwtAuthGuard implements CanActivate {
       const kongValidated = request.headers['x-consumer-custom-id'];
 
       if (kongValidated) {
+        // Defense-in-depth: if KONG_TRUSTED_SECRET is configured, verify the shared secret header
+        const kongTrustedSecret = this.configService.get<string>('KONG_TRUSTED_SECRET');
+        if (kongTrustedSecret) {
+          const requestSecret = request.headers['x-kong-request-secret'] as string;
+          if (requestSecret !== kongTrustedSecret) {
+            this.logger.warn('[Guard] Kong header present but shared secret mismatch - rejecting');
+            throw new UnauthorizedException('Invalid Kong request signature');
+          }
+        }
+
         // Kong has validated, extract user info from headers
         request.user = this.extractUserFromKongHeaders(request);
         return true;

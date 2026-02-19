@@ -27,15 +27,17 @@ export class LoyaltyController {
   @Get('tiers')
   @ApiOperation({ summary: 'Get all loyalty tiers' })
   @ApiResponse({ status: 200, description: 'Tiers retrieved' })
-  async getAllTiers() {
-    return this.loyaltyService.getAllTiers();
+  async getAllTiers(@Req() req: AuthenticatedRequest) {
+    const tenantId = this.getTenantId(req);
+    return this.loyaltyService.getAllTiers(tenantId);
   }
 
   @Get('player/:playerId')
   @ApiOperation({ summary: 'Get player loyalty status' })
   @ApiResponse({ status: 200, description: 'Loyalty status retrieved' })
-  async getPlayerLoyalty(@Param('playerId') playerId: string) {
-    const loyaltyData = await this.loyaltyService.getPlayerLoyalty(playerId);
+  async getPlayerLoyalty(@Req() req: AuthenticatedRequest, @Param('playerId') playerId: string) {
+    const tenantId = this.getTenantId(req);
+    const loyaltyData = await this.loyaltyService.getPlayerLoyalty(playerId, tenantId);
     return {
       success: true,
       data: loyaltyData,
@@ -47,11 +49,13 @@ export class LoyaltyController {
   @ApiOperation({ summary: 'Award loyalty points to player' })
   @ApiResponse({ status: 200, description: 'Points awarded' })
   async awardPoints(
+    @Req() req: AuthenticatedRequest,
     @Param('playerId') playerId: string,
     @Body('points') points: number,
     @Body('reason') reason: string,
   ) {
-    return this.loyaltyService.awardPoints(playerId, points, reason);
+    const tenantId = this.getTenantId(req);
+    return this.loyaltyService.awardPoints(playerId, points, reason, tenantId);
   }
 
   @Post('tiers')

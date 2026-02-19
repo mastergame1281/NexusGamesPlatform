@@ -1,11 +1,21 @@
 import { Controller, Get, Post, Put, Patch, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
+import { IsArray, IsString, IsUUID } from 'class-validator';
 import { CampaignService } from './campaign.service';
 import { CreateCampaignDto } from './dto/create-campaign.dto';
 import { UpdateCampaignDto } from './dto/update-campaign.dto';
 import { CampaignFiltersDto } from './dto/campaign-filters.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AuthenticatedRequest } from '../../common/guards/jwt-auth.guard';
+
+class BulkUpdateCampaignStatusDto {
+  @IsArray()
+  @IsUUID('4', { each: true })
+  campaignIds: string[];
+
+  @IsString()
+  status: string;
+}
 
 @ApiTags('campaigns')
 @Controller('campaigns')
@@ -96,7 +106,7 @@ export class CampaignController {
   @ApiResponse({ status: 400, description: 'Invalid request' })
   async bulkUpdateStatus(
     @Req() req: AuthenticatedRequest,
-    @Body() dto: { campaignIds: string[]; status: string },
+    @Body() dto: BulkUpdateCampaignStatusDto,
   ) {
     const tenantId = this.getTenantId(req);
     return this.campaignService.bulkUpdateStatus(tenantId, dto.campaignIds, dto.status);

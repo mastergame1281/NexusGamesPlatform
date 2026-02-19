@@ -70,6 +70,7 @@ const PAY2LOCAL_METHODS = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
 @Injectable()
 export class StuckFundsService {
   private readonly logger = new Logger(StuckFundsService.name);
+  private readonly MAX_RECONCILIATION_ATTEMPTS = 5;
   private lastRunSummary: StuckFundsSummary | null = null;
 
   constructor(
@@ -348,6 +349,38 @@ export class StuckFundsService {
       lastRunAt: new Date(),
       results,
     };
+  }
+
+  /**
+   * Track verification attempts for a stuck transaction.
+   * After MAX_RECONCILIATION_ATTEMPTS failures, marks errorCode as
+   * RECONCILIATION_EXHAUSTED so detectStuckFunds() no longer picks it up.
+   * Returns true if the transaction is now exhausted.
+   */
+  async incrementVerificationAttempt(
+    transaction: Transaction,
+    errorMessage: string,
+  ): Promise<boolean> {
+    const attempts = ((transaction.metadata as any)?.reconciliationAttempts || 0) + 1;
+    transaction.metadata = {
+      ...transaction.metadata,
+      reconciliationAttempts: attempts,
+      lastReconciliationAttemptAt: new Date().toISOString(),
+      lastReconciliationError: errorMessage,
+    };
+
+    if (attempts >= this.MAX_RECONCILIATION_ATTEMPTS) {
+      transaction.errorCode = 'RECONCILIATION_EXHAUSTED';
+      (transaction.metadata as any).reconciliationExhausted = true;
+      await this.transactionRepo.save(transaction);
+      this.logger.warn(
+        `Transaction ${transaction.id} exhausted ${attempts} reconciliation attempts, removing from retry pool`,
+      );
+      return true;
+    }
+
+    await this.transactionRepo.save(transaction);
+    return false;
   }
 
   // --- Private helpers ---

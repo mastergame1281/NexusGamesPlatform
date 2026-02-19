@@ -56,6 +56,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KafkaConsumerService.name);
   private kafka: Kafka;
   private consumer: Consumer | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 20;
 
   constructor(
     private readonly configService: ConfigService,
@@ -92,32 +95,80 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         this.configService.get<string>('kafka.groupId') || 'notification-gateway';
 
       this.consumer = this.kafka.consumer({ groupId });
-      await this.consumer.connect();
-      this.logger.log('Kafka consumer connected');
 
-      for (const topic of NOTIFICATION_TOPICS) {
-        try {
-          await this.consumer.subscribe({ topic, fromBeginning: false });
-        } catch (err) {
-          this.logger.warn(`Failed to subscribe to topic ${topic}: ${(err as Error).message}`);
-        }
-      }
-
-      await this.consumer.run({
-        eachMessage: async (payload: EachMessagePayload) => {
-          await this.handleMessage(payload);
-        },
+      this.consumer.on('consumer.disconnect', () => {
+        this.logger.warn('Kafka consumer disconnected, scheduling reconnect');
+        this.scheduleReconnect();
       });
 
-      this.logger.log(
-        `Subscribed to ${NOTIFICATION_TOPICS.length} notification topics`,
-      );
+      this.consumer.on('consumer.crash', (event) => {
+        this.logger.error(`Kafka consumer crashed: ${event.payload.error.message}`);
+        this.scheduleReconnect();
+      });
+
+      await this.connectAndSubscribe();
     } catch (err) {
       this.logger.error(`Failed to start Kafka consumer: ${(err as Error).message}`);
+      this.scheduleReconnect();
     }
   }
 
+  private async connectAndSubscribe(): Promise<void> {
+    if (!this.consumer) return;
+
+    await this.consumer.connect();
+    this.logger.log('Kafka consumer connected');
+
+    for (const topic of NOTIFICATION_TOPICS) {
+      try {
+        await this.consumer.subscribe({ topic, fromBeginning: false });
+      } catch (err) {
+        this.logger.warn(`Failed to subscribe to topic ${topic}: ${(err as Error).message}`);
+      }
+    }
+
+    await this.consumer.run({
+      eachMessage: async (payload: EachMessagePayload) => {
+        await this.handleMessage(payload);
+      },
+    });
+
+    this.reconnectAttempts = 0;
+    this.logger.log(
+      `Subscribed to ${NOTIFICATION_TOPICS.length} notification topics`,
+    );
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.logger.error(`Kafka reconnect failed after ${this.maxReconnectAttempts} attempts - manual restart required`);
+      return;
+    }
+
+    const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), 300000);
+    this.reconnectAttempts++;
+    this.logger.warn(`Scheduling Kafka reconnect attempt ${this.reconnectAttempts} in ${delay}ms`);
+
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      try {
+        if (this.consumer) {
+          try { await this.consumer.disconnect(); } catch {}
+        }
+        await this.connectAndSubscribe();
+      } catch (error) {
+        this.logger.error(`Kafka reconnect attempt ${this.reconnectAttempts} failed: ${(error as Error).message}`);
+        this.scheduleReconnect();
+      }
+    }, delay);
+  }
+
   private async stopConsumer(): Promise<void> {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.consumer) {
       try {
         await this.consumer.disconnect();
