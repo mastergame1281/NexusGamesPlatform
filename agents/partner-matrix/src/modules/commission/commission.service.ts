@@ -112,10 +112,13 @@ export class CommissionService {
 
     const deal = affiliate.deals[0];
 
-    // Apply tier reduction (e.g., sub-affiliates get reduced commission)
+    // Apply tier reduction from deal terms, defaulting to 50% if not configured
+    const subAffiliateShare = (deal.terms as any)?.subAffiliateSharePercent ?? 50;
+    const reductionFactor = subAffiliateShare / 100;
+
     const tierActivity = {
       ...activity,
-      netRevenue: activity.netRevenue * 0.5, // 50% for sub-affiliates
+      netRevenue: activity.netRevenue * reductionFactor,
     };
 
     return this.commissionEngine.calculate({

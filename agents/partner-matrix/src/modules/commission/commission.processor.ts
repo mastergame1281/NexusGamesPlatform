@@ -64,10 +64,13 @@ export class CommissionProcessor {
     this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${period}`);
 
     try {
-      // Get affiliate with tier
+      // Get affiliate with tier and active deals (fallback)
       const affiliate = await this.prisma.affiliate.findFirst({
         where: { id: affiliateId, tenantId },
-        include: { tier: true },
+        include: {
+          tier: true,
+          deals: { where: { isActive: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+        },
       });
 
       if (!affiliate) {
@@ -75,16 +78,27 @@ export class CommissionProcessor {
         return { success: false, reason: 'Affiliate not found' };
       }
 
-      if (!affiliate.tier) {
-        this.logger.warn(`No tier assigned to affiliate ${affiliateId}`);
-        return { success: false, reason: 'No tier assigned' };
-      }
+      // Resolve deal config: tier first, then custom CommissionDeal fallback
+      let dealConfig: DealConfig;
 
-      const dealConfig = affiliate.tier.dealConfig as unknown as DealConfig;
-
-      if (!dealConfig) {
-        this.logger.warn(`No deal config in tier ${affiliate.tier.name}`);
-        return { success: false, reason: 'No deal config' };
+      if (affiliate.tier?.dealConfig) {
+        dealConfig = affiliate.tier.dealConfig as unknown as DealConfig;
+      } else if (affiliate.deals && affiliate.deals.length > 0) {
+        const deal = affiliate.deals[0];
+        dealConfig = {
+          dealType: deal.dealType,
+          revSharePercentage: deal.revSharePercentage ? Number(deal.revSharePercentage) : undefined,
+          cpaAmount: deal.cpaAmount ? Number(deal.cpaAmount) : undefined,
+          currency: deal.currency,
+          negativeCarryover: deal.negativeCarryover,
+          holdbackDays: (deal.terms as any)?.holdbackDays || 0,
+          deductions: deal.deductions as DealConfig['deductions'] || undefined,
+          productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
+        };
+        this.logger.log(`Using custom deal ${deal.id} for affiliate ${affiliateId} (no tier assigned)`);
+      } else {
+        this.logger.warn(`No tier or active deal for affiliate ${affiliateId}`);
+        return { success: false, reason: 'No tier or active deal' };
       }
 
       // Get player activities for this affiliate and period

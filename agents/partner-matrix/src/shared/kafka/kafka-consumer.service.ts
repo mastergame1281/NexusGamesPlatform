@@ -343,32 +343,12 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handleWalletDebited(event: WalletDebitedEvent) {
-    // Only track BET type debits for affiliate loss/revenue tracking
-    if (event.type !== 'BET') return;
+    // Skip BET type — already tracked by handleBetPlaced and handleGameRoundCompleted
+    // to avoid double-counting bet amounts in activity accumulation.
+    // Only process non-BET debits (e.g., WITHDRAWAL, ADJUSTMENT) if needed in future.
+    if (event.type === 'BET') return;
 
-    // Get player attribution
-    const attribution = await this.prisma.playerAttribution.findUnique({
-      where: { playerId: event.playerId },
-    });
-
-    if (!attribution) {
-      this.logger.debug(`No attribution found for player ${event.playerId}`);
-      return;
-    }
-
-    // Track player bet/loss - increases net revenue (positive GGR impact)
-    await this.commissionService.accumulateActivity(
-      attribution.tenantId,
-      attribution.affiliateId,
-      event.playerId,
-      {
-        bets: event.amount,
-        wins: 0,
-        netRevenue: event.amount, // Bets increase net revenue
-      },
-    );
-
-    this.logger.debug(`Tracked bet for player ${event.playerId}: ${event.amount} ${event.currency}`);
+    this.logger.debug(`Ignoring non-bet wallet debit type ${event.type} for player ${event.playerId}`);
   }
 
   private async handleBetPlaced(event: BetPlacedEvent) {
