@@ -398,12 +398,16 @@ export class WageringService {
     });
 
     // Publish to Kafka
-    this.kafkaService?.publishWageringCompleted({
-      playerId: playerBonus.playerId,
-      playerBonusId: playerBonus.id,
-      totalWagered: playerBonus.wageringCompleted,
-      convertedAmount: playerBonus.withdrawableAmount,
-    });
+    try {
+      await this.kafkaService?.publishWageringCompleted({
+        playerId: playerBonus.playerId,
+        playerBonusId: playerBonus.id,
+        totalWagered: playerBonus.wageringCompleted,
+        convertedAmount: playerBonus.withdrawableAmount,
+      });
+    } catch (err) {
+      this.logger.error(`Failed to publish wagering completed event: ${err.message}`, err.stack);
+    }
   }
 
   /**

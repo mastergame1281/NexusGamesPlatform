@@ -21,19 +21,6 @@ interface PlayerDepositedEvent {
   walletId?: string;
 }
 
-interface BetPlacedEvent {
-  playerId: string;
-  tenantId?: string;
-  betId?: string;
-  transactionId?: string;  // Alternative to betId from aggregator
-  amount?: number;
-  betAmount?: number;      // Alternative field name from aggregator
-  gameId?: string;
-  gameType?: string;
-  gameCategory?: string;
-  category?: string;       // Alternative field name from aggregator
-}
-
 @Injectable()
 export class PlayerEventsHandler implements OnModuleInit {
   private readonly logger = new Logger(PlayerEventsHandler.name);
@@ -55,16 +42,8 @@ export class PlayerEventsHandler implements OnModuleInit {
       this.handleTransactionCompleted.bind(this),
     );
 
-    this.kafkaService.registerHandler(
-      KafkaTopics.BET_PLACED,
-      this.handleBetPlaced.bind(this),
-    );
-
-    // Handle bet placed from aggregator/casino-engine
-    this.kafkaService.registerHandler(
-      KafkaTopics.GAME_BET_PLACED,
-      this.handleBetPlaced.bind(this),
-    );
+    // NOTE: BET_PLACED and GAME_BET_PLACED handlers are in kafka.listener.ts (full wagering tracking logic)
+    // Do NOT register duplicate handlers here to avoid double-counting bets.
 
     this.logger.log('Player event handlers registered');
   }
@@ -169,30 +148,6 @@ export class PlayerEventsHandler implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Error processing deposit event: ${error.message}`, error.stack);
     }
-  }
-
-  /**
-   * Handle bet placed - for wagering contribution tracking
-   */
-  async handleBetPlaced(data: BetPlacedEvent): Promise<void> {
-    // Normalize field names (handle both aggregator and gammatrix-core formats)
-    const normalizedEvent = {
-      playerId: data.playerId,
-      tenantId: data.tenantId,
-      betId: data.betId || data.transactionId || 'unknown',
-      amount: data.amount ?? data.betAmount ?? 0,
-      gameId: data.gameId,
-      gameType: data.gameType || data.gameCategory || data.category || 'slots',
-    };
-
-    if (!normalizedEvent.tenantId) {
-      this.logger.warn(`Bet placed event missing tenantId: ${normalizedEvent.playerId}`);
-      return;
-    }
-
-    // This would trigger wagering contribution updates
-    // Implementation depends on wagering service
-    this.logger.debug(`Bet placed by ${normalizedEvent.playerId} (tenant: ${normalizedEvent.tenantId}), amount: ${normalizedEvent.amount}, gameType: ${normalizedEvent.gameType}`);
   }
 
   /**

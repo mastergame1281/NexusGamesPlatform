@@ -48,7 +48,7 @@ async function bootstrap() {
   }
 
   app.enableCors({
-    origin: true,
+    origin: process.env.CORS_ORIGINS?.split(',') || [],
     credentials: true,
     allowedHeaders: [
       'Content-Type',

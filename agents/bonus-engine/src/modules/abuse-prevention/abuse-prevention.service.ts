@@ -386,7 +386,9 @@ export class AbusePreventionService {
       return { isValid: true };
     }
 
-    const activeBonusCount = await this.playerBonusRepo.count({
+    // Count only real active bonuses (exclude zero-amount promotional flags like
+    // Cricket Special, Monthly Loyalty Reward, etc. where bonusAmount=0 AND wageringRequired=0)
+    const activeBonuses = await this.playerBonusRepo.find({
       where: {
         playerId,
         tenantId,
@@ -394,20 +396,26 @@ export class AbusePreventionService {
       },
     });
 
+    const realActiveBonusCount = activeBonuses.filter(pb => {
+      const amount = Number(pb.bonusAmount) || 0;
+      const wagering = Number(pb.wageringRequired) || 0;
+      return amount > 0 || wagering > 0;
+    }).length;
+
     const maxActive = ABUSE_PREVENTION_RULES.BONUS_STACKING.maxActiveBonus;
 
-    if (activeBonusCount >= maxActive) {
+    if (realActiveBonusCount >= maxActive) {
       this.logger.warn(
-        `Bonus stacking blocked: Player ${playerId} has ${activeBonusCount} active bonuses`,
+        `Bonus stacking blocked: Player ${playerId} has ${realActiveBonusCount} real active bonuses`,
       );
 
       await this.flagForReview(
         playerId,
         tenantId,
         AbuseEventType.BONUS_STACKING_BLOCKED,
-        `Attempted to claim bonus with ${activeBonusCount} active bonuses (max: ${maxActive})`,
+        `Attempted to claim bonus with ${realActiveBonusCount} active bonuses (max: ${maxActive})`,
         {
-          activeBonusCount,
+          activeBonusCount: realActiveBonusCount,
           maxActive,
         },
         AbuseFlagSeverity.LOW,

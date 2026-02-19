@@ -1,17 +1,9 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { KafkaService, KafkaTopics } from './kafka.service';
-import { BonusService } from '../../modules/bonus/bonus.service';
 import { WageringService } from '../../modules/wagering/wagering.service';
 import { LoyaltyService } from '../../modules/loyalty/loyalty.service';
 import { GamificationService } from '../../modules/gamification/gamification.service';
 import { normalizePlayerId } from '../../common/utils/player-id.util';
-
-interface PlayerRegisteredEvent {
-  playerId: string;
-  email: string;
-  tenantId: string;
-  timestamp: string;
-}
 
 interface BetPlacedEvent {
   playerId: string;
@@ -67,7 +59,6 @@ export class KafkaListener implements OnModuleInit {
 
   constructor(
     private readonly kafkaService: KafkaService,
-    private readonly bonusService: BonusService,
     private readonly wageringService: WageringService,
     private readonly loyaltyService: LoyaltyService,
     private readonly gamificationService: GamificationService,
@@ -78,23 +69,17 @@ export class KafkaListener implements OnModuleInit {
   }
 
   private registerHandlers() {
-    // Handle player registration - check for welcome bonuses
-    this.kafkaService.registerHandler(
-      KafkaTopics.PLAYER_REGISTERED,
-      this.handlePlayerRegistered.bind(this),
-    );
+    // NOTE: PLAYER_REGISTERED handler is in player-events.handler.ts (more complete logic with affiliate handling)
+    // Do NOT register a duplicate handler here to avoid double welcome bonus claims.
 
-    // Handle bet placed from gammatrix-core - track wagering progress
+    // Handle bet placed from gammatrix-core (canonical source) - track wagering progress
     this.kafkaService.registerHandler(
       KafkaTopics.BET_PLACED,
       this.handleBetPlaced.bind(this),
     );
 
-    // Handle bet placed from aggregator/casino-engine - track wagering progress
-    this.kafkaService.registerHandler(
-      KafkaTopics.GAME_BET_PLACED,
-      this.handleBetPlaced.bind(this),
-    );
+    // NOTE: GAME_BET_PLACED (game.bet.placed) is NOT subscribed here to avoid double-counting bets.
+    // gammatrix.bet.placed is the canonical bet source.
 
     // Handle bet won - award loyalty points
     this.kafkaService.registerHandler(
@@ -110,42 +95,6 @@ export class KafkaListener implements OnModuleInit {
       KafkaTopics.WALLET_WITHDRAWAL,
       this.handleWithdrawalRequest.bind(this),
     );
-  }
-
-  /**
-   * Handle new player registration
-   * - Check for auto-claim welcome bonuses
-   * - Initialize loyalty profile
-   * - Initialize gamification profile
-   */
-  private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
-    const playerId = normalizePlayerId(event.playerId);
-    this.logger.log(`Processing player registration: ${playerId}`);
-
-    try {
-      // Initialize loyalty for new player
-      await this.loyaltyService.getOrCreatePlayerLoyalty(playerId);
-
-      // Initialize gamification level
-      await this.gamificationService.getOrCreatePlayerLevel(playerId);
-
-      // Check for auto-claim welcome bonuses
-      const welcomeBonuses = await this.bonusService.findAutoclaimBonuses(event.tenantId, 'WELCOME');
-      for (const bonus of welcomeBonuses) {
-        try {
-          await this.bonusService.claimBonus(event.tenantId, {
-            playerId,
-            bonusId: bonus.id,
-            playerTenantId: event.tenantId, // Player's tenant from registration event
-          });
-          this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${playerId}`);
-        } catch (error) {
-          this.logger.warn(`Failed to auto-claim bonus ${bonus.id}: ${error.message}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error(`Error handling player registration: ${error.message}`);
-    }
   }
 
   /**

@@ -140,7 +140,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       KafkaTopics.PLAYER_REGISTERED,
       KafkaTopics.PLAYER_VERIFIED,
       KafkaTopics.BET_PLACED,
-      KafkaTopics.GAME_BET_PLACED,
+      // NOTE: GAME_BET_PLACED removed — gammatrix.bet.placed is the canonical bet source to avoid double-counting
       KafkaTopics.BET_WON,
       KafkaTopics.TRANSACTION_COMPLETED,
       KafkaTopics.WALLET_WITHDRAWAL,
