@@ -25,8 +25,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     'gammatrix.player.registered',
     'gammatrix.wallet.credited',
     'gammatrix.wallet.debited',
-    'game.bet.placed',
-    'game.round.completed',
+    'game.bet.placed',          // casino-engine (casino/slots)
+    'game.round.completed',     // casino-engine (casino/slots)
+    'gammatrix.bet.placed',     // gammatrix-core (sports/platform)
+    'gammatrix.round.settled',  // gammatrix-core (sports/platform)
   ];
 
   constructor(
@@ -138,9 +140,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           await this.handleWalletDebited(event as WalletDebitedEvent);
           break;
         case 'game.bet.placed':
+        case 'gammatrix.bet.placed':
           await this.handleBetPlaced(event as BetPlacedEvent);
           break;
         case 'game.round.completed':
+        case 'gammatrix.round.settled':
           await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
           break;
         default:
@@ -351,7 +355,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     this.logger.debug(`Ignoring non-bet wallet debit type ${event.type} for player ${event.playerId}`);
   }
 
-  private async handleBetPlaced(event: BetPlacedEvent) {
+  private async handleBetPlaced(event: BetPlacedEvent & Record<string, any>) {
     // Get player attribution (includes tenantId for isolation)
     const attribution = await this.prisma.playerAttribution.findUnique({
       where: { playerId: event.playerId },
@@ -359,35 +363,42 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
     if (!attribution) return;
 
+    // Normalize: casino-engine sends betAmount, gammatrix-core sends amount
+    const betAmount = event.betAmount || event.amount || 0;
+
     // Accumulate player activity for period (with tenant context)
     await this.commissionService.accumulateActivity(
       attribution.tenantId,
       attribution.affiliateId,
       event.playerId,
       {
-        bets: event.betAmount,
+        bets: betAmount,
         wins: 0,
-        netRevenue: event.betAmount,
+        netRevenue: betAmount,
       },
     );
 
     // Check for fraud patterns
     await this.fraudService.checkBetPattern(event.playerId, {
-      betAmount: event.betAmount,
-      gameId: event.gameId,
+      betAmount,
+      gameId: event.gameId || event.gameCode,
       timestamp: event.timestamp,
     });
   }
 
-  private async handleGameRoundCompleted(event: GameRoundCompletedEvent) {
+  private async handleGameRoundCompleted(event: GameRoundCompletedEvent & Record<string, any>) {
     const attribution = await this.prisma.playerAttribution.findUnique({
       where: { playerId: event.playerId },
     });
 
     if (!attribution) return;
 
+    // Normalize: casino-engine sends betAmount/winAmount, gammatrix-core sends totalBetAmount/totalWinAmount
+    const betAmount = event.betAmount || event.totalBetAmount || 0;
+    const winAmount = event.winAmount || event.totalWinAmount || 0;
+
     // Calculate GGR (Gross Gaming Revenue)
-    const ggr = event.betAmount - event.winAmount;
+    const ggr = betAmount - winAmount;
 
     // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
@@ -396,7 +407,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       event.playerId,
       {
         bets: 0,
-        wins: event.winAmount,
+        wins: winAmount,
         netRevenue: ggr,
       },
     );
