@@ -231,22 +231,6 @@ export class CommissionProcessor {
       // Get a representative player for the commission record (FK requirement)
       const firstActivity = activities[0];
 
-      // Delete ALL existing commission records for this affiliate+period+type
-      // to prevent stale per-player records from accumulating.
-      // The batch processor always creates a single aggregate record.
-      const deleted = await this.prisma.commission.deleteMany({
-        where: {
-          tenantId,
-          affiliateId,
-          period,
-          commissionType,
-        },
-      });
-
-      if (deleted.count > 0) {
-        this.logger.log(`Cleaned up ${deleted.count} existing commission record(s) for affiliate ${affiliateId} period ${period}`);
-      }
-
       // Calculate holdback date if configured
       const holdbackDays = dealConfig.holdbackDays || 0;
       const availableAt = holdbackDays > 0
@@ -266,34 +250,54 @@ export class CommissionProcessor {
         other: productData.other,
       };
 
-      // Always create aggregate commission record (even when 0)
-      // so dashboard shows correct data and carryover is tracked
-      await this.prisma.commission.create({
-        data: {
-          tenantId,
-          affiliateId,
-          playerId: firstActivity.playerId,
-          calculationDate: new Date(),
-          period,
-          commissionType,
-          grossRevenue,
-          netRevenue,
-          deductions: deductionsTotal,
-          commissionRate,
-          commissionAmount,
-          currency: dealConfig.currency || 'BDT',
-          productBreakdown: fullProductBreakdown,
-          status: 'PENDING',
-          carryoverAmount,
-          metadata: {
-            holdbackDays,
-            availableAt: availableAt?.toISOString(),
-            bonusDeduction,
-            chargebackDeduction,
-            calculatedAt: new Date().toISOString(),
-            aggregatePlayerCount: totals.playerCount,
+      // Wrap delete+create in a transaction to prevent race conditions
+      // with real-time Kafka writes inserting between the two operations.
+      await this.prisma.$transaction(async (tx) => {
+        // Delete ALL existing commission records for this affiliate+period+type
+        // to prevent stale per-player records from accumulating.
+        // The batch processor always creates a single aggregate record.
+        const deleted = await tx.commission.deleteMany({
+          where: {
+            tenantId,
+            affiliateId,
+            period,
+            commissionType,
           },
-        },
+        });
+
+        if (deleted.count > 0) {
+          this.logger.log(`Cleaned up ${deleted.count} existing commission record(s) for affiliate ${affiliateId} period ${period}`);
+        }
+
+        // Always create aggregate commission record (even when 0)
+        // so dashboard shows correct data and carryover is tracked
+        await tx.commission.create({
+          data: {
+            tenantId,
+            affiliateId,
+            playerId: firstActivity.playerId,
+            calculationDate: new Date(),
+            period,
+            commissionType,
+            grossRevenue,
+            netRevenue,
+            deductions: deductionsTotal,
+            commissionRate,
+            commissionAmount,
+            currency: dealConfig.currency || 'BDT',
+            productBreakdown: fullProductBreakdown,
+            status: 'PENDING',
+            carryoverAmount,
+            metadata: {
+              holdbackDays,
+              availableAt: availableAt?.toISOString(),
+              bonusDeduction,
+              chargebackDeduction,
+              calculatedAt: new Date().toISOString(),
+              aggregatePlayerCount: totals.playerCount,
+            },
+          },
+        });
       });
 
       this.logger.log(

@@ -105,7 +105,11 @@ export class JwtAuthGuard implements CanActivate {
       }
 
       // Fallback: Local JWT validation
-      const secret = this.configService.get<string>('JWT_SECRET') || 'nexusgames-secret-key-2024';
+      const secret = this.configService.get<string>('JWT_SECRET');
+      if (!secret) {
+        this.logger.error('JWT_SECRET environment variable is not set');
+        return false;
+      }
       const payload = await this.jwtService.verifyAsync(token, { secret });
 
       request.user = {

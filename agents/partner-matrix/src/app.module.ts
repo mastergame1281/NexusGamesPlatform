@@ -50,7 +50,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET') || 'default-secret',
+        secret: config.get<string>('JWT_SECRET'),
         signOptions: { expiresIn: '15m' },
       }),
     }),
