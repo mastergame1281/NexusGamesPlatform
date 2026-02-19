@@ -27,7 +27,7 @@ import { WithdrawalApprovalModule } from '@modules/withdrawal-approval/withdrawa
               },
             },
             producer: {
-              allowAutoTopicCreation: true,
+              allowAutoTopicCreation: false,
               idempotent: true,
             },
           },

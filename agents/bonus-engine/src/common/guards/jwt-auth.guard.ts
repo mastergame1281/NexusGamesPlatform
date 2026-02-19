@@ -39,7 +39,7 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    this.logger.log(`[Guard] Checking auth for: ${request.method} ${request.url}`);
+    this.logger.debug(`[Guard] Checking auth for: ${request.method} ${request.url}`);
 
     // Always allow health check endpoint (needed for K8s probes)
     if (request.url === '/health' || request.url.startsWith('/health?')) {
@@ -53,10 +53,10 @@ export class JwtAuthGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    this.logger.log(`[Guard] Route isPublic: ${isPublic}`);
+    this.logger.debug(`[Guard] Route isPublic: ${isPublic}`);
 
     if (isPublic) {
-      this.logger.log('[Guard] Public route - allowing access');
+      this.logger.debug('[Guard] Public route - allowing access');
       return true;
     }
 
