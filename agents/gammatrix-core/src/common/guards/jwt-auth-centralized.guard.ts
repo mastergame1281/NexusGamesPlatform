@@ -39,7 +39,7 @@ export class JwtAuthCentralizedGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    this.logger.log(`[Guard] Checking auth for: ${request.method} ${request.url}`);
+    this.logger.debug(`[Guard] Checking auth for: ${request.method} ${request.url}`);
 
     // Check if route is marked as public
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -47,10 +47,10 @@ export class JwtAuthCentralizedGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    this.logger.log(`[Guard] Route isPublic: ${isPublic}`);
+    this.logger.debug(`[Guard] Route isPublic: ${isPublic}`);
 
     if (isPublic) {
-      this.logger.log('[Guard] Public route - allowing access');
+      this.logger.debug('[Guard] Public route - allowing access');
       return true;
     }
 
