@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index, VersionColumn } from 'typeorm';
 import { BaseEntity } from '@common/entities/base.entity';
 import { PaymentProvider } from '@modules/providers/entities/provider.entity';
 
@@ -135,4 +135,7 @@ export class Transaction extends BaseEntity {
 
   @Column({ name: 'reconciled_at', nullable: true })
   reconciledAt: Date;
+
+  @VersionColumn()
+  version: number;
 }
