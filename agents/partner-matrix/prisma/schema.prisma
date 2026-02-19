@@ -353,6 +353,7 @@ model PlayerAttribution {
   // Relations
   commissions         Commission[]
   activities          PlayerActivity[]
+  withdrawals         PlayerWithdrawal[]
 
   @@index([tenantId])
   @@index([tenantId, affiliateId])
@@ -962,6 +963,31 @@ model AffiliateLink {
   @@index([affiliateId])
   @@index([status])
   @@map("affiliate_links")
+}
+
+model PlayerWithdrawal {
+  id              String            @id @default(uuid())
+  tenantId        String            @map("tenant_id")
+
+  playerId        String            @map("player_id")
+  player          PlayerAttribution @relation(fields: [playerId], references: [playerId])
+
+  affiliateId     String            @map("affiliate_id")
+  transactionId   String            @unique @map("transaction_id")
+
+  amount          Decimal           @db.Decimal(15, 2)
+  currency        String
+
+  withdrawalDate  DateTime          @map("withdrawal_date")
+  metadata        Json?
+
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@index([tenantId, affiliateId])
+  @@index([tenantId, affiliateId, withdrawalDate])
+  @@index([playerId])
+  @@map("player_withdrawals")
 }
 
 // Tenant Affiliate Configuration Enums

@@ -414,11 +414,44 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
   private async handleWalletDebited(event: WalletDebitedEvent) {
     // Skip BET type — already tracked by handleBetPlaced and handleGameRoundCompleted
-    // to avoid double-counting bet amounts in activity accumulation.
-    // Only process non-BET debits (e.g., WITHDRAWAL, ADJUSTMENT) if needed in future.
     if (event.type === 'BET') return;
 
-    this.logger.debug(`Ignoring non-bet wallet debit type ${event.type} for player ${event.playerId}`);
+    if (event.type === 'WITHDRAWAL') {
+      // Look up player attribution to get affiliateId
+      const attribution = await this.prisma.playerAttribution.findUnique({
+        where: { playerId: event.playerId },
+      });
+
+      if (!attribution) {
+        this.logger.debug(`No attribution found for player ${event.playerId} on withdrawal`);
+        return;
+      }
+
+      try {
+        await this.prisma.playerWithdrawal.create({
+          data: {
+            tenantId: attribution.tenantId,
+            playerId: event.playerId,
+            affiliateId: attribution.affiliateId,
+            transactionId: event.transactionId,
+            amount: event.amount,
+            currency: event.currency,
+            withdrawalDate: new Date(event.timestamp),
+          },
+        });
+        this.logger.log(`Recorded withdrawal for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      } catch (error: any) {
+        // P2002 = unique constraint violation (Kafka redelivery idempotency)
+        if (error.code === 'P2002') {
+          this.logger.debug(`Duplicate withdrawal event ignored for transaction ${event.transactionId}`);
+        } else {
+          this.logger.error(`Failed to record withdrawal for player ${event.playerId}: ${error.message}`);
+        }
+      }
+      return;
+    }
+
+    this.logger.debug(`Ignoring wallet debit type ${event.type} for player ${event.playerId}`);
   }
 
   private async handleBetPlaced(event: BetPlacedEvent & Record<string, any>) {

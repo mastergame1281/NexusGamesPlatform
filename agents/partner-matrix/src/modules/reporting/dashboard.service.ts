@@ -481,7 +481,7 @@ export class DashboardService {
 
     // Helper function to get metrics for a period
     const getMetricsForPeriod = async (start: Date, end: Date) => {
-      const [registrations, firstDepositData, revenueData, commissions, activityData] = await Promise.all([
+      const [registrations, firstDepositData, revenueData, commissions, activityData, withdrawalData] = await Promise.all([
         // Registered users (player attributions)
         this.prisma.playerAttribution.count({
           where: {
@@ -532,6 +532,16 @@ export class DashboardService {
           _sum: { totalBets: true, totalWins: true, netRevenue: true },
           _count: { playerId: true },
         }),
+        // Withdrawal data
+        this.prisma.playerWithdrawal.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            withdrawalDate: { gte: start, lte: end },
+          },
+          _sum: { amount: true },
+          _count: true,
+        }),
       ]);
 
       const ftdCount = firstDepositData._count?.playerId || 0;
@@ -569,9 +579,9 @@ export class DashboardService {
         registeredUsers: { count: registrations, amount: 0 },
         firstDeposit: { count: ftdCount, amount: ftdAmount },
         deposits: { count: ftdCount, amount: ftdAmount },
-        withdrawals: { count: 0, amount: 0 },
+        withdrawals: { count: withdrawalData._count, amount: parseFloat(withdrawalData._sum?.amount?.toString() || '0') },
         netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
-        commission: { count: 0, amount: commissionAmount },
+        commission: { count: revenueData._count, amount: commissionAmount },
         bonus: { count: 0, amount: bonusAmount },
         vipCashBonus: { count: 0, amount: vipCashBonusAmount },
         turnover: { count: 0, amount: turnoverAmount },
