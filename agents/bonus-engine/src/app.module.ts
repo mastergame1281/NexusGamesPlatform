@@ -138,6 +138,7 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
       },
     }),
 
+    TypeOrmModule.forFeature([DepositWagering]),  // Required by KafkaListener (withdrawal check)
     AuthModule,  // Global module for AuthServiceClient and CircuitBreakerService
     KafkaModule,
     HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id
