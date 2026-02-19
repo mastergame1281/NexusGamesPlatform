@@ -14,6 +14,15 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private consumer: Consumer;
   private connected = false;
   private handlers: Map<string, (payload: any) => Promise<void>> = new Map();
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 20;
+  private isEnabled = false;
+
+  private readonly TOPICS = [
+    'white-label-engine.tenant.updated',
+    'white-label-engine.billing.webhook',
+  ];
 
   constructor(private config: ConfigService) {
     const brokers = this.config.get<string>('KAFKA_BROKERS', 'localhost:9092').split(',');
@@ -27,27 +36,37 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.consumer = this.kafka.consumer({ groupId });
+
+    this.consumer.on('consumer.disconnect', () => {
+      this.logger.warn('Kafka consumer disconnected, scheduling reconnect');
+      this.connected = false;
+      this.scheduleReconnect();
+    });
+
+    this.consumer.on('consumer.crash', (event) => {
+      this.logger.error(`Kafka consumer crashed: ${event.payload.error.message}`);
+      this.connected = false;
+      this.scheduleReconnect();
+    });
   }
 
   async onModuleInit() {
-    const enabled = this.config.get<string>('KAFKA_ENABLED', 'false') === 'true';
-    if (!enabled) {
+    this.isEnabled = this.config.get<string>('KAFKA_ENABLED', 'false') === 'true';
+    if (!this.isEnabled) {
       this.logger.warn('Kafka consumer is disabled');
       return;
     }
 
+    await this.connectAndSubscribe();
+  }
+
+  private async connectAndSubscribe(): Promise<void> {
     try {
       await this.consumer.connect();
       this.connected = true;
       this.logger.log('Kafka consumer connected');
 
-      // Subscribe to white-label-engine topics
-      const topics = [
-        'white-label-engine.tenant.updated',
-        'white-label-engine.billing.webhook',
-      ];
-
-      for (const topic of topics) {
+      for (const topic of this.TOPICS) {
         await this.consumer.subscribe({ topic, fromBeginning: false });
       }
 
@@ -56,12 +75,45 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           await this.handleMessage(payload);
         },
       });
+
+      this.reconnectAttempts = 0;
+      this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
     } catch (error) {
       this.logger.error(`Failed to start Kafka consumer: ${error.message}`);
+      this.scheduleReconnect();
     }
   }
 
+  private scheduleReconnect(): void {
+    if (!this.isEnabled) return;
+    if (this.reconnectTimer) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.logger.error(`Kafka reconnect failed after ${this.maxReconnectAttempts} attempts - manual restart required`);
+      return;
+    }
+
+    const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), 300000);
+    this.reconnectAttempts++;
+    this.logger.warn(`Scheduling Kafka reconnect attempt ${this.reconnectAttempts} in ${delay}ms`);
+
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      try {
+        try { await this.consumer.disconnect(); } catch {}
+        this.connected = false;
+        await this.connectAndSubscribe();
+      } catch (error) {
+        this.logger.error(`Kafka reconnect attempt ${this.reconnectAttempts} failed: ${error.message}`);
+        this.scheduleReconnect();
+      }
+    }, delay);
+  }
+
   async onModuleDestroy() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.connected) {
       await this.consumer.disconnect();
       this.logger.log('Kafka consumer disconnected');

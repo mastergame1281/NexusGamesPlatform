@@ -27,4 +27,9 @@ export class ClaimBonusDto {
   @IsUUID()
   @IsOptional()
   playerTenantId?: string;
+
+  @ApiPropertyOptional({ description: 'Deposit transaction ID for deduplication of deposit bonus claims' })
+  @IsString()
+  @IsOptional()
+  depositTransactionId?: string;
 }

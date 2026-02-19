@@ -51,6 +51,13 @@ export class StuckFundsReconciliationScheduler implements OnModuleInit {
             this.logger.warn(
               `Could not verify transaction ${transaction.id} with provider: ${providerResult.errorMessage}`,
             );
+
+            // Track failed verification attempts; after MAX attempts, mark as exhausted
+            const exhausted = await this.stuckFundsService.incrementVerificationAttempt(
+              transaction,
+              providerResult.errorMessage || 'Unknown provider error',
+            );
+
             results.push({
               transactionId: transaction.id,
               walletId: transaction.metadata?.walletId || '',
@@ -61,8 +68,9 @@ export class StuckFundsReconciliationScheduler implements OnModuleInit {
               providerStatus: 'UNKNOWN',
               stuckSince: transaction.createdAt,
               recommendedAction: 'MANUAL_REVIEW' as any,
-              severity: 'MEDIUM' as any,
-              actionTaken: false,
+              severity: exhausted ? ('LOW' as any) : ('MEDIUM' as any),
+              actionTaken: exhausted,
+              actionResult: exhausted ? 'Removed from retry pool after max reconciliation attempts' : undefined,
               error: providerResult.errorMessage,
             });
             continue;

@@ -5,6 +5,7 @@ import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { WageringTransaction } from './entities/wagering-transaction.entity';
 import { PlayerBonus, PlayerBonusStatus } from '../bonus/entities/player-bonus.entity';
+import { Bonus } from '../bonus/entities/bonus.entity';
 import { BonusAuditService } from '../audit/audit.service';
 import { BonusAuditAction, AuditLevel } from '../audit/entities/audit-log.entity';
 
@@ -31,6 +32,8 @@ export class WageringReconciliationService {
     private readonly playerBonusRepo: Repository<PlayerBonus>,
     @InjectRepository(WageringTransaction)
     private readonly transactionRepo: Repository<WageringTransaction>,
+    @InjectRepository(Bonus)
+    private readonly bonusRepo: Repository<Bonus>,
     private readonly auditService: BonusAuditService,
     private readonly config: ConfigService,
   ) {
@@ -199,10 +202,24 @@ export class WageringReconciliationService {
       this.logger.log(
         `Wagering now complete after correction for bonus ${bonus.id}`,
       );
+
+      // Load parent Bonus entity to check sticky flag
+      const parentBonus = await this.bonusRepo.findOne({ where: { id: bonus.bonusId } });
+      let withdrawableAmount: number;
+
+      if (parentBonus?.isSticky) {
+        // Sticky bonus: only winnings above the original bonus amount are withdrawable
+        const originalBonusAmount = Number(bonus.bonusAmount) || 0;
+        const currentBalance = Number(bonus.bonusBalance) || 0;
+        withdrawableAmount = Math.max(0, currentBalance - originalBonusAmount);
+      } else {
+        withdrawableAmount = bonus.bonusBalance;
+      }
+
       await this.playerBonusRepo.update(bonus.id, {
         status: PlayerBonusStatus.COMPLETED,
         completedAt: new Date(),
-        withdrawableAmount: bonus.bonusBalance,
+        withdrawableAmount,
       });
     }
 

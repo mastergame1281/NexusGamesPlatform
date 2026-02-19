@@ -405,6 +405,9 @@ export class BonusService {
           expiresAt,
           status: PlayerBonusStatus.ACTIVE,
           activatedAt: new Date(),
+          ...(dto.depositTransactionId && {
+            metadata: { depositTransactionId: dto.depositTransactionId },
+          }),
         });
 
         // TOURNAMENT: atomically save player bonus + claim from prize pool
@@ -650,6 +653,18 @@ export class BonusService {
     });
   }
 
+  async findPlayerBonusByDepositTransaction(
+    tenantId: string, playerId: string, bonusId: string, transactionId: string,
+  ): Promise<PlayerBonus | null> {
+    return this.playerBonusRepo
+      .createQueryBuilder('pb')
+      .where('pb.tenantId = :tenantId', { tenantId })
+      .andWhere('pb.playerId = :playerId', { playerId: normalizePlayerId(playerId) })
+      .andWhere('pb.bonusId = :bonusId', { bonusId })
+      .andWhere("pb.metadata->>'depositTransactionId' = :transactionId", { transactionId })
+      .getOne();
+  }
+
   private async checkEligibility(
     tenantId: string,
     playerId: string,
@@ -815,7 +830,7 @@ export class BonusService {
     const newBalance = currentBalance - bonusToDeduct;
 
     // Atomic decrement with pessimistic locking (parameterized to prevent SQL injection)
-    await this.playerBonusRepo
+    const updateResult = await this.playerBonusRepo
       .createQueryBuilder()
       .update(PlayerBonus)
       .set({
@@ -828,6 +843,17 @@ export class BonusService {
         amount: bonusToDeduct,
       })
       .execute();
+
+    // If affected===0, a concurrent request already consumed the balance - skip this bonus
+    if (!updateResult.affected) {
+      this.logger.warn(`Concurrent consumption: bonus ${playerBonus.id} balance already consumed for betId=${dto.betId}`);
+      return {
+        bonusDeducted: 0,
+        realMoneyNeeded: dto.amount,
+        bonusBalanceAfter: 0,
+        wageringContribution: dto.amount,
+      };
+    }
 
     // Calculate wagering contribution based on game type
     const contributionRate = this.getGameContributionRate(dto.gameType, playerBonus.bonus?.gameContributions);

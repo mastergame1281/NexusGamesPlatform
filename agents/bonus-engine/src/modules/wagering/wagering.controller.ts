@@ -126,8 +126,9 @@ export class WageringController {
   @ApiOperation({ summary: 'Get wagering progress for a specific bonus' })
   @ApiParam({ name: 'playerBonusId', description: 'Player Bonus UUID' })
   @ApiResponse({ status: 200, description: 'Wagering progress retrieved' })
-  async getBonusWagering(@Param('playerBonusId') playerBonusId: string) {
-    const data = await this.wageringService.getWageringProgress(playerBonusId);
+  async getBonusWagering(@Req() req: AuthenticatedRequest, @Param('playerBonusId') playerBonusId: string) {
+    const tenantId = this.getTenantId(req);
+    const data = await this.wageringService.getWageringProgress(playerBonusId, tenantId);
     return {
       success: true,
       data,
@@ -143,8 +144,9 @@ export class WageringController {
   @ApiOperation({ summary: 'Get wagering history for a specific bonus' })
   @ApiParam({ name: 'playerBonusId', description: 'Player Bonus UUID' })
   @ApiResponse({ status: 200, description: 'Wagering history retrieved' })
-  async getBonusWageringHistory(@Param('playerBonusId') playerBonusId: string) {
-    const data = await this.wageringService.getWageringHistory(playerBonusId);
+  async getBonusWageringHistory(@Req() req: AuthenticatedRequest, @Param('playerBonusId') playerBonusId: string) {
+    const tenantId = this.getTenantId(req);
+    const data = await this.wageringService.getWageringHistory(playerBonusId, tenantId);
     return {
       success: true,
       data,
