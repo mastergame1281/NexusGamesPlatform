@@ -306,6 +306,36 @@ export class PaymentMethodService {
   }
 
   /**
+   * Get supported countries grouped by payment method
+   */
+  async getCountriesByMethod(): Promise<{
+    methods: Array<{
+      methodId: string;
+      code: string;
+      name: string;
+      displayName: string;
+      type: PaymentMethodType;
+      supportedCountries: string[];
+    }>;
+  }> {
+    const methods = await this.paymentMethodRepo.find({
+      where: { isActive: true, status: PaymentMethodStatus.ACTIVE },
+      order: { displayOrder: 'ASC' },
+    });
+
+    return {
+      methods: methods.map((m) => ({
+        methodId: m.id,
+        code: m.code,
+        name: m.name,
+        displayName: m.displayName,
+        type: m.type,
+        supportedCountries: m.supportedCountries?.filter((c) => c.length > 0) || [],
+      })),
+    };
+  }
+
+  /**
    * Create a new payment method
    */
   async create(data: Partial<PaymentMethod>): Promise<PaymentMethod> {

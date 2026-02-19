@@ -2,6 +2,7 @@ import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, Http
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { PlayerService, PlayerFilters } from './player.service';
 import { UpdatePlayerDto } from './dto/update-player.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto, CheckDepositLimitDto } from './dto/responsible-gaming.dto';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
@@ -131,6 +132,30 @@ export class PlayerController {
       throw new ForbiddenException('Admin access required to change player status');
     }
     return this.playerService.updateStatus(id, dto.status, dto.reason);
+  }
+
+  /**
+   * Reset player password - Admin only
+   */
+  @Put(':id/password')
+  @UseGuards(PlayerAccessGuard)
+  @ApiOperation({ summary: 'Reset player password (admin only)' })
+  @ApiResponse({ status: 200, description: 'Password updated successfully' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async resetPassword(
+    @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
+    @CurrentUser() user: any,
+  ) {
+    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
+    const isService = user.type === 'service';
+    if (!isAdmin && !isService) {
+      throw new ForbiddenException('Admin access required to reset player password');
+    }
+    const adminId = user.sub || user.id;
+    await this.playerService.resetPassword(id, dto.newPassword, adminId);
+    return { message: 'Password updated successfully' };
   }
 
   /**

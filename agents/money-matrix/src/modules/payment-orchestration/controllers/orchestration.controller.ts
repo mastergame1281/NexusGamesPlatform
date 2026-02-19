@@ -15,8 +15,12 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 import { PaymentOrchestratorService } from '../services/payment-orchestrator.service';
+import { RoutingRule } from '../entities/routing-rule.entity';
+import { RoutingDecision } from '../entities/routing-decision.entity';
 import {
   InitiateDepositDto,
   InitiateWithdrawalDto,
@@ -33,7 +37,99 @@ import {
 export class OrchestrationController {
   constructor(
     private readonly orchestrator: PaymentOrchestratorService,
+    @InjectRepository(RoutingRule)
+    private readonly ruleRepo: Repository<RoutingRule>,
+    @InjectRepository(RoutingDecision)
+    private readonly decisionRepo: Repository<RoutingDecision>,
   ) {}
+
+  @Get('routes')
+  @ApiOperation({ summary: 'Get configured orchestration routes (routing rules)' })
+  @ApiResponse({
+    status: 200,
+    description: 'List of orchestration routes',
+  })
+  async getRoutes(
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+
+    const rules = await this.ruleRepo.find({
+      where,
+      order: { priority: 'DESC', createdAt: 'DESC' },
+    });
+
+    return {
+      routes: rules.map((r) => ({
+        id: r.id,
+        name: r.name,
+        description: r.description,
+        isEnabled: r.isEnabled,
+        priority: r.priority,
+        conditionType: r.conditionType,
+        conditionConfig: r.conditionConfig,
+        action: r.action,
+        actionConfig: r.actionConfig,
+        appliesToDeposit: r.appliesToDeposit,
+        appliesToWithdrawal: r.appliesToWithdrawal,
+        validFrom: r.validFrom,
+        validUntil: r.validUntil,
+        usageCount: r.usageCount,
+        lastUsedAt: r.lastUsedAt,
+      })),
+      total: rules.length,
+    };
+  }
+
+  @Get('stats')
+  @ApiOperation({ summary: 'Get orchestration statistics' })
+  @ApiResponse({
+    status: 200,
+    description: 'Orchestration statistics',
+  })
+  async getStats(
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+
+    const decisions = await this.decisionRepo.find({
+      where,
+      order: { createdAt: 'DESC' },
+      take: 1000,
+    });
+
+    const totalTransactions = decisions.length;
+    const avgExecutionTime = totalTransactions > 0
+      ? decisions.reduce((sum, d) => sum + (d.executionTimeMs || 0), 0) / totalTransactions
+      : 0;
+
+    const providerCounts: Record<string, { count: number; fallbackCount: number }> = {};
+    for (const d of decisions) {
+      if (!providerCounts[d.selectedProvider]) {
+        providerCounts[d.selectedProvider] = { count: 0, fallbackCount: 0 };
+      }
+      providerCounts[d.selectedProvider].count++;
+      if (d.wasFallback) {
+        providerCounts[d.selectedProvider].fallbackCount++;
+      }
+    }
+
+    const providerBreakdown = Object.entries(providerCounts).map(([provider, stats]) => ({
+      provider,
+      transactionCount: stats.count,
+      fallbackCount: stats.fallbackCount,
+      percentage: totalTransactions > 0 ? ((stats.count / totalTransactions) * 100).toFixed(1) : '0',
+    }));
+
+    return {
+      totalTransactions,
+      avgProcessingTimeMs: Math.round(avgExecutionTime),
+      providerBreakdown,
+      recentDecisionsCount: decisions.length,
+    };
+  }
 
   @Post('deposit')
   @HttpCode(HttpStatus.OK)

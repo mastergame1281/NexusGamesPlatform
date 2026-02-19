@@ -97,6 +97,17 @@ export class PaymentMethodsController {
   }
 
   /**
+   * Get supported countries per payment method
+   * GET /api/v1/payments/methods/countries
+   */
+  @Get('countries')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async getCountriesByMethod() {
+    return this.paymentMethodService.getCountriesByMethod();
+  }
+
+  /**
    * Get deposit methods for a currency
    * GET /api/v1/payments/methods/deposit
    */
