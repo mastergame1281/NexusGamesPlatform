@@ -90,25 +90,44 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    try {
-      await this.consumer.connect();
-      this.isConnected = true;
-      this.logger.log('Kafka consumer connected');
+    await this.connectWithRetry();
+  }
 
-      await this.consumer.subscribe({
-        topics: this.TOPICS,
-        fromBeginning: false,
-      });
+  private async connectWithRetry(maxRetries = 5) {
+    const consumer = this.consumer!;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        if (!this.isConnected) {
+          await consumer.connect();
+          this.isConnected = true;
+          this.logger.log('Kafka consumer connected');
+        }
 
-      await this.consumer.run({
-        eachMessage: async (payload) => {
-          await this.handleMessage(payload);
-        },
-      });
+        await consumer.subscribe({
+          topics: this.TOPICS,
+          fromBeginning: false,
+        });
 
-      this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
-    } catch (error) {
-      this.logger.error('Failed to connect Kafka consumer', error);
+        await consumer.run({
+          eachMessage: async (payload) => {
+            await this.handleMessage(payload);
+          },
+        });
+
+        this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
+        return;
+      } catch (error) {
+        this.logger.error(`Kafka consumer connect attempt ${attempt}/${maxRetries} failed: ${error.message}`);
+        if (attempt < maxRetries) {
+          const delay = Math.min(5000 * attempt, 30000);
+          this.logger.log(`Retrying in ${delay / 1000}s...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          try { await consumer.disconnect(); } catch {}
+          this.isConnected = false;
+        } else {
+          this.logger.error('Kafka consumer failed to connect after all retries');
+        }
+      }
     }
   }
 
@@ -330,19 +349,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
       }
     } else if (event.type === 'WIN') {
-      // Track player win - reduces net revenue (negative GGR impact)
-      await this.commissionService.accumulateActivity(
-        attribution.tenantId,
-        attribution.affiliateId,
-        event.playerId,
-        {
-          bets: 0,
-          wins: event.amount,
-          netRevenue: -event.amount, // Wins reduce net revenue
-        },
-      );
-
-      this.logger.debug(`Tracked win for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      // Skip WIN credits — wins are already tracked by handleGameRoundCompleted
+      // via game.round.completed / gammatrix.round.settled events.
+      // Accumulating here would double-count wins and inflate net revenue.
+      this.logger.debug(`Skipping wallet WIN credit for player ${event.playerId} (tracked via round completion)`);
     }
   }
 
