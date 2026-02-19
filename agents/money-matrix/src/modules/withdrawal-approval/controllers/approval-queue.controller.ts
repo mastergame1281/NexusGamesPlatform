@@ -142,6 +142,42 @@ export class ApprovalQueueController {
     return this.queueService.getApprovalsByUser(userId, status);
   }
 
+  @Get(':id/sla')
+  @ApiOperation({ summary: 'Get SLA details for a withdrawal approval' })
+  @ApiParam({ name: 'id', description: 'Approval ID' })
+  @ApiResponse({ status: 200, description: 'SLA details retrieved' })
+  @ApiResponse({ status: 404, description: 'Approval not found' })
+  async getApprovalSla(
+    @Param('id') id: string,
+  ) {
+    const approval = await this.queueService.getApprovalById(id);
+    const now = new Date();
+    const slaDeadline = approval.slaDeadline ? new Date(approval.slaDeadline) : null;
+    const timeRemainingMs = slaDeadline ? slaDeadline.getTime() - now.getTime() : null;
+    const isOverdue = slaDeadline ? now > slaDeadline : false;
+
+    let escalationLevel = 0;
+    if (approval.status === ApprovalStatus.ESCALATED) escalationLevel = 2;
+    else if (approval.status === ApprovalStatus.AWAITING_SENIOR_APPROVAL) escalationLevel = 1;
+    if (isOverdue && escalationLevel < 2) escalationLevel = Math.max(escalationLevel, 1);
+
+    return {
+      approvalId: approval.id,
+      slaDeadline: slaDeadline?.toISOString() || null,
+      timeRemaining: timeRemainingMs !== null ? Math.max(0, Math.floor(timeRemainingMs / 1000)) : null,
+      timeRemainingFormatted: timeRemainingMs !== null
+        ? (timeRemainingMs > 0
+          ? `${Math.floor(timeRemainingMs / 3600000)}h ${Math.floor((timeRemainingMs % 3600000) / 60000)}m`
+          : 'Overdue')
+        : 'No SLA set',
+      isOverdue,
+      escalationLevel,
+      status: approval.status,
+      escalatedAt: approval.escalatedAt || null,
+      escalatedTo: approval.escalatedTo || null,
+    };
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get approval by ID' })
   @ApiParam({ name: 'id', description: 'Approval ID' })

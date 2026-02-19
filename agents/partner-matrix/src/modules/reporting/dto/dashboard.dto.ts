@@ -15,6 +15,7 @@ export interface PeriodData {
 export interface SummaryTotals {
   totalProfitLoss: number;
   totalJackpot: number;
+  totalBonusRecycle: number;
   totalDeduction: number;
   totalRevenueTurnover: number;
   totalBonus: number;

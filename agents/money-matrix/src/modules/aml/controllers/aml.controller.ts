@@ -9,7 +9,11 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { AMLMonitoringService } from '../services/aml-monitoring.service';
+import { AMLAlert, AlertStatus, AlertSeverity } from '../entities/aml-alert.entity';
+import { SARReport, SARStatus } from '../entities/sar-report.entity';
 import { AnalyzeTransactionDto, AMLAnalysisResponseDto } from '../dto/analyze-transaction.dto';
 import {
   GetPlayerRiskScoreDto,
@@ -20,7 +24,111 @@ import { FlagForReviewDto, GenerateSARDto, GetAlertsDto } from '../dto/alert.dto
 
 @Controller('aml')
 export class AMLController {
-  constructor(private readonly amlService: AMLMonitoringService) {}
+  constructor(
+    private readonly amlService: AMLMonitoringService,
+    @InjectRepository(AMLAlert)
+    private readonly alertRepo: Repository<AMLAlert>,
+    @InjectRepository(SARReport)
+    private readonly sarRepo: Repository<SARReport>,
+  ) {}
+
+  /**
+   * Get paginated list of SAR reports
+   * GET /aml/sars
+   */
+  @Get('sars')
+  async getSARs(
+    @Query('tenantId') tenantId?: string,
+    @Query('status') status?: SARStatus,
+    @Query('playerId') playerId?: string,
+    @Query('page') page: string = '0',
+    @Query('limit') limit: string = '20',
+  ) {
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+    if (status) where.status = status;
+    if (playerId) where.playerId = playerId;
+
+    const pageNum = Math.max(0, parseInt(page, 10) || 0);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+
+    const [items, total] = await this.sarRepo.findAndCount({
+      where,
+      order: { generatedAt: 'DESC' },
+      skip: pageNum * limitNum,
+      take: limitNum,
+    });
+
+    return {
+      items: items.map((s) => ({
+        id: s.id,
+        reportNumber: s.reportNumber,
+        playerId: s.playerId,
+        tenantId: s.tenantId,
+        status: s.status,
+        generatedAt: s.generatedAt,
+        submittedAt: s.submittedAt,
+        acknowledgedAt: s.acknowledgedAt,
+      })),
+      total,
+      page: pageNum,
+      pages: Math.ceil(total / limitNum),
+    };
+  }
+
+  /**
+   * Get paginated list of AML alerts
+   * GET /aml/alerts
+   */
+  @Get('alerts')
+  async getAlerts(
+    @Query('tenantId') tenantId?: string,
+    @Query('status') status?: AlertStatus,
+    @Query('severity') severity?: AlertSeverity,
+    @Query('playerId') playerId?: string,
+    @Query('page') page: string = '0',
+    @Query('limit') limit: string = '20',
+  ) {
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+    if (status) where.status = status;
+    if (severity) where.severity = severity;
+    if (playerId) where.playerId = playerId;
+
+    const pageNum = Math.max(0, parseInt(page, 10) || 0);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+
+    const [items, total] = await this.alertRepo.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      skip: pageNum * limitNum,
+      take: limitNum,
+    });
+
+    return {
+      items: items.map((a) => ({
+        id: a.id,
+        playerId: a.playerId,
+        tenantId: a.tenantId,
+        transactionId: a.transactionId,
+        alertCode: a.alertCode,
+        alertName: a.alertName,
+        severity: a.severity,
+        description: a.description,
+        status: a.status,
+        riskScore: a.riskScore,
+        requiresEDD: a.requiresEDD,
+        requiresSAR: a.requiresSAR,
+        assignedTo: a.assignedTo,
+        resolution: a.resolution,
+        resolvedAt: a.resolvedAt,
+        createdAt: a.createdAt,
+      })),
+      total,
+      page: pageNum,
+      pages: Math.ceil(total / limitNum),
+    };
+  }
 
   /**
    * Analyze transaction for AML compliance

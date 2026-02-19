@@ -413,6 +413,7 @@ export class DashboardService {
     return {
       totalProfitLoss: parseFloat(activityTotals._sum?.netRevenue?.toString() || '0'),
       totalJackpot: Math.round(totalJackpot * 100) / 100,
+      totalBonusRecycle: 0,
       totalDeduction: parseFloat(commissionTotals._sum?.deductions?.toString() || '0'),
       totalRevenueTurnover: parseFloat(activityTotals._sum?.totalBets?.toString() || '0'),
       totalBonus: Math.round(totalBonus * 100) / 100,

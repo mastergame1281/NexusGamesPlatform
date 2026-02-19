@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, MoreThan } from 'typeorm';
+import * as bcrypt from 'bcrypt';
 import { Player, PlayerStatus } from './entities/player.entity';
 import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-gaming.dto';
@@ -193,6 +194,13 @@ export class PlayerService {
 
   async delete(id: string): Promise<void> {
     await this.playerRepo.update(id, { deletedAt: new Date() });
+  }
+
+  async resetPassword(id: string, newPassword: string, adminId: string): Promise<void> {
+    const player = await this.findOne(id);
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await this.playerRepo.update(id, { password: hashedPassword });
+    this.logger.log(`Password reset for player ${id} by admin ${adminId}`);
   }
 
   async getPlayerWallets(playerId: string): Promise<Wallet[]> {
