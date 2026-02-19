@@ -207,9 +207,9 @@ stages:
                   exit 1
                 }
 
-                # Define image tags
-                imageTagVersion="${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
-                imageTagLatest="${ECR_REPOSITORY}/${SERVICENAME}:latest"
+                # Define image tags (ECR repos are under platform-dev/app/nexus/)
+                imageTagVersion="${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}"
+                imageTagLatest="${ECR_REPOSITORY}/nexus/${SERVICENAME}:latest"
 
                 echo ""
                 echo "Building image..."
@@ -326,7 +326,7 @@ stages:
                 helm:
                   parameters:
                   - name: image.name
-                    value: ${ECR_REPOSITORY}/${SERVICENAME}
+                    value: ${ECR_REPOSITORY}/nexus/${SERVICENAME}
                     forcestring: true
                   - name: image.tag
                     value: ${VERSION}
@@ -357,7 +357,7 @@ stages:
                 git commit -m "release(${SERVICENAME}): update to version ${VERSION}
 
                 - Updated ArgoCD source file for production deployment
-                - Image: ${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}
+                - Image: ${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}
 
                 Triggered by tag: ${SERVICENAME}-v${VERSION}"
 
@@ -383,7 +383,7 @@ stages:
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "Image: ${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
+                echo "Image: ${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}"
                 echo ""
                 echo "ArgoCD will automatically sync the new version."
                 echo "=========================================="
