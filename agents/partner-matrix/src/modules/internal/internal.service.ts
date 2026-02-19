@@ -51,6 +51,9 @@ export class InternalService {
       }
     }
 
+    // Resolve default tier for tenant (auto-create if missing)
+    const defaultTier = await this.getOrCreateDefaultTier(tenantId);
+
     // Create affiliate with auth-service UUID
     const affiliate = await this.prisma.affiliate.create({
       data: {
@@ -62,6 +65,7 @@ export class InternalService {
         website: dto.website,
         type: 'AFFILIATE',
         parentId,
+        tierId: defaultTier.id,
         status: 'ACTIVE', // Active since auth-service verified
         kycStatus: 'NOT_STARTED',
         passwordHash: null, // No password - auth-service handles auth
@@ -73,7 +77,7 @@ export class InternalService {
       },
     });
 
-    this.logger.log(`Created affiliate from auth-service: ${affiliate.id} (${dto.email}), code: ${code}`);
+    this.logger.log(`Created affiliate from auth-service: ${affiliate.id} (${dto.email}), code: ${code}, tier: ${defaultTier.name}`);
 
     return {
       id: affiliate.id,
@@ -82,6 +86,7 @@ export class InternalService {
       companyName: affiliate.companyName,
       apiKey: affiliate.apiKey,
       tierLevel: affiliate.tierLevel,
+      tierId: defaultTier.id,
     };
   }
 
@@ -265,6 +270,46 @@ export class InternalService {
     }
 
     return chain;
+  }
+
+  /**
+   * Get or create the default tier for a tenant
+   * Uses TenantAffiliateConfig to build deal config if auto-creating
+   */
+  private async getOrCreateDefaultTier(tenantId: string) {
+    const existing = await this.prisma.affiliateTier.findFirst({
+      where: { tenantId, isDefault: true, isActive: true },
+    });
+
+    if (existing) return existing;
+
+    // Auto-create default tier from tenant config
+    const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({
+      where: { tenantId },
+    });
+
+    const dealConfig = {
+      dealType: tenantConfig?.commissionType || 'REVENUE_SHARE',
+      revSharePercentage: tenantConfig ? Number(tenantConfig.revenueSharePercent) : 25,
+      cpaAmount: tenantConfig ? Number(tenantConfig.cpaAmount) : 50,
+      currency: 'USD',
+      negativeCarryover: true,
+      ...(tenantConfig?.defaultDealTemplate as object || {}),
+    };
+
+    const tier = await this.prisma.affiliateTier.create({
+      data: {
+        tenantId,
+        name: 'Default',
+        level: 1,
+        isDefault: true,
+        isActive: true,
+        dealConfig,
+      },
+    });
+
+    this.logger.log(`Auto-created default tier for tenant ${tenantId}: ${tier.id}`);
+    return tier;
   }
 
   /**
