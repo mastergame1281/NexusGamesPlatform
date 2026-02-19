@@ -72,7 +72,7 @@ export class CommissionService {
     });
 
     if (commission.amount > 0) {
-      const stored = await this.storeCommission(tenantId, commission);
+      const stored = await this.storeCommission(tenantId, commission, effectiveDeal.currency);
       calculations.push(stored);
     }
 
@@ -140,7 +140,7 @@ export class CommissionService {
   /**
    * Store commission with tenant context
    */
-  private async storeCommission(tenantId: string, commission: any) {
+  private async storeCommission(tenantId: string, commission: any, currency?: string) {
     return this.prisma.commission.create({
       data: {
         tenantId,
@@ -153,7 +153,7 @@ export class CommissionService {
         netRevenue: commission.netRevenue,
         commissionRate: commission.rate || 0,
         commissionAmount: commission.amount,
-        currency: 'USD', // Should come from deal
+        currency: currency || 'BDT',
         productBreakdown: commission.productBreakdown || {},
         status: 'PENDING',
         carryoverAmount: commission.carryover || 0,
