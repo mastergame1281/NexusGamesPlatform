@@ -13,6 +13,7 @@ import { IdempotencyService } from './idempotency.service';
 import { TransactionPostProcessor } from './transaction-post-processor.service';
 import { TransactionRefundService } from './transaction-refund.service';
 import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
+import { WithdrawalApproval, ApprovalStatus } from '@modules/withdrawal-approval/entities/withdrawal-approval.entity';
 import Decimal from 'decimal.js';
 
 @Injectable()
@@ -22,6 +23,8 @@ export class TransactionService {
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
+    @InjectRepository(WithdrawalApproval)
+    private readonly approvalRepo: Repository<WithdrawalApproval>,
     private readonly fraudService: FraudService,
     private readonly routingService: RoutingService,
     private readonly providerService: ProviderService,
@@ -102,6 +105,26 @@ export class TransactionService {
 
     if (transaction.status !== TransactionStatus.PENDING) {
       throw new BadRequestException('Transaction already processed');
+    }
+
+    // Gate withdrawals on approval — must have an approved/auto-approved record
+    if (transaction.type === TransactionType.WITHDRAWAL) {
+      const approval = await this.approvalRepo.findOne({
+        where: { transactionId: transaction.id },
+        order: { createdAt: 'DESC' },
+      });
+
+      if (!approval) {
+        this.logger.warn(`Withdrawal ${transaction.id} has no approval record — triggering approval flow`);
+        this.eventEmitter.emit('transaction.created', transaction);
+        throw new BadRequestException('Withdrawal requires approval before processing');
+      }
+
+      const approvedStatuses = [ApprovalStatus.AUTO_APPROVED, ApprovalStatus.APPROVED];
+      if (!approvedStatuses.includes(approval.status)) {
+        this.logger.warn(`Withdrawal ${transaction.id} approval status is ${approval.status} — not approved`);
+        throw new BadRequestException(`Withdrawal approval status is '${approval.status}', cannot process`);
+      }
     }
 
     // Get tenant ID from transaction column, metadata, or parameter
