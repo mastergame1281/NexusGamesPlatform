@@ -30,6 +30,7 @@ RUN npm run build
 
 # Remove devDependencies (use --legacy-peer-deps to handle dependency conflicts)
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
+RUN npm cache clean --force
 
 # Stage 2: Production
 FROM node:20-alpine AS production
