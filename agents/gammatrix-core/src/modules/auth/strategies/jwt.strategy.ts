@@ -31,7 +31,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // Admin records are managed by auth-service, not gammatrix-core
       return {
         id: payload.sub,
+        sub: payload.sub,
         email: payload.email,
+        type: 'admin',
         tenantId: payload.tenantId,
         roles: payload.roles || [],
         permissions: payload.permissions || [],
@@ -43,7 +45,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (payload.type === 'service') {
       return {
         id: payload.sub,
+        sub: payload.sub,
         email: payload.email,
+        type: 'service',
         tenantId: payload.tenantId,
         roles: payload.roles || ['service'],
         permissions: payload.permissions || ['*:*:*'],
