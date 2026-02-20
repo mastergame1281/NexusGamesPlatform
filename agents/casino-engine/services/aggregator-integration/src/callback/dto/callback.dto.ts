@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsArray, ValidateNested, IsOptional } from 'class-validator';
+import { IsString, IsNumber, IsArray, ValidateNested, IsOptional, Min } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 
 // Base request DTO
@@ -73,25 +73,30 @@ export class WithdrawTransactionDto {
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   amount: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   bet_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   valid_bet_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   prize_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   tip_amount?: number;
 
@@ -193,6 +198,7 @@ export class DepositTransactionDto {
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   amount: number;
 
   @IsString()
@@ -214,21 +220,25 @@ export class DepositTransactionDto {
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   bet_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   valid_bet_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   prize_amount?: number;
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
+  @Min(0)
   @IsOptional()
   tip_amount?: number;
 
