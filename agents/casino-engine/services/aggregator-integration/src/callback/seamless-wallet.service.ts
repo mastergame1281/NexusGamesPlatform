@@ -498,7 +498,19 @@ export class SeamlessWalletService {
             reconciled: false,
           });
 
-          // Kafka event is now published by the unified betting service
+          // Publish BET_PLACED Kafka event for monitoring and analytics
+          await this.kafkaService.publishBetPlaced({
+            playerId,
+            memberAccount: item.member_account,
+            wagerCode: tx.wager_code,
+            roundId: tx.round_id || tx.wager_code,
+            betAmount: Math.abs(internalAmount),
+            currency: internalCurrency,
+            gameCode: tx.game_code || 'UNKNOWN',
+            gameType: item.game_type || 'SLOT',
+            productCode: item.product_code,
+            provider: 'GSC',
+          });
         }
 
         // Use lock-authoritative beforeBalance when available to prevent balance chain breaks
@@ -708,7 +720,28 @@ export class SeamlessWalletService {
             reconciled: false,
           });
 
-          // Kafka events are now published by the unified betting service
+          // Publish ROUND_COMPLETED Kafka event for monitoring and analytics
+          if (tx.wager_status === 'SETTLED') {
+            const winAmount = (tx.prize_amount || 0) + (tx.tip_amount || 0);
+            const netResult = winAmount - (tx.bet_amount || 0);
+            await this.kafkaService.publishRoundCompleted({
+              playerId,
+              memberAccount: item.member_account,
+              wagerCode: tx.wager_code,
+              roundId: tx.round_id || tx.wager_code,
+              betAmount: tx.bet_amount || 0,
+              validBetAmount: tx.valid_bet_amount || 0,
+              prizeAmount: tx.prize_amount || 0,
+              tipAmount: tx.tip_amount || 0,
+              currency: internalCurrency,
+              gameCode: tx.game_code || 'UNKNOWN',
+              gameType: item.game_type || 'SLOT',
+              productCode: item.product_code,
+              provider: 'GSC',
+              winAmount,
+              netResult,
+            });
+          }
         }
 
         // Use lock-authoritative beforeBalance when available to prevent balance chain breaks

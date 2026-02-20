@@ -48,9 +48,9 @@ export async function startConsumer(options: CliOptions): Promise<void> {
 
       const data = JSON.parse(message.value.toString());
 
-      // Apply filters
+      // Apply filters (gameId is the Kafka payload field name for gameCode)
       if (options.player && data.playerId !== options.player) return;
-      if (options.game && data.gameCode !== options.game) return;
+      if (options.game && data.gameId !== options.game) return;
       if (options.provider && data.provider !== options.provider) return;
       if (options.minAmount > 0 && data.betAmount < options.minAmount) return;
 

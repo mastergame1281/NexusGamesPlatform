@@ -26,7 +26,7 @@ export function formatBetPlaced(event: BetPlacedEvent): string {
   stats.volume += event.betAmount;
 
   return chalk.yellow(
-    `[${timestamp()}] BET    ${event.gameCode.padEnd(12)} player:${truncId(event.playerId)}  ${event.betAmount} ${event.currency}`
+    `[${timestamp()}] BET    ${event.gameId.padEnd(12)} player:${truncId(event.playerId)}  ${event.betAmount} ${event.currency}`
   );
 }
 
@@ -46,7 +46,7 @@ export function formatRoundCompleted(event: RoundCompletedEvent): string {
   const netSign = event.netResult >= 0 ? '+' : '';
 
   return colorFn(
-    `[${timestamp()}] ${label}   ${event.gameCode.padEnd(12)} player:${truncId(event.playerId)}  ${event.prizeAmount} ${event.currency}  net:${netSign}${event.netResult}`
+    `[${timestamp()}] ${label}   ${event.gameId.padEnd(12)} player:${truncId(event.playerId)}  ${event.prizeAmount} ${event.currency}  net:${netSign}${event.netResult}`
   );
 }
 

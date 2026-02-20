@@ -1,14 +1,18 @@
+// Kafka payload as published by aggregator-integration kafka.service.ts
+// Fields are transformed from the internal interface before publishing
 export interface BetPlacedEvent {
   playerId: string;
   memberAccount: string;
-  wagerCode: string;
+  transactionId: string; // mapped from wagerCode
   roundId?: string;
   betAmount: number;
   currency: string;
-  gameCode: string;
-  gameType: string;
+  gameId: string;         // mapped from gameCode
+  category: string;       // mapped from gameType (lowercased)
   productCode: number;
   provider: string;
+  timestamp: string;
+  source: string;
 }
 
 export interface RoundCompletedEvent {
@@ -21,12 +25,14 @@ export interface RoundCompletedEvent {
   prizeAmount: number;
   tipAmount: number;
   currency: string;
-  gameCode: string;
+  gameId: string;         // mapped from gameCode
   gameType: string;
   productCode: number;
   provider: string;
   winAmount: number;
   netResult: number;
+  timestamp: string;
+  source: string;
 }
 
 export type KafkaEvent =
