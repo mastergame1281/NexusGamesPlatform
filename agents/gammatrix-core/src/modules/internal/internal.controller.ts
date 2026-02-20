@@ -65,8 +65,8 @@ export class InternalController {
   @ApiResponse({ status: 200, description: 'Player IDs returned' })
   async getAllPlayerIds() {
     this.logger.debug('Fetching all player IDs for reconciliation');
-    const ids = await this.internalService.getAllPlayerIds();
-    return { ids, count: ids.length };
+    const result = await this.internalService.getAllPlayerIds();
+    return { ids: result.ids, count: result.ids.length, page: result.page, limit: result.limit };
   }
 
   /**

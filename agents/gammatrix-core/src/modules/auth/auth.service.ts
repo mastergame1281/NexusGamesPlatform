@@ -222,8 +222,8 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    if (player.status === 'SUSPENDED' || player.status === 'BANNED') {
-      throw new UnauthorizedException('Account is suspended');
+    if (player.status !== 'ACTIVE' && player.status !== 'PENDING_VERIFICATION') {
+      throw new UnauthorizedException('Account is suspended or closed');
     }
 
     return player;
