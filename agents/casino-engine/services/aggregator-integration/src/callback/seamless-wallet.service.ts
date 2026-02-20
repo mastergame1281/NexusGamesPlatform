@@ -135,14 +135,14 @@ export class SeamlessWalletService {
           message: ''
         });
       } catch (error) {
-        // GSC test expects PLAYER_NOT_FOUND error for invalid members
+        const isPlayerNotFound = error.message?.includes('Player not found') || error.message?.includes('not found');
         this.logger.warn(`Balance error for ${item.member_account}: ${error.message}`);
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
           balance: 0,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
-          message: `Player not found: ${item.member_account}`
+          code: isPlayerNotFound ? GscErrorCode.PLAYER_NOT_FOUND : GscErrorCode.INTERNAL_ERROR,
+          message: isPlayerNotFound ? `Player not found: ${item.member_account}` : error.message
         });
       }
     }
@@ -391,24 +391,10 @@ export class SeamlessWalletService {
                 }
               }
               lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
+              if (lockBeforeBalance === null) lockBeforeBalance = lastBalance;
               this.logger.log(`Bet ${tx.id} fully covered by bonus, realBalance: ${lastBalance}`);
 
-              // IMPORTANT: Still emit BET_PLACED event for wagering tracking
-              // When bet is fully covered by bonus, unified betting API is not called,
-              // so we must publish the Kafka event directly for wagering contribution
-              await this.kafkaService.publishBetPlaced({
-                playerId,
-                memberAccount: item.member_account,
-                wagerCode: tx.wager_code,
-                roundId: tx.round_id || tx.wager_code,
-                betAmount: Math.abs(internalAmount), // Full bet amount counts for wagering
-                currency: internalCurrency,
-                gameCode: tx.game_code || 'UNKNOWN',
-                gameType: item.game_type || 'SLOT',
-                productCode: item.product_code,
-                provider: 'GSC',
-              });
-              this.logger.debug(`Published BET_PLACED event for bonus-only bet ${tx.id}`);
+              // Kafka BET_PLACED event is published in the common path after GscTransaction save
             }
 
             // Add bonus balance back to total for response (ensure numeric addition)
@@ -448,7 +434,7 @@ export class SeamlessWalletService {
                 // Fallback to direct wallet debit if unified API fails
                 const debitResult = await this.gscWalletClient.debit(
                   walletId,
-                  internalAmount,
+                  Math.abs(internalAmount),
                   tx.id,
                   { gsc: tx }
                 );
@@ -529,13 +515,14 @@ export class SeamlessWalletService {
           await this.walletLockService.release(playerId, lockValue);
         }
       } catch (error) {
+        const isPlayerNotFound = error.message?.includes('Player not found') || error.message?.includes('not found');
         this.logger.error(`Withdraw error for ${item.member_account}`, error);
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
           before_balance: 0,
           balance: 0,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
+          code: isPlayerNotFound ? GscErrorCode.PLAYER_NOT_FOUND : GscErrorCode.INTERNAL_ERROR,
           message: error.message
         });
       }
@@ -622,6 +609,7 @@ export class SeamlessWalletService {
 
           if (existing) {
             this.logger.warn(`Duplicate deposit transaction: ${tx.id}`);
+            lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
             continue;
           }
 
@@ -633,6 +621,7 @@ export class SeamlessWalletService {
             });
             if (existingAction) {
               this.logger.warn(`Duplicate ${actionUpper} for wager ${tx.wager_code}, skipping tx ${tx.id}`);
+              lastBalance = await this.gscWalletClient.getBalance(playerId, internalCurrency);
               continue;
             }
           }
@@ -691,7 +680,8 @@ export class SeamlessWalletService {
               lastBalance = creditResult.balance;
             }
           } else {
-            this.logger.warn(`Cannot process win/refund: no walletId found for player ${playerId}`);
+            this.logger.error(`Cannot process win/refund: no walletId found for player ${playerId}, currency ${internalCurrency}`);
+            throw new Error(`Wallet not found for player ${playerId}, cannot process deposit`);
           }
 
           // Store GSC transaction (provider-specific tracking for reconciliation)
@@ -760,13 +750,14 @@ export class SeamlessWalletService {
           await this.walletLockService.release(playerId, lockValue);
         }
       } catch (error) {
+        const isPlayerNotFound = error.message?.includes('Player not found') || error.message?.includes('not found');
         this.logger.error(`Deposit error for ${item.member_account}`, error);
         results.push({
           member_account: item.member_account,
           product_code: item.product_code,
           before_balance: 0,
           balance: 0,
-          code: GscErrorCode.PLAYER_NOT_FOUND,
+          code: isPlayerNotFound ? GscErrorCode.PLAYER_NOT_FOUND : GscErrorCode.INTERNAL_ERROR,
           message: error.message
         });
       }
