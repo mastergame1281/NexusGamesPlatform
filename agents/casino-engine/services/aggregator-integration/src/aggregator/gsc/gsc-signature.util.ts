@@ -55,7 +55,15 @@ export class GscSignatureUtil {
       action,
       requestTime
     );
-    return expectedSignature === providedSignature;
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(expectedSignature),
+        Buffer.from(providedSignature)
+      );
+    } catch {
+      // timingSafeEqual throws when buffers have different lengths — signatures don't match
+      return false;
+    }
   }
 
   /**

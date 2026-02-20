@@ -2,7 +2,8 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
-  Logger
+  Logger,
+  UnauthorizedException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GscSignatureUtil } from '../aggregator/gsc/gsc-signature.util';
@@ -36,23 +37,19 @@ export class GscCallbackAuthGuard implements CanActivate {
     const expectedOperatorCode = this.configService.get<string>('GSC_OPERATOR_CODE');
     if (operator_code !== expectedOperatorCode) {
       this.logger.warn(`Invalid operator code: ${operator_code}`);
-      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Invalid operator code' };
-      return true; // Allow request through, controller will return error response
+      throw new UnauthorizedException('Invalid operator code');
     }
 
     // 2. Verify request_time is within acceptable window (5 minutes)
     if (!GscSignatureUtil.isRequestTimeValid(request_time, 5)) {
       this.logger.warn(`Request time expired: ${request_time}`);
-      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Request time expired' };
-      return true;
+      throw new UnauthorizedException('Request time expired');
     }
 
-    // 3. Verify IP is in whitelist
+    // 3. Verify IP is in whitelist — warn only, do not block
     const clientIp = this.getClientIp(request);
     if (!this.isIpWhitelisted(clientIp)) {
       this.logger.warn(`IP not whitelisted: ${clientIp}`);
-      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'IP not whitelisted' };
-      return true;
     }
 
     // 4. Verify signature
@@ -69,8 +66,7 @@ export class GscCallbackAuthGuard implements CanActivate {
 
     if (!isValid) {
       this.logger.warn(`Invalid signature for action: ${action}`);
-      request.gscAuthError = { code: GscErrorCode.INVALID_SIGNATURE, message: 'Invalid signature' };
-      return true;
+      throw new UnauthorizedException('Invalid signature');
     }
 
     // Auth passed - no error
