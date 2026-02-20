@@ -39,8 +39,10 @@ export class WalletService {
     return this.walletRepo.save(wallet);
   }
 
-  async findByPlayer(playerId: string): Promise<Wallet[]> {
-    return this.walletRepo.find({ where: { playerId } });
+  async findByPlayer(playerId: string, tenantId?: string): Promise<Wallet[]> {
+    const where: any = { playerId };
+    if (tenantId) where.tenantId = tenantId;
+    return this.walletRepo.find({ where });
   }
 
   async findOne(id: string): Promise<Wallet> {
@@ -77,26 +79,8 @@ export class WalletService {
     return wallet.availableBalance;
   }
 
-  async credit(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
-    return this.dataSource.transaction(async (manager) => {
-      // Idempotency check: if a transactionId is provided, check if this credit was already processed
-      const externalId = metadata?.transactionId || null;
-      if (externalId) {
-        const existing = await manager.findOne(Transaction, {
-          where: { externalId, walletId },
-        });
-        if (existing) {
-          this.logger.warn(
-            `Duplicate credit detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
-          );
-          const wallet = await manager.findOne(Wallet, { where: { id: walletId } });
-          if (!wallet) {
-            throw new NotFoundException('Wallet not found');
-          }
-          return wallet;
-        }
-      }
-
+  async credit(walletId: string, amount: number, type: TransactionType, metadata?: any, outerManager?: any): Promise<Wallet> {
+    const run = async (manager: any) => {
       const wallet = await manager.findOne(Wallet, {
         where: { id: walletId },
         lock: { mode: 'pessimistic_write' },
@@ -106,14 +90,28 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
+      // Idempotency check AFTER acquiring lock to avoid TOCTOU
+      const externalId = metadata?.transactionId || null;
+      if (externalId) {
+        const existing = await manager.findOne(Transaction, {
+          where: { externalId, walletId },
+        });
+        if (existing) {
+          this.logger.warn(
+            `Duplicate credit detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
+          );
+          return wallet;
+        }
+      }
+
       // Allow credits on LOCKED wallets (wins/refunds), but block SUSPENDED/CLOSED
       if (wallet.status === WalletStatus.SUSPENDED || wallet.status === WalletStatus.CLOSED) {
         throw new ForbiddenException(`Cannot credit wallet: wallet is ${wallet.status}`);
       }
 
       const balanceBefore = Number(wallet.balance);
-      wallet.balance = balanceBefore + amount;
-      wallet.availableBalance = Number(wallet.availableBalance) + amount;
+      wallet.balance = parseFloat((balanceBefore + amount).toFixed(2));
+      wallet.availableBalance = parseFloat((Number(wallet.availableBalance) + amount).toFixed(2));
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
@@ -145,12 +143,22 @@ export class WalletService {
       }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
 
       return wallet;
-    });
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
-  async debit(walletId: string, amount: number, type: TransactionType, metadata?: any): Promise<Wallet> {
-    return this.dataSource.transaction(async (manager) => {
-      // Idempotency check: if a transactionId is provided, check if this debit was already processed
+  async debit(walletId: string, amount: number, type: TransactionType, metadata?: any, outerManager?: any): Promise<Wallet> {
+    const run = async (manager: any) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!wallet) {
+        throw new NotFoundException('Wallet not found');
+      }
+
+      // Idempotency check AFTER acquiring lock to avoid TOCTOU
       const externalId = metadata?.transactionId || null;
       if (externalId) {
         const existing = await manager.findOne(Transaction, {
@@ -160,21 +168,8 @@ export class WalletService {
           this.logger.warn(
             `Duplicate debit detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
           );
-          const wallet = await manager.findOne(Wallet, { where: { id: walletId } });
-          if (!wallet) {
-            throw new NotFoundException('Wallet not found');
-          }
           return wallet;
         }
-      }
-
-      const wallet = await manager.findOne(Wallet, {
-        where: { id: walletId },
-        lock: { mode: 'pessimistic_write' },
-      });
-
-      if (!wallet) {
-        throw new NotFoundException('Wallet not found');
       }
 
       // Block debit on LOCKED, SUSPENDED, or CLOSED wallets
@@ -188,8 +183,8 @@ export class WalletService {
       }
 
       const balanceBefore = Number(wallet.balance);
-      wallet.balance = balanceBefore - amount;
-      wallet.availableBalance = availableBalance - amount;
+      wallet.balance = parseFloat((balanceBefore - amount).toFixed(2));
+      wallet.availableBalance = parseFloat((availableBalance - amount).toFixed(2));
       wallet.lastTransactionAt = new Date();
 
       await manager.save(wallet);
@@ -221,7 +216,8 @@ export class WalletService {
       }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
 
       return wallet;
-    });
+    };
+    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
   }
 
   async reserve(walletId: string, amount: number, metadata?: any): Promise<void> {
@@ -333,6 +329,20 @@ export class WalletService {
         throw new NotFoundException('Wallet not found');
       }
 
+      // Idempotency check AFTER acquiring lock to avoid TOCTOU
+      const externalId = metadata?.transactionId || null;
+      if (externalId) {
+        const existing = await manager.findOne(Transaction, {
+          where: { externalId, walletId },
+        });
+        if (existing) {
+          this.logger.warn(
+            `Duplicate commitReserved detected for externalId=${externalId} on wallet ${walletId}, returning existing wallet state`,
+          );
+          return wallet;
+        }
+      }
+
       const reservedBalance = Number(wallet.reservedBalance);
       if (reservedBalance < amount) {
         throw new BadRequestException(
@@ -383,58 +393,76 @@ export class WalletService {
   }
 
   async lock(walletId: string, reason: string, lockedBy?: string): Promise<Wallet> {
-    const wallet = await this.findOne(walletId);
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (wallet.status === WalletStatus.LOCKED) {
-      throw new BadRequestException('Wallet is already locked');
-    }
+      if (!wallet) {
+        throw new NotFoundException(`Wallet ${walletId} not found`);
+      }
 
-    wallet.status = WalletStatus.LOCKED;
-    wallet.metadata = {
-      ...wallet.metadata,
-      lockReason: reason,
-      lockedBy: lockedBy || 'system',
-      lockedAt: new Date().toISOString(),
-    };
+      if (wallet.status === WalletStatus.LOCKED) {
+        throw new BadRequestException('Wallet is already locked');
+      }
 
-    this.logger.warn(`Wallet ${walletId} locked: ${reason} by ${lockedBy || 'system'}`);
-    const saved = await this.walletRepo.save(wallet);
+      wallet.status = WalletStatus.LOCKED;
+      wallet.metadata = {
+        ...wallet.metadata,
+        lockReason: reason,
+        lockedBy: lockedBy || 'system',
+        lockedAt: new Date().toISOString(),
+      };
 
-    // Publish Kafka event
-    this.kafkaService.publish(KafkaTopics.WALLET_LOCKED, {
-      walletId,
-      playerId: wallet.playerId,
-      reason,
-      lockedBy: lockedBy || 'system',
-    }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+      this.logger.warn(`Wallet ${walletId} locked: ${reason} by ${lockedBy || 'system'}`);
+      const saved = await manager.save(wallet);
 
-    return saved;
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_LOCKED, {
+        walletId,
+        playerId: wallet.playerId,
+        reason,
+        lockedBy: lockedBy || 'system',
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+      return saved;
+    });
   }
 
   async unlock(walletId: string, unlockedBy?: string): Promise<Wallet> {
-    const wallet = await this.findOne(walletId);
+    return this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { id: walletId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (wallet.status !== WalletStatus.LOCKED) {
-      throw new BadRequestException('Wallet is not locked');
-    }
+      if (!wallet) {
+        throw new NotFoundException(`Wallet ${walletId} not found`);
+      }
 
-    wallet.status = WalletStatus.ACTIVE;
-    wallet.metadata = {
-      ...wallet.metadata,
-      unlockedBy: unlockedBy || 'system',
-      unlockedAt: new Date().toISOString(),
-    };
+      if (wallet.status !== WalletStatus.LOCKED) {
+        throw new BadRequestException('Wallet is not locked');
+      }
 
-    this.logger.log(`Wallet ${walletId} unlocked by ${unlockedBy || 'system'}`);
-    const saved = await this.walletRepo.save(wallet);
+      wallet.status = WalletStatus.ACTIVE;
+      wallet.metadata = {
+        ...wallet.metadata,
+        unlockedBy: unlockedBy || 'system',
+        unlockedAt: new Date().toISOString(),
+      };
 
-    // Publish Kafka event
-    this.kafkaService.publish(KafkaTopics.WALLET_UNLOCKED, {
-      walletId,
-      playerId: wallet.playerId,
-      unlockedBy: unlockedBy || 'system',
-    }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+      this.logger.log(`Wallet ${walletId} unlocked by ${unlockedBy || 'system'}`);
+      const saved = await manager.save(wallet);
 
-    return saved;
+      // Publish Kafka event
+      this.kafkaService.publish(KafkaTopics.WALLET_UNLOCKED, {
+        walletId,
+        playerId: wallet.playerId,
+        unlockedBy: unlockedBy || 'system',
+      }, wallet.playerId).catch(err => this.logger.error(`Kafka publish failed: ${err.message}`));
+
+      return saved;
+    });
   }
 }

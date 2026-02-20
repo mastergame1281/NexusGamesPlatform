@@ -102,7 +102,7 @@ export class BettingService {
 
       // Process wallet operation based on action
       if (this.isDebitAction(dto.action)) {
-        // Debit wallet for bet
+        // Debit wallet for bet — pass outer manager to share the transaction
         const updatedWallet = await this.walletService.debit(
           dto.walletId,
           dto.amount,
@@ -114,6 +114,7 @@ export class BettingService {
             gameCode: dto.gameCode,
             ...dto.metadata,
           },
+          manager,
         );
         balanceAfter = updatedWallet.availableBalance;
         balanceBefore = balanceAfter + dto.amount;
@@ -122,7 +123,7 @@ export class BettingService {
         round.totalBetAmount = Number(round.totalBetAmount) + dto.amount;
         round.netResult = Number(round.totalWinAmount) - Number(round.totalBetAmount);
       } else {
-        // Credit wallet for win/refund/bonus
+        // Credit wallet for win/refund/bonus — pass outer manager to share the transaction
         const updatedWallet = await this.walletService.credit(
           dto.walletId,
           dto.amount,
@@ -134,6 +135,7 @@ export class BettingService {
             gameCode: dto.gameCode,
             ...dto.metadata,
           },
+          manager,
         );
         balanceAfter = updatedWallet.availableBalance;
         balanceBefore = balanceAfter - dto.amount;
@@ -383,48 +385,79 @@ export class BettingService {
     byProvider: Record<string, { rounds: number; betAmount: number; winAmount: number }>;
     byGameType: Record<string, { rounds: number; betAmount: number; winAmount: number }>;
   }> {
-    const where: any = { playerId };
+    // Aggregate totals via DB query instead of loading all rounds into memory
+    const aggregateQb = this.roundRepo.createQueryBuilder('round')
+      .select('COUNT(*)', 'totalRounds')
+      .addSelect('COALESCE(SUM(round.totalBetAmount), 0)', 'totalBet')
+      .addSelect('COALESCE(SUM(round.totalWinAmount), 0)', 'totalWin')
+      .addSelect('COALESCE(SUM(round.netResult), 0)', 'netResult')
+      .where('round.playerId = :playerId', { playerId });
+
     if (startDate && endDate) {
-      where.createdAt = Between(startDate, endDate);
+      aggregateQb.andWhere('round.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
     }
 
-    const rounds = await this.roundRepo.find({ where });
+    const aggregate = await aggregateQb.getRawOne();
+
+    // Per-provider breakdown
+    const providerQb = this.roundRepo.createQueryBuilder('round')
+      .select('round.provider', 'provider')
+      .addSelect('COUNT(*)', 'rounds')
+      .addSelect('COALESCE(SUM(round.totalBetAmount), 0)', 'betAmount')
+      .addSelect('COALESCE(SUM(round.totalWinAmount), 0)', 'winAmount')
+      .where('round.playerId = :playerId', { playerId })
+      .groupBy('round.provider');
+
+    if (startDate && endDate) {
+      providerQb.andWhere('round.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
+    }
+
+    const providerRows = await providerQb.getRawMany();
+
+    // Per-gameType breakdown
+    const gameTypeQb = this.roundRepo.createQueryBuilder('round')
+      .select('round.gameType', 'gameType')
+      .addSelect('COUNT(*)', 'rounds')
+      .addSelect('COALESCE(SUM(round.totalBetAmount), 0)', 'betAmount')
+      .addSelect('COALESCE(SUM(round.totalWinAmount), 0)', 'winAmount')
+      .where('round.playerId = :playerId', { playerId })
+      .groupBy('round.gameType');
+
+    if (startDate && endDate) {
+      gameTypeQb.andWhere('round.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
+    }
+
+    const gameTypeRows = await gameTypeQb.getRawMany();
+
+    const betCount = await this.betRepo.count({ where: { playerId } });
+
+    const byProvider: Record<string, { rounds: number; betAmount: number; winAmount: number }> = {};
+    for (const row of providerRows) {
+      byProvider[row.provider] = {
+        rounds: parseInt(row.rounds, 10),
+        betAmount: parseFloat(row.betAmount),
+        winAmount: parseFloat(row.winAmount),
+      };
+    }
+
+    const byGameType: Record<string, { rounds: number; betAmount: number; winAmount: number }> = {};
+    for (const row of gameTypeRows) {
+      byGameType[row.gameType] = {
+        rounds: parseInt(row.rounds, 10),
+        betAmount: parseFloat(row.betAmount),
+        winAmount: parseFloat(row.winAmount),
+      };
+    }
 
     const stats = {
-      totalRounds: rounds.length,
-      totalBets: 0,
-      totalBetAmount: 0,
-      totalWinAmount: 0,
-      netResult: 0,
-      byProvider: {} as Record<string, { rounds: number; betAmount: number; winAmount: number }>,
-      byGameType: {} as Record<string, { rounds: number; betAmount: number; winAmount: number }>,
+      totalRounds: parseInt(aggregate.totalRounds, 10),
+      totalBets: betCount,
+      totalBetAmount: parseFloat(aggregate.totalBet),
+      totalWinAmount: parseFloat(aggregate.totalWin),
+      netResult: parseFloat(aggregate.netResult),
+      byProvider,
+      byGameType,
     };
-
-    for (const round of rounds) {
-      stats.totalBetAmount += Number(round.totalBetAmount);
-      stats.totalWinAmount += Number(round.totalWinAmount);
-      stats.netResult += Number(round.netResult);
-
-      // By provider
-      if (!stats.byProvider[round.provider]) {
-        stats.byProvider[round.provider] = { rounds: 0, betAmount: 0, winAmount: 0 };
-      }
-      stats.byProvider[round.provider].rounds++;
-      stats.byProvider[round.provider].betAmount += Number(round.totalBetAmount);
-      stats.byProvider[round.provider].winAmount += Number(round.totalWinAmount);
-
-      // By game type
-      if (!stats.byGameType[round.gameType]) {
-        stats.byGameType[round.gameType] = { rounds: 0, betAmount: 0, winAmount: 0 };
-      }
-      stats.byGameType[round.gameType].rounds++;
-      stats.byGameType[round.gameType].betAmount += Number(round.totalBetAmount);
-      stats.byGameType[round.gameType].winAmount += Number(round.totalWinAmount);
-    }
-
-    // Count total bets
-    const betCount = await this.betRepo.count({ where: { playerId } });
-    stats.totalBets = betCount;
 
     return stats;
   }
