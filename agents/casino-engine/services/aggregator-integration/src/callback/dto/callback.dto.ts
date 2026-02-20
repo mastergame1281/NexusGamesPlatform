@@ -73,8 +73,7 @@ export class WithdrawTransactionDto {
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
-  @Min(0)
-  amount: number;
+  amount: number; // GSC sends negative amounts for withdrawals (e.g. "-10" for a 10 BDT bet)
 
   @Transform(({ value }) => typeof value === 'string' ? parseFloat(value) : value)
   @IsNumber()
