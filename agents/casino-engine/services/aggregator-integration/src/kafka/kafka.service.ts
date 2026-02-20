@@ -77,6 +77,16 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       await this.producer.connect();
       this.isConnected = true;
       this.logger.log(`Kafka producer connected to ${brokers.join(', ')}`);
+
+      this.producer.on(this.producer.events.CONNECT, () => {
+        this.isConnected = true;
+        this.logger.log('Kafka producer connected');
+      });
+
+      this.producer.on(this.producer.events.DISCONNECT, () => {
+        this.isConnected = false;
+        this.logger.warn('Kafka producer disconnected');
+      });
     } catch (error) {
       this.logger.error(`Failed to connect to Kafka: ${error.message}`);
       this.isConnected = false;
@@ -134,10 +144,32 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
     return this.publish(GameEventTopics.ROUND_COMPLETED, payload, event.playerId);
   }
 
+  private async reconnect(): Promise<boolean> {
+    if (!this.enabled || !this.producer) return false;
+    try {
+      this.logger.log('Attempting Kafka producer reconnection...');
+      await this.producer.connect();
+      this.isConnected = true;
+      this.logger.log('Kafka producer reconnected successfully');
+      return true;
+    } catch (error) {
+      this.logger.error(`Kafka producer reconnection failed: ${error.message}`);
+      return false;
+    }
+  }
+
   private async publish(topic: string, message: any, key?: string): Promise<boolean> {
-    if (!this.enabled || !this.isConnected || !this.producer) {
+    if (!this.enabled || !this.producer) {
       this.logger.debug(`Kafka publish skipped (enabled=${this.enabled}, connected=${this.isConnected})`);
       return false;
+    }
+
+    if (!this.isConnected) {
+      const reconnected = await this.reconnect();
+      if (!reconnected) {
+        this.logger.debug(`Kafka publish skipped — reconnection failed`);
+        return false;
+      }
     }
 
     try {
@@ -158,6 +190,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       this.logger.debug(`Published to ${topic}: ${key || 'no-key'}`);
       return true;
     } catch (error) {
+      this.isConnected = false;
       this.logger.error(`Failed to publish to ${topic}: ${error.message}`);
       return false;
     }
