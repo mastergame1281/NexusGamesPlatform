@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
@@ -31,7 +32,8 @@ export class ServiceAuthGuard implements CanActivate {
     const internalApiKey = request.headers['x-internal-api-key'] as string;
     const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY');
 
-    if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
+    if (internalApiKey && expectedApiKey && internalApiKey.length === expectedApiKey.length &&
+        timingSafeEqual(Buffer.from(internalApiKey), Buffer.from(expectedApiKey))) {
       // Service-to-service call - extract service info
       const serviceName = request.headers['x-service-name'] as string || 'unknown-service';
       this.logger.debug(`Internal service call from: ${serviceName}`);

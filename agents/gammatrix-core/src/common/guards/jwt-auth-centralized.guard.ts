@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
@@ -58,7 +59,8 @@ export class JwtAuthCentralizedGuard implements CanActivate {
     const internalApiKey = request.headers['x-internal-api-key'] as string;
     const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY');
 
-    if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
+    if (internalApiKey && expectedApiKey && internalApiKey.length === expectedApiKey.length &&
+        timingSafeEqual(Buffer.from(internalApiKey), Buffer.from(expectedApiKey))) {
       this.logger.debug('[Guard] Internal API key validated - allowing service access');
       // Set a service user for internal calls
       request.user = {
@@ -146,6 +148,7 @@ export class JwtAuthCentralizedGuard implements CanActivate {
     return {
       sub: request.headers['x-consumer-custom-id'] as string || '',
       email: request.headers['x-consumer-username'] as string,
+      type: request.headers['x-user-type'] as string,
       tenantId: request.headers['x-tenant-id'] as string || '',
       roles: (request.headers['x-user-roles'] as string)?.split(',') || [],
     };

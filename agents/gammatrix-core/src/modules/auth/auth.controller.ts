@@ -63,9 +63,17 @@ export class AuthController {
   // ==================== ADMIN AUTHENTICATION ====================
 
   @Post('admin/register')
-  @Public()
-  @ApiOperation({ summary: 'Register new admin' })
-  async adminRegister(@Body() dto: AdminRegisterDto) {
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Register new admin (requires super_admin)' })
+  async adminRegister(@Body() dto: AdminRegisterDto, @Req() req: any) {
+    const user = req.user;
+    const isSuperAdmin = user?.isAdmin && Array.isArray(user.roles) &&
+      (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'));
+    const isService = user?.isService || user?.type === 'service';
+    if (!isSuperAdmin && !isService) {
+      throw new UnauthorizedException('Only super admins can register new admins');
+    }
     return this.authService.adminRegister(dto);
   }
 

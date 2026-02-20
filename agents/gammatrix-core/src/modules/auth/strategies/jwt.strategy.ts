@@ -13,10 +13,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
   ) {
+    const jwtSecret = config.get<string>('JWT_SECRET');
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET environment variable is required');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRET') || 'default-secret-change-in-production',
+      secretOrKey: jwtSecret,
     });
   }
 
