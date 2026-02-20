@@ -32,7 +32,7 @@ export class PlayerAccessGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
-    const playerId = request.params?.id;
+    const playerId = request.params?.id || request.params?.playerId;
 
     if (!user) {
       throw new ForbiddenException('Authentication required');

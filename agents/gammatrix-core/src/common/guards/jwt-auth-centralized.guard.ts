@@ -81,10 +81,12 @@ export class JwtAuthCentralizedGuard implements CanActivate {
 
     try {
       // Kong validates JWT and passes claims in headers
-      // Check if Kong has already validated (X-Consumer-Custom-ID header)
+      // Require both x-consumer-custom-id and x-kong-request-id to trust Kong headers
+      // (Kong automatically sets x-kong-request-id on every proxied request)
       const kongValidated = request.headers['x-consumer-custom-id'];
+      const kongRequestId = request.headers['x-kong-request-id'];
 
-      if (kongValidated) {
+      if (kongValidated && kongRequestId) {
         // Kong has validated, extract user info from headers
         request.user = this.extractUserFromKongHeaders(request);
         return true;

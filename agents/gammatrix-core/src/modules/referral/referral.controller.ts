@@ -2,6 +2,7 @@ import { Controller, Get, Post, Param, Query, UseGuards, Logger } from '@nestjs/
 import { ApiTags, ApiOperation, ApiParam, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { ReferralService } from './referral.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PlayerAccessGuard } from '../../common/guards/player-access.guard';
 
 @ApiTags('referral')
 @Controller('referral')
@@ -13,6 +14,7 @@ export class ReferralController {
   constructor(private readonly referralService: ReferralService) {}
 
   @Get('player/:playerId/stats')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Get referral statistics for a player' })
   @ApiParam({ name: 'playerId', description: 'Player UUID' })
   async getStats(@Param('playerId') playerId: string) {
@@ -21,6 +23,7 @@ export class ReferralController {
   }
 
   @Get('player/:playerId/records')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Get referral records for a player' })
   @ApiParam({ name: 'playerId', description: 'Player UUID' })
   @ApiQuery({ name: 'bonusType', required: false, description: 'Filter by bonus type' })
@@ -44,6 +47,7 @@ export class ReferralController {
   }
 
   @Post('player/:playerId/claim')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Claim available referral rewards' })
   @ApiParam({ name: 'playerId', description: 'Player UUID' })
   async claimRewards(@Param('playerId') playerId: string) {
@@ -52,6 +56,7 @@ export class ReferralController {
   }
 
   @Post('player/:playerId/generate-code')
+  @UseGuards(PlayerAccessGuard)
   @ApiOperation({ summary: 'Generate or get existing referral code' })
   @ApiParam({ name: 'playerId', description: 'Player UUID' })
   async generateCode(@Param('playerId') playerId: string) {

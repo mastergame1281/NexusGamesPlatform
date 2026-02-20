@@ -222,6 +222,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    if (player.status === 'SUSPENDED' || player.status === 'BANNED') {
+      throw new UnauthorizedException('Account is suspended');
+    }
+
     return player;
   }
 
@@ -360,6 +364,7 @@ export class AuthService {
     return admin;
   }
 
+  // TODO: Track admin sessions in DB to enable refresh token revocation
   async adminRefreshToken(refreshToken: string) {
     try {
       const payload = this.jwtService.verify(refreshToken, {

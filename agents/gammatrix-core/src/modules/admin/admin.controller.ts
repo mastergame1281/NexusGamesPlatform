@@ -5,6 +5,8 @@ import { DashboardService, DashboardStats } from './dashboard.service';
 import { AdminService } from './admin.service';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesCentralizedGuard } from '../../common/guards/roles-centralized.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import {
   WalletQueryDto,
   AdjustWalletDto,
@@ -27,7 +29,8 @@ export class AdminController {
   ) {}
 
   @Get('dashboard')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics' })
   async getDashboardStats(@Req() req: Request): Promise<DashboardStats> {
@@ -48,7 +51,8 @@ export class AdminController {
   }
 
   @Get('dashboard/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics (alias)' })
   async getDashboardStatsAlias(@Req() req: Request): Promise<DashboardStats> {
@@ -73,7 +77,8 @@ export class AdminController {
   // ============================================
 
   @Get('users')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List admin users with filters' })
   @ApiResponse({ status: 200, description: 'Paginated admin user list' })
@@ -82,7 +87,8 @@ export class AdminController {
   }
 
   @Get('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get admin user by ID' })
   @ApiResponse({ status: 200, description: 'Admin user details' })
@@ -91,7 +97,8 @@ export class AdminController {
   }
 
   @Post('users')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create new admin user' })
   @ApiResponse({ status: 201, description: 'Admin user created' })
@@ -101,7 +108,8 @@ export class AdminController {
   }
 
   @Put('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update admin user' })
   @ApiResponse({ status: 200, description: 'Admin user updated' })
@@ -115,7 +123,8 @@ export class AdminController {
   }
 
   @Delete('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete admin user' })
   @ApiResponse({ status: 200, description: 'Admin user deleted' })
@@ -129,7 +138,8 @@ export class AdminController {
   // ============================================
 
   @Get('audit-logs')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get audit logs with filters' })
   @ApiResponse({ status: 200, description: 'Paginated audit log list' })
@@ -200,7 +210,8 @@ export class AdminController {
   // ============================================
 
   @Get('reports')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get general reports (revenue, registrations, countries)' })
   @ApiResponse({ status: 200, description: 'Report data based on type and date range' })
@@ -222,7 +233,8 @@ export class AdminController {
   // ============================================
 
   @Get('withdrawals/pending')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get pending withdrawals for admin approval' })
   @ApiResponse({ status: 200, description: 'Paginated list of pending withdrawals' })

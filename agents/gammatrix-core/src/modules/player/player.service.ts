@@ -8,6 +8,7 @@ import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-
 import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction, TransactionType } from '../transaction/entities/transaction.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
+import { SessionService } from '../session/session.service';
 
 export interface PaginatedPlayers {
   data: Player[];
@@ -38,6 +39,7 @@ export class PlayerService {
     @InjectRepository(Transaction)
     private transactionRepo: Repository<Transaction>,
     private kafkaService: KafkaService,
+    private sessionService: SessionService,
   ) {}
 
   async findAll(tenantId: string): Promise<Player[]> {
@@ -124,7 +126,9 @@ export class PlayerService {
   }
 
   async suspend(id: string): Promise<Player> {
-    return this.updateStatus(id, 'SUSPENDED');
+    const player = await this.updateStatus(id, 'SUSPENDED');
+    await this.sessionService.terminateActiveSessions(id);
+    return player;
   }
 
   async activate(id: string): Promise<Player> {
@@ -349,6 +353,7 @@ export class PlayerService {
     };
 
     await this.playerRepo.save(player);
+    await this.sessionService.terminateActiveSessions(playerId);
 
     this.logger.warn(`Player ${playerId} self-excluded until ${dto.until || 'indefinite'}`);
     return player;

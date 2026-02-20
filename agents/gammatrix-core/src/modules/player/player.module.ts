@@ -7,11 +7,13 @@ import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction } from '../transaction/entities/transaction.entity';
 import { GuardModule } from '../auth/guards/guard.module';
 import { PlayerAccessGuard } from '../../common/guards/player-access.guard';
+import { SessionModule } from '../session/session.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Player, Wallet, Transaction]),
     GuardModule,
+    SessionModule,
   ],
   providers: [PlayerService, PlayerAccessGuard],
   controllers: [PlayerController],
