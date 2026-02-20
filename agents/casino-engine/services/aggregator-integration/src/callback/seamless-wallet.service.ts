@@ -458,31 +458,35 @@ export class SeamlessWalletService {
           }
 
           // Store GSC transaction (provider-specific tracking for reconciliation)
-          await this.gscTransactionRepository.save({
-            gscTransactionId: tx.id,
-            wagerCode: tx.wager_code,
-            wagerStatus: tx.wager_status,
-            roundId: tx.round_id,
-            action: tx.action,
-            playerId,
-            memberAccount: item.member_account,
-            amount: tx.amount,
-            betAmount: tx.amount,
-            validBetAmount: tx.amount,
-            prizeAmount: 0,
-            tipAmount: 0,
-            currency: currency,
-            productCode: item.product_code,
-            gameCode: tx.game_code || 'UNKNOWN',
-            gameType: item.game_type || 'SLOT',
-            wagerType: tx.wager_type || 'NORMAL',
-            channelCode: tx.channel_code,
-            payload: tx,
-            internalTransactionId: betResponse?.bet?.walletTransactionId,
-            bonusDeducted: bonusConsumeResult?.bonusDeducted,
-            playerBonusId: bonusConsumeResult?.playerBonusId,
-            reconciled: false,
-          });
+          try {
+            await this.gscTransactionRepository.save({
+              gscTransactionId: tx.id,
+              wagerCode: tx.wager_code,
+              wagerStatus: tx.wager_status,
+              roundId: tx.round_id,
+              action: tx.action,
+              playerId,
+              memberAccount: item.member_account,
+              amount: tx.amount,
+              betAmount: tx.amount,
+              validBetAmount: tx.amount,
+              prizeAmount: 0,
+              tipAmount: 0,
+              currency: currency,
+              productCode: item.product_code,
+              gameCode: tx.game_code || 'UNKNOWN',
+              gameType: item.game_type || 'SLOT',
+              wagerType: tx.wager_type || 'NORMAL',
+              channelCode: tx.channel_code,
+              payload: tx,
+              internalTransactionId: betResponse?.bet?.walletTransactionId,
+              bonusDeducted: bonusConsumeResult?.bonusDeducted,
+              playerBonusId: bonusConsumeResult?.playerBonusId,
+              reconciled: false,
+            });
+          } catch (saveError) {
+            this.logger.error(`Failed to save GscTransaction for tx ${tx.id}: ${saveError.message}. Manual reconciliation required.`);
+          }
 
           // Publish BET_PLACED Kafka event for monitoring and analytics
           await this.kafkaService.publishBetPlaced({
@@ -685,30 +689,34 @@ export class SeamlessWalletService {
           }
 
           // Store GSC transaction (provider-specific tracking for reconciliation)
-          await this.gscTransactionRepository.save({
-            gscTransactionId: tx.id,
-            wagerCode: tx.wager_code,
-            wagerStatus: tx.wager_status,
-            roundId: tx.round_id,
-            action: tx.action,
-            playerId,
-            memberAccount: item.member_account,
-            amount: tx.amount,
-            betAmount: tx.bet_amount || 0,
-            validBetAmount: tx.valid_bet_amount || 0,
-            prizeAmount: tx.prize_amount || 0,
-            tipAmount: tx.tip_amount || 0,
-            currency: currency,
-            productCode: item.product_code,
-            gameCode: tx.game_code || 'UNKNOWN',
-            gameType: item.game_type || 'SLOT',
-            wagerType: tx.wager_type || 'NORMAL',
-            channelCode: tx.channel_code,
-            payload: tx,
-            settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
-            internalTransactionId: betResponse?.bet?.walletTransactionId,
-            reconciled: false,
-          });
+          try {
+            await this.gscTransactionRepository.save({
+              gscTransactionId: tx.id,
+              wagerCode: tx.wager_code,
+              wagerStatus: tx.wager_status,
+              roundId: tx.round_id,
+              action: tx.action,
+              playerId,
+              memberAccount: item.member_account,
+              amount: tx.amount,
+              betAmount: tx.bet_amount || 0,
+              validBetAmount: tx.valid_bet_amount || 0,
+              prizeAmount: tx.prize_amount || 0,
+              tipAmount: tx.tip_amount || 0,
+              currency: currency,
+              productCode: item.product_code,
+              gameCode: tx.game_code || 'UNKNOWN',
+              gameType: item.game_type || 'SLOT',
+              wagerType: tx.wager_type || 'NORMAL',
+              channelCode: tx.channel_code,
+              payload: tx,
+              settledAt: tx.wager_status === 'SETTLED' ? new Date() : null,
+              internalTransactionId: betResponse?.bet?.walletTransactionId,
+              reconciled: false,
+            });
+          } catch (saveError) {
+            this.logger.error(`Failed to save GscTransaction for tx ${tx.id}: ${saveError.message}. Manual reconciliation required.`);
+          }
 
           // Publish ROUND_COMPLETED Kafka event for monitoring and analytics
           if (tx.wager_status === 'SETTLED') {
@@ -800,28 +808,32 @@ export class SeamlessWalletService {
           });
         } else {
           // Create new record
-          await this.gscTransactionRepository.save({
-            gscTransactionId: `pushbetdata_${wager.wager_code}`,
-            wagerCode: wager.wager_code,
-            wagerStatus: wager.wager_status,
-            roundId: wager.round_id,
-            action: 'pushbetdata',
-            playerId,
-            memberAccount: wager.member_account,
-            amount: wager.bet_amount,
-            betAmount: wager.bet_amount,
-            validBetAmount: wager.valid_bet_amount,
-            prizeAmount: wager.prize_amount,
-            tipAmount: wager.tip_amount || 0,
-            currency: wager.currency,
-            productCode: wager.product_code,
-            gameCode: wager.game_code,
-            gameType: wager.game_type || 'SLOT',
-            wagerType: wager.wager_type || 'NORMAL',
-            channelCode: wager.channel_code,
-            settledAt: wager.settled_at ? new Date(wager.settled_at) : null,
-            payload: wager.payload
-          });
+          try {
+            await this.gscTransactionRepository.save({
+              gscTransactionId: `pushbetdata_${wager.wager_code}`,
+              wagerCode: wager.wager_code,
+              wagerStatus: wager.wager_status,
+              roundId: wager.round_id,
+              action: 'pushbetdata',
+              playerId,
+              memberAccount: wager.member_account,
+              amount: wager.bet_amount,
+              betAmount: wager.bet_amount,
+              validBetAmount: wager.valid_bet_amount,
+              prizeAmount: wager.prize_amount,
+              tipAmount: wager.tip_amount || 0,
+              currency: wager.currency,
+              productCode: wager.product_code,
+              gameCode: wager.game_code,
+              gameType: wager.game_type || 'SLOT',
+              wagerType: wager.wager_type || 'NORMAL',
+              channelCode: wager.channel_code,
+              settledAt: wager.settled_at ? new Date(wager.settled_at) : null,
+              payload: wager.payload
+            });
+          } catch (saveError) {
+            this.logger.error(`Failed to save GscTransaction for tx pushbetdata_${wager.wager_code}: ${saveError.message}. Manual reconciliation required.`);
+          }
         }
 
         // Publish Kafka events for wagering contribution tracking and analytics
