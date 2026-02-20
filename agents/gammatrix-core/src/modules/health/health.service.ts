@@ -37,7 +37,7 @@ export class HealthService {
       timestamp: new Date().toISOString(),
       uptime: (Date.now() - this.startTime) / 1000,
       service: 'gammatrix-core',
-      version: '1.0.0',
+      version: process.env.npm_package_version || require('../../../package.json').version,
       checks,
     };
   }

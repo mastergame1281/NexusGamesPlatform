@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, IsNull } from 'typeorm';
+import { Repository, Between, IsNull, DataSource } from 'typeorm';
 import { Referral, ReferralStatus } from './entities/referral.entity';
 import { Player } from '../player/entities/player.entity';
 import { WalletService } from '../wallet/wallet.service';
@@ -36,6 +36,7 @@ export class ReferralService {
     @InjectRepository(Player)
     private playerRepository: Repository<Player>,
     private walletService: WalletService,
+    private dataSource: DataSource,
   ) {}
 
   /**
@@ -186,27 +187,34 @@ export class ReferralService {
   async claimRewards(playerId: string): Promise<{ success: boolean; amount: number }> {
     this.logger.log(`Claiming referral rewards for player: ${playerId}`);
 
-    const unclaimedReferrals = await this.referralRepository.find({
-      where: {
-        referrerId: playerId,
-        status: ReferralStatus.COMPLETED,
-        rewardClaimed: false,
-      },
-    });
-
-    if (unclaimedReferrals.length === 0) {
-      throw new BadRequestException('No rewards available to claim');
-    }
-
-    const totalAmount = unclaimedReferrals.reduce((sum, r) => sum + Number(r.rewardAmount), 0);
-
-    // Credit to player's wallet
-    const player = await this.playerRepository.findOne({ where: { id: playerId } });
-    if (!player) {
-      throw new NotFoundException(`Player ${playerId} not found`);
-    }
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
 
     try {
+      const unclaimedReferrals = await queryRunner.manager.find(Referral, {
+        where: {
+          referrerId: playerId,
+          status: ReferralStatus.COMPLETED,
+          rewardClaimed: false,
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (unclaimedReferrals.length === 0) {
+        await queryRunner.rollbackTransaction();
+        throw new BadRequestException('No rewards available to claim');
+      }
+
+      const totalAmount = unclaimedReferrals.reduce((sum, r) => sum + Number(r.rewardAmount), 0);
+
+      // Credit to player's wallet
+      const player = await this.playerRepository.findOne({ where: { id: playerId } });
+      if (!player) {
+        await queryRunner.rollbackTransaction();
+        throw new NotFoundException(`Player ${playerId} not found`);
+      }
+
       // Get player's main wallet
       const wallets = await this.walletService.findByPlayer(playerId);
       const mainWallet = wallets.find(w => w.currency === player.currency) || wallets[0];
@@ -224,15 +232,23 @@ export class ReferralService {
       }
 
       // Mark all as claimed
-      await this.referralRepository.update(
+      await queryRunner.manager.update(
+        Referral,
         { id: In(unclaimedReferrals.map(r => r.id)) },
         { rewardClaimed: true, claimedAt: new Date() },
       );
 
+      await queryRunner.commitTransaction();
       return { success: true, amount: totalAmount };
     } catch (error) {
+      await queryRunner.rollbackTransaction();
+      if (error instanceof BadRequestException || error instanceof NotFoundException) {
+        throw error;
+      }
       this.logger.error(`Failed to claim rewards: ${error.message}`);
       throw new BadRequestException('Failed to claim rewards');
+    } finally {
+      await queryRunner.release();
     }
   }
 

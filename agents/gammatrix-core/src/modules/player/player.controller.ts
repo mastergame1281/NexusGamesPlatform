@@ -100,8 +100,9 @@ export class PlayerController {
   @ApiResponse({ status: 200, description: 'Player found' })
   @ApiResponse({ status: 403, description: 'Cannot access other player data' })
   @ApiResponse({ status: 404, description: 'Player not found' })
-  findOne(@Param('id') id: string) {
-    return this.playerService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    const tenantId = this.isAdminOrService(user) ? user.tenantId : undefined;
+    return this.playerService.findOne(id, tenantId);
   }
 
   /**

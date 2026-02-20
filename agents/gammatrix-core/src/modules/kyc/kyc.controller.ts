@@ -176,17 +176,15 @@ export class KycController {
   @Post('initialize')
   @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Initialize a new KYC verification request' })
-  @ApiHeader({ name: 'X-Tenant-ID', required: false })
   @ApiResponse({ status: 201, description: 'KYC verification request created' })
   initialize(
     @Body() dto: InitializeKycDto,
-    @Headers('x-tenant-id') tenantId?: string,
-    @Req() req?: Request,
+    @Req() req: Request,
   ) {
-    const effectiveTenantId = tenantId || (req as any).user?.tenantId;
+    const tenantId = (req as any).user?.tenantId;
     return this.kycService.initialize({
       ...dto,
-      tenantId: effectiveTenantId,
+      tenantId,
     });
   }
 
@@ -213,7 +211,8 @@ export class KycController {
   @ApiOperation({ summary: 'Verify KYC document (legacy)' })
   verify(@Param('id') id: string, @Req() req: Request) {
     const verifiedBy = (req as any).user?.id || (req as any).user?.sub || 'system';
-    return this.kycService.verify(id, verifiedBy);
+    const tenantId = (req as any).user?.tenantId;
+    return this.kycService.verify(id, verifiedBy, tenantId);
   }
 
   @Put(':id/reject')
@@ -225,6 +224,7 @@ export class KycController {
     @Req() req: Request,
   ) {
     const verifiedBy = (req as any).user?.id || (req as any).user?.sub || 'system';
-    return this.kycService.reject(id, reason, verifiedBy);
+    const tenantId = (req as any).user?.tenantId;
+    return this.kycService.reject(id, reason, verifiedBy, tenantId);
   }
 }

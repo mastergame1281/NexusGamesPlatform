@@ -1,15 +1,17 @@
-import { IsOptional, IsString, IsEnum, IsEmail, IsDateString } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsEmail, IsDateString, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { VipTier } from '../entities/player.entity';
 
 export class UpdatePlayerDto {
   @ApiProperty({ required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   firstName?: string;
 
   @ApiProperty({ required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   lastName?: string;
 
@@ -30,16 +32,19 @@ export class UpdatePlayerDto {
 
   @ApiProperty({ required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   city?: string;
 
   @ApiProperty({ required: false })
   @IsString()
+  @MaxLength(255)
   @IsOptional()
   address?: string;
 
   @ApiProperty({ required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   postalCode?: string;
 

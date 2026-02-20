@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { Request } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { WalletService } from './wallet.service';
 import {
@@ -35,8 +36,9 @@ export class WalletController {
   @Get('player/:playerId')
   @ApiOperation({ summary: 'Get all wallets for a player' })
   @ApiResponse({ status: 200, description: 'Player wallets', type: [WalletResponseDto] })
-  findByPlayer(@Param('playerId') playerId: string) {
-    return this.walletService.findByPlayer(playerId);
+  findByPlayer(@Param('playerId') playerId: string, @Req() req: Request) {
+    const tenantId = (req as any).user?.tenantId;
+    return this.walletService.findByPlayer(playerId, tenantId);
   }
 
   @Get('player/:playerId/currency/:currency')
@@ -48,8 +50,10 @@ export class WalletController {
     @Param('playerId') playerId: string,
     @Param('currency') currency: string,
     @Query('walletType') walletType?: WalletType,
+    @Req() req?: Request,
   ) {
-    return this.walletService.findByPlayerAndCurrency(playerId, currency, walletType);
+    const tenantId = (req as any)?.user?.tenantId;
+    return this.walletService.findByPlayerAndCurrency(playerId, currency, walletType, tenantId);
   }
 
   @Get(':id')

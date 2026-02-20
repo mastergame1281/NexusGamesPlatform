@@ -209,8 +209,10 @@ export class KycService {
     return this.kycRepo.save(doc);
   }
 
-  async verify(id: string, verifiedBy: string): Promise<KycDocument> {
-    await this.kycRepo.update(id, {
+  async verify(id: string, verifiedBy: string, tenantId?: string): Promise<KycDocument> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
+    await this.kycRepo.update(where, {
       status: VerificationStatus.APPROVED,
       verifiedBy,
       reviewedBy: verifiedBy,
@@ -223,8 +225,10 @@ export class KycService {
     return doc;
   }
 
-  async reject(id: string, reason: string, verifiedBy: string): Promise<KycDocument> {
-    await this.kycRepo.update(id, {
+  async reject(id: string, reason: string, verifiedBy: string, tenantId?: string): Promise<KycDocument> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
+    await this.kycRepo.update(where, {
       status: VerificationStatus.REJECTED,
       rejectionReason: reason,
       verifiedBy,

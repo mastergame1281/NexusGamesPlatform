@@ -65,6 +65,7 @@ export class TransactionService {
   }
 
   async findByWallet(walletId: string, limit = 100): Promise<Transaction[]> {
+    limit = Math.min(limit, 500);
     return this.transactionRepo.find({
       where: { walletId },
       order: { createdAt: 'DESC' },
@@ -362,8 +363,10 @@ export class TransactionService {
     filters: { startDate?: string; endDate?: string; interval: string },
     tenantId?: string,
   ) {
-    const truncUnit = filters.interval === 'monthly' ? 'month'
-      : filters.interval === 'weekly' ? 'week'
+    const validIntervals = ['daily', 'weekly', 'monthly'];
+    const interval = validIntervals.includes(filters.interval) ? filters.interval : 'daily';
+    const truncUnit = interval === 'monthly' ? 'month'
+      : interval === 'weekly' ? 'week'
       : 'day';
 
     const qb = this.transactionRepo.createQueryBuilder('t')

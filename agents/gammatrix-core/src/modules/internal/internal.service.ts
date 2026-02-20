@@ -215,11 +215,14 @@ export class InternalService {
   /**
    * Get all player IDs for reconciliation with auth-service
    */
-  async getAllPlayerIds(): Promise<string[]> {
+  async getAllPlayerIds(page = 0, limit = 1000): Promise<{ ids: string[]; page: number; limit: number }> {
+    const safeLimit = Math.min(limit, 10000);
     const players = await this.playerRepo.find({
       select: ['id'],
       where: { deletedAt: IsNull() },
+      skip: page * safeLimit,
+      take: safeLimit,
     });
-    return players.map(p => p.id);
+    return { ids: players.map(p => p.id), page, limit: safeLimit };
   }
 }

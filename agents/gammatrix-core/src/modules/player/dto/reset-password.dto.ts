@@ -1,4 +1,4 @@
-import { IsString, MinLength, IsOptional } from 'class-validator';
+import { IsString, MinLength, IsOptional, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ResetPasswordDto {
@@ -7,8 +7,9 @@ export class ResetPasswordDto {
   @IsString()
   currentPassword?: string;
 
-  @ApiProperty({ description: 'New password for the player', minLength: 6 })
+  @ApiProperty({ description: 'New password for the player', minLength: 8 })
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, { message: 'Password must contain at least one uppercase letter, one lowercase letter, and one number' })
   newPassword: string;
 }

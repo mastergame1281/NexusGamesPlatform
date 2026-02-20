@@ -87,8 +87,10 @@ export class PlayerService {
     };
   }
 
-  async findOne(id: string): Promise<Player> {
-    const player = await this.playerRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<Player> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
+    const player = await this.playerRepo.findOne({ where });
     if (!player) {
       throw new NotFoundException(`Player ${id} not found`);
     }
@@ -222,6 +224,16 @@ export class PlayerService {
   async updateLimits(playerId: string, dto: ResponsibleGamingLimitsDto) {
     const player = await this.findOne(playerId);
     const currentLimits = player.responsibleGamingLimits || {};
+
+    // Enforce cooling-off: reject if any limit value is being increased
+    const limitKeys = ['dailyDepositLimit', 'weeklyDepositLimit', 'monthlyDepositLimit', 'dailyLossLimit', 'weeklyLossLimit', 'monthlyLossLimit', 'sessionTimeLimit'] as const;
+    for (const key of limitKeys) {
+      const newVal = (dto as any)[key];
+      const oldVal = (currentLimits as any)[key];
+      if (newVal !== undefined && oldVal !== undefined && newVal > oldVal) {
+        throw new BadRequestException('Limit increases require a 24-hour cooling-off period. Please use the responsible gaming limits endpoint.');
+      }
+    }
 
     const newLimits = {
       ...currentLimits,

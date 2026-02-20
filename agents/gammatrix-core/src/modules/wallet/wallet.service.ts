@@ -57,6 +57,7 @@ export class WalletService {
     playerId: string,
     currency: string,
     walletType?: WalletType,
+    tenantId?: string,
   ): Promise<Wallet> {
     const where: any = { playerId, currency };
     if (walletType) {
@@ -64,6 +65,7 @@ export class WalletService {
     } else {
       where.walletType = WalletType.REAL_MONEY;
     }
+    if (tenantId) where.tenantId = tenantId;
 
     const wallet = await this.walletRepo.findOne({ where });
     if (!wallet) {
