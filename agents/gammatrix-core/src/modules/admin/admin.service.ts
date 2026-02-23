@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThanOrEqual, LessThanOrEqual, Like, ILike } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -49,6 +49,10 @@ export class AdminService {
   async listAdminUsers(query: ListAdminUsersDto) {
     const qb = this.adminRepo.createQueryBuilder('a');
 
+    if (query.tenantId) {
+      qb.andWhere('a.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
+
     if (query.role) {
       qb.andWhere('a.role = :role', { role: query.role });
     }
@@ -87,6 +91,7 @@ export class AdminService {
       role: dto.role,
       permissions: dto.permissions || [],
       status: AdminStatus.ACTIVE,
+      tenantId: dto.tenantId,
     });
 
     const saved = await this.adminRepo.save(admin);
@@ -96,8 +101,13 @@ export class AdminService {
     return result;
   }
 
-  async updateAdminUser(id: string, dto: UpdateAdminUserDto, updatedBy?: string) {
-    const admin = await this.adminRepo.findOne({ where: { id } });
+  async updateAdminUser(id: string, dto: UpdateAdminUserDto, updatedBy?: string, tenantId?: string) {
+    const where: any = { id };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
+    const admin = await this.adminRepo.findOne({ where });
     if (!admin) {
       throw new NotFoundException(`Admin ${id} not found`);
     }
@@ -119,8 +129,13 @@ export class AdminService {
     return result;
   }
 
-  async deleteAdminUser(id: string, deletedBy?: string) {
-    const admin = await this.adminRepo.findOne({ where: { id } });
+  async deleteAdminUser(id: string, deletedBy?: string, tenantId?: string) {
+    const where: any = { id };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
+    const admin = await this.adminRepo.findOne({ where });
     if (!admin) {
       throw new NotFoundException(`Admin ${id} not found`);
     }
@@ -131,8 +146,13 @@ export class AdminService {
     return { success: true, deletedId: id };
   }
 
-  async getAdminUser(id: string) {
-    const admin = await this.adminRepo.findOne({ where: { id } });
+  async getAdminUser(id: string, tenantId?: string) {
+    const where: any = { id };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
+    const admin = await this.adminRepo.findOne({ where });
     if (!admin) {
       throw new NotFoundException(`Admin ${id} not found`);
     }
@@ -145,6 +165,10 @@ export class AdminService {
 
   async getAuditLogs(query: AuditLogQueryDto) {
     const qb = this.auditLogRepo.createQueryBuilder('a');
+
+    if (query.tenantId) {
+      qb.andWhere('a.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
 
     if (query.action) {
       qb.andWhere('a.action = :action', { action: query.action });
@@ -188,6 +212,25 @@ export class AdminService {
   }
 
   async getWallets(query: WalletQueryDto) {
+    if (query.tenantId) {
+      // Join through player to filter by tenant
+      const qb = this.walletRepo.createQueryBuilder('w')
+        .innerJoin('players', 'p', 'w.player_id = p.id')
+        .where('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+
+      if (query.playerId) qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });
+      if (query.currency) qb.andWhere('w.currency = :currency', { currency: query.currency });
+      if (query.status) qb.andWhere('w.status = :status', { status: query.status });
+
+      const [data, total] = await qb
+        .orderBy('w.updated_at', 'DESC')
+        .skip(query.offset || 0)
+        .take(query.limit || 100)
+        .getManyAndCount();
+
+      return { data, total, limit: query.limit || 100, offset: query.offset || 0 };
+    }
+
     const where: any = {};
 
     if (query.playerId) where.playerId = query.playerId;
@@ -209,10 +252,18 @@ export class AdminService {
     };
   }
 
-  async adjustWallet(walletId: string, dto: AdjustWalletDto) {
+  async adjustWallet(walletId: string, dto: AdjustWalletDto, tenantId?: string) {
     const wallet = await this.walletRepo.findOne({ where: { id: walletId } });
     if (!wallet) {
       throw new NotFoundException(`Wallet ${walletId} not found`);
+    }
+
+    // Verify wallet belongs to the tenant
+    if (tenantId) {
+      const player = await this.playerRepo.findOne({ where: { id: wallet.playerId } });
+      if (!player || player.tenantId !== tenantId) {
+        throw new ForbiddenException('Wallet does not belong to your tenant');
+      }
     }
 
     const metadata = {
@@ -306,11 +357,17 @@ export class AdminService {
 
     const currency = query.currency || 'USD';
 
-    // Get completed transactions for the day
+    // Get completed transactions for the day, filtered by tenant
     const transactionsQb = this.transactionRepo.createQueryBuilder('t')
+      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id')
       .where('t.created_at BETWEEN :start AND :end', { start: startOfDay, end: endOfDay })
       .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
       .andWhere('t.currency = :currency', { currency });
+
+    if (query.tenantId) {
+      transactionsQb.andWhere('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
 
     // Deposits
     const deposits = await transactionsQb.clone()
@@ -346,22 +403,32 @@ export class AdminService {
     const totalCount = await transactionsQb.clone().getCount();
 
     // Active players (had transactions today)
-    const activePlayersResult = await this.transactionRepo.createQueryBuilder('t')
+    const activePlayersQb = this.transactionRepo.createQueryBuilder('t')
       .innerJoin('wallets', 'w', 't.wallet_id = w.id')
-      .where('t.created_at BETWEEN :start AND :end', { start: startOfDay, end: endOfDay })
+      .innerJoin('players', 'p', 'w.player_id = p.id')
+      .where('t.created_at BETWEEN :start AND :end', { start: startOfDay, end: endOfDay });
+
+    if (query.tenantId) {
+      activePlayersQb.andWhere('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
+
+    const activePlayersResult = await activePlayersQb
       .select('COUNT(DISTINCT w.player_id)', 'count')
       .getRawOne();
 
     // New registrations
-    const newRegistrations = await this.playerRepo.count({
-      where: {
-        createdAt: Between(startOfDay, endOfDay),
-      },
-    });
+    const newRegWhere: any = {
+      createdAt: Between(startOfDay, endOfDay),
+    };
+    if (query.tenantId) {
+      newRegWhere.tenantId = query.tenantId;
+    }
+    const newRegistrations = await this.playerRepo.count({ where: newRegWhere });
 
     // First time depositors (players who made their first deposit today)
-    const firstTimeDepositorsResult = await this.transactionRepo.createQueryBuilder('t')
+    const ftdQb = this.transactionRepo.createQueryBuilder('t')
       .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id')
       .where('t.type = :type', { type: TransactionType.DEPOSIT })
       .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
       .andWhere('t.created_at BETWEEN :start AND :end', { start: startOfDay, end: endOfDay })
@@ -371,7 +438,13 @@ export class AdminService {
         WHERE t2.type = :type
         AND t2.status = :status
         AND t2.created_at < :start
-      )`)
+      )`);
+
+    if (query.tenantId) {
+      ftdQb.andWhere('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
+
+    const firstTimeDepositorsResult = await ftdQb
       .select('COUNT(DISTINCT w.player_id)', 'count')
       .getRawOne();
 
@@ -433,24 +506,31 @@ export class AdminService {
 
     switch (reportType) {
       case ReportType.REVENUE:
-        return this.getRevenueReport(startDate, endDate, currency, query.groupBy);
+        return this.getRevenueReport(startDate, endDate, currency, query.tenantId, query.groupBy);
       case ReportType.REGISTRATIONS:
-        return this.getRegistrationsReport(startDate, endDate, query.groupBy);
+        return this.getRegistrationsReport(startDate, endDate, query.tenantId, query.groupBy);
       case ReportType.DEPOSITS:
-        return this.getDepositsReport(startDate, endDate, currency, query.groupBy);
+        return this.getDepositsReport(startDate, endDate, currency, query.tenantId, query.groupBy);
       case ReportType.WITHDRAWALS:
-        return this.getWithdrawalsReport(startDate, endDate, currency, query.groupBy);
+        return this.getWithdrawalsReport(startDate, endDate, currency, query.tenantId, query.groupBy);
       default:
         return { type: reportType, message: 'Report type not implemented' };
     }
   }
 
-  private async getRevenueReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
-    const transactions = await this.transactionRepo.createQueryBuilder('t')
+  private async getRevenueReport(startDate: Date, endDate: Date, currency: string, tenantId?: string, groupBy?: string) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id')
       .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
       .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
-      .andWhere('t.currency = :currency', { currency })
-      .getMany();
+      .andWhere('t.currency = :currency', { currency });
+
+    if (tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+    }
+
+    const transactions = await qb.getMany();
 
     const bets = transactions.filter(t => t.type === TransactionType.BET);
     const wins = transactions.filter(t => t.type === TransactionType.WIN);
@@ -478,10 +558,15 @@ export class AdminService {
     };
   }
 
-  private async getRegistrationsReport(startDate: Date, endDate: Date, groupBy?: string) {
-    const players = await this.playerRepo.createQueryBuilder('p')
-      .where('p.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
-      .getMany();
+  private async getRegistrationsReport(startDate: Date, endDate: Date, tenantId?: string, groupBy?: string) {
+    const qb = this.playerRepo.createQueryBuilder('p')
+      .where('p.created_at BETWEEN :start AND :end', { start: startDate, end: endDate });
+
+    if (tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+    }
+
+    const players = await qb.getMany();
 
     return {
       type: ReportType.REGISTRATIONS,
@@ -494,13 +579,20 @@ export class AdminService {
     };
   }
 
-  private async getDepositsReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
-    const deposits = await this.transactionRepo.createQueryBuilder('t')
+  private async getDepositsReport(startDate: Date, endDate: Date, currency: string, tenantId?: string, groupBy?: string) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id')
       .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
       .andWhere('t.type = :type', { type: TransactionType.DEPOSIT })
       .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
-      .andWhere('t.currency = :currency', { currency })
-      .getMany();
+      .andWhere('t.currency = :currency', { currency });
+
+    if (tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+    }
+
+    const deposits = await qb.getMany();
 
     const total = deposits.reduce((sum, t) => sum + Number(t.amount), 0);
 
@@ -516,13 +608,20 @@ export class AdminService {
     };
   }
 
-  private async getWithdrawalsReport(startDate: Date, endDate: Date, currency: string, groupBy?: string) {
-    const withdrawals = await this.transactionRepo.createQueryBuilder('t')
+  private async getWithdrawalsReport(startDate: Date, endDate: Date, currency: string, tenantId?: string, groupBy?: string) {
+    const qb = this.transactionRepo.createQueryBuilder('t')
+      .innerJoin('wallets', 'w', 't.wallet_id = w.id')
+      .innerJoin('players', 'p', 'w.player_id = p.id')
       .where('t.created_at BETWEEN :start AND :end', { start: startDate, end: endDate })
       .andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL })
       .andWhere('t.status = :status', { status: TransactionStatus.COMPLETED })
-      .andWhere('t.currency = :currency', { currency })
-      .getMany();
+      .andWhere('t.currency = :currency', { currency });
+
+    if (tenantId) {
+      qb.andWhere('p.tenant_id = :tenantId', { tenantId });
+    }
+
+    const withdrawals = await qb.getMany();
 
     const total = withdrawals.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
 
@@ -550,6 +649,11 @@ export class AdminService {
     // Default to pending if no status specified
     const status = query.status || WithdrawalStatus.PENDING;
     qb.andWhere('t.status = :status', { status: status.toLowerCase() });
+
+    if (query.tenantId) {
+      qb.innerJoin('players', 'p', 'w.player_id = p.id')
+        .andWhere('p.tenant_id = :tenantId', { tenantId: query.tenantId });
+    }
 
     if (query.playerId) {
       qb.andWhere('w.player_id = :playerId', { playerId: query.playerId });

@@ -34,8 +34,11 @@ export class CommentService {
   /**
    * Add comment to a dispute
    */
-  async addComment(disputeId: string, dto: AddCommentDto): Promise<DisputeComment> {
-    // Verify dispute exists
+  async addComment(disputeId: string, dto: AddCommentDto, tenantId?: string): Promise<DisputeComment> {
+    // Verify dispute exists (and belongs to tenant if tenantId provided)
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
     const dispute = await this.disputeRepo.findOne({ where: { id: disputeId } });
     if (!dispute) {
       throw new NotFoundException(`Dispute ${disputeId} not found`);
@@ -91,7 +94,12 @@ export class CommentService {
   async getComments(
     disputeId: string,
     playerView = false,
+    tenantId?: string,
   ): Promise<DisputeComment[]> {
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
+
     const where: any = { disputeId };
     if (playerView) {
       where.isVisibleToPlayer = true;
@@ -123,8 +131,13 @@ export class CommentService {
     commentId: string,
     content: string,
     userId: string,
+    tenantId?: string,
   ): Promise<DisputeComment> {
     const comment = await this.getComment(commentId);
+
+    if (tenantId) {
+      await this.disputeService.getDispute(comment.disputeId, tenantId);
+    }
 
     if (comment.authorId !== userId) {
       throw new ForbiddenException('You can only edit your own comments');
@@ -140,8 +153,12 @@ export class CommentService {
   /**
    * Delete comment
    */
-  async deleteComment(commentId: string, userId: string): Promise<void> {
+  async deleteComment(commentId: string, userId: string, tenantId?: string): Promise<void> {
     const comment = await this.getComment(commentId);
+
+    if (tenantId) {
+      await this.disputeService.getDispute(comment.disputeId, tenantId);
+    }
 
     // Only author or admin can delete
     if (comment.authorId !== userId) {
@@ -177,6 +194,7 @@ export class CommentService {
     content: string,
     authorId: string,
     authorName: string,
+    tenantId?: string,
   ): Promise<DisputeComment> {
     const comment = await this.addComment(disputeId, {
       type: CommentType.PLAYER_COMMUNICATION,
@@ -184,7 +202,7 @@ export class CommentService {
       authorId,
       authorName,
       isVisibleToPlayer: true,
-    });
+    }, tenantId);
 
     // Update timeline with player contact event
     await this.disputeService.addTimelineEvent(disputeId, {
@@ -209,6 +227,7 @@ export class CommentService {
     direction: 'sent' | 'received',
     authorId: string,
     authorName: string,
+    tenantId?: string,
   ): Promise<DisputeComment> {
     const comment = await this.addComment(disputeId, {
       type: CommentType.PROVIDER_COMMUNICATION,
@@ -217,7 +236,7 @@ export class CommentService {
       authorName,
       isVisibleToPlayer: false,
       metadata: { direction },
-    });
+    }, tenantId);
 
     await this.disputeService.addTimelineEvent(disputeId, {
       eventType: direction === 'sent' ? TimelineEventType.PROVIDER_CONTACTED : TimelineEventType.PROVIDER_RESPONDED,
@@ -235,12 +254,15 @@ export class CommentService {
   /**
    * Get comment counts
    */
-  async getCommentCounts(disputeId: string): Promise<{
+  async getCommentCounts(disputeId: string, tenantId?: string): Promise<{
     total: number;
     internal: number;
     playerVisible: number;
     byType: Record<CommentType, number>;
   }> {
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
     const comments = await this.commentRepo.find({ where: { disputeId } });
 
     const byType = Object.values(CommentType).reduce((acc, type) => {

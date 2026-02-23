@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Wallet, WalletType, WalletStatus } from './entities/wallet.entity';
+import { Player } from '../player/entities/player.entity';
 import { TransactionService } from '../transaction/transaction.service';
 import { Transaction, TransactionType, TransactionStatus } from '../transaction/entities/transaction.entity';
 import { KafkaService, KafkaTopics } from '../../shared/kafka/kafka.service';
@@ -13,10 +14,30 @@ export class WalletService {
   constructor(
     @InjectRepository(Wallet)
     private walletRepo: Repository<Wallet>,
+    @InjectRepository(Player)
+    private playerRepo: Repository<Player>,
     private transactionService: TransactionService,
     private dataSource: DataSource,
     private kafkaService: KafkaService,
   ) {}
+
+  async verifyPlayerTenant(playerId: string, tenantId: string): Promise<void> {
+    const player = await this.playerRepo.findOne({ where: { id: playerId }, select: ['id', 'tenantId'] });
+    if (!player) {
+      throw new NotFoundException(`Player ${playerId} not found`);
+    }
+    if (player.tenantId !== tenantId) {
+      throw new ForbiddenException('Player does not belong to your tenant');
+    }
+  }
+
+  async verifyWalletTenant(walletId: string, tenantId: string): Promise<void> {
+    const wallet = await this.walletRepo.findOne({ where: { id: walletId }, select: ['id', 'playerId'] });
+    if (!wallet) {
+      throw new NotFoundException(`Wallet ${walletId} not found`);
+    }
+    await this.verifyPlayerTenant(wallet.playerId, tenantId);
+  }
 
   async createWallet(playerId: string, currency: string, walletType: WalletType): Promise<Wallet> {
     const existing = await this.walletRepo.findOne({

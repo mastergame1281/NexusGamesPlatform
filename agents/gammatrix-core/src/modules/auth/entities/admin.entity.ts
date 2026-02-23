@@ -4,6 +4,7 @@ import {
   PrimaryGeneratedColumn,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 export enum AdminRole {
@@ -20,9 +21,13 @@ export enum AdminStatus {
 }
 
 @Entity('admins')
+@Index(['tenantId'])
 export class Admin {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ name: 'tenant_id' })
+  tenantId: string;
 
   @Column({ unique: true })
   email: string;

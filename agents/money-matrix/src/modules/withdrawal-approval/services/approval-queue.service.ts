@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, LessThan } from 'typeorm';
@@ -151,10 +152,14 @@ export class ApprovalQueueService {
   }
 
   /**
-   * Get a single approval by ID
+   * Get a single approval by ID, optionally enforcing tenant isolation
    */
-  async getApprovalById(id: string): Promise<WithdrawalApproval> {
-    return this.actionsService.getApprovalById(id);
+  async getApprovalById(id: string, tenantId?: string): Promise<WithdrawalApproval> {
+    const approval = await this.actionsService.getApprovalById(id);
+    if (tenantId && approval.tenantId !== tenantId) {
+      throw new ForbiddenException('Approval does not belong to your tenant');
+    }
+    return approval;
   }
 
   /**
@@ -249,9 +254,10 @@ export class ApprovalQueueService {
    */
   async getApprovalsByUser(
     userId: string,
+    tenantId: string,
     status?: ApprovalStatus[],
   ): Promise<WithdrawalApproval[]> {
-    const where: any = { userId };
+    const where: any = { userId, tenantId };
     if (status && status.length > 0) {
       where.status = In(status);
     }

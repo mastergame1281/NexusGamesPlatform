@@ -12,6 +12,8 @@ import {
   UseGuards,
   Inject,
   Optional,
+  ForbiddenException,
+  Req,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './services/transaction.service';
@@ -23,6 +25,7 @@ import { ApprovalEngineService } from '@modules/withdrawal-approval/services/app
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ApprovalRule } from '@modules/withdrawal-approval/entities/approval-rule.entity';
+import { Request } from 'express';
 
 @ApiTags('Transactions')
 @Controller('transactions')
@@ -30,6 +33,15 @@ export class TransactionsController {
   private readonly logger = new Logger(TransactionsController.name);
 
   constructor(private readonly transactionService: TransactionService) {}
+
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
 
   /**
    * Get current user's transactions
@@ -40,11 +52,14 @@ export class TransactionsController {
   @HttpCode(HttpStatus.OK)
   async getMyTransactions(
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
     @Query('limit') limit?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.transactionService.findByUserId(
       user.sub,
       limit ? parseInt(limit, 10) : 50,
+      tenantId,
     );
   }
 
@@ -54,8 +69,9 @@ export class TransactionsController {
    */
   @Get('me/stats')
   @HttpCode(HttpStatus.OK)
-  async getMyStats(@CurrentUser() user: JwtPayload) {
-    return this.transactionService.getUserTransactionStats(user.sub);
+  async getMyStats(@CurrentUser() user: JwtPayload, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.getUserTransactionStats(user.sub, tenantId);
   }
 
   /**
@@ -65,14 +81,17 @@ export class TransactionsController {
   @Get()
   @HttpCode(HttpStatus.OK)
   async getAllTransactions(
+    @Req() req: Request,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
     @Query('playerId') playerId?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.transactionService.findAll(
       limit ? parseInt(limit, 10) : 50,
       offset ? parseInt(offset, 10) : 0,
       playerId,
+      tenantId,
     );
   }
 
@@ -85,12 +104,15 @@ export class TransactionsController {
   async createTransaction(
     @Body() dto: CreateTransactionDto,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
-    // Add tenant info from JWT if not provided
+    const tenantId = this.getTenantId(req);
+    // ALWAYS override tenantId from JWT — never trust client-provided value
+    dto.tenantId = tenantId;
     if (!dto.metadata) {
       dto.metadata = {};
     }
-    dto.metadata.tenantId = dto.metadata.tenantId || user.tenantId;
+    dto.metadata.tenantId = tenantId;
 
     return this.transactionService.createTransaction(dto);
   }
@@ -104,8 +126,12 @@ export class TransactionsController {
   async processTransaction(
     @Param('id') id: string,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
-    return this.transactionService.processTransaction(id, user.tenantId);
+    const tenantId = this.getTenantId(req);
+    // Verify transaction belongs to this tenant before processing
+    await this.transactionService.findByIdForTenant(id, tenantId);
+    return this.transactionService.processTransaction(id, tenantId);
   }
 
   /**
@@ -118,9 +144,13 @@ export class TransactionsController {
     @Param('id') id: string,
     @Body() dto: RefundTransactionDto,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     this.logger.log(`Refund request for transaction ${id} by user ${user.sub}`);
-    return this.transactionService.refundTransaction(id, dto.amount, dto.reason, user.tenantId);
+    // Verify transaction belongs to this tenant before refunding
+    await this.transactionService.findByIdForTenant(id, tenantId);
+    return this.transactionService.refundTransaction(id, dto.amount, dto.reason, tenantId);
   }
 
   /**
@@ -131,8 +161,12 @@ export class TransactionsController {
   @HttpCode(HttpStatus.OK)
   async cancelTransaction(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body('reason') reason?: string,
   ) {
+    const tenantId = this.getTenantId(req);
+    // Verify transaction belongs to this tenant before cancelling
+    await this.transactionService.findByIdForTenant(id, tenantId);
     return this.transactionService.cancelTransaction(id, reason);
   }
 
@@ -142,8 +176,9 @@ export class TransactionsController {
    */
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  async getTransaction(@Param('id') id: string) {
-    return this.transactionService.findById(id);
+  async getTransaction(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.findByIdForTenant(id, tenantId);
   }
 
   /**
@@ -154,13 +189,16 @@ export class TransactionsController {
   @HttpCode(HttpStatus.OK)
   async getUserTransactions(
     @Param('userId') userId: string,
+    @Req() req: Request,
     @Query('limit') limit?: string,
     @Query('type') type?: string,
     @Query('status') status?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.transactionService.findByUserId(
       userId,
       limit ? parseInt(limit, 10) : 50,
+      tenantId,
     );
   }
 
@@ -170,8 +208,9 @@ export class TransactionsController {
    */
   @Get('user/:userId/stats')
   @HttpCode(HttpStatus.OK)
-  async getUserStats(@Param('userId') userId: string) {
-    return this.transactionService.getUserTransactionStats(userId);
+  async getUserStats(@Param('userId') userId: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.getUserTransactionStats(userId, tenantId);
   }
 }
 
@@ -189,6 +228,15 @@ export class WithdrawalsController {
     @Optional() @InjectRepository(ApprovalRule) private readonly ruleRepo?: Repository<ApprovalRule>,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   /**
    * Get pending withdrawals for approval
    * GET /withdrawals/pending
@@ -201,12 +249,15 @@ export class WithdrawalsController {
   @ApiResponse({ status: 200, description: 'Paginated list of pending withdrawals' })
   @HttpCode(HttpStatus.OK)
   async getPendingWithdrawals(
+    @Req() req: Request,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.transactionService.getPendingWithdrawals(
       limit ? parseInt(limit, 10) : 50,
       offset ? parseInt(offset, 10) : 0,
+      tenantId,
     );
   }
 
@@ -225,7 +276,11 @@ export class WithdrawalsController {
     @Param('id') id: string,
     @Body() dto: { status: 'APPROVED' | 'REJECTED'; reason?: string },
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
+    // Verify withdrawal belongs to this tenant before allowing status update
+    await this.transactionService.findByIdForTenant(id, tenantId);
     this.logger.log(`Withdrawal ${id} status update to ${dto.status} by ${user.sub}`);
     return this.transactionService.updateWithdrawalStatus(id, dto.status, user.sub, dto.reason);
   }
@@ -239,13 +294,13 @@ export class WithdrawalsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Seed default withdrawal approval rules' })
-  @ApiQuery({ name: 'tenantId', required: false })
   @ApiResponse({ status: 201, description: 'Default rules seeded' })
   @ApiResponse({ status: 500, description: 'Approval engine not available' })
   async seedApprovalRules(
-    @Query('tenantId') tenantId?: string,
+    @Req() req: Request,
     @Query('createdBy') createdBy?: string,
   ): Promise<{ created: number }> {
+    const tenantId = this.getTenantId(req);
     if (!this.approvalEngineService || !this.ruleRepo) {
       throw new Error('Approval engine service not available');
     }
@@ -274,7 +329,8 @@ export class WithdrawalsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get withdrawal details' })
   @HttpCode(HttpStatus.OK)
-  async getWithdrawal(@Param('id') id: string) {
-    return this.transactionService.findById(id);
+  async getWithdrawal(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.findByIdForTenant(id, tenantId);
   }
 }

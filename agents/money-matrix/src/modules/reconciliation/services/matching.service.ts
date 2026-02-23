@@ -170,12 +170,25 @@ export class MatchingService {
     internalRecordId: string,
     externalRecordId: string,
     matchedBy: string,
+    tenantId?: string,
   ): Promise<void> {
-    const internal = await this.recordRepo.findOne({ where: { id: internalRecordId } });
-    const external = await this.recordRepo.findOne({ where: { id: externalRecordId } });
+    const internal = await this.recordRepo.findOne({
+      where: { id: internalRecordId },
+      relations: ['batch'],
+    });
+    const external = await this.recordRepo.findOne({
+      where: { id: externalRecordId },
+      relations: ['batch'],
+    });
 
     if (!internal || !external) {
       throw new Error('Records not found');
+    }
+
+    if (tenantId) {
+      if ((internal as any).batch?.tenantId !== tenantId || (external as any).batch?.tenantId !== tenantId) {
+        throw new Error('Records not found');
+      }
     }
 
     internal.matchStatus = RecordMatchStatus.MANUALLY_MATCHED;

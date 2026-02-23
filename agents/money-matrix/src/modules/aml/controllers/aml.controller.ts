@@ -8,9 +8,13 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Request } from 'express';
+import { JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 import { AMLMonitoringService } from '../services/aml-monitoring.service';
 import { AMLAlert, AlertStatus, AlertSeverity } from '../entities/aml-alert.entity';
 import { SARReport, SARStatus } from '../entities/sar-report.entity';
@@ -23,6 +27,7 @@ import {
 import { FlagForReviewDto, GenerateSARDto, GetAlertsDto } from '../dto/alert.dto';
 
 @Controller('aml')
+@UseGuards(JwtAuthGuard)
 export class AMLController {
   constructor(
     private readonly amlService: AMLMonitoringService,
@@ -32,20 +37,29 @@ export class AMLController {
     private readonly sarRepo: Repository<SARReport>,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   /**
    * Get paginated list of SAR reports
    * GET /aml/sars
    */
   @Get('sars')
   async getSARs(
-    @Query('tenantId') tenantId?: string,
+    @Req() req: Request,
     @Query('status') status?: SARStatus,
     @Query('playerId') playerId?: string,
     @Query('page') page: string = '0',
     @Query('limit') limit: string = '20',
   ) {
-    const where: any = {};
-    if (tenantId) where.tenantId = tenantId;
+    const tenantId = this.getTenantId(req);
+    const where: any = { tenantId };
     if (status) where.status = status;
     if (playerId) where.playerId = playerId;
 
@@ -82,15 +96,15 @@ export class AMLController {
    */
   @Get('alerts')
   async getAlerts(
-    @Query('tenantId') tenantId?: string,
+    @Req() req: Request,
     @Query('status') status?: AlertStatus,
     @Query('severity') severity?: AlertSeverity,
     @Query('playerId') playerId?: string,
     @Query('page') page: string = '0',
     @Query('limit') limit: string = '20',
   ) {
-    const where: any = {};
-    if (tenantId) where.tenantId = tenantId;
+    const tenantId = this.getTenantId(req);
+    const where: any = { tenantId };
     if (status) where.status = status;
     if (severity) where.severity = severity;
     if (playerId) where.playerId = playerId;
@@ -138,11 +152,13 @@ export class AMLController {
   @HttpCode(HttpStatus.OK)
   async analyzeTransaction(
     @Body() dto: AnalyzeTransactionDto,
+    @Req() req: Request,
   ): Promise<AMLAnalysisResponseDto> {
+    const tenantId = this.getTenantId(req);
     const result = await this.amlService.analyzeTransaction({
       transactionId: dto.transactionId,
       playerId: dto.playerId,
-      tenantId: dto.tenantId,
+      tenantId,
       type: dto.type,
       amount: dto.amount,
       currency: dto.currency,
@@ -169,11 +185,12 @@ export class AMLController {
    * Get player risk score
    * GET /aml/risk-score/:playerId/:tenantId
    */
-  @Get('risk-score/:playerId/:tenantId')
+  @Get('risk-score/:playerId')
   async getPlayerRiskScore(
     @Param('playerId') playerId: string,
-    @Param('tenantId') tenantId: string,
+    @Req() req: Request,
   ): Promise<PlayerRiskScoreResponseDto> {
+    const tenantId = this.getTenantId(req);
     const result = await this.amlService.getPlayerRiskScore(playerId, tenantId);
 
     return {
@@ -190,11 +207,12 @@ export class AMLController {
    * Get velocity metrics for player
    * GET /aml/velocity/:playerId/:tenantId
    */
-  @Get('velocity/:playerId/:tenantId')
+  @Get('velocity/:playerId')
   async getVelocityMetrics(
     @Param('playerId') playerId: string,
-    @Param('tenantId') tenantId: string,
+    @Req() req: Request,
   ): Promise<VelocityMetricsResponseDto> {
+    const tenantId = this.getTenantId(req);
     return await this.amlService.getVelocityMetrics(playerId, tenantId);
   }
 
@@ -204,8 +222,9 @@ export class AMLController {
    */
   @Post('flag-for-review')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async flagForReview(@Body() dto: FlagForReviewDto): Promise<void> {
-    await this.amlService.flagForReview(dto.transactionId, dto.reason, dto.tenantId);
+  async flagForReview(@Body() dto: FlagForReviewDto, @Req() req: Request): Promise<void> {
+    const tenantId = this.getTenantId(req);
+    await this.amlService.flagForReview(dto.transactionId, dto.reason, tenantId);
   }
 
   /**
@@ -214,7 +233,8 @@ export class AMLController {
    */
   @Post('generate-sar')
   @HttpCode(HttpStatus.CREATED)
-  async generateSAR(@Body() dto: GenerateSARDto) {
-    return await this.amlService.generateSAR(dto.playerId, dto.tenantId, dto.reason);
+  async generateSAR(@Body() dto: GenerateSARDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return await this.amlService.generateSAR(dto.playerId, tenantId, dto.reason);
   }
 }

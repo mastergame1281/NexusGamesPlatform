@@ -97,8 +97,11 @@ export class ReconciliationBatchService {
     batchId: string,
     fileContent: string | Buffer,
     filename?: string,
+    tenantId?: string,
   ): Promise<ReconciliationBatch> {
-    const batch = await this.batchRepo.findOne({ where: { id: batchId } });
+    const where: any = { id: batchId };
+    if (tenantId) where.tenantId = tenantId;
+    const batch = await this.batchRepo.findOne({ where });
 
     if (!batch) {
       throw new NotFoundException(`Batch ${batchId} not found`);
@@ -250,9 +253,11 @@ export class ReconciliationBatchService {
   /**
    * Get batch by ID
    */
-  async getBatchById(id: string): Promise<ReconciliationBatch> {
+  async getBatchById(id: string, tenantId?: string): Promise<ReconciliationBatch> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
     const batch = await this.batchRepo.findOne({
-      where: { id },
+      where,
       relations: ['provider'],
     });
 
@@ -392,7 +397,12 @@ export class ReconciliationBatchService {
     batchId: string,
     page = 1,
     limit = 50,
+    tenantId?: string,
   ): Promise<{ items: ReconciliationRecord[]; total: number }> {
+    if (tenantId) {
+      await this.getBatchById(batchId, tenantId);
+    }
+
     const [items, total] = await this.recordRepo.findAndCount({
       where: { batchId },
       order: { createdAt: 'ASC' },
@@ -445,8 +455,8 @@ export class ReconciliationBatchService {
   /**
    * Retry failed batch
    */
-  async retryBatch(batchId: string): Promise<ReconciliationBatch> {
-    const batch = await this.getBatchById(batchId);
+  async retryBatch(batchId: string, tenantId?: string): Promise<ReconciliationBatch> {
+    const batch = await this.getBatchById(batchId, tenantId);
 
     if (batch.status !== BatchStatus.FAILED) {
       throw new Error('Only failed batches can be retried');
