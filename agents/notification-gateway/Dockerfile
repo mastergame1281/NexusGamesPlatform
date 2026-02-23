@@ -25,14 +25,19 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# Install dumb-init for proper signal handling
+RUN apk add --no-cache dumb-init
+
 # Copy package files
 COPY --chown=node:node agents/notification-gateway/package*.json ./
 
 # Install production dependencies only
-RUN npm install --omit=dev
+RUN npm install --omit=dev && npm cache clean --force
 
 # Copy built application
 COPY --chown=node:node --from=builder /app/dist ./dist
+
+ENV NODE_ENV=production
 
 # Switch to non-root user
 USER node
@@ -43,6 +48,9 @@ EXPOSE 8000
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:8000/api/v1/health/live || exit 1
+
+# Use dumb-init for proper signal handling
+ENTRYPOINT ["dumb-init", "--"]
 
 # Start the application
 CMD ["node", "dist/main.js"]

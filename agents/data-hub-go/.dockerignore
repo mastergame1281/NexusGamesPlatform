@@ -1,0 +1,7 @@
+*.exe
+*.test
+*.out
+vendor/
+.git
+.gitignore
+README.md

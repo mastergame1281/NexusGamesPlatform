@@ -1,0 +1,1 @@
+{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"egress_proxy","Source":"./modules/egress-proxy","Dir":"modules/egress-proxy"},{"Key":"firewall","Source":"./modules/firewall","Dir":"modules/firewall"},{"Key":"object_storage","Source":"./modules/object-storage","Dir":"modules/object-storage"}]}

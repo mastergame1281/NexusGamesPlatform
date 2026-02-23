@@ -1,38 +1,58 @@
-# Development Dockerfile for GamMatrix Core Agent
-# Build trigger: Security fixes for tenant filtering (2025-12-28)
-FROM node:20-alpine
+# Stage 1: Build
+FROM node:20-alpine AS builder
 
-# Set working directory
-WORKDIR /app
+WORKDIR /workspace/agents/gammatrix-core
 
-# Install dependencies for building native modules
-RUN apk add --no-cache python3 make g++ curl
+# Install build dependencies
+RUN apk add --no-cache python3 make g++
 
-# Copy package files (only package.json, not lock file to force fresh install)
+# Copy package files
 COPY agents/gammatrix-core/package.json ./
+COPY agents/gammatrix-core/package-lock.json* ./
 
-# Install dependencies (fresh install for Alpine, no cache)
+# Install all dependencies
 RUN npm install --no-package-lock && npm rebuild bcrypt --build-from-source
 
 # Copy shared libraries
-COPY shared /app/shared
+COPY shared /workspace/shared
 
-# Copy application code (excluding node_modules which was already installed)
+# Copy application source
 COPY agents/gammatrix-core/src ./src
 COPY agents/gammatrix-core/*.json ./
 
 # Build application
 RUN npm run build
 
-# Expose port
+# Remove devDependencies
+RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
+
+# Stage 2: Production
+FROM node:20-alpine AS production
+
+WORKDIR /app
+
+# Install runtime dependencies
+RUN apk add --no-cache curl dumb-init
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+# Copy built application
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/gammatrix-core/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/gammatrix-core/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/gammatrix-core/package.json ./
+
+# Set environment
+ENV NODE_ENV=production
+ENV PORT=8001
+
 EXPOSE 8001
 
-# Run as root to avoid permission issues in development
-# USER node
+USER nodejs
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:3000/api/v1/health || exit 1
+  CMD curl -f http://localhost:8001/api/v1/health || exit 1
 
-# Start application in production mode
-CMD ["npm", "run", "start:prod"]
+ENTRYPOINT ["dumb-init", "--"]
+CMD ["node", "dist/main"]

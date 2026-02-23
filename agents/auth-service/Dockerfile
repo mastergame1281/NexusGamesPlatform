@@ -26,21 +26,31 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Copy package files
-COPY agents/auth-service/package*.json ./
-
-# Install production dependencies only
-RUN npm ci --only=production
-
-# Copy built application from builder
-COPY --from=builder /workspace/agents/auth-service/dist ./dist
+# Install dumb-init for proper signal handling
+RUN apk add --no-cache dumb-init curl
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
+# Copy package files
+COPY --chown=nestjs:nodejs agents/auth-service/package*.json ./
+
+# Install production dependencies only
+RUN npm ci --only=production && npm cache clean --force
+
+# Copy built application from builder
+COPY --from=builder --chown=nestjs:nodejs /workspace/agents/auth-service/dist ./dist
+
+ENV NODE_ENV=production
+
 USER nestjs
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:3000/health || exit 1
+
+ENTRYPOINT ["dumb-init", "--"]
 
 CMD ["node", "dist/agents/auth-service/src/main"]
