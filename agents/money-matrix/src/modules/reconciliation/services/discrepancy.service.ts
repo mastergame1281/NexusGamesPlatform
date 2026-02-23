@@ -282,9 +282,11 @@ export class DiscrepancyService {
   /**
    * Get discrepancy by ID
    */
-  async getById(id: string): Promise<Discrepancy> {
+  async getById(id: string, tenantId?: string): Promise<Discrepancy> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
     const discrepancy = await this.discrepancyRepo.findOne({
-      where: { id },
+      where,
       relations: ['record', 'batch'],
     });
 
@@ -302,8 +304,9 @@ export class DiscrepancyService {
     id: string,
     assignTo: string,
     assignedBy: string,
+    tenantId?: string,
   ): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+    const discrepancy = await this.getById(id, tenantId);
 
     const previousAssignee = discrepancy.assignedTo;
 
@@ -335,8 +338,9 @@ export class DiscrepancyService {
     newStatus: DiscrepancyStatus,
     updatedBy: string,
     notes?: string,
+    tenantId?: string,
   ): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+    const discrepancy = await this.getById(id, tenantId);
     const previousStatus = discrepancy.status;
 
     if (!this.canTransitionTo(previousStatus, newStatus)) {
@@ -374,8 +378,8 @@ export class DiscrepancyService {
   /**
    * Resolve discrepancy
    */
-  async resolve(id: string, dto: ResolveDiscrepancyDto): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+  async resolve(id: string, dto: ResolveDiscrepancyDto, tenantId?: string): Promise<Discrepancy> {
+    const discrepancy = await this.getById(id, tenantId);
 
     if (discrepancy.status === DiscrepancyStatus.RESOLVED ||
         discrepancy.status === DiscrepancyStatus.WRITTEN_OFF) {
@@ -434,8 +438,8 @@ export class DiscrepancyService {
   /**
    * Escalate discrepancy
    */
-  async escalate(id: string, dto: EscalateDiscrepancyDto): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+  async escalate(id: string, dto: EscalateDiscrepancyDto, tenantId?: string): Promise<Discrepancy> {
+    const discrepancy = await this.getById(id, tenantId);
 
     if (discrepancy.status === DiscrepancyStatus.RESOLVED ||
         discrepancy.status === DiscrepancyStatus.WRITTEN_OFF) {
@@ -521,8 +525,9 @@ export class DiscrepancyService {
     userName: string,
     comment: string,
     isInternal = true,
+    tenantId?: string,
   ): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+    const discrepancy = await this.getById(id, tenantId);
 
     discrepancy.comments = discrepancy.comments || [];
     discrepancy.comments.push({
@@ -547,8 +552,9 @@ export class DiscrepancyService {
       description: string;
       uploadedBy: string;
     },
+    tenantId?: string,
   ): Promise<Discrepancy> {
-    const discrepancy = await this.getById(id);
+    const discrepancy = await this.getById(id, tenantId);
 
     discrepancy.evidence = discrepancy.evidence || [];
     discrepancy.evidence.push({
@@ -572,18 +578,18 @@ export class DiscrepancyService {
   /**
    * Update aging for all open discrepancies
    */
-  async updateAging(): Promise<number> {
-    const openDiscrepancies = await this.discrepancyRepo.find({
-      where: {
-        status: In([
-          DiscrepancyStatus.OPEN,
-          DiscrepancyStatus.UNDER_INVESTIGATION,
-          DiscrepancyStatus.PENDING_PROVIDER,
-          DiscrepancyStatus.PENDING_INTERNAL,
-          DiscrepancyStatus.ESCALATED,
-        ]),
-      },
-    });
+  async updateAging(tenantId?: string): Promise<number> {
+    const where: any = {
+      status: In([
+        DiscrepancyStatus.OPEN,
+        DiscrepancyStatus.UNDER_INVESTIGATION,
+        DiscrepancyStatus.PENDING_PROVIDER,
+        DiscrepancyStatus.PENDING_INTERNAL,
+        DiscrepancyStatus.ESCALATED,
+      ]),
+    };
+    if (tenantId) where.tenantId = tenantId;
+    const openDiscrepancies = await this.discrepancyRepo.find({ where });
 
     let updated = 0;
     const now = new Date();

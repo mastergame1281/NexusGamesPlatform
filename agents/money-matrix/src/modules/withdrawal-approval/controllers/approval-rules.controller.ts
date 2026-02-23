@@ -7,12 +7,13 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   HttpCode,
   HttpStatus,
   NotFoundException,
+  ForbiddenException,
   InternalServerErrorException,
   Logger,
+  Req,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -21,10 +22,10 @@ import {
   ApiBearerAuth,
   ApiParam,
   ApiQuery,
-  ApiHeader,
 } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Request } from 'express';
 import { ApprovalRule, ApprovalRuleType } from '../entities/approval-rule.entity';
 import { ApprovalEngineService } from '../services/approval-engine.service';
 import {
@@ -36,7 +37,6 @@ import {
 @ApiTags('Approval Rules')
 @Controller('approval-rules')
 @ApiBearerAuth()
-@ApiHeader({ name: 'x-tenant-id', required: false, description: 'Tenant ID' })
 export class ApprovalRulesController {
   private readonly logger = new Logger(ApprovalRulesController.name);
 
@@ -45,6 +45,15 @@ export class ApprovalRulesController {
     private readonly ruleRepo: Repository<ApprovalRule>,
     private readonly engineService: ApprovalEngineService,
   ) {}
+
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get all approval rules' })
@@ -55,18 +64,15 @@ export class ApprovalRulesController {
   @ApiResponse({ status: 200, description: 'Rules retrieved' })
   @ApiResponse({ status: 500, description: 'Internal server error' })
   async getRules(
-    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: Request,
     @Query('type') type?: ApprovalRuleType,
     @Query('isActive') isActive?: boolean,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ): Promise<{ data: ApprovalRuleResponseDto[]; total: number; page: number; limit: number }> {
     try {
-      const where: any = {};
-
-      if (tenantId) {
-        where.tenantId = tenantId;
-      }
+      const tenantId = this.getTenantId(req);
+      const where: any = { tenantId };
 
       if (type) {
         where.type = type;
@@ -100,12 +106,14 @@ export class ApprovalRulesController {
   @ApiOperation({ summary: 'Seed default approval rules for tenant' })
   @ApiResponse({ status: 201, description: 'Default rules seeded' })
   async seedDefaults(
-    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: Request,
     @Query('createdBy') createdBy?: string,
   ): Promise<{ created: number; message: string }> {
+    const tenantId = this.getTenantId(req);
+
     // Check if rules already exist for this tenant
     const existingCount = await this.ruleRepo.count({
-      where: tenantId ? { tenantId } : {},
+      where: { tenantId },
     });
 
     if (existingCount > 0) {
@@ -117,7 +125,7 @@ export class ApprovalRulesController {
     const rules = defaultRules.map(ruleData =>
       this.ruleRepo.create({
         ...ruleData,
-        tenantId: tenantId || undefined,
+        tenantId,
         createdBy: createdBy || 'SYSTEM',
         conditions: [],
         isActive: true,
@@ -136,12 +144,14 @@ export class ApprovalRulesController {
   async reorderRules(
     @Body() orderData: { ruleId: string; priority: number }[],
     @Query('updatedBy') updatedBy: string,
+    @Req() req: Request,
   ): Promise<{ updated: number }> {
+    const tenantId = this.getTenantId(req);
     let updated = 0;
 
     for (const item of orderData) {
       const result = await this.ruleRepo.update(
-        { id: item.ruleId },
+        { id: item.ruleId, tenantId },
         { priority: item.priority, updatedBy },
       );
       if (result.affected) {
@@ -157,8 +167,12 @@ export class ApprovalRulesController {
   @ApiParam({ name: 'id', description: 'Rule ID' })
   @ApiResponse({ status: 200, description: 'Rule retrieved', type: ApprovalRuleResponseDto })
   @ApiResponse({ status: 404, description: 'Rule not found' })
-  async getRuleById(@Param('id') id: string): Promise<ApprovalRuleResponseDto> {
-    const rule = await this.ruleRepo.findOne({ where: { id } });
+  async getRuleById(
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<ApprovalRuleResponseDto> {
+    const tenantId = this.getTenantId(req);
+    const rule = await this.ruleRepo.findOne({ where: { id, tenantId } });
 
     if (!rule) {
       throw new NotFoundException(`Rule ${id} not found`);
@@ -171,13 +185,14 @@ export class ApprovalRulesController {
   @ApiOperation({ summary: 'Create a new approval rule' })
   @ApiResponse({ status: 201, description: 'Rule created', type: ApprovalRuleResponseDto })
   async createRule(
-    @Headers('x-tenant-id') tenantId: string,
     @Body() dto: CreateApprovalRuleDto,
     @Query('createdBy') createdBy: string,
+    @Req() req: Request,
   ): Promise<ApprovalRuleResponseDto> {
+    const tenantId = this.getTenantId(req);
     const rule = this.ruleRepo.create({
       ...dto,
-      tenantId: dto.tenantId || tenantId,
+      tenantId,
       createdBy,
       conditions: dto.conditions || [],
     });
@@ -194,8 +209,10 @@ export class ApprovalRulesController {
     @Param('id') id: string,
     @Body() dto: UpdateApprovalRuleDto,
     @Query('updatedBy') updatedBy: string,
+    @Req() req: Request,
   ): Promise<ApprovalRuleResponseDto> {
-    const rule = await this.ruleRepo.findOne({ where: { id } });
+    const tenantId = this.getTenantId(req);
+    const rule = await this.ruleRepo.findOne({ where: { id, tenantId } });
 
     if (!rule) {
       throw new NotFoundException(`Rule ${id} not found`);
@@ -212,8 +229,9 @@ export class ApprovalRulesController {
   @ApiParam({ name: 'id', description: 'Rule ID' })
   @ApiResponse({ status: 204, description: 'Rule deleted' })
   @ApiResponse({ status: 404, description: 'Rule not found' })
-  async deleteRule(@Param('id') id: string): Promise<void> {
-    const rule = await this.ruleRepo.findOne({ where: { id } });
+  async deleteRule(@Param('id') id: string, @Req() req: Request): Promise<void> {
+    const tenantId = this.getTenantId(req);
+    const rule = await this.ruleRepo.findOne({ where: { id, tenantId } });
 
     if (!rule) {
       throw new NotFoundException(`Rule ${id} not found`);
@@ -231,8 +249,10 @@ export class ApprovalRulesController {
   async toggleRule(
     @Param('id') id: string,
     @Query('updatedBy') updatedBy: string,
+    @Req() req: Request,
   ): Promise<ApprovalRuleResponseDto> {
-    const rule = await this.ruleRepo.findOne({ where: { id } });
+    const tenantId = this.getTenantId(req);
+    const rule = await this.ruleRepo.findOne({ where: { id, tenantId } });
 
     if (!rule) {
       throw new NotFoundException(`Rule ${id} not found`);
@@ -252,8 +272,10 @@ export class ApprovalRulesController {
   async duplicateRule(
     @Param('id') id: string,
     @Query('createdBy') createdBy: string,
+    @Req() req: Request,
   ): Promise<ApprovalRuleResponseDto> {
-    const rule = await this.ruleRepo.findOne({ where: { id } });
+    const tenantId = this.getTenantId(req);
+    const rule = await this.ruleRepo.findOne({ where: { id, tenantId } });
 
     if (!rule) {
       throw new NotFoundException(`Rule ${id} not found`);

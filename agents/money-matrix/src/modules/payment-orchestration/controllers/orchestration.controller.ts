@@ -8,6 +8,8 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -17,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Request } from 'express';
 import { JwtAuthGuard } from '@common/guards/jwt-auth.guard';
 import { PaymentOrchestratorService } from '../services/payment-orchestrator.service';
 import { RoutingRule } from '../entities/routing-rule.entity';
@@ -43,6 +46,15 @@ export class OrchestrationController {
     private readonly decisionRepo: Repository<RoutingDecision>,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   @Get('routes')
   @ApiOperation({ summary: 'Get configured orchestration routes (routing rules)' })
   @ApiResponse({
@@ -50,10 +62,10 @@ export class OrchestrationController {
     description: 'List of orchestration routes',
   })
   async getRoutes(
-    @Query('tenantId') tenantId?: string,
+    @Req() req: Request,
   ) {
-    const where: any = {};
-    if (tenantId) where.tenantId = tenantId;
+    const tenantId = this.getTenantId(req);
+    const where: any = { tenantId };
 
     const rules = await this.ruleRepo.find({
       where,
@@ -89,10 +101,10 @@ export class OrchestrationController {
     description: 'Orchestration statistics',
   })
   async getStats(
-    @Query('tenantId') tenantId?: string,
+    @Req() req: Request,
   ) {
-    const where: any = {};
-    if (tenantId) where.tenantId = tenantId;
+    const tenantId = this.getTenantId(req);
+    const where: any = { tenantId };
 
     const decisions = await this.decisionRepo.find({
       where,
@@ -141,8 +153,10 @@ export class OrchestrationController {
   })
   async initiateDeposit(
     @Body() dto: InitiateDepositDto,
+    @Req() req: Request,
   ): Promise<DepositResultDto> {
-    return this.orchestrator.initiateDeposit(dto);
+    const tenantId = this.getTenantId(req);
+    return this.orchestrator.initiateDeposit({ ...dto, tenantId });
   }
 
   @Post('withdrawal')
@@ -155,8 +169,10 @@ export class OrchestrationController {
   })
   async initiateWithdrawal(
     @Body() dto: InitiateWithdrawalDto,
+    @Req() req: Request,
   ): Promise<WithdrawalResultDto> {
-    return this.orchestrator.initiateWithdrawal(dto);
+    const tenantId = this.getTenantId(req);
+    return this.orchestrator.initiateWithdrawal({ ...dto, tenantId });
   }
 
   @Get('deposit-methods')
@@ -166,11 +182,12 @@ export class OrchestrationController {
     description: 'Available deposit methods',
   })
   async getDepositMethods(
+    @Req() req: Request,
     @Query('playerId') playerId: string,
-    @Query('tenantId') tenantId: string,
     @Query('amount') amount?: number,
     @Query('currency') currency?: string,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.orchestrator.getAvailableDepositMethods(
       playerId,
       tenantId,
@@ -187,10 +204,11 @@ export class OrchestrationController {
   })
   async getWithdrawalMethods(
     @Query('playerId') playerId: string,
-    @Query('tenantId') tenantId: string,
     @Query('amount') amount: number,
     @Query('currency') currency: string,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.orchestrator.getAvailableWithdrawalMethods(
       playerId,
       tenantId,
@@ -206,13 +224,14 @@ export class OrchestrationController {
     status: 200,
     description: 'Provider selection preview',
   })
-  async selectProvider(@Body() dto: SelectProviderDto) {
+  async selectProvider(@Body() dto: SelectProviderDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     return this.orchestrator.selectProvider(
       dto.method,
       dto.amount,
       dto.currency,
       dto.country,
-      dto.tenantId,
+      tenantId,
     );
   }
 
@@ -239,8 +258,9 @@ export class OrchestrationController {
   async cancelWithdrawal(
     @Param('withdrawalId') withdrawalId: string,
     @Query('playerId') playerId: string,
-    @Query('tenantId') tenantId: string,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.orchestrator.cancelWithdrawal(
       withdrawalId,
       playerId,

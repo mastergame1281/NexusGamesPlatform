@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, Logger, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
@@ -297,19 +297,34 @@ export class TransactionService {
     return transaction;
   }
 
-  async findAll(limit = 50, offset = 0, playerId?: string): Promise<{ transactions: Transaction[]; total: number }> {
+  async findByIdForTenant(id: string, tenantId: string): Promise<Transaction> {
+    const transaction = await this.findById(id);
+    if (transaction.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: transaction belongs to another tenant');
+    }
+    return transaction;
+  }
+
+  async findAll(limit = 50, offset = 0, playerId?: string, tenantId?: string): Promise<{ transactions: Transaction[]; total: number }> {
     try {
+      const where: any = {};
+
+      if (tenantId) {
+        where.tenantId = tenantId;
+      }
+
+      // Filter by userId when playerId is provided
+      if (playerId) {
+        where.userId = playerId;
+      }
+
       const queryOptions: any = {
+        where,
         order: { createdAt: 'DESC' },
         take: limit,
         skip: offset,
         relations: ['provider'],
       };
-
-      // Filter by userId when playerId is provided
-      if (playerId) {
-        queryOptions.where = { userId: playerId };
-      }
 
       const [transactions, total] = await this.transactionRepo.findAndCount(queryOptions);
 
@@ -320,17 +335,21 @@ export class TransactionService {
     }
   }
 
-  async findByUserId(userId: string, limit = 50): Promise<Transaction[]> {
+  async findByUserId(userId: string, limit = 50, tenantId?: string): Promise<Transaction[]> {
+    const where: any = { userId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return this.transactionRepo.find({
-      where: { userId },
+      where,
       order: { createdAt: 'DESC' },
       take: limit,
       relations: ['provider']
     });
   }
 
-  async getUserTransactionStats(userId: string): Promise<any> {
-    const transactions = await this.findByUserId(userId, 1000);
+  async getUserTransactionStats(userId: string, tenantId?: string): Promise<any> {
+    const transactions = await this.findByUserId(userId, 1000, tenantId);
 
     const totalDeposits = transactions
       .filter(t => t.type === 'deposit' && t.status === TransactionStatus.SUCCESS)
@@ -459,12 +478,17 @@ export class TransactionService {
   /**
    * Get pending withdrawals for admin approval
    */
-  async getPendingWithdrawals(limit = 50, offset = 0) {
+  async getPendingWithdrawals(limit = 50, offset = 0, tenantId?: string) {
+    const where: any = {
+      type: TransactionType.WITHDRAWAL,
+      status: TransactionStatus.PENDING,
+    };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
     const [data, total] = await this.transactionRepo.findAndCount({
-      where: {
-        type: TransactionType.WITHDRAWAL,
-        status: TransactionStatus.PENDING,
-      },
+      where,
       order: { createdAt: 'ASC' },
       take: limit,
       skip: offset,

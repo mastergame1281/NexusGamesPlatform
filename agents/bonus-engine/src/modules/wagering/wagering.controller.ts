@@ -32,12 +32,7 @@ export class WageringController {
   constructor(private readonly wageringService: WageringService) {}
 
   private getTenantId(req: AuthenticatedRequest): string {
-    // For service-to-service calls, prefer X-Tenant-Id header
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      return headerTenantId;
-    }
-
+    // JwtAuthGuard already sets req.user.tenantId from JWT claims or X-Tenant-Id header (for internal service calls)
     const tenantId = req.user?.tenantId;
     if (!tenantId || tenantId === 'default') {
       throw new BadRequestException('Tenant ID is required');

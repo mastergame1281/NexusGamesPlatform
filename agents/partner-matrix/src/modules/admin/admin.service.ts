@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -10,7 +10,7 @@ export class AdminService {
   /**
    * Get dashboard statistics
    */
-  async getDashboardStats() {
+  async getDashboardStats(tenantId: string) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -27,33 +27,33 @@ export class AdminService {
       ftdsToday,
       fraudAlertsToday,
     ] = await Promise.all([
-      this.prisma.affiliate.count(),
-      this.prisma.affiliate.count({ where: { status: 'ACTIVE' } }),
-      this.prisma.affiliate.count({ where: { status: 'PENDING' } }),
-      this.prisma.affiliate.count({ where: { status: 'SUSPENDED' } }),
+      this.prisma.affiliate.count({ where: { tenantId } }),
+      this.prisma.affiliate.count({ where: { tenantId, status: 'ACTIVE' } }),
+      this.prisma.affiliate.count({ where: { tenantId, status: 'PENDING' } }),
+      this.prisma.affiliate.count({ where: { tenantId, status: 'SUSPENDED' } }),
       this.prisma.commission.aggregate({
-        where: { status: 'PENDING' },
+        where: { tenantId, status: 'PENDING' },
         _sum: { commissionAmount: true },
       }),
       this.prisma.commission.aggregate({
-        where: { status: 'APPROVED' },
+        where: { tenantId, status: 'APPROVED' },
         _sum: { commissionAmount: true },
       }),
       this.prisma.commission.aggregate({
-        where: { status: 'PAID' },
+        where: { tenantId, status: 'PAID' },
         _sum: { commissionAmount: true },
       }),
       this.prisma.trackingClick.count({
-        where: { timestamp: { gte: today } },
+        where: { tenantId, timestamp: { gte: today } },
       }),
       this.prisma.playerAttribution.count({
-        where: { registrationDate: { gte: today } },
+        where: { tenantId, registrationDate: { gte: today } },
       }),
       this.prisma.playerAttribution.count({
-        where: { firstDepositDate: { gte: today } },
+        where: { tenantId, firstDepositDate: { gte: today } },
       }),
       this.prisma.fraudLog.count({
-        where: { createdAt: { gte: today } },
+        where: { tenantId, createdAt: { gte: today } },
       }),
     ]);
 
@@ -84,7 +84,7 @@ export class AdminService {
   /**
    * Get affiliates with filters and pagination
    */
-  async getAffiliates(filters: {
+  async getAffiliates(tenantId: string, filters: {
     status?: string;
     type?: string;
     search?: string;
@@ -95,7 +95,7 @@ export class AdminService {
     const limit = filters.limit || 20;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { tenantId };
 
     if (filters.status) {
       where.status = filters.status;
@@ -145,9 +145,9 @@ export class AdminService {
   /**
    * Get single affiliate by ID
    */
-  async getAffiliateById(id: string) {
-    return this.prisma.affiliate.findUnique({
-      where: { id },
+  async getAffiliateById(tenantId: string, id: string) {
+    return this.prisma.affiliate.findFirst({
+      where: { id, tenantId },
       include: {
         deals: true,
         agentCredit: true,
@@ -165,7 +165,14 @@ export class AdminService {
   /**
    * Activate an affiliate
    */
-  async activateAffiliate(id: string) {
+  async activateAffiliate(tenantId: string, id: string) {
+    const existing = await this.prisma.affiliate.findFirst({
+      where: { id, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
     const affiliate = await this.prisma.affiliate.update({
       where: { id },
       data: {
@@ -181,7 +188,14 @@ export class AdminService {
   /**
    * Suspend an affiliate
    */
-  async suspendAffiliate(id: string, reason: string) {
+  async suspendAffiliate(tenantId: string, id: string, reason: string) {
+    const existing = await this.prisma.affiliate.findFirst({
+      where: { id, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Affiliate not found');
+    }
+
     const affiliate = await this.prisma.affiliate.update({
       where: { id },
       data: {
@@ -200,7 +214,7 @@ export class AdminService {
   /**
    * Get commissions with filters
    */
-  async getCommissions(filters: {
+  async getCommissions(tenantId: string, filters: {
     affiliateId?: string;
     status?: string;
     startDate?: string;
@@ -212,7 +226,7 @@ export class AdminService {
     const limit = filters.limit || 20;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { tenantId };
 
     if (filters.affiliateId) {
       where.affiliateId = filters.affiliateId;
@@ -265,9 +279,9 @@ export class AdminService {
   /**
    * Approve multiple commissions
    */
-  async approveCommissions(commissionIds: string[]) {
+  async approveCommissions(tenantId: string, commissionIds: string[]) {
     const result = await this.prisma.commission.updateMany({
-      where: { id: { in: commissionIds } },
+      where: { id: { in: commissionIds }, tenantId },
       data: { status: 'APPROVED' },
     });
 
@@ -278,14 +292,14 @@ export class AdminService {
   /**
    * Get fraud alerts
    */
-  async getFraudAlerts(filters: {
+  async getFraudAlerts(tenantId: string, filters: {
     affiliateId?: string;
     type?: string;
     severity?: string;
     startDate?: string;
     endDate?: string;
   }) {
-    const where: any = {};
+    const where: any = { tenantId };
 
     if (filters.affiliateId) {
       where.affiliateId = filters.affiliateId;
@@ -319,13 +333,13 @@ export class AdminService {
   /**
    * Get audit logs
    */
-  async getAuditLogs(filters: {
+  async getAuditLogs(tenantId: string, filters: {
     entityType?: string;
     entityId?: string;
     action?: string;
     limit?: number;
   }) {
-    const where: any = {};
+    const where: any = { tenantId };
 
     if (filters.entityType) {
       where.entityType = filters.entityType;

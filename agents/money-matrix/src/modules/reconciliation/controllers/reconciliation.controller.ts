@@ -10,6 +10,8 @@ import {
   UploadedFile,
   HttpCode,
   HttpStatus,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -21,6 +23,7 @@ import {
   ApiConsumes,
   ApiBody,
 } from '@nestjs/swagger';
+import { Request } from 'express';
 import { ReconciliationBatchService } from '../services/reconciliation-batch.service';
 import { DiscrepancyService } from '../services/discrepancy.service';
 import { MatchingService } from '../services/matching.service';
@@ -49,6 +52,15 @@ export class ReconciliationController {
     private readonly matchingService: MatchingService,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   // ===== Batch Endpoints =====
 
   @Post('batches')
@@ -57,10 +69,13 @@ export class ReconciliationController {
   async createBatch(
     @Body() dto: CreateBatchDto,
     @Query('initiatedBy') initiatedBy: string,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.batchService.createBatch({
       ...dto,
       initiatedBy,
+      tenantId,
     });
   }
 
@@ -84,27 +99,31 @@ export class ReconciliationController {
   async processBatch(
     @Param('id') id: string,
     @UploadedFile() file: { buffer: Buffer; originalname: string },
+    @Req() req: Request,
   ) {
-    return this.batchService.processBatch(id, file.buffer, file.originalname);
+    const tenantId = this.getTenantId(req);
+    return this.batchService.processBatch(id, file.buffer, file.originalname, tenantId);
   }
 
   @Get('batches')
   @ApiOperation({ summary: 'Get reconciliation batches' })
   @ApiResponse({ status: 200, description: 'Batches retrieved' })
-  async getBatches(@Query() filters: BatchFilterDto) {
+  async getBatches(@Query() filters: BatchFilterDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     const { page = 0, limit = 20, ...filterParams } = filters;
-    return this.batchService.getBatches(filterParams, page + 1, limit);
+    return this.batchService.getBatches({ ...filterParams, tenantId }, page + 1, limit);
   }
 
   @Get('batches/summary')
   @ApiOperation({ summary: 'Get batch summary statistics' })
   @ApiResponse({ status: 200, description: 'Summary retrieved', type: BatchSummaryDto })
   async getBatchSummary(
-    @Query('providerId') providerId?: string,
-    @Query('tenantId') tenantId?: string,
-    @Query('fromDate') fromDate?: Date,
-    @Query('toDate') toDate?: Date,
+    @Query('providerId') providerId: string | undefined,
+    @Query('fromDate') fromDate: Date | undefined,
+    @Query('toDate') toDate: Date | undefined,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.batchService.getBatchSummary(providerId, tenantId, fromDate, toDate);
   }
 
@@ -112,8 +131,9 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Get batch by ID' })
   @ApiParam({ name: 'id', description: 'Batch ID' })
   @ApiResponse({ status: 200, description: 'Batch retrieved' })
-  async getBatchById(@Param('id') id: string) {
-    return this.batchService.getBatchById(id);
+  async getBatchById(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.batchService.getBatchById(id, tenantId);
   }
 
   @Get('batches/:id/records')
@@ -124,8 +144,10 @@ export class ReconciliationController {
     @Param('id') id: string,
     @Query('page') page = 1,
     @Query('limit') limit = 50,
+    @Req() req: Request,
   ) {
-    return this.batchService.getBatchRecords(id, page, limit);
+    const tenantId = this.getTenantId(req);
+    return this.batchService.getBatchRecords(id, page, limit, tenantId);
   }
 
   @Post('batches/:id/retry')
@@ -133,8 +155,9 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Retry a failed batch' })
   @ApiParam({ name: 'id', description: 'Batch ID' })
   @ApiResponse({ status: 200, description: 'Batch reset for retry' })
-  async retryBatch(@Param('id') id: string) {
-    return this.batchService.retryBatch(id);
+  async retryBatch(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.batchService.retryBatch(id, tenantId);
   }
 
   // ===== Discrepancy Endpoints =====
@@ -142,18 +165,20 @@ export class ReconciliationController {
   @Get('discrepancies')
   @ApiOperation({ summary: 'Get discrepancies' })
   @ApiResponse({ status: 200, description: 'Discrepancies retrieved' })
-  async getDiscrepancies(@Query() filters: DiscrepancyFilterDto) {
+  async getDiscrepancies(@Query() filters: DiscrepancyFilterDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     const { page = 0, limit = 20, ...filterParams } = filters;
-    return this.discrepancyService.getDiscrepancies(filterParams, page + 1, limit);
+    return this.discrepancyService.getDiscrepancies({ ...filterParams, tenantId }, page + 1, limit);
   }
 
   @Get('discrepancies/stats')
   @ApiOperation({ summary: 'Get discrepancy statistics' })
   @ApiResponse({ status: 200, description: 'Statistics retrieved', type: DiscrepancyStatsDto })
   async getDiscrepancyStats(
-    @Query('tenantId') tenantId?: string,
-    @Query('providerId') providerId?: string,
+    @Query('providerId') providerId: string | undefined,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.discrepancyService.getStats(tenantId, providerId);
   }
 
@@ -161,8 +186,9 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Get discrepancy by ID' })
   @ApiParam({ name: 'id', description: 'Discrepancy ID' })
   @ApiResponse({ status: 200, description: 'Discrepancy retrieved' })
-  async getDiscrepancyById(@Param('id') id: string) {
-    return this.discrepancyService.getById(id);
+  async getDiscrepancyById(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.getById(id, tenantId);
   }
 
   @Post('discrepancies/:id/assign')
@@ -173,8 +199,10 @@ export class ReconciliationController {
   async assignDiscrepancy(
     @Param('id') id: string,
     @Body() dto: AssignDiscrepancyDto,
+    @Req() req: Request,
   ) {
-    return this.discrepancyService.assign(id, dto.assignTo, dto.assignedBy);
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.assign(id, dto.assignTo, dto.assignedBy, tenantId);
   }
 
   @Put('discrepancies/:id/status')
@@ -184,8 +212,10 @@ export class ReconciliationController {
   async updateDiscrepancyStatus(
     @Param('id') id: string,
     @Body() dto: UpdateDiscrepancyStatusDto,
+    @Req() req: Request,
   ) {
-    return this.discrepancyService.updateStatus(id, dto.status, dto.updatedBy, dto.notes);
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.updateStatus(id, dto.status, dto.updatedBy, dto.notes, tenantId);
   }
 
   @Post('discrepancies/:id/resolve')
@@ -196,8 +226,10 @@ export class ReconciliationController {
   async resolveDiscrepancy(
     @Param('id') id: string,
     @Body() dto: ResolveDiscrepancyDto,
+    @Req() req: Request,
   ) {
-    return this.discrepancyService.resolve(id, dto);
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.resolve(id, dto, tenantId);
   }
 
   @Post('discrepancies/:id/escalate')
@@ -208,8 +240,10 @@ export class ReconciliationController {
   async escalateDiscrepancy(
     @Param('id') id: string,
     @Body() dto: EscalateDiscrepancyDto,
+    @Req() req: Request,
   ) {
-    return this.discrepancyService.escalate(id, dto);
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.escalate(id, dto, tenantId);
   }
 
   @Post('discrepancies/:id/comment')
@@ -222,13 +256,16 @@ export class ReconciliationController {
     @Body() dto: AddCommentDto,
     @Query('userId') userId: string,
     @Query('userName') userName: string,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.discrepancyService.addComment(
       id,
       userId,
       userName,
       dto.comment,
       dto.isInternal ?? true,
+      tenantId,
     );
   }
 
@@ -240,8 +277,10 @@ export class ReconciliationController {
   async addEvidence(
     @Param('id') id: string,
     @Body() dto: AddEvidenceDto,
+    @Req() req: Request,
   ) {
-    return this.discrepancyService.addEvidence(id, dto);
+    const tenantId = this.getTenantId(req);
+    return this.discrepancyService.addEvidence(id, dto, tenantId);
   }
 
   // ===== Manual Matching =====
@@ -250,11 +289,13 @@ export class ReconciliationController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Manually match two records' })
   @ApiResponse({ status: 200, description: 'Records matched' })
-  async manualMatch(@Body() dto: ManualMatchDto) {
+  async manualMatch(@Body() dto: ManualMatchDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     await this.matchingService.manualMatch(
       dto.internalRecordId,
       dto.externalRecordId,
       dto.matchedBy,
+      tenantId,
     );
     return { success: true, message: 'Records matched successfully' };
   }
@@ -265,11 +306,12 @@ export class ReconciliationController {
   @ApiOperation({ summary: 'Get reconciliation summary report' })
   @ApiResponse({ status: 200, description: 'Report generated' })
   async getSummaryReport(
-    @Query('providerId') providerId?: string,
-    @Query('tenantId') tenantId?: string,
-    @Query('fromDate') fromDate?: Date,
-    @Query('toDate') toDate?: Date,
+    @Query('providerId') providerId: string | undefined,
+    @Query('fromDate') fromDate: Date | undefined,
+    @Query('toDate') toDate: Date | undefined,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     const [batchSummary, discrepancyStats] = await Promise.all([
       this.batchService.getBatchSummary(providerId, tenantId, fromDate, toDate),
       this.discrepancyService.getStats(tenantId, providerId),
@@ -289,8 +331,9 @@ export class ReconciliationController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update aging for all open discrepancies' })
   @ApiResponse({ status: 200, description: 'Aging updated' })
-  async updateAging() {
-    const updated = await this.discrepancyService.updateAging();
+  async updateAging(@Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    const updated = await this.discrepancyService.updateAging(tenantId);
     return { updated };
   }
 }

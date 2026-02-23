@@ -11,11 +11,10 @@ export class ReportsService {
     private transactionRepository: Repository<Transaction>,
   ) {}
 
-  async getFinancialReports(query: FinancialReportsQueryDto) {
+  async getFinancialReports(query: FinancialReportsQueryDto, tenantId: string) {
     const {
       startDate,
       endDate,
-      tenantId,
       currency = 'USD',
     } = query;
 
@@ -23,14 +22,11 @@ export class ReportsService {
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const end = endDate ? new Date(endDate) : new Date();
 
-    // Build query conditions
+    // Build query conditions - always filter by tenantId
     const whereConditions: any = {
       createdAt: Between(start, end),
+      tenantId,
     };
-
-    if (tenantId) {
-      whereConditions.tenantId = tenantId;
-    }
 
     if (currency) {
       whereConditions.currency = currency;
