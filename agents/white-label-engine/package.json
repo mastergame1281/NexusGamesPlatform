@@ -1,6 +1,6 @@
 {
   "name": "white-label-engine",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "White Label Platform Engine for NexusGames",
   "author": "NexusGames Platform",
   "private": true,
@@ -48,6 +48,7 @@
     "passport-jwt": "^4.0.1",
     "pg": "^8.11.3",
     "reflect-metadata": "^0.2.1",
+    "rxjs": "^7.8.1",
     "sharp": "^0.33.1",
     "stripe": "^20.0.0",
     "typeorm": "^0.3.19",

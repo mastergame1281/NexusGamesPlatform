@@ -27,25 +27,28 @@ COPY agents/white-label-engine/*.json ./
 # Build application
 RUN npm run build
 
-# Remove devDependencies
-RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
-
 # Stage 2: Production
 FROM node:20-alpine AS production
 
 WORKDIR /app
 
 # Install runtime dependencies
-RUN apk add --no-cache curl dumb-init
+RUN apk add --no-cache curl dumb-init python3 make g++
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
+# Copy package files and install production dependencies only
+COPY --chown=nodejs:nodejs agents/white-label-engine/package.json ./
+COPY --chown=nodejs:nodejs agents/white-label-engine/package-lock.json* ./
+RUN npm install --omit=dev --no-package-lock && npm cache clean --force
+
+# Remove build tools after native module install
+RUN apk del python3 make g++
+
 # Copy built application from builder stage
-COPY --from=builder --chown=nodejs:nodejs /workspace/agents/white-label-engine/node_modules ./node_modules
 COPY --from=builder --chown=nodejs:nodejs /workspace/agents/white-label-engine/dist ./dist
-COPY --from=builder --chown=nodejs:nodejs /workspace/agents/white-label-engine/package.json ./
 
 # Set environment
 ENV NODE_ENV=production
