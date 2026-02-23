@@ -31,6 +31,11 @@ export class WalletController {
     return tenantId;
   }
 
+  private isInternalService(req: Request): boolean {
+    const user = (req as any).user;
+    return user?.isInternalService === true;
+  }
+
   @Post()
   @UseGuards(ServiceAuthGuard)
   @ApiOperation({ summary: 'Create new wallet for player (internal service use)' })
@@ -51,8 +56,10 @@ export class WalletController {
   @ApiOperation({ summary: 'Get all wallets for a player' })
   @ApiResponse({ status: 200, description: 'Player wallets', type: [WalletResponseDto] })
   async findByPlayer(@Param('playerId') playerId: string, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyPlayerTenant(playerId, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyPlayerTenant(playerId, tenantId);
+    }
     return this.walletService.findByPlayer(playerId);
   }
 
@@ -68,8 +75,10 @@ export class WalletController {
     @Query('walletType') walletType: WalletType | undefined,
     @Req() req: Request,
   ) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyPlayerTenant(playerId, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyPlayerTenant(playerId, tenantId);
+    }
     return this.walletService.findByPlayerAndCurrency(playerId, currency, walletType);
   }
 
@@ -79,8 +88,10 @@ export class WalletController {
   @ApiResponse({ status: 200, description: 'Wallet found', type: WalletResponseDto })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async findOne(@Param('id') id: string, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     return this.walletService.findOne(id);
   }
 
@@ -89,8 +100,10 @@ export class WalletController {
   @ApiOperation({ summary: 'Get wallet available balance' })
   @ApiResponse({ status: 200, description: 'Balance returned' })
   async getBalance(@Param('id') id: string, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const balance = await this.walletService.getBalance(id);
     return { balance };
   }
@@ -103,8 +116,10 @@ export class WalletController {
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   @ApiResponse({ status: 409, description: 'Duplicate transaction (idempotency)' })
   async credit(@Param('id') id: string, @Body() dto: CreditWalletDto, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const wallet = await this.walletService.credit(
       id,
       dto.amount,
@@ -132,8 +147,10 @@ export class WalletController {
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   @ApiResponse({ status: 409, description: 'Duplicate transaction (idempotency)' })
   async debit(@Param('id') id: string, @Body() dto: DebitWalletDto, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const wallet = await this.walletService.debit(
       id,
       dto.amount,
@@ -159,8 +176,10 @@ export class WalletController {
   @ApiResponse({ status: 200, description: 'Funds reserved' })
   @ApiResponse({ status: 400, description: 'Insufficient balance' })
   async reserve(@Param('id') id: string, @Body('amount') amount: number, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     await this.walletService.reserve(id, amount);
     const wallet = await this.walletService.findOne(id);
     return { success: true, wallet, message: `Reserved ${amount}` };
@@ -173,8 +192,10 @@ export class WalletController {
   @ApiResponse({ status: 200, description: 'Funds released' })
   @ApiResponse({ status: 400, description: 'Insufficient reserved balance' })
   async release(@Param('id') id: string, @Body('amount') amount: number, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     await this.walletService.release(id, amount);
     const wallet = await this.walletService.findOne(id);
     return { success: true, wallet, message: `Released ${amount}` };
@@ -188,8 +209,10 @@ export class WalletController {
   @ApiResponse({ status: 400, description: 'Insufficient reserved balance' })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async commitReserved(@Param('id') id: string, @Body() dto: DebitWalletDto, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const wallet = await this.walletService.commitReserved(
       id,
       dto.amount,
@@ -217,8 +240,10 @@ export class WalletController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async lock(@Param('id') id: string, @Body() dto: LockWalletDto, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const wallet = await this.walletService.lock(id, dto.reason, dto.lockedBy);
     return { success: true, wallet, message: 'Wallet locked' };
   }
@@ -232,8 +257,10 @@ export class WalletController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @ApiResponse({ status: 404, description: 'Wallet not found' })
   async unlock(@Param('id') id: string, @Body() dto: UnlockWalletDto, @Req() req: Request) {
-    const tenantId = this.getTenantId(req);
-    await this.walletService.verifyWalletTenant(id, tenantId);
+    if (!this.isInternalService(req)) {
+      const tenantId = this.getTenantId(req);
+      await this.walletService.verifyWalletTenant(id, tenantId);
+    }
     const wallet = await this.walletService.unlock(id, dto.unlockedBy);
     return { success: true, wallet, message: 'Wallet unlocked' };
   }
