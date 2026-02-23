@@ -1,5 +1,6 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Request } from 'express';
 import { ReportsService } from './reports.service';
 import { FinancialReportsQueryDto } from './dto/reports.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -11,6 +12,15 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   @Get()
   @ApiOperation({ summary: 'Get financial reports summary' })
   @ApiResponse({
@@ -18,7 +28,8 @@ export class ReportsController {
     description: 'Financial reports data retrieved successfully',
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getFinancialReports(@Query() query: FinancialReportsQueryDto) {
-    return this.reportsService.getFinancialReports(query);
+  async getFinancialReports(@Query() query: FinancialReportsQueryDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.reportsService.getFinancialReports(query, tenantId);
   }
 }

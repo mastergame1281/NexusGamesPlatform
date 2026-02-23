@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus, Req, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { BonusService } from './bonus.service';
 import { BonusTemplateService } from './bonus-template.service';
@@ -175,9 +175,10 @@ export class BonusController {
   @ApiOperation({ summary: 'Get active bonus balance for player' })
   @ApiResponse({ status: 200, description: 'Returns active bonus balance or null if none' })
   async getActiveBonusBalance(
-    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: AuthenticatedRequest,
     @Param('playerId') playerId: string,
   ): Promise<{ bonusBalance: number; playerBonusId?: string } | null> {
+    const tenantId = this.getTenantId(req);
     return this.bonusService.getActiveBonusBalance(tenantId, playerId);
   }
 
@@ -185,9 +186,10 @@ export class BonusController {
   @ApiOperation({ summary: 'Check if player can withdraw funds' })
   @ApiResponse({ status: 200, type: WithdrawalEligibilityResponseDto })
   async checkWithdrawalEligibility(
-    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: AuthenticatedRequest,
     @Param('playerId') playerId: string,
   ): Promise<WithdrawalEligibilityResponseDto> {
+    const tenantId = this.getTenantId(req);
     return this.bonusService.checkWithdrawalEligibility(tenantId, playerId);
   }
 

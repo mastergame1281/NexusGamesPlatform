@@ -109,10 +109,14 @@ export class DisputeService {
   /**
    * Create a new dispute
    */
-  async createDispute(dto: CreateDisputeDto): Promise<Dispute> {
-    // Verify transaction exists
+  async createDispute(dto: CreateDisputeDto, tenantId?: string): Promise<Dispute> {
+    // Verify transaction exists (and belongs to tenant if tenantId provided)
+    const txWhere: any = { id: dto.transactionId };
+    if (tenantId) {
+      txWhere.tenantId = tenantId;
+    }
     const transaction = await this.transactionRepo.findOne({
-      where: { id: dto.transactionId },
+      where: txWhere,
     });
 
     if (!transaction) {
@@ -203,7 +207,7 @@ export class DisputeService {
   /**
    * Get dispute by ID
    */
-  async getDispute(disputeId: string): Promise<Dispute> {
+  async getDispute(disputeId: string, tenantId?: string): Promise<Dispute> {
     const dispute = await this.disputeRepo.findOne({
       where: { id: disputeId },
       relations: ['transaction'],
@@ -213,13 +217,17 @@ export class DisputeService {
       throw new NotFoundException(`Dispute ${disputeId} not found`);
     }
 
+    if (tenantId && dispute.transaction?.tenantId !== tenantId) {
+      throw new NotFoundException(`Dispute ${disputeId} not found`);
+    }
+
     return dispute;
   }
 
   /**
    * Get dispute by reference
    */
-  async getDisputeByReference(reference: string): Promise<Dispute> {
+  async getDisputeByReference(reference: string, tenantId?: string): Promise<Dispute> {
     const dispute = await this.disputeRepo.findOne({
       where: { disputeReference: reference },
       relations: ['transaction'],
@@ -229,13 +237,17 @@ export class DisputeService {
       throw new NotFoundException(`Dispute ${reference} not found`);
     }
 
+    if (tenantId && dispute.transaction?.tenantId !== tenantId) {
+      throw new NotFoundException(`Dispute ${reference} not found`);
+    }
+
     return dispute;
   }
 
   /**
    * Get disputes with filters
    */
-  async getDisputes(filter: DisputeFilterDto): Promise<{ disputes: Dispute[]; total: number; page: number; limit: number }> {
+  async getDisputes(filter: DisputeFilterDto, tenantId?: string): Promise<{ disputes: Dispute[]; total: number; page: number; limit: number }> {
     const where: any = {};
 
     if (filter.status) {
@@ -258,6 +270,9 @@ export class DisputeService {
     }
     if (filter.fromDate && filter.toDate) {
       where.createdAt = Between(filter.fromDate, filter.toDate);
+    }
+    if (tenantId) {
+      where.transaction = { tenantId };
     }
 
     const limit = filter.limit || 50;
@@ -285,8 +300,9 @@ export class DisputeService {
     newStatus: DisputeStatus,
     userId: string,
     reason?: string,
+    tenantId?: string,
   ): Promise<Dispute> {
-    const dispute = await this.getDispute(disputeId);
+    const dispute = await this.getDispute(disputeId, tenantId);
 
     // Validate transition
     const validTransitions = VALID_TRANSITIONS[dispute.status];
@@ -350,8 +366,9 @@ export class DisputeService {
     disputeId: string,
     assignedTo: string,
     assignedBy: string,
+    tenantId?: string,
   ): Promise<Dispute> {
-    const dispute = await this.getDispute(disputeId);
+    const dispute = await this.getDispute(disputeId, tenantId);
 
     const previousAssignee = dispute.assignedTo;
     dispute.assignedTo = assignedTo;
@@ -381,8 +398,9 @@ export class DisputeService {
     escalatedTo: string,
     escalatedBy: string,
     reason: string,
+    tenantId?: string,
   ): Promise<Dispute> {
-    const dispute = await this.getDispute(disputeId);
+    const dispute = await this.getDispute(disputeId, tenantId);
 
     dispute.status = DisputeStatus.ESCALATED;
     dispute.escalatedTo = escalatedTo;
@@ -421,8 +439,9 @@ export class DisputeService {
     outcome: DisputeOutcome,
     resolutionNotes: string,
     refundAmount?: number,
+    tenantId?: string,
   ): Promise<Dispute> {
-    const dispute = await this.getDispute(disputeId);
+    const dispute = await this.getDispute(disputeId, tenantId);
 
     // Determine resolution status based on outcome
     let newStatus: DisputeStatus;
@@ -486,8 +505,8 @@ export class DisputeService {
   /**
    * Close dispute
    */
-  async closeDispute(disputeId: string, closedBy: string): Promise<Dispute> {
-    const dispute = await this.getDispute(disputeId);
+  async closeDispute(disputeId: string, closedBy: string, tenantId?: string): Promise<Dispute> {
+    const dispute = await this.getDispute(disputeId, tenantId);
 
     if (
       dispute.status !== DisputeStatus.RESOLVED_PLAYER_FAVOR &&
@@ -521,7 +540,12 @@ export class DisputeService {
   /**
    * Get dispute timeline
    */
-  async getTimeline(disputeId: string, playerView = false): Promise<DisputeTimeline[]> {
+  async getTimeline(disputeId: string, playerView = false, tenantId?: string): Promise<DisputeTimeline[]> {
+    // Verify the dispute belongs to the tenant
+    if (tenantId) {
+      await this.getDispute(disputeId, tenantId);
+    }
+
     const where: any = { disputeId };
     if (playerView) {
       where.isVisibleToPlayer = true;
@@ -563,7 +587,7 @@ export class DisputeService {
   /**
    * Get dashboard statistics
    */
-  async getStatistics(): Promise<{
+  async getStatistics(tenantId?: string): Promise<{
     total: number;
     byStatus: Record<DisputeStatus, number>;
     byPriority: Record<DisputePriority, number>;
@@ -572,7 +596,14 @@ export class DisputeService {
     avgResolutionTimeHours: number;
     openDisputes: number;
   }> {
-    const disputes = await this.disputeRepo.find();
+    const where: any = {};
+    if (tenantId) {
+      where.transaction = { tenantId };
+    }
+    const disputes = await this.disputeRepo.find({
+      where,
+      relations: tenantId ? ['transaction'] : [],
+    });
 
     const byStatus = Object.values(DisputeStatus).reduce((acc, status) => {
       acc[status] = disputes.filter(d => d.status === status).length;
