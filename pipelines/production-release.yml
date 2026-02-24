@@ -6,6 +6,8 @@ trigger:
   tags:
     include:
       - '*-v*.*.*'
+    exclude:
+      - 'ecs-*-v*.*.*'
 
 variables:
   - group: aws-ecr-dev
