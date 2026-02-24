@@ -46,7 +46,7 @@ import { SmsModule } from './modules/sms/sms.module';
             autoLoadEntities: true,
             synchronize: false, // Always false - use migrations
             migrationsRun: true, // Auto-run migrations on startup
-            migrations: [__dirname + '/migrations/*{.ts,.js}'],
+            migrations: [__dirname + '/migrations/*{.ts,.js,.jsc}'],
             migrationsTableName: 'typeorm_migrations',
             logging: config.get<string>('NODE_ENV') === 'development',
             poolSize: 20,
@@ -65,7 +65,7 @@ import { SmsModule } from './modules/sms/sms.module';
           autoLoadEntities: true,
           synchronize: false, // Always false - use migrations
           migrationsRun: true, // Auto-run migrations on startup
-          migrations: [__dirname + '/migrations/*{.ts,.js}'],
+          migrations: [__dirname + '/migrations/*{.ts,.js,.jsc}'],
           migrationsTableName: 'typeorm_migrations',
           logging: config.get<string>('NODE_ENV') === 'development',
           poolSize: 20,

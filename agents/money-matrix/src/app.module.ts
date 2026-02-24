@@ -73,7 +73,7 @@ import { TenantValidationGuard } from './common/guards/tenant-validation.guard';
               database: dbDatabase,
             }],
           },
-          entities: [__dirname + '/**/*.entity.js'],
+          entities: [__dirname + '/**/*.entity{.js,.jsc}'],
           // SAFETY: Never allow synchronize or dropSchema in production
           synchronize: !isProduction && configService.get('DB_SYNC') === 'true',
           dropSchema: !isProduction && configService.get('DB_DROP_SCHEMA') === 'true',

@@ -19,7 +19,7 @@ import { HealthController } from './health.controller';
           master: { url: masterUrl },
           slaves: [{ url: readUrl }],
         },
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        entities: [__dirname + '/**/*.entity{.ts,.js,.jsc}'],
         synchronize: false,
         retryAttempts: 10,
         retryDelay: 3000,

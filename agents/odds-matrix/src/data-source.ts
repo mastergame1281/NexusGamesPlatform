@@ -10,8 +10,8 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_NAME || 'odds_matrix',
-  entities: [__dirname + '/**/*.entity{.ts,.js}'],
-  migrations: [__dirname + '/migrations/**/*{.ts,.js}'],
+  entities: [__dirname + '/**/*.entity{.ts,.js,.jsc}'],
+  migrations: [__dirname + '/migrations/**/*{.ts,.js,.jsc}'],
   synchronize: false,
   logging: process.env.NODE_ENV === 'development',
   ssl:

@@ -11,7 +11,7 @@ const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD,
   database: process.env.DB_DATABASE || 'money_matrix',
-  entities: [__dirname + '/**/*.entity{.ts,.js}'],
+  entities: [__dirname + '/**/*.entity{.ts,.js,.jsc}'],
   migrations: migrations,
   synchronize: false,
   logging: process.env.NODE_ENV === 'development',

@@ -25,7 +25,7 @@ import { RngModule } from './rng/rng.module';
           master: { url: masterUrl },
           slaves: [{ url: readUrl }],
         },
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        entities: [__dirname + '/**/*.entity{.ts,.js,.jsc}'],
         // SAFETY: Never allow synchronize in production
         synchronize: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'prod' && process.env.DB_SYNC === 'true',
         ssl: sslConfig,

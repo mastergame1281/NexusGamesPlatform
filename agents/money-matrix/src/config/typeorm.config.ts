@@ -11,7 +11,7 @@ export const typeOrmConfig: DataSourceOptions = {
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_DATABASE || 'money_matrix',
-  entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+  entities: [__dirname + '/../**/*.entity{.ts,.js,.jsc}'],
   migrations,
   migrationsTableName: 'typeorm_migrations',
   synchronize: false, // Always false for production

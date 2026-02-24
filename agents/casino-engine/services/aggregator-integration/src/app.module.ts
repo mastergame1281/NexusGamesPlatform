@@ -33,7 +33,7 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
         url: configService.get('DATABASE_URL'),
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        entities: [__dirname + '/**/*.entity{.ts,.js,.jsc}'],
         synchronize: false,
         logging: configService.get('NODE_ENV') !== 'production',
         ssl: configService.get('DATABASE_SSL') === 'true' || configService.get('DB_SSL') === 'true'
