@@ -22,25 +22,36 @@ export class AggregatorService implements OnModuleInit {
   }
 
   async initializeAdapters(): Promise<void> {
-    // Initialize GSC adapter
+    // Initialize GSC adapter with retry
     const gscConfig = this.getGscConfig();
     if (gscConfig) {
-      try {
-        const adapter = new GscAdapter(this.httpService, gscConfig);
-        const isAuthenticated = await adapter.authenticate();
+      const adapter = new GscAdapter(this.httpService, gscConfig);
+      const maxRetries = 5;
+      const retryDelayMs = 10000; // 10 seconds between retries
 
-        if (isAuthenticated) {
-          this.adapters.set('GSC', adapter);
-          this.logger.log('GSC adapter initialized successfully');
-        } else {
-          this.logger.warn('GSC adapter failed to authenticate');
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const isAuthenticated = await adapter.authenticate();
+
+          if (isAuthenticated) {
+            this.adapters.set('GSC', adapter);
+            this.logger.log('GSC adapter initialized successfully');
+            return;
+          } else {
+            this.logger.warn(`GSC adapter authentication failed (attempt ${attempt}/${maxRetries})`);
+          }
+        } catch (error) {
+          this.logger.error(`Failed to initialize GSC adapter (attempt ${attempt}/${maxRetries})`, error);
         }
-      } catch (error) {
-        this.logger.error('Failed to initialize GSC adapter', error);
-      }
-    }
 
-    // Add more aggregators here in the future
+        if (attempt < maxRetries) {
+          this.logger.log(`Retrying GSC adapter initialization in ${retryDelayMs / 1000}s...`);
+          await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+        }
+      }
+
+      this.logger.error(`GSC adapter failed to initialize after ${maxRetries} attempts`);
+    }
   }
 
   private getGscConfig(): AggregatorConfig | null {
