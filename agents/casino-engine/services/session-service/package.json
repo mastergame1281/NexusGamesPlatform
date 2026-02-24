@@ -17,7 +17,8 @@
     "typeorm": "^0.3.19",
     "pg": "^8.11.3",
     "ioredis": "^5.3.2",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "bytenode": "^1.5.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.2.1",

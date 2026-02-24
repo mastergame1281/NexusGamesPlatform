@@ -20,6 +20,13 @@ COPY agents/notification-gateway/tsconfig*.json ./
 # Build the application
 RUN npm run build
 
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
+RUN echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js
+RUN find dist -name "*.js" ! -name "main-loader.js" -delete
+RUN find dist -name "*.js.map" -delete
+RUN find dist -name "*.d.ts" -delete
+
 # Production stage
 FROM node:20-alpine
 
@@ -53,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 ENTRYPOINT ["dumb-init", "--"]
 
 # Start the application
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/main-loader.js"]

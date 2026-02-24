@@ -21,6 +21,13 @@ RUN npm install
 # Build via turbo
 RUN npm run build --filter=game-catalog
 
+# Compile JS to V8 bytecode
+RUN find services/game-catalog/dist -name "*.js" -exec npx bytenode --compile {} \;
+RUN echo 'require("bytenode");require("./main.jsc");' > services/game-catalog/dist/main-loader.js
+RUN find services/game-catalog/dist -name "*.js" ! -name "main-loader.js" -delete
+RUN find services/game-catalog/dist -name "*.js.map" -delete
+RUN find services/game-catalog/dist -name "*.d.ts" -delete
+
 # Production stage
 FROM node:20-alpine
 
@@ -53,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3001/health || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main-loader.js"]
