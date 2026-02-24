@@ -28,11 +28,11 @@ COPY agents/white-label-engine/*.json ./
 RUN npm run build
 
 # Compile JS to V8 bytecode
-RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js
-RUN find dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find dist -name "*.js.map" -delete
-RUN find dist -name "*.d.ts" -delete
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Stage 2: Production
 FROM node:20-alpine AS production

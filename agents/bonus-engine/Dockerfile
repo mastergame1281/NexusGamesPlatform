@@ -28,12 +28,12 @@ COPY agents/bonus-engine/*.json ./
 # Build application
 RUN npm run build
 
-# Compile JS to V8 bytecode with Bytenode
-RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js
-RUN find dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find dist -name "*.js.map" -delete
-RUN find dist -name "*.d.ts" -delete
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true

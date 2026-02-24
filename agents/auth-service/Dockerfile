@@ -22,11 +22,11 @@ COPY agents/auth-service/src ./src
 RUN npm run build
 
 # Compile ALL JS files in dist/ to V8 bytecode
-RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./agents/auth-service/src/main.jsc");' > dist/main-loader.js
-RUN find dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find dist -name "*.js.map" -delete
-RUN find dist -name "*.d.ts" -delete
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./agents/auth-service/src/main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Production image
 FROM node:20-alpine

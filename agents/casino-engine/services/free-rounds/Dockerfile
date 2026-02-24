@@ -22,11 +22,11 @@ RUN npm install
 RUN npm run build --filter=free-rounds
 
 # Compile JS to V8 bytecode
-RUN find services/free-rounds/dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./main.jsc");' > services/free-rounds/dist/main-loader.js
-RUN find services/free-rounds/dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find services/free-rounds/dist -name "*.js.map" -delete
-RUN find services/free-rounds/dist -name "*.d.ts" -delete
+RUN find services/free-rounds/dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > services/free-rounds/dist/main-loader.js \
+    && find services/free-rounds/dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find services/free-rounds/dist -name "*.js.map" -delete \
+    && find services/free-rounds/dist -name "*.d.ts" -delete
 
 # Production stage
 FROM node:20-alpine

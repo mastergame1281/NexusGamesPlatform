@@ -22,11 +22,11 @@ RUN npm install
 RUN npm run build --filter=session-service
 
 # Compile JS to V8 bytecode
-RUN find services/session-service/dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./main.jsc");' > services/session-service/dist/main-loader.js
-RUN find services/session-service/dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find services/session-service/dist -name "*.js.map" -delete
-RUN find services/session-service/dist -name "*.d.ts" -delete
+RUN find services/session-service/dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > services/session-service/dist/main-loader.js \
+    && find services/session-service/dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find services/session-service/dist -name "*.js.map" -delete \
+    && find services/session-service/dist -name "*.d.ts" -delete
 
 # Production stage
 FROM node:20-alpine

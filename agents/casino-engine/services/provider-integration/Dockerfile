@@ -22,11 +22,11 @@ RUN npm install
 RUN npm run build
 
 # Compile JS to V8 bytecode
-RUN find services/provider-integration/dist -name "*.js" -exec npx bytenode --compile {} \;
-RUN echo 'require("bytenode");require("./main.jsc");' > services/provider-integration/dist/main-loader.js
-RUN find services/provider-integration/dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find services/provider-integration/dist -name "*.js.map" -delete
-RUN find services/provider-integration/dist -name "*.d.ts" -delete
+RUN find services/provider-integration/dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > services/provider-integration/dist/main-loader.js \
+    && find services/provider-integration/dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find services/provider-integration/dist -name "*.js.map" -delete \
+    && find services/provider-integration/dist -name "*.d.ts" -delete
 
 # Production stage
 FROM node:20-alpine

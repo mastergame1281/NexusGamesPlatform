@@ -24,11 +24,11 @@ COPY agents/gammatrix-core/*.json ./
 RUN npm run build
 
 # Compile JS to V8 bytecode
-RUN npx bytenode --compile dist/main.js
-RUN echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js
-RUN find dist -name "*.js" ! -name "main-loader.js" -delete
-RUN find dist -name "*.js.map" -delete
-RUN find dist -name "*.d.ts" -delete
+RUN npx bytenode --compile dist/main.js \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
