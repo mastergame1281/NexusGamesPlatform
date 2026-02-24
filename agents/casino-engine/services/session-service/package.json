@@ -1,6 +1,6 @@
 {
   "name": "@casino-engine/session-service",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",

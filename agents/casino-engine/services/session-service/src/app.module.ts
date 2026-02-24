@@ -23,7 +23,6 @@ import { HealthController } from './health.controller';
         synchronize: false,
         retryAttempts: 10,
         retryDelay: 3000,
-        autoLoadEntities: true,
         ssl: sslConfig,
         extra: sslConfig ? { ssl: sslConfig } : {},
       };
