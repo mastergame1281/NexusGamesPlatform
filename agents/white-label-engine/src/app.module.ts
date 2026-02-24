@@ -1,4 +1,4 @@
-import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
+import { Module, MiddlewareConsumer, NestModule, Inject } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { BullModule } from '@nestjs/bull';
@@ -78,6 +78,8 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
     OnboardingModule,
   ],
   providers: [
+    // Middleware as provider for manual injection (bytenode compatibility)
+    TenantResolverMiddleware,
     // Auth Infrastructure
     AuthServiceClient,
     CircuitBreakerService,
@@ -102,9 +104,11 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
   ],
 })
 export class AppModule implements NestModule {
+  @Inject() private readonly tenantResolver: TenantResolverMiddleware;
+
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(TenantResolverMiddleware)
+      .apply((req: any, res: any, next: any) => this.tenantResolver.use(req, res, next))
       .forRoutes('*');
   }
 }
