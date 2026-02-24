@@ -21,6 +21,13 @@ COPY agents/auth-service/src ./src
 # Build application
 RUN npm run build
 
+# Compile ALL JS files in dist/ to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
+RUN echo 'require("bytenode");require("./agents/auth-service/src/main.jsc");' > dist/main-loader.js
+RUN find dist -name "*.js" ! -name "main-loader.js" -delete
+RUN find dist -name "*.js.map" -delete
+RUN find dist -name "*.d.ts" -delete
+
 # Production image
 FROM node:20-alpine
 
@@ -53,4 +60,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 
 ENTRYPOINT ["dumb-init", "--"]
 
-CMD ["node", "dist/agents/auth-service/src/main"]
+CMD ["node", "dist/main-loader.js"]
