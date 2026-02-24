@@ -1,6 +1,6 @@
 {
   "name": "auth-service",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "description": "NexusGames Centralized Authentication & Authorization Service",
   "author": "NexusGames Platform",
   "private": true,
