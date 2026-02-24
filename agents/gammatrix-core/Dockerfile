@@ -23,6 +23,13 @@ COPY agents/gammatrix-core/*.json ./
 # Build application
 RUN npm run build
 
+# Compile JS to V8 bytecode
+RUN npx bytenode --compile dist/main.js
+RUN echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js
+RUN find dist -name "*.js" ! -name "main-loader.js" -delete
+RUN find dist -name "*.js.map" -delete
+RUN find dist -name "*.d.ts" -delete
+
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
 
@@ -55,4 +62,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8001/api/v1/health || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main-loader.js"]
