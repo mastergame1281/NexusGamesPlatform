@@ -4,6 +4,7 @@ import { PlayerBonus } from '../../bonus/entities/player-bonus.entity';
 @Entity('wagering_transactions')
 @Index('idx_wagering_tx_tenant', ['tenantId'])
 @Index(['tenantId', 'playerBonusId', 'createdAt'])
+@Index('idx_wagering_tx_bet_id', ['betId'])
 export class WageringTransaction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -41,6 +42,9 @@ export class WageringTransaction {
 
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   wageringContribution: number;
+
+  @Column({ type: 'varchar', nullable: true })
+  betId: string;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any>;

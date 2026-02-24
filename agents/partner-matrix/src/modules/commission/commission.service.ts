@@ -41,23 +41,30 @@ export class CommissionService {
 
     const calculations = [];
 
-    // Get active deal for affiliate (custom deal first, then tier fallback)
+    // Resolve effective deal: tier config takes priority, custom override deals override tier,
+    // regular deals are only used if no tier is assigned (matches batch processor logic).
+    const tier = attribution.affiliate.tier as any;
+    const customOverrideDeal = attribution.affiliate.deals.find(
+      (d: any) => d.isActive && d.isCustomOverride,
+    );
     const activeDeal = attribution.affiliate.deals.find((d: any) => d.isActive);
 
-    if (!activeDeal) {
-      // Fallback to tier dealConfig for batch-style calculation
-      const tier = attribution.affiliate.tier as any;
-      if (!tier?.dealConfig) {
-        return { success: false, reason: 'No active deal or tier config' };
-      }
-
-      // Use accumulateActivity to track, commissions calculated by batch processor
+    if (customOverrideDeal) {
+      // Custom override deal takes highest priority
+    } else if (tier?.dealConfig) {
+      // Tier-based affiliate: commissions calculated by batch processor
       return { success: true, reason: 'Using tier config (calculated by scheduler)' };
+    } else if (!activeDeal) {
+      return { success: false, reason: 'No active deal or tier config' };
     }
 
-    // Calculate for direct affiliate using custom deal
+    // At this point, either customOverrideDeal or activeDeal must exist
+    // (we returned early above if neither was available)
+    const effectiveDeal = customOverrideDeal || activeDeal!;
+
+    // Calculate for direct affiliate using effective deal
     const commission = await this.commissionEngine.calculate({
-      dealId: activeDeal.id,
+      dealId: effectiveDeal.id,
       affiliateId: attribution.affiliateId,
       playerId,
       period,
@@ -65,7 +72,7 @@ export class CommissionService {
     });
 
     if (commission.amount > 0) {
-      const stored = await this.storeCommission(tenantId, commission);
+      const stored = await this.storeCommission(tenantId, commission, effectiveDeal.currency);
       calculations.push(stored);
     }
 
@@ -112,10 +119,13 @@ export class CommissionService {
 
     const deal = affiliate.deals[0];
 
-    // Apply tier reduction (e.g., sub-affiliates get reduced commission)
+    // Apply tier reduction from deal terms, defaulting to 50% if not configured
+    const subAffiliateShare = (deal.terms as any)?.subAffiliateSharePercent ?? 50;
+    const reductionFactor = subAffiliateShare / 100;
+
     const tierActivity = {
       ...activity,
-      netRevenue: activity.netRevenue * 0.5, // 50% for sub-affiliates
+      netRevenue: activity.netRevenue * reductionFactor,
     };
 
     return this.commissionEngine.calculate({
@@ -130,7 +140,7 @@ export class CommissionService {
   /**
    * Store commission with tenant context
    */
-  private async storeCommission(tenantId: string, commission: any) {
+  private async storeCommission(tenantId: string, commission: any, currency?: string) {
     return this.prisma.commission.create({
       data: {
         tenantId,
@@ -143,7 +153,7 @@ export class CommissionService {
         netRevenue: commission.netRevenue,
         commissionRate: commission.rate || 0,
         commissionAmount: commission.amount,
-        currency: 'USD', // Should come from deal
+        currency: currency || 'BDT',
         productBreakdown: commission.productBreakdown || {},
         status: 'PENDING',
         carryoverAmount: commission.carryover || 0,

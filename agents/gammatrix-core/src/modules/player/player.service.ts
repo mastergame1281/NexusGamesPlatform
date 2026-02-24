@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, MoreThan } from 'typeorm';
+import * as bcrypt from 'bcrypt';
 import { Player, PlayerStatus } from './entities/player.entity';
 import { UpdatePlayerDto } from './dto/update-player.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto } from './dto/responsible-gaming.dto';
 import { Wallet } from '../wallet/entities/wallet.entity';
 import { Transaction, TransactionType } from '../transaction/entities/transaction.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
+import { SessionService } from '../session/session.service';
 
 export interface PaginatedPlayers {
   data: Player[];
@@ -37,6 +39,7 @@ export class PlayerService {
     @InjectRepository(Transaction)
     private transactionRepo: Repository<Transaction>,
     private kafkaService: KafkaService,
+    private sessionService: SessionService,
   ) {}
 
   async findAll(tenantId: string): Promise<Player[]> {
@@ -86,8 +89,10 @@ export class PlayerService {
     };
   }
 
-  async findOne(id: string): Promise<Player> {
-    const player = await this.playerRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<Player> {
+    const where: any = { id };
+    if (tenantId) where.tenantId = tenantId;
+    const player = await this.playerRepo.findOne({ where });
     if (!player) {
       throw new NotFoundException(`Player ${id} not found`);
     }
@@ -121,7 +126,9 @@ export class PlayerService {
   }
 
   async suspend(id: string): Promise<Player> {
-    return this.updateStatus(id, 'SUSPENDED');
+    const player = await this.updateStatus(id, 'SUSPENDED');
+    await this.sessionService.terminateActiveSessions(id);
+    return player;
   }
 
   async activate(id: string): Promise<Player> {
@@ -195,6 +202,13 @@ export class PlayerService {
     await this.playerRepo.update(id, { deletedAt: new Date() });
   }
 
+  async resetPassword(id: string, newPassword: string, adminId: string): Promise<void> {
+    const player = await this.findOne(id);
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await this.playerRepo.update(id, { password: hashedPassword });
+    this.logger.log(`Password reset for player ${id} by admin ${adminId}`);
+  }
+
   async getPlayerWallets(playerId: string): Promise<Wallet[]> {
     await this.findOne(playerId);
     return this.walletRepo.find({ where: { playerId } });
@@ -214,6 +228,16 @@ export class PlayerService {
   async updateLimits(playerId: string, dto: ResponsibleGamingLimitsDto) {
     const player = await this.findOne(playerId);
     const currentLimits = player.responsibleGamingLimits || {};
+
+    // Enforce cooling-off: reject if any limit value is being increased
+    const limitKeys = ['dailyDepositLimit', 'weeklyDepositLimit', 'monthlyDepositLimit', 'dailyLossLimit', 'weeklyLossLimit', 'monthlyLossLimit', 'sessionTimeLimit'] as const;
+    for (const key of limitKeys) {
+      const newVal = (dto as any)[key];
+      const oldVal = (currentLimits as any)[key];
+      if (newVal !== undefined && oldVal !== undefined && newVal > oldVal) {
+        throw new BadRequestException('Limit increases require a 24-hour cooling-off period. Please use the responsible gaming limits endpoint.');
+      }
+    }
 
     const newLimits = {
       ...currentLimits,
@@ -329,6 +353,7 @@ export class PlayerService {
     };
 
     await this.playerRepo.save(player);
+    await this.sessionService.terminateActiveSessions(playerId);
 
     this.logger.warn(`Player ${playerId} self-excluded until ${dto.until || 'indefinite'}`);
     return player;

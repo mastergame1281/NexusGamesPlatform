@@ -3,19 +3,26 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, LessThan, MoreThan } from 'typeorm';
 import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
-import { Pay2LocalProvider, Pay2LocalConfig } from '@modules/providers/integrations/pay2local.provider';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 import { TransactionService } from '@modules/transactions/services/transaction.service';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { TenantProviderService } from '@modules/providers/services/tenant-provider.service';
+import { PaymentProviderFactory } from '@modules/providers/services/payment-provider.factory';
 
 @Injectable()
 export class Pay2LocalStatusScheduler implements OnModuleInit {
   private readonly logger = new Logger(Pay2LocalStatusScheduler.name);
   private isRunning = false;
 
-  // Timeout for pending transactions (15 minutes)
-  private readonly pendingTimeoutMs = 15 * 60 * 1000;
+  // Timeout for pending deposit transactions (30 minutes — H2H manual transfer needs more time)
+  private readonly depositTimeoutMs = 30 * 60 * 1000;
+
+  // Timeout for pending withdrawal transactions (24 hours — manual process via Pay2Local)
+  private readonly withdrawalTimeoutMs = 24 * 60 * 60 * 1000;
+
+  // All payment methods that route through Pay2Local gateway
+  private readonly pay2localMethods = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
 
   constructor(
     @InjectRepository(Transaction)
@@ -24,7 +31,8 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     private readonly transactionService: TransactionService,
     private readonly gammatrixClient: GammatrixCoreClient,
     private readonly eventEmitter: EventEmitter2,
-    private readonly tenantProviderService: TenantProviderService,
+    private readonly providerFactory: PaymentProviderFactory,
+    private readonly kafkaProducer: KafkaProducerService,
   ) {}
 
   onModuleInit() {
@@ -44,14 +52,14 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     this.isRunning = true;
 
     try {
-      // Find pending Pay2Local transactions only
-      // Note: Other payment methods (bkash, nagad, upay, rocket) have their own
-      // status check mechanisms and should not be processed by this scheduler
+      // Find pending transactions for all Pay2Local-routed payment methods
+      // bkash, nagad, rocket, upay all route through Pay2Local gateway
+      // Use withdrawal timeout (longer) as the window to catch both deposits and withdrawals
       const pendingTransactions = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: 'pay2local',
-          createdAt: MoreThan(new Date(Date.now() - this.pendingTimeoutMs)),
+          paymentMethod: In(this.pay2localMethods),
+          createdAt: MoreThan(new Date(Date.now() - this.withdrawalTimeoutMs)),
         },
         order: { createdAt: 'ASC' },
         take: 50, // Process max 50 at a time
@@ -74,26 +82,44 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
   }
 
   /**
-   * Mark timed out transactions as failed every 5 minutes
+   * Mark timed out transactions as expired every 5 minutes.
+   * Deposits timeout after 15 minutes, withdrawals after 24 hours (manual process).
    */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async markTimedOutTransactions() {
     try {
-      // Only timeout Pay2Local transactions - other payment methods have their own timeout handling
-      const timedOutTransactions = await this.transactionRepo.find({
+      // Timeout deposits after 15 minutes
+      const timedOutDeposits = await this.transactionRepo.find({
         where: {
           status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
-          paymentMethod: 'pay2local',
-          createdAt: LessThan(new Date(Date.now() - this.pendingTimeoutMs)),
+          paymentMethod: In(this.pay2localMethods),
+          type: 'deposit' as any,
+          createdAt: LessThan(new Date(Date.now() - this.depositTimeoutMs)),
         },
         take: 100,
       });
+
+      // Timeout withdrawals after 24 hours (Pay2Local manual process takes longer)
+      const timedOutWithdrawals = await this.transactionRepo.find({
+        where: {
+          status: In([TransactionStatus.PENDING, TransactionStatus.AUTHORIZED]),
+          paymentMethod: In(this.pay2localMethods),
+          type: 'withdrawal' as any,
+          createdAt: LessThan(new Date(Date.now() - this.withdrawalTimeoutMs)),
+        },
+        take: 100,
+      });
+
+      const timedOutTransactions = [...timedOutDeposits, ...timedOutWithdrawals];
 
       if (timedOutTransactions.length === 0) {
         return;
       }
 
-      this.logger.log(`Marking ${timedOutTransactions.length} timed out Pay2Local transactions as expired`);
+      this.logger.log(
+        `Marking ${timedOutTransactions.length} timed out Pay2Local transactions as expired ` +
+        `(${timedOutDeposits.length} deposits, ${timedOutWithdrawals.length} withdrawals)`,
+      );
 
       for (const transaction of timedOutTransactions) {
         await this.markTransactionTimedOut(transaction);
@@ -116,30 +142,24 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
     }
 
     try {
-      // Fetch tenant-specific credentials - required for multi-tenant isolation
+      // Fetch tenant-specific provider - required for multi-tenant isolation
       if (!transaction.tenantId) {
         this.logger.error(`Transaction ${transaction.id} has no tenantId, cannot check status`);
         return;
       }
 
-      let tenantCredentials: Pay2LocalConfig;
+      let tenantProvider: Pay2LocalProvider;
       try {
-        const creds = await this.tenantProviderService.getProviderCredentials(
+        tenantProvider = await this.providerFactory.createProvider<Pay2LocalProvider>(
           transaction.tenantId,
-          transaction.metadata?.providerId || 'pay2local',
+          'pay2local',
         );
-        tenantCredentials = {
-          accessKey: creds.accessKey,
-          publicKey: creds.publicKey,
-          baseUrl: creds.baseUrl,
-          redirectUrl: creds.redirectUrl,
-        };
       } catch (e) {
         this.logger.error(`No Pay2Local credentials configured for tenant ${transaction.tenantId}, skipping status check`);
         return;
       }
 
-      const result = await this.pay2localProvider.checkPaymentStatus(requestId, 'BDT', tenantCredentials);
+      const result = await tenantProvider.checkPaymentStatus(requestId, 'BDT');
 
       if (!result.success) {
         this.logger.warn(`Failed to check status for ${transaction.id}: ${result.errorMessage}`);
@@ -154,7 +174,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       } else if (status === 'Rejected' || status === 'Failed' || status === 'Cancelled') {
         await this.handleTransactionFailed(transaction, result.data);
       }
-      // For 'Pending' status, do nothing - will check again next cycle
+      // 'Pending' and 'Incomplete' — user hasn't finished yet, check again next cycle
     } catch (error) {
       this.logger.error(`Error checking status for ${transaction.id}: ${error.message}`);
     }
@@ -170,7 +190,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via status poll`);
 
-    // Credit wallet BEFORE marking transaction as SUCCESS
+    // Perform wallet operation BEFORE marking transaction as SUCCESS
     if (transaction.type === 'deposit') {
       const credited = await this.creditWallet(transaction);
       if (!credited) {
@@ -179,8 +199,16 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       }
     }
 
-    // Only mark as SUCCESS after wallet is credited
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
+    if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
+      const committed = await this.commitReservedForWithdrawal(transaction);
+      if (!committed) {
+        this.logger.warn(`Wallet commit failed for ${transaction.id}, keeping for retry`);
+        return;
+      }
+    }
+
+    // Only mark as SUCCESS after wallet operation succeeds
+    transaction.status = TransactionStatus.SUCCESS;
     transaction.completedAt = new Date();
     await this.transactionRepo.save(transaction);
 
@@ -189,6 +217,9 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       provider: 'pay2local',
       source: 'status_poll',
     });
+
+    // Notify player via Knock (email + SMS + in-app)
+    await this.notifyPlayer(transaction, transaction.type === 'deposit' ? 'money.deposit.completed' : 'money.withdrawal.approved');
   }
 
   /**
@@ -201,8 +232,7 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} failed via status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
-
+    transaction.status = TransactionStatus.FAILED;
     transaction.errorCode = 'PAY2LOCAL_FAILED';
     transaction.errorMessage = data?.notes || 'Payment rejected';
     await this.transactionRepo.save(transaction);
@@ -217,23 +247,31 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       provider: 'pay2local',
       source: 'status_poll',
     });
+
+    // Notify player of failure
+    if (transaction.type === 'withdrawal') {
+      await this.notifyPlayer(transaction, 'money.withdrawal.rejected');
+    }
   }
 
   /**
    * Mark transaction as timed out
    */
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
-    this.logger.log(`Transaction ${transaction.id} timed out`);
+    const timeoutLabel = transaction.type === 'withdrawal' ? '24 hours' : '15 minutes';
+    this.logger.log(`Transaction ${transaction.id} (${transaction.type}) timed out after ${timeoutLabel}`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
-
+    transaction.status = TransactionStatus.EXPIRED;
     transaction.errorCode = 'TIMEOUT';
-    transaction.errorMessage = 'Transaction timed out after 15 minutes';
+    transaction.errorMessage = `Transaction timed out after ${timeoutLabel}`;
     await this.transactionRepo.save(transaction);
 
-    // Release funds for timed out withdrawals
+    // Release funds for timed out withdrawals and clear fundsReserved flag
     if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
       await this.releaseFunds(transaction);
+      // Clear fundsReserved so late webhooks know funds are no longer reserved
+      transaction.metadata = { ...transaction.metadata, fundsReserved: false, fundsReleasedAt: new Date().toISOString() };
+      await this.transactionRepo.save(transaction);
     }
 
     this.eventEmitter.emit('transaction.status.timeout', {
@@ -303,6 +341,67 @@ export class Pay2LocalStatusScheduler implements OnModuleInit {
       this.logger.log(`Released funds for failed withdrawal ${transaction.id}`);
     } catch (error) {
       this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);
+    }
+  }
+
+  /**
+   * Commit reserved funds after successful withdrawal (with retry)
+   */
+  private async commitReservedForWithdrawal(transaction: Transaction, maxRetries = 3): Promise<boolean> {
+    const walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      this.logger.warn(`No walletId for withdrawal ${transaction.id}`);
+      return false;
+    }
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, parseFloat(transaction.amount), {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: 'pay2local',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via ${transaction.paymentMethod}`,
+        });
+
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+
+        this.logger.log(`Committed reserved funds for withdrawal ${transaction.id} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transaction.id}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Send player notification via Kafka → notification-gateway → Knock (email + SMS + in-app)
+   */
+  private async notifyPlayer(transaction: Transaction, topic: string): Promise<void> {
+    try {
+      await this.kafkaProducer.emit(topic, transaction.id, {
+        playerId: transaction.userId,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        transactionId: transaction.id,
+        method: transaction.paymentMethod,
+        tenantId: transaction.tenantId || transaction.metadata?.tenantId,
+      });
+      this.logger.log(`Notification sent for ${transaction.id} → ${topic}`);
+    } catch (error) {
+      this.logger.error(`Failed to send notification for ${transaction.id}: ${error.message}`);
     }
   }
 }

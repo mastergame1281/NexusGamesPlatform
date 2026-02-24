@@ -104,4 +104,12 @@ export class CreateBonusDto {
   @IsString()
   @IsOptional()
   campaignId?: string;
+
+  @IsNumber()
+  @IsOptional()
+  maxPlayersCount?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  stackable?: boolean;
 }

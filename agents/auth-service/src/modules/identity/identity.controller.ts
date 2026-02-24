@@ -20,6 +20,15 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Request } from 'express';
 
+/**
+ * Normalize tenant ID from request header/body.
+ * Accepts both slugs (goldplay, jb007) and UUIDs.
+ */
+function normalizeTenantId(raw: string | undefined): string {
+  if (!raw) return 'default';
+  return raw.trim().toLowerCase();
+}
+
 class SendVerificationDto {
   @IsEmail()
   email: string;
@@ -50,11 +59,9 @@ export class IdentityController {
   @ApiOperation({ summary: 'Register new user' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.register(dto, ip);
   }
 
@@ -65,11 +72,9 @@ export class IdentityController {
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.login(dto, ip, userAgent);
   }
 
@@ -80,11 +85,9 @@ export class IdentityController {
   async adminLogin(@Body() dto: LoginDto, @Req() req: Request) {
     const ip = req.ip || req.socket.remoteAddress || '';
     const userAgent = req.headers['user-agent'] || '';
-    // Extract tenant from X-Tenant-ID header (takes precedence over body)
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      dto.tenantId = headerTenantId;
-    }
+    // Extract and normalize tenant ID (header takes precedence over body)
+    const rawTenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    dto.tenantId = normalizeTenantId(rawTenantId);
     return this.identityService.adminLogin(dto, ip, userAgent);
   }
 
@@ -162,7 +165,7 @@ export class IdentityController {
     @Body() dto: SendVerificationDto,
     @Req() req: Request,
   ) {
-    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+    const tenantId = normalizeTenantId(req.headers['x-tenant-id'] as string);
 
     // Find user by email
     const user = await this.userRepository.findByEmail(dto.email, tenantId);
@@ -190,7 +193,7 @@ export class IdentityController {
     @Body() dto: VerifyEmailDto,
     @Req() req: Request,
   ) {
-    const tenantId = (req.headers['x-tenant-id'] as string) || 'default';
+    const tenantId = normalizeTenantId(req.headers['x-tenant-id'] as string);
     return this.emailVerificationService.verifyOtp(dto.email, dto.code, tenantId);
   }
 

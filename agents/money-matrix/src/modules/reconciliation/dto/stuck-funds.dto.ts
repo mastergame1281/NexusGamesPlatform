@@ -66,11 +66,17 @@ export class StuckFundsResponseDto {
   @ApiProperty()
   transactionId: string;
 
+  @ApiProperty({ description: 'Alias for transactionId, used by frontend' })
+  id: string;
+
   @ApiProperty()
   walletId: string;
 
   @ApiProperty()
   playerId: string;
+
+  @ApiPropertyOptional({ description: 'Player username if available' })
+  playerName?: string;
 
   @ApiProperty()
   amount: string;
@@ -78,11 +84,23 @@ export class StuckFundsResponseDto {
   @ApiProperty()
   currency: string;
 
+  @ApiProperty({ description: 'Transaction type (DEPOSIT, WITHDRAWAL, etc.)' })
+  type: string;
+
+  @ApiProperty({ description: 'Payment provider/method' })
+  provider: string;
+
+  @ApiProperty({ description: 'Mapped status: STUCK, RELEASED, COMMITTED, or raw status' })
+  status: string;
+
   @ApiProperty()
   ourStatus: string;
 
   @ApiProperty()
   providerStatus: string;
+
+  @ApiProperty({ description: 'Hours since transaction was created' })
+  ageHours: number;
 
   @ApiProperty()
   stuckSince: Date;

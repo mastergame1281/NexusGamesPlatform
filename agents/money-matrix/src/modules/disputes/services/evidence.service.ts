@@ -64,8 +64,11 @@ export class EvidenceService {
   /**
    * Add evidence to a dispute
    */
-  async addEvidence(disputeId: string, dto: AddEvidenceDto): Promise<DisputeEvidence> {
-    // Verify dispute exists
+  async addEvidence(disputeId: string, dto: AddEvidenceDto, tenantId?: string): Promise<DisputeEvidence> {
+    // Verify dispute exists (and belongs to tenant if tenantId provided)
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
     const dispute = await this.disputeRepo.findOne({ where: { id: disputeId } });
     if (!dispute) {
       throw new NotFoundException(`Dispute ${disputeId} not found`);
@@ -124,7 +127,7 @@ export class EvidenceService {
   /**
    * Get evidence by ID
    */
-  async getEvidence(evidenceId: string): Promise<DisputeEvidence> {
+  async getEvidence(evidenceId: string, tenantId?: string): Promise<DisputeEvidence> {
     const evidence = await this.evidenceRepo.findOne({
       where: { id: evidenceId },
       relations: ['dispute'],
@@ -132,6 +135,10 @@ export class EvidenceService {
 
     if (!evidence) {
       throw new NotFoundException(`Evidence ${evidenceId} not found`);
+    }
+
+    if (tenantId) {
+      await this.disputeService.getDispute(evidence.disputeId, tenantId);
     }
 
     return evidence;
@@ -143,7 +150,12 @@ export class EvidenceService {
   async getDisputeEvidence(
     disputeId: string,
     includeConfidential = false,
+    tenantId?: string,
   ): Promise<DisputeEvidence[]> {
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
+
     const where: any = { disputeId };
     if (!includeConfidential) {
       where.isConfidential = false;
@@ -158,8 +170,8 @@ export class EvidenceService {
   /**
    * Verify evidence
    */
-  async verifyEvidence(evidenceId: string, dto: VerifyEvidenceDto): Promise<DisputeEvidence> {
-    const evidence = await this.getEvidence(evidenceId);
+  async verifyEvidence(evidenceId: string, dto: VerifyEvidenceDto, tenantId?: string): Promise<DisputeEvidence> {
+    const evidence = await this.getEvidence(evidenceId, tenantId);
 
     evidence.isVerified = dto.isVerified;
     evidence.verifiedBy = dto.verifiedBy;
@@ -186,8 +198,8 @@ export class EvidenceService {
   /**
    * Delete evidence
    */
-  async deleteEvidence(evidenceId: string, deletedBy: string): Promise<void> {
-    const evidence = await this.getEvidence(evidenceId);
+  async deleteEvidence(evidenceId: string, deletedBy: string, tenantId?: string): Promise<void> {
+    const evidence = await this.getEvidence(evidenceId, tenantId);
     const disputeId = evidence.disputeId;
 
     await this.evidenceRepo.remove(evidence);
@@ -226,13 +238,16 @@ export class EvidenceService {
   /**
    * Get evidence statistics for a dispute
    */
-  async getEvidenceStats(disputeId: string): Promise<{
+  async getEvidenceStats(disputeId: string, tenantId?: string): Promise<{
     total: number;
     byType: Record<EvidenceType, number>;
     bySource: Record<EvidenceSource, number>;
     verified: number;
     unverified: number;
   }> {
+    if (tenantId) {
+      await this.disputeService.getDispute(disputeId, tenantId);
+    }
     const evidence = await this.evidenceRepo.find({ where: { disputeId } });
 
     const byType = Object.values(EvidenceType).reduce((acc, type) => {

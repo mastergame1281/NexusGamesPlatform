@@ -102,8 +102,9 @@ export class Pay2LocalProvider {
     const merchantPaymentId = `TXN_${transaction.id}`;
     const paymentDetails = transaction.paymentDetails || {};
 
+    // Default to P2P_AGENT — P2C_QR banks are currently not active on Pay2Local's side
     const serviceType =
-      paymentDetails.serviceType || Pay2LocalServiceType.P2C_QR;
+      paymentDetails.serviceType || Pay2LocalServiceType.P2P_AGENT;
     const bankType = paymentDetails.bankType || Pay2LocalBankType.BKASH;
 
     const requestBody: Pay2LocalApiRequest = {
@@ -146,16 +147,21 @@ export class Pay2LocalProvider {
 
           if (data.status === 200 && data.message === 'Success') {
             this.logger.log(
-              `Pay2Local deposit initiated: ${data.request_id}, redirect: ${data.redirect_url}`,
+              `Pay2Local deposit initiated: ${data.request_id}, service: ${serviceType}, redirect: ${data.redirect_url}`,
             );
+
+            // For p2p_agent: use native H2H flow (show agent number in our UI)
+            // instead of redirecting to pay2bd.com where players get confused
+            const isH2H = serviceType === Pay2LocalServiceType.P2P_AGENT;
 
             return {
               success: true,
               externalId: data.request_id,
-              redirectUrl: data.redirect_url,
+              redirectUrl: isH2H ? undefined : data.redirect_url,
               agentNumber: data.agent_number,
               metadata: {
                 provider: 'pay2local',
+                actionType: isH2H ? 'h2h' : 'redirect',
                 merchantPaymentId: data.merchant_payment_id,
                 requestId: data.request_id,
                 bankType: data.bank_type,
@@ -365,6 +371,7 @@ export class Pay2LocalProvider {
     const requestBody: Pay2LocalH2HSubmitApiRequest = {
       merchant_payment_id: merchantPaymentId,
       transaction_id: transactionId,
+      currency: 'BDT',
     };
 
     if (customerNumber) {

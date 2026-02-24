@@ -43,8 +43,8 @@ export class GscExceptionFilter implements ExceptionFilter {
     let errorMessage = 'Internal error';
 
     if (exception instanceof BadRequestException) {
-      // Validation error - return signature error code (GSC uses this for invalid requests)
-      errorCode = GscErrorCode.INVALID_SIGNATURE;
+      // Validation error - DTO validation failures should not return signature error codes
+      errorCode = GscErrorCode.INTERNAL_ERROR;
       const exceptionResponse = exception.getResponse() as any;
       errorMessage = Array.isArray(exceptionResponse.message)
         ? exceptionResponse.message.join(', ')

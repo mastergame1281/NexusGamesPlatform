@@ -124,19 +124,19 @@ export class PaymentsService {
       },
     });
 
-    // 7. Process the transaction
+    // 7. Process the transaction (pass transaction to avoid read-replica lag)
     try {
       const processed = await this.transactionService.processTransaction(
         transaction.id,
         tenantId,
+        transaction,
       );
 
       return this.toStatusResponse(processed);
     } catch (error) {
       this.logger.error(`Deposit processing failed: ${error.message}`);
-      // Return the failed transaction status
-      const failed = await this.transactionService.findById(transaction.id);
-      return this.toStatusResponse(failed);
+      // Return the transaction we already have (avoid replica read)
+      return this.toStatusResponse(transaction);
     }
   }
 
@@ -297,19 +297,33 @@ export class PaymentsService {
       },
     });
 
-    // 10. Process the transaction (only if wagering check passed)
+    // 10. Process the transaction (pass transaction to avoid read-replica lag)
     try {
       const processed = await this.transactionService.processTransaction(
         transaction.id,
         tenantId,
+        transaction,
       );
 
       return this.toStatusResponse(processed);
     } catch (error) {
       this.logger.error(`Withdrawal processing failed: ${error.message}`);
-      // Funds will be released by the transaction service on failure
-      const failed = await this.transactionService.findById(transaction.id);
-      return this.toStatusResponse(failed);
+
+      // Safety net: ensure reserved funds are released if transaction processing threw
+      if (transaction?.metadata?.fundsReserved && !transaction?.metadata?.fundsReleased && walletId) {
+        try {
+          this.logger.warn(`Safety net: releasing unreleased funds for ${transaction.id}`);
+          await this.walletsService.releaseFunds(walletId, dto.amount);
+          await this.transactionService.updateTransactionMetadata(transaction.id, {
+            ...transaction.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          });
+        } catch (releaseError) {
+          this.logger.error(`Safety net fund release failed for ${transaction.id}: ${releaseError.message}`);
+        }
+      }
+      return this.toStatusResponse(transaction);
     }
   }
 
@@ -475,7 +489,14 @@ export class PaymentsService {
       );
     }
 
-    // 3. Validate service type supports H2H (only p2p_agent)
+    // 3. Check if H2H was already submitted successfully (prevent re-submission)
+    if (transaction.metadata?.h2hCustomerTxnId && !transaction.metadata?.h2hSubmitError) {
+      throw new BadRequestException(
+        `H2H already submitted with TRX ID: ${transaction.metadata.h2hCustomerTxnId}. Create a new deposit to try again.`,
+      );
+    }
+
+    // 4. Validate service type supports H2H (only p2p_agent)
     const serviceType = transaction.paymentDetails?.serviceType;
     if (serviceType !== 'p2p_agent') {
       throw new BadRequestException(

@@ -39,7 +39,7 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    this.logger.log(`[Guard] Checking auth for: ${request.method} ${request.url}`);
+    this.logger.debug(`[Guard] Checking auth for: ${request.method} ${request.url}`);
 
     // Always allow health check endpoint (needed for K8s probes)
     if (request.url === '/health' || request.url.startsWith('/health?')) {
@@ -53,10 +53,10 @@ export class JwtAuthGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    this.logger.log(`[Guard] Route isPublic: ${isPublic}`);
+    this.logger.debug(`[Guard] Route isPublic: ${isPublic}`);
 
     if (isPublic) {
-      this.logger.log('[Guard] Public route - allowing access');
+      this.logger.debug('[Guard] Public route - allowing access');
       return true;
     }
 
@@ -90,6 +90,16 @@ export class JwtAuthGuard implements CanActivate {
       const kongValidated = request.headers['x-consumer-custom-id'];
 
       if (kongValidated) {
+        // Defense-in-depth: if KONG_TRUSTED_SECRET is configured, verify the shared secret header
+        const kongTrustedSecret = this.configService.get<string>('KONG_TRUSTED_SECRET');
+        if (kongTrustedSecret) {
+          const requestSecret = request.headers['x-kong-request-secret'] as string;
+          if (requestSecret !== kongTrustedSecret) {
+            this.logger.warn('[Guard] Kong header present but shared secret mismatch - rejecting');
+            throw new UnauthorizedException('Invalid Kong request signature');
+          }
+        }
+
         // Kong has validated, extract user info from headers
         request.user = this.extractUserFromKongHeaders(request);
         return true;

@@ -31,6 +31,7 @@ export interface PlayerProfile {
   status: string;
   emailVerified: boolean;
   mfaEnabled: boolean;
+  roles?: string[];
   lastLoginAt?: Date;
   createdAt: Date;
 }
@@ -164,8 +165,8 @@ export class AuthServiceClient {
       const profile = await this.getPlayerProfile(userId);
       if (!profile) return false;
 
-      // Admin type automatically has admin role
-      if (profile.type === 'admin') return true;
+      // Admin type has role only if it is explicitly in their roles array
+      if (profile.type === 'admin' && Array.isArray(profile.roles) && profile.roles.includes(role)) return true;
 
       // Check in roles array (future implementation)
       return false;

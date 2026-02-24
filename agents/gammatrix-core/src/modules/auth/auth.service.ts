@@ -222,6 +222,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    if (player.status !== 'ACTIVE' && player.status !== 'PENDING_VERIFICATION') {
+      throw new UnauthorizedException('Account is suspended or closed');
+    }
+
     return player;
   }
 
@@ -360,6 +364,7 @@ export class AuthService {
     return admin;
   }
 
+  // TODO: Track admin sessions in DB to enable refresh token revocation
   async adminRefreshToken(refreshToken: string) {
     try {
       const payload = this.jwtService.verify(refreshToken, {
@@ -404,13 +409,13 @@ export class AuthService {
   /**
    * Send email OTP for verification
    */
-  async sendEmailOtp(email: string, playerId?: string) {
+  async sendEmailOtp(email: string, playerId?: string, tenantId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'email_change' : 'registration';
-    const result = await this.notificationGatewayClient.sendEmailOtp(email, purpose, playerId);
+    const result = await this.notificationGatewayClient.sendEmailOtp(email, purpose, playerId, tenantId);
 
     if (!result.success) {
       throw new Error(result.error || 'Failed to send email OTP');
@@ -423,13 +428,13 @@ export class AuthService {
   /**
    * Verify email OTP and update player emailVerified flag
    */
-  async verifyEmailOtp(email: string, otp: string, playerId?: string) {
+  async verifyEmailOtp(email: string, code: string, playerId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'email_change' : 'registration';
-    const result = await this.notificationGatewayClient.verifyEmailOtp(email, otp, purpose);
+    const result = await this.notificationGatewayClient.verifyEmailOtp(email, code, purpose);
 
     if (!result.success) {
       return result;
@@ -473,13 +478,13 @@ export class AuthService {
   /**
    * Verify phone OTP and update player phoneVerified flag
    */
-  async verifyPhoneOtp(phone: string, otp: string, playerId?: string) {
+  async verifyPhoneOtp(phone: string, code: string, playerId?: string) {
     if (!this.notificationGatewayClient) {
       throw new Error('Notification gateway not configured');
     }
 
     const purpose = playerId ? 'phone_change' : 'registration';
-    const result = await this.notificationGatewayClient.verifyPhoneOtp(phone, otp, purpose);
+    const result = await this.notificationGatewayClient.verifyPhoneOtp(phone, code, purpose);
 
     if (!result.success) {
       return result;

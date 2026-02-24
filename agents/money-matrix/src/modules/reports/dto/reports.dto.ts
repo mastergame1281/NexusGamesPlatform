@@ -12,11 +12,6 @@ export class FinancialReportsQueryDto {
   @IsDateString()
   endDate?: string;
 
-  @ApiPropertyOptional({ description: 'Filter by tenant ID' })
-  @IsOptional()
-  @IsString()
-  tenantId?: string;
-
   @ApiPropertyOptional({ description: 'Currency filter' })
   @IsOptional()
   @IsString()

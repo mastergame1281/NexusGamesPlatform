@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Param,
   UseGuards,
@@ -64,8 +65,8 @@ export class InternalController {
   @ApiResponse({ status: 200, description: 'Player IDs returned' })
   async getAllPlayerIds() {
     this.logger.debug('Fetching all player IDs for reconciliation');
-    const ids = await this.internalService.getAllPlayerIds();
-    return { ids, count: ids.length };
+    const result = await this.internalService.getAllPlayerIds();
+    return { ids: result.ids, count: result.ids.length, page: result.page, limit: result.limit };
   }
 
   /**
@@ -123,6 +124,54 @@ export class InternalController {
     }
 
     return claims;
+  }
+
+  /**
+   * Update player email_verified flag
+   * PATCH /api/v1/internal/players/:userId/email-verified
+   */
+  @Patch('players/:userId/email-verified')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Mark player email as verified',
+    description: 'Called by auth-service after OTP verification to sync emailVerified flag',
+  })
+  @ApiResponse({ status: 200, description: 'Email verified flag updated' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async updateEmailVerified(@Param('userId') userId: string) {
+    this.logger.log(`Syncing email verified for player: ${userId}`);
+
+    const updated = await this.internalService.updateEmailVerified(userId);
+
+    if (!updated) {
+      throw new NotFoundException(`Player ${userId} not found`);
+    }
+
+    return { success: true, message: 'Email verified flag synced' };
+  }
+
+  /**
+   * Update player phone_verified flag
+   * PATCH /api/v1/internal/players/:userId/phone-verified
+   */
+  @Patch('players/:userId/phone-verified')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Mark player phone as verified',
+    description: 'Called by auth-service after SMS OTP verification to sync phoneVerified flag',
+  })
+  @ApiResponse({ status: 200, description: 'Phone verified flag updated' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async updatePhoneVerified(@Param('userId') userId: string) {
+    this.logger.log(`Syncing phone verified for player: ${userId}`);
+
+    const updated = await this.internalService.updatePhoneVerified(userId);
+
+    if (!updated) {
+      throw new NotFoundException(`Player ${userId} not found`);
+    }
+
+    return { success: true, message: 'Phone verified flag synced' };
   }
 
   /**

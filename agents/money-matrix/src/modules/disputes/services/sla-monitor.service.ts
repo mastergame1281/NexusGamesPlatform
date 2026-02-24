@@ -215,7 +215,7 @@ export class SlaMonitorService {
   /**
    * Get SLA metrics
    */
-  async getSlaMetrics(fromDate?: Date, toDate?: Date): Promise<{
+  async getSlaMetrics(fromDate?: Date, toDate?: Date, tenantId?: string): Promise<{
     totalDisputes: number;
     withinSla: number;
     breached: number;
@@ -230,8 +230,14 @@ export class SlaMonitorService {
         $lte: toDate,
       };
     }
+    if (tenantId) {
+      where.transaction = { tenantId };
+    }
 
-    const disputes = await this.disputeRepo.find({ where });
+    const disputes = await this.disputeRepo.find({
+      where,
+      relations: tenantId ? ['transaction'] : [],
+    });
 
     const resolved = disputes.filter(d => d.resolvedAt);
     const breached = disputes.filter(d => d.slaBreached);

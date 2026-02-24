@@ -142,20 +142,23 @@ export class APayStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} completed successfully via A-Pay status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.SUCCESS);
-
-    transaction.completedAt = new Date();
-    await this.transactionRepo.save(transaction);
-
-    // Credit wallet for deposits
+    // Perform wallet operation BEFORE marking transaction as SUCCESS
     if (transaction.type === 'deposit') {
       await this.creditWallet(transaction);
     }
 
-    // Debit wallet for successful withdrawals
     if (transaction.type === 'withdrawal' && transaction.metadata?.fundsReserved) {
-      await this.debitWallet(transaction);
+      const committed = await this.commitReservedForWithdrawal(transaction);
+      if (!committed) {
+        this.logger.warn(`Wallet commit failed for ${transaction.id}, keeping for retry`);
+        return;
+      }
     }
+
+    // Only mark as SUCCESS after wallet operation succeeds
+    transaction.status = TransactionStatus.SUCCESS;
+    transaction.completedAt = new Date();
+    await this.transactionRepo.save(transaction);
 
     this.eventEmitter.emit('transaction.status.success', {
       transaction,
@@ -174,8 +177,7 @@ export class APayStatusScheduler implements OnModuleInit {
 
     this.logger.log(`Transaction ${transaction.id} failed via A-Pay status poll`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.FAILED);
-
+    transaction.status = TransactionStatus.FAILED;
     transaction.errorCode = 'APAY_FAILED';
     transaction.errorMessage = data?.message || 'Payment failed';
     await this.transactionRepo.save(transaction);
@@ -198,8 +200,7 @@ export class APayStatusScheduler implements OnModuleInit {
   private async markTransactionTimedOut(transaction: Transaction): Promise<void> {
     this.logger.log(`A-Pay transaction ${transaction.id} timed out`);
 
-    await this.transactionService.updateStatus(transaction.id, TransactionStatus.EXPIRED);
-
+    transaction.status = TransactionStatus.EXPIRED;
     transaction.errorCode = 'TIMEOUT';
     transaction.errorMessage = 'Transaction timed out after 30 minutes';
     await this.transactionRepo.save(transaction);
@@ -226,14 +227,30 @@ export class APayStatusScheduler implements OnModuleInit {
       return;
     }
 
+    // Idempotency guard: skip if wallet already credited
+    if (transaction.metadata?.walletCredited) {
+      this.logger.debug(`Wallet already credited for transaction ${transaction.id}, skipping`);
+      return;
+    }
+
     try {
-      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.netAmount), {
+      // Credit FULL amount (operator absorbs fee), consistent with all other credit paths
+      await this.gammatrixClient.creditWallet(walletId, parseFloat(transaction.amount), {
         transactionId: transaction.id,
         source: 'DEPOSIT',
         providerCode: 'apay',
         externalTransactionId: transaction.externalTransactionId,
         description: `Deposit via A-Pay`,
+        fee: parseFloat(transaction.fee),
       });
+
+      // Mark as credited to prevent double-crediting
+      transaction.metadata = {
+        ...transaction.metadata,
+        walletCredited: true,
+        creditedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
 
       this.logger.log(`Credited wallet for A-Pay transaction ${transaction.id}`);
     } catch (error) {
@@ -242,29 +259,45 @@ export class APayStatusScheduler implements OnModuleInit {
   }
 
   /**
-   * Debit wallet after successful withdrawal
+   * Commit reserved funds after successful withdrawal (with retry)
    */
-  private async debitWallet(transaction: Transaction): Promise<void> {
+  private async commitReservedForWithdrawal(transaction: Transaction, maxRetries = 3): Promise<boolean> {
     const walletId = transaction.metadata?.walletId;
 
     if (!walletId) {
       this.logger.warn(`No walletId for withdrawal ${transaction.id}`);
-      return;
+      return false;
     }
 
-    try {
-      await this.gammatrixClient.debitWallet(walletId, parseFloat(transaction.amount), {
-        transactionId: transaction.id,
-        source: 'WITHDRAWAL',
-        providerCode: 'apay',
-        externalTransactionId: transaction.externalTransactionId,
-        description: `Withdrawal via A-Pay`,
-      });
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, parseFloat(transaction.amount), {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: 'apay',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via A-Pay`,
+        });
 
-      this.logger.log(`Debited wallet for A-Pay withdrawal ${transaction.id}`);
-    } catch (error) {
-      this.logger.error(`Failed to debit wallet for ${transaction.id}: ${error.message}`);
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+
+        this.logger.log(`Committed reserved funds for A-Pay withdrawal ${transaction.id} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transaction.id}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
     }
+    return false;
   }
 
   /**
@@ -279,6 +312,15 @@ export class APayStatusScheduler implements OnModuleInit {
 
     try {
       await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
+
+      // Clear fundsReserved flag to prevent stale state on late webhooks
+      transaction.metadata = {
+        ...transaction.metadata,
+        fundsReserved: false,
+        fundsReleasedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+
       this.logger.log(`Released funds for failed A-Pay withdrawal ${transaction.id}`);
     } catch (error) {
       this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`);

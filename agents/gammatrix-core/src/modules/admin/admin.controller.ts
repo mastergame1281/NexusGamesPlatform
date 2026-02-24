@@ -5,6 +5,8 @@ import { DashboardService, DashboardStats } from './dashboard.service';
 import { AdminService } from './admin.service';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesCentralizedGuard } from '../../common/guards/roles-centralized.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import {
   WalletQueryDto,
   AdjustWalletDto,
@@ -26,45 +28,48 @@ export class AdminController {
     private readonly adminService: AdminService,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
+  private getServiceTenantId(req: Request): string {
+    const user = (req as any).user;
+    if (user?.isInternalService) {
+      const headerTenantId = req.headers['x-tenant-id'] as string;
+      if (headerTenantId && headerTenantId !== 'system') {
+        return headerTenantId;
+      }
+      throw new ForbiddenException('Tenant context is required (x-tenant-id header missing)');
+    }
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   @Get('dashboard')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics' })
   async getDashboardStats(@Req() req: Request): Promise<DashboardStats> {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
-
-    // Check for super admin
-    const isSuperAdmin =
-      (Array.isArray(user?.roles) && (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'))) ||
-      user?.role === 'super_admin' || user?.role === 'SUPER_ADMIN';
-
-    // Tenant admins must have tenantId
-    if (!isSuperAdmin && !tenantId) {
-      throw new ForbiddenException('Tenant context required for this operation');
-    }
-
+    const tenantId = this.getTenantId(req);
     return this.dashboardService.getDashboardStats(tenantId);
   }
 
   @Get('dashboard/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get dashboard statistics (alias)' })
   async getDashboardStatsAlias(@Req() req: Request): Promise<DashboardStats> {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
-
-    // Check for super admin
-    const isSuperAdmin =
-      (Array.isArray(user?.roles) && (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'))) ||
-      user?.role === 'super_admin' || user?.role === 'SUPER_ADMIN';
-
-    // Tenant admins must have tenantId
-    if (!isSuperAdmin && !tenantId) {
-      throw new ForbiddenException('Tenant context required for this operation');
-    }
-
+    const tenantId = this.getTenantId(req);
     return this.dashboardService.getDashboardStats(tenantId);
   }
 
@@ -73,35 +78,44 @@ export class AdminController {
   // ============================================
 
   @Get('users')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List admin users with filters' })
   @ApiResponse({ status: 200, description: 'Paginated admin user list' })
-  async listAdminUsers(@Query() query: ListAdminUsersDto) {
+  async listAdminUsers(@Query() query: ListAdminUsersDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.listAdminUsers(query);
   }
 
   @Get('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get admin user by ID' })
   @ApiResponse({ status: 200, description: 'Admin user details' })
-  async getAdminUser(@Param('id') id: string) {
-    return this.adminService.getAdminUser(id);
+  async getAdminUser(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.adminService.getAdminUser(id, tenantId);
   }
 
   @Post('users')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create new admin user' })
   @ApiResponse({ status: 201, description: 'Admin user created' })
   async createAdminUser(@Body() dto: CreateAdminUserDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     const createdBy = (req as any).user?.id || (req as any).user?.sub;
+    dto.tenantId = tenantId;
     return this.adminService.createAdminUser(dto, createdBy);
   }
 
   @Put('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update admin user' })
   @ApiResponse({ status: 200, description: 'Admin user updated' })
@@ -110,18 +124,21 @@ export class AdminController {
     @Body() dto: UpdateAdminUserDto,
     @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     const updatedBy = (req as any).user?.id || (req as any).user?.sub;
-    return this.adminService.updateAdminUser(id, dto, updatedBy);
+    return this.adminService.updateAdminUser(id, dto, updatedBy, tenantId);
   }
 
   @Delete('users/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete admin user' })
   @ApiResponse({ status: 200, description: 'Admin user deleted' })
   async deleteAdminUser(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
     const deletedBy = (req as any).user?.id || (req as any).user?.sub;
-    return this.adminService.deleteAdminUser(id, deletedBy);
+    return this.adminService.deleteAdminUser(id, deletedBy, tenantId);
   }
 
   // ============================================
@@ -129,11 +146,14 @@ export class AdminController {
   // ============================================
 
   @Get('audit-logs')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get audit logs with filters' })
   @ApiResponse({ status: 200, description: 'Paginated audit log list' })
-  async getAuditLogs(@Query() query: AuditLogQueryDto) {
+  async getAuditLogs(@Query() query: AuditLogQueryDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.getAuditLogs(query);
   }
 
@@ -146,7 +166,9 @@ export class AdminController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List all wallets with filters (admin)' })
   @ApiResponse({ status: 200, description: 'Paginated wallet list' })
-  async getWallets(@Query() query: WalletQueryDto) {
+  async getWallets(@Query() query: WalletQueryDto, @Req() req: Request) {
+    const tenantId = this.getServiceTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.getWallets(query);
   }
 
@@ -158,8 +180,10 @@ export class AdminController {
   async adjustWallet(
     @Param('id') id: string,
     @Body() dto: AdjustWalletDto,
+    @Req() req: Request,
   ) {
-    return this.adminService.adjustWallet(id, dto);
+    const tenantId = this.getServiceTenantId(req);
+    return this.adminService.adjustWallet(id, dto, tenantId);
   }
 
   // ============================================
@@ -200,11 +224,14 @@ export class AdminController {
   // ============================================
 
   @Get('reports')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get general reports (revenue, registrations, countries)' })
   @ApiResponse({ status: 200, description: 'Report data based on type and date range' })
-  async getReports(@Query() query: ReportsQueryDto) {
+  async getReports(@Query() query: ReportsQueryDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.getReports(query);
   }
 
@@ -213,7 +240,9 @@ export class AdminController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get daily settlement report' })
   @ApiResponse({ status: 200, description: 'Daily settlement report with deposits, withdrawals, GGR' })
-  async getDailySettlement(@Query() query: DailySettlementQueryDto) {
+  async getDailySettlement(@Query() query: DailySettlementQueryDto, @Req() req: Request) {
+    const tenantId = this.getServiceTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.getDailySettlement(query);
   }
 
@@ -222,11 +251,14 @@ export class AdminController {
   // ============================================
 
   @Get('withdrawals/pending')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesCentralizedGuard)
+  @Roles('admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get pending withdrawals for admin approval' })
   @ApiResponse({ status: 200, description: 'Paginated list of pending withdrawals' })
-  async getPendingWithdrawals(@Query() query: WithdrawalsQueryDto) {
+  async getPendingWithdrawals(@Query() query: WithdrawalsQueryDto, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    query.tenantId = tenantId;
     return this.adminService.getPendingWithdrawals(query);
   }
 }

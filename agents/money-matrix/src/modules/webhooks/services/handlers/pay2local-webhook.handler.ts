@@ -190,31 +190,38 @@ export class Pay2LocalWebhookHandler {
         transaction.externalTransactionId = payload.request_id;
       }
 
-      // IMPORTANT: Commit the reserved funds BEFORE marking transaction as success
-      // This ensures we don't mark transaction as success if fund commit fails
-      if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
+      // Debit wallet BEFORE marking transaction as success
+      if (transaction.metadata?.walletId) {
         try {
-          await this.helper.debitWalletAfterWithdrawal(transaction);
-          this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
-        } catch (commitError) {
-          // Fund commit failed - do NOT mark transaction as success
+          if (transaction.metadata?.fundsReserved) {
+            // Normal path: funds are still reserved, commit them
+            await this.helper.debitWalletAfterWithdrawal(transaction);
+            this.logger.log(`Committed reserved funds for successful withdrawal: ${transactionId}`);
+          } else {
+            // Late webhook: funds were already released (e.g., transaction expired, then Pay2Local processed it)
+            // Debit directly from available balance since the money was actually sent to the player
+            this.logger.warn(
+              `Late webhook for withdrawal ${transactionId} — funds already released, debiting from available balance`,
+            );
+            await this.helper.debitWalletDirectly(transaction);
+          }
+        } catch (debitError) {
+          // Wallet debit failed - do NOT mark transaction as success
           this.logger.error(
-            `Failed to commit reserved funds for withdrawal ${transactionId}: ${commitError.message}`,
+            `Failed to debit wallet for withdrawal ${transactionId}: ${debitError.message}`,
           );
-          // Mark transaction as failed since we couldn't complete the wallet operation
           transaction.status = TransactionStatus.FAILED;
-          transaction.errorCode = 'WALLET_COMMIT_FAILED';
-          transaction.errorMessage = `Payment succeeded but wallet commit failed: ${commitError.message}`;
+          transaction.errorCode = 'WALLET_DEBIT_FAILED';
+          transaction.errorMessage = `Payment succeeded but wallet debit failed: ${debitError.message}`;
           await this.helper.saveTransaction(transaction);
 
           await this.helper.updateWebhookLog(
             webhookLog,
             WebhookStatus.FAILED,
             transactionId,
-            commitError.message,
+            debitError.message,
           );
 
-          // Emit failed event for alerting - this is a critical issue requiring manual intervention
           this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {
             bankType: payload.bank_type,
             serviceType: payload.service_type,
@@ -222,7 +229,7 @@ export class Pay2LocalWebhookHandler {
             requiresManualIntervention: true,
           });
 
-          return { success: false, error: commitError.message, transactionId };
+          return { success: false, error: debitError.message, transactionId };
         }
       }
 
@@ -254,24 +261,60 @@ export class Pay2LocalWebhookHandler {
     transactionId: string,
   ): Promise<WebhookProcessingResult> {
     try {
-      await this.helper.updateTransactionStatus(transactionId, TransactionStatus.FAILED);
-
       const transaction = await this.helper.getTransaction(transactionId);
+
+      // Skip if already in a terminal state
+      if (transaction.status === TransactionStatus.FAILED || transaction.status === TransactionStatus.SUCCESS) {
+        return { success: true, action: 'already_processed', transactionId };
+      }
+
+      const wasExpired = transaction.status === TransactionStatus.EXPIRED;
+
+      transaction.status = TransactionStatus.FAILED;
       transaction.errorCode = 'PAY2LOCAL_WITHDRAWAL_FAILED';
       transaction.errorMessage = payload.message || payload.notes || 'Withdrawal failed';
       await this.helper.saveTransaction(transaction);
 
-      // Release reserved funds
+      // Release reserved funds (only if still reserved) with retry
       if (transaction.metadata?.fundsReserved && transaction.metadata?.walletId) {
-        try {
-          await this.helper.releaseFundsForWithdrawal(
-            transaction.metadata.walletId,
-            parseFloat(transaction.amount),
-          );
-          this.logger.log(`Released funds for failed withdrawal: ${transactionId}`);
-        } catch (releaseError) {
-          this.logger.error(`Failed to release funds for ${transactionId}: ${releaseError.message}`);
+        let released = false;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await this.helper.releaseFundsForWithdrawal(
+              transaction.metadata.walletId,
+              parseFloat(transaction.amount),
+            );
+            released = true;
+            this.logger.log(`Released funds for failed withdrawal: ${transactionId} (attempt ${attempt})`);
+            break;
+          } catch (releaseError) {
+            this.logger.error(
+              `Release attempt ${attempt}/3 failed for ${transactionId}: ${releaseError.message}`,
+            );
+            if (attempt < 3) {
+              await new Promise((r) => setTimeout(r, 1000 * attempt));
+            }
+          }
         }
+
+        if (released) {
+          transaction.metadata = {
+            ...transaction.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          };
+          await this.helper.saveTransaction(transaction);
+        } else {
+          transaction.metadata = {
+            ...transaction.metadata,
+            releaseRequired: true,
+            releaseFailedAt: new Date().toISOString(),
+          };
+          await this.helper.saveTransaction(transaction);
+          this.logger.error(`All release attempts failed for ${transactionId}, flagged for reconciliation`);
+        }
+      } else if (wasExpired) {
+        this.logger.log(`Late failure webhook for expired withdrawal ${transactionId} — funds already released, no action needed`);
       }
 
       this.helper.emitFailedEvent(transaction, 'pay2local', transaction.errorMessage, {

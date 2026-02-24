@@ -7,11 +7,11 @@ import {
   TransactionStatus,
   TransactionType,
 } from '@modules/transactions/entities/transaction.entity';
-import { Pay2LocalProvider, Pay2LocalConfig } from '@modules/providers/integrations/pay2local.provider';
+import { Pay2LocalProvider } from '@modules/providers/integrations/pay2local.provider';
 import { APayProvider } from '@modules/providers/integrations/apay.provider';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 import { KafkaProducerService } from '@common/kafka/kafka-producer.service';
-import { TenantProviderService } from '@modules/providers/services/tenant-provider.service';
+import { PaymentProviderFactory } from '@modules/providers/services/payment-provider.factory';
 
 export enum StuckFundsAction {
   CREDIT_WALLET = 'CREDIT_WALLET',
@@ -61,9 +61,16 @@ const STUCK_THRESHOLD_HOURS = 2;
 
 const STUCK_ERROR_CODES = ['TIMEOUT', 'WALLET_CREDIT_FAILED', 'WALLET_COMMIT_FAILED'];
 
+// All payment methods routed through supported providers
+const SUPPORTED_PAYMENT_METHODS = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay', 'apay'];
+
+// Payment methods that route through Pay2Local gateway
+const PAY2LOCAL_METHODS = ['pay2local', 'bkash', 'nagad', 'rocket', 'upay'];
+
 @Injectable()
 export class StuckFundsService {
   private readonly logger = new Logger(StuckFundsService.name);
+  private readonly MAX_RECONCILIATION_ATTEMPTS = 5;
   private lastRunSummary: StuckFundsSummary | null = null;
 
   constructor(
@@ -74,7 +81,7 @@ export class StuckFundsService {
     private readonly gammatrixClient: GammatrixCoreClient,
     private readonly kafkaProducer: KafkaProducerService,
     private readonly configService: ConfigService,
-    private readonly tenantProviderService: TenantProviderService,
+    private readonly providerFactory: PaymentProviderFactory,
   ) {}
 
   /**
@@ -83,30 +90,44 @@ export class StuckFundsService {
   async detectStuckFunds(): Promise<Transaction[]> {
     const stuckThreshold = new Date(Date.now() - STUCK_THRESHOLD_HOURS * 60 * 60 * 1000);
 
-    // 1. Withdrawals stuck in PROCESSING for > 2 hours
+    // 1. Withdrawals stuck in PROCESSING for > 2 hours (supported providers only)
     const processingStuck = await this.transactionRepo.find({
       where: {
         status: TransactionStatus.PROCESSING,
         type: TransactionType.WITHDRAWAL,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
         createdAt: LessThan(stuckThreshold),
       },
       order: { createdAt: 'ASC' },
     });
 
-    // 2. Withdrawals FAILED where funds are still reserved (not released)
+    // 2. Deposits stuck in AUTHORIZED for > 2 hours (user paid but callback not received)
+    const authorizedDeposits = await this.transactionRepo.find({
+      where: {
+        status: TransactionStatus.AUTHORIZED,
+        type: TransactionType.DEPOSIT,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
+        createdAt: LessThan(stuckThreshold),
+      },
+      order: { createdAt: 'ASC' },
+    });
+
+    // 3. Withdrawals FAILED where funds are still reserved (not released)
     const failedWithReservedFunds = await this.transactionRepo
       .createQueryBuilder('t')
       .where('t.status = :status', { status: TransactionStatus.FAILED })
       .andWhere('t.type = :type', { type: TransactionType.WITHDRAWAL })
+      .andWhere('t.paymentMethod IN (:...methods)', { methods: SUPPORTED_PAYMENT_METHODS })
       .andWhere("t.metadata->>'fundsReserved' = :reserved", { reserved: 'true' })
       .andWhere("(t.metadata->>'fundsReleased' IS NULL OR t.metadata->>'fundsReleased' = 'false')")
       .orderBy('t.createdAt', 'ASC')
       .getMany();
 
-    // 3. Transactions FAILED with specific error codes indicating possible provider-side success
+    // 4. Transactions FAILED with specific error codes indicating possible provider-side success
     const failedWithErrorCodes = await this.transactionRepo.find({
       where: {
         status: TransactionStatus.FAILED,
+        paymentMethod: In(SUPPORTED_PAYMENT_METHODS),
         errorCode: In(STUCK_ERROR_CODES),
       },
       order: { createdAt: 'ASC' },
@@ -114,15 +135,15 @@ export class StuckFundsService {
 
     // Deduplicate by transaction ID
     const allStuck = new Map<string, Transaction>();
-    for (const tx of [...processingStuck, ...failedWithReservedFunds, ...failedWithErrorCodes]) {
+    for (const tx of [...processingStuck, ...authorizedDeposits, ...failedWithReservedFunds, ...failedWithErrorCodes]) {
       allStuck.set(tx.id, tx);
     }
 
     const stuckTransactions = Array.from(allStuck.values());
     this.logger.log(
       `Detected ${stuckTransactions.length} stuck transactions ` +
-      `(${processingStuck.length} processing, ${failedWithReservedFunds.length} failed+reserved, ` +
-      `${failedWithErrorCodes.length} failed+error_code)`,
+      `(${processingStuck.length} processing, ${authorizedDeposits.length} authorized_deposits, ` +
+      `${failedWithReservedFunds.length} failed+reserved, ${failedWithErrorCodes.length} failed+error_code)`,
     );
 
     return stuckTransactions;
@@ -137,7 +158,7 @@ export class StuckFundsService {
     const paymentMethod = transaction.paymentMethod?.toLowerCase();
 
     try {
-      if (paymentMethod === 'pay2local') {
+      if (PAY2LOCAL_METHODS.includes(paymentMethod)) {
         return this.verifyWithPay2Local(transaction);
       }
 
@@ -330,6 +351,38 @@ export class StuckFundsService {
     };
   }
 
+  /**
+   * Track verification attempts for a stuck transaction.
+   * After MAX_RECONCILIATION_ATTEMPTS failures, marks errorCode as
+   * RECONCILIATION_EXHAUSTED so detectStuckFunds() no longer picks it up.
+   * Returns true if the transaction is now exhausted.
+   */
+  async incrementVerificationAttempt(
+    transaction: Transaction,
+    errorMessage: string,
+  ): Promise<boolean> {
+    const attempts = ((transaction.metadata as any)?.reconciliationAttempts || 0) + 1;
+    transaction.metadata = {
+      ...transaction.metadata,
+      reconciliationAttempts: attempts,
+      lastReconciliationAttemptAt: new Date().toISOString(),
+      lastReconciliationError: errorMessage,
+    };
+
+    if (attempts >= this.MAX_RECONCILIATION_ATTEMPTS) {
+      transaction.errorCode = 'RECONCILIATION_EXHAUSTED';
+      (transaction.metadata as any).reconciliationExhausted = true;
+      await this.transactionRepo.save(transaction);
+      this.logger.warn(
+        `Transaction ${transaction.id} exhausted ${attempts} reconciliation attempts, removing from retry pool`,
+      );
+      return true;
+    }
+
+    await this.transactionRepo.save(transaction);
+    return false;
+  }
+
   // --- Private helpers ---
 
   private async verifyWithPay2Local(
@@ -347,18 +400,12 @@ export class StuckFundsService {
       return { success: false, errorMessage: 'No tenantId on transaction' };
     }
 
-    let tenantCredentials: Pay2LocalConfig;
+    let tenantProvider: Pay2LocalProvider;
     try {
-      const creds = await this.tenantProviderService.getProviderCredentials(
+      tenantProvider = await this.providerFactory.createProvider<Pay2LocalProvider>(
         transaction.tenantId,
-        transaction.metadata?.providerId || 'pay2local',
+        'pay2local',
       );
-      tenantCredentials = {
-        accessKey: creds.accessKey,
-        publicKey: creds.publicKey,
-        baseUrl: creds.baseUrl,
-        redirectUrl: creds.redirectUrl,
-      };
     } catch {
       return {
         success: false,
@@ -366,7 +413,7 @@ export class StuckFundsService {
       };
     }
 
-    const result = await this.pay2localProvider.checkPaymentStatus(requestId, 'BDT', tenantCredentials);
+    const result = await tenantProvider.checkPaymentStatus(requestId, 'BDT');
     if (!result.success) {
       return { success: false, errorMessage: result.errorMessage };
     }

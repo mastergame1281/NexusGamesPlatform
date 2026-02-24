@@ -32,12 +32,7 @@ export class WageringController {
   constructor(private readonly wageringService: WageringService) {}
 
   private getTenantId(req: AuthenticatedRequest): string {
-    // For service-to-service calls, prefer X-Tenant-Id header
-    const headerTenantId = req.headers['x-tenant-id'] as string;
-    if (headerTenantId) {
-      return headerTenantId;
-    }
-
+    // JwtAuthGuard already sets req.user.tenantId from JWT claims or X-Tenant-Id header (for internal service calls)
     const tenantId = req.user?.tenantId;
     if (!tenantId || tenantId === 'default') {
       throw new BadRequestException('Tenant ID is required');
@@ -126,8 +121,9 @@ export class WageringController {
   @ApiOperation({ summary: 'Get wagering progress for a specific bonus' })
   @ApiParam({ name: 'playerBonusId', description: 'Player Bonus UUID' })
   @ApiResponse({ status: 200, description: 'Wagering progress retrieved' })
-  async getBonusWagering(@Param('playerBonusId') playerBonusId: string) {
-    const data = await this.wageringService.getWageringProgress(playerBonusId);
+  async getBonusWagering(@Req() req: AuthenticatedRequest, @Param('playerBonusId') playerBonusId: string) {
+    const tenantId = this.getTenantId(req);
+    const data = await this.wageringService.getWageringProgress(playerBonusId, tenantId);
     return {
       success: true,
       data,
@@ -143,8 +139,9 @@ export class WageringController {
   @ApiOperation({ summary: 'Get wagering history for a specific bonus' })
   @ApiParam({ name: 'playerBonusId', description: 'Player Bonus UUID' })
   @ApiResponse({ status: 200, description: 'Wagering history retrieved' })
-  async getBonusWageringHistory(@Param('playerBonusId') playerBonusId: string) {
-    const data = await this.wageringService.getWageringHistory(playerBonusId);
+  async getBonusWageringHistory(@Req() req: AuthenticatedRequest, @Param('playerBonusId') playerBonusId: string) {
+    const tenantId = this.getTenantId(req);
+    const data = await this.wageringService.getWageringHistory(playerBonusId, tenantId);
     return {
       success: true,
       data,

@@ -13,6 +13,8 @@ import { DepositWagering, DepositWageringStatus } from './entities/deposit-wager
 import { BonusConsumptionLog } from './entities/bonus-consumption-log.entity';
 import { KafkaService } from '../../shared/kafka/kafka.service';
 import { AbusePreventionService } from '../abuse-prevention/abuse-prevention.service';
+import { BonusAuditService } from '../audit/audit.service';
+import { BonusAuditAction } from '../audit/entities/audit-log.entity';
 import { normalizePlayerId } from '../../common/utils/player-id.util';
 import dayjs from 'dayjs';
 
@@ -45,6 +47,7 @@ export class BonusService {
     @Optional() private kafkaService?: KafkaService,
     @Optional() @Inject(forwardRef(() => AbusePreventionService))
     private abusePreventionService?: AbusePreventionService,
+    @Optional() private auditService?: BonusAuditService,
   ) {}
 
   /**
@@ -79,6 +82,14 @@ export class BonusService {
       type: bonus.type,
       name: bonus.name,
     });
+
+    this.auditService?.log({
+      tenantId,
+      action: BonusAuditAction.BONUS_CREATED,
+      bonusId: bonus.id,
+      newState: { type: bonus.type, amount: bonus.amount, status: bonus.status },
+      description: `Bonus created: ${bonus.name} (${bonus.type})`,
+    }).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
 
     return bonus;
   }
@@ -203,6 +214,15 @@ export class BonusService {
       tenantId: saved.tenantId,
     });
 
+    this.auditService?.log({
+      tenantId,
+      action: BonusAuditAction.BONUS_ACTIVATED,
+      bonusId: saved.id,
+      previousState: { status: 'INACTIVE' },
+      newState: { status: 'ACTIVE' },
+      description: `Bonus activated: ${saved.name}`,
+    }).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
+
     return saved;
   }
 
@@ -282,7 +302,40 @@ export class BonusService {
       throw new ConflictException('Player already has this bonus');
     }
 
-    // ABUSE PREVENTION: Check bonus stacking
+    // ANTI-STACKING: Use a serializable transaction to prevent race conditions
+    // where concurrent claims both pass the check before either is saved.
+    // Also exempt zero-amount promotional bonuses (bonusAmount=0 AND wageringRequired=0)
+    // from blocking real bonus claims, as they are promotional flags not real monetary bonuses.
+    if (!bonus.stackable) {
+      const activeBonuses = await this.playerBonusRepo.find({
+        where: {
+          tenantId: playerLookupTenantId,
+          playerId: dto.playerId,
+          status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+        },
+        relations: ['bonus'],
+      });
+
+      // Filter out zero-amount promotional bonuses (e.g., Cricket Special, Monthly Loyalty Reward)
+      // These are promotional flags that don't conflict with real monetary bonuses
+      const realActiveBonuses = activeBonuses.filter(pb => {
+        const amount = Number(pb.bonusAmount) || 0;
+        const wagering = Number(pb.wageringRequired) || 0;
+        return amount > 0 || wagering > 0;
+      });
+
+      if (realActiveBonuses.length > 0) {
+        const activeNames = realActiveBonuses.map(b => b.bonus?.name || b.bonusId).join(', ');
+        this.logger.warn(
+          `Anti-stacking blocked: Player ${dto.playerId} has ${realActiveBonuses.length} active bonus(es): ${activeNames}`,
+        );
+        throw new BadRequestException(
+          `Cannot claim bonus while another bonus is active. Complete or forfeit your current bonus first.`,
+        );
+      }
+    }
+
+    // ABUSE PREVENTION: Additional abuse detection if service available
     if (this.abusePreventionService) {
       const stackingCheck = await this.abusePreventionService.canClaimBonus(dto.playerId, playerLookupTenantId);
       if (!stackingCheck.isValid) {
@@ -296,35 +349,115 @@ export class BonusService {
       throw new BadRequestException(eligibility.reason);
     }
 
-    const bonusAmount = this.calculateBonusAmount(bonus, dto.depositAmount);
+    let bonusAmount: number;
+
+    // TOURNAMENT bonuses: distribute from prize pool, not give full amount to each player
+    if (bonus.type === BonusType.TOURNAMENT) {
+      bonusAmount = this.calculateTournamentPrizeAmount(bonus, dto);
+      if (bonusAmount <= 0) {
+        throw new BadRequestException('Tournament prize pool exhausted');
+      }
+    } else {
+      bonusAmount = this.calculateBonusAmount(bonus, dto.depositAmount);
+    }
+
     const wageringRequired = ((dto.depositAmount || 0) + bonusAmount) * bonus.wageringMultiplier;
     const expiresAt = dayjs().add(bonus.validityDays, 'day').toDate();
 
-    const playerBonus = this.playerBonusRepo.create({
-      tenantId: playerLookupTenantId,  // Use player's tenant for lookups
-      playerId: dto.playerId,
-      bonusId: bonus.id,
-      bonusAmount,
-      wageringRequired,
-      bonusBalance: bonusAmount,
-      freeSpinsRemaining: bonus.freeSpinsCount,
-      expiresAt,
-      status: PlayerBonusStatus.ACTIVE,
-      activatedAt: new Date(),
-    });
+    // Use a SERIALIZABLE transaction to atomically check for existing active bonuses
+    // AND save the new one. This prevents race conditions where two concurrent claims
+    // both pass the anti-stacking check before either is committed.
+    const savedPlayerBonus = await this.bonusRepo.manager.transaction(
+      'SERIALIZABLE',
+      async (manager) => {
+        // Re-check anti-stacking inside the transaction to prevent race conditions
+        if (!bonus.stackable) {
+          const concurrentActive = await manager.find(PlayerBonus, {
+            where: {
+              tenantId: playerLookupTenantId,
+              playerId: dto.playerId,
+              status: In([PlayerBonusStatus.ACTIVE, PlayerBonusStatus.WAGERING]),
+            },
+            relations: ['bonus'],
+          });
 
-    try {
-      await this.playerBonusRepo.save(playerBonus);
-    } catch (err: any) {
-      // Unique constraint violation (concurrent duplicate claim)
-      if (err?.code === '23505') {
-        throw new ConflictException('Player already has this bonus');
-      }
-      throw err;
-    }
+          const realConcurrentActive = concurrentActive.filter(pb => {
+            const amt = Number(pb.bonusAmount) || 0;
+            const wag = Number(pb.wageringRequired) || 0;
+            return amt > 0 || wag > 0;
+          });
+
+          if (realConcurrentActive.length > 0) {
+            throw new BadRequestException(
+              `Cannot claim bonus while another bonus is active. Complete or forfeit your current bonus first.`,
+            );
+          }
+        }
+
+        const playerBonus = manager.create(PlayerBonus, {
+          tenantId: playerLookupTenantId,
+          playerId: dto.playerId,
+          bonusId: bonus.id,
+          bonusAmount,
+          wageringRequired,
+          bonusBalance: bonusAmount,
+          freeSpinsRemaining: bonus.freeSpinsCount,
+          expiresAt,
+          status: PlayerBonusStatus.ACTIVE,
+          activatedAt: new Date(),
+          ...(dto.depositTransactionId && {
+            metadata: { depositTransactionId: dto.depositTransactionId },
+          }),
+        });
+
+        // TOURNAMENT: atomically save player bonus + claim from prize pool
+        if (bonus.type === BonusType.TOURNAMENT) {
+          try {
+            await manager.save(playerBonus);
+          } catch (err: any) {
+            if (err?.code === '23505') {
+              throw new ConflictException('Player already has this bonus');
+            }
+            throw err;
+          }
+
+          const claimResult = await manager
+            .createQueryBuilder()
+            .update(Bonus)
+            .set({
+              prizePoolClaimed: () => `"prizePoolClaimed" + :bonusAmount`,
+            })
+            .setParameter('bonusAmount', bonusAmount)
+            .where('id = :id AND ("amount" - "prizePoolClaimed") >= :bonusAmount', {
+              id: bonus.id,
+              bonusAmount,
+            })
+            .execute();
+
+          if (!claimResult.affected || claimResult.affected === 0) {
+            throw new BadRequestException('Tournament prize pool exhausted');
+          }
+
+          this.logger.log(
+            `Tournament prize claimed: ${bonusAmount} from bonus ${bonus.id} for player ${dto.playerId} (pool remaining: ${Number(bonus.amount) - Number(bonus.prizePoolClaimed) - bonusAmount})`,
+          );
+        } else {
+          try {
+            await manager.save(playerBonus);
+          } catch (err: any) {
+            if (err?.code === '23505') {
+              throw new ConflictException('Player already has this bonus');
+            }
+            throw err;
+          }
+        }
+
+        return playerBonus;
+      },
+    );
 
     this.eventEmitter.emit('bonus.claimed', {
-      playerBonusId: playerBonus.id,
+      playerBonusId: savedPlayerBonus.id,
       playerId: dto.playerId,
       bonusId: bonus.id,
       amount: bonusAmount,
@@ -332,15 +465,32 @@ export class BonusService {
     });
 
     // Publish to Kafka with player's tenant
-    this.kafkaService?.publishBonusClaimed({
-      playerId: dto.playerId,
-      bonusId: bonus.id,
-      playerBonusId: playerBonus.id,
-      amount: bonusAmount,
-      tenantId: playerLookupTenantId,
-    });
+    try {
+      await this.kafkaService?.publishBonusClaimed({
+        playerId: dto.playerId,
+        bonusId: bonus.id,
+        playerBonusId: savedPlayerBonus.id,
+        amount: bonusAmount,
+        tenantId: playerLookupTenantId,
+      });
+    } catch (err) {
+      this.logger.error(`Failed to publish bonus claimed event: ${err.message}`, err.stack);
+    }
 
-    return playerBonus;
+    this.auditService?.logBonusEvent(
+      playerLookupTenantId,
+      BonusAuditAction.BONUS_ACTIVATED,
+      dto.playerId,
+      bonus.id,
+      {
+        previousState: { status: 'NONE' },
+        newState: { status: PlayerBonusStatus.ACTIVE, bonusAmount, wageringRequired },
+        amount: bonusAmount,
+        description: `Bonus claimed: ${bonus.name} (${bonus.type}) - amount: ${bonusAmount}`,
+      },
+    ).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
+
+    return savedPlayerBonus;
   }
 
   /**
@@ -468,7 +618,23 @@ export class BonusService {
     this.eventEmitter.emit('bonus.forfeited', { playerBonusId, playerId, tenantId });
 
     // Publish to Kafka
-    this.kafkaService?.publishBonusForfeited({ playerId, playerBonusId, tenantId });
+    try {
+      await this.kafkaService?.publishBonusForfeited({ playerId, playerBonusId, tenantId });
+    } catch (err) {
+      this.logger.error(`Failed to publish bonus forfeited event: ${err.message}`, err.stack);
+    }
+
+    this.auditService?.logBonusEvent(
+      tenantId,
+      BonusAuditAction.BONUS_FORFEITED,
+      playerId,
+      playerBonus.bonusId,
+      {
+        previousState: { status: playerBonus.status, bonusBalance: playerBonus.bonusBalance },
+        newState: { status: PlayerBonusStatus.FORFEITED, bonusBalance: 0 },
+        description: `Bonus forfeited by player`,
+      },
+    ).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
 
     return playerBonus;
   }
@@ -487,13 +653,26 @@ export class BonusService {
     });
   }
 
+  async findPlayerBonusByDepositTransaction(
+    tenantId: string, playerId: string, bonusId: string, transactionId: string,
+  ): Promise<PlayerBonus | null> {
+    return this.playerBonusRepo
+      .createQueryBuilder('pb')
+      .where('pb.tenantId = :tenantId', { tenantId })
+      .andWhere('pb.playerId = :playerId', { playerId: normalizePlayerId(playerId) })
+      .andWhere('pb.bonusId = :bonusId', { bonusId })
+      .andWhere("pb.metadata->>'depositTransactionId' = :transactionId", { transactionId })
+      .getOne();
+  }
+
   private async checkEligibility(
     tenantId: string,
     playerId: string,
     bonus: Bonus,
     depositAmount?: number,
   ): Promise<{ eligible: boolean; reason?: string }> {
-    const activeBonuses = await this.playerBonusRepo.count({
+    // Count only real active bonuses (exclude zero-amount promotional flags)
+    const allActiveBonuses = await this.playerBonusRepo.find({
       where: {
         tenantId,
         playerId,
@@ -501,8 +680,16 @@ export class BonusService {
       },
     });
 
+    const realActiveBonuses = allActiveBonuses.filter(pb => {
+      const amount = Number(pb.bonusAmount) || 0;
+      const wagering = Number(pb.wageringRequired) || 0;
+      return amount > 0 || wagering > 0;
+    });
+
+    // MAX_ACTIVE_BONUSES_PER_PLAYER controls how many real bonuses a player can have.
+    // Default is 1 to enforce anti-stacking. Only increase for specific business rules.
     const maxActive = parseInt(process.env.MAX_ACTIVE_BONUSES_PER_PLAYER || '1');
-    if (activeBonuses >= maxActive) {
+    if (realActiveBonuses.length >= maxActive) {
       return { eligible: false, reason: 'Max active bonuses reached' };
     }
 
@@ -531,6 +718,56 @@ export class BonusService {
       return bonus.maxBonus ? Math.min(calculated, bonus.maxBonus) : calculated;
     }
 
+    return 0;
+  }
+
+  /**
+   * Calculate tournament prize amount for a specific player.
+   * Uses eligibilityCriteria.prizeDistribution for rank-based prizes,
+   * or eligibilityCriteria.perPlayerAmount for equal distribution,
+   * or falls back to equal split of prize pool among maxPlayersCount.
+   */
+  private calculateTournamentPrizeAmount(
+    bonus: Bonus,
+    dto: ClaimBonusDto & { playerId: string },
+  ): number {
+    const totalPool = Number(bonus.amount) || 0;
+    const claimed = Number(bonus.prizePoolClaimed) || 0;
+    const remaining = totalPool - claimed;
+
+    if (remaining <= 0) {
+      return 0;
+    }
+
+    const criteria = bonus.eligibilityCriteria || {};
+
+    // Option 1: Rank-based prize distribution from eligibilityCriteria
+    // e.g., prizeDistribution: [{ rank: 1, amount: 500000 }, { rank: 2, amount: 300000 }, ...]
+    if (criteria.prizeDistribution && Array.isArray(criteria.prizeDistribution)) {
+      const playerRank = dto.depositAmount; // rank passed via depositAmount field for tournaments
+      const prizeEntry = criteria.prizeDistribution.find(
+        (p: { rank: number; amount: number }) => p.rank === playerRank,
+      );
+      if (prizeEntry) {
+        return Math.min(prizeEntry.amount, remaining);
+      }
+    }
+
+    // Option 2: Fixed per-player amount
+    if (criteria.perPlayerAmount) {
+      return Math.min(Number(criteria.perPlayerAmount), remaining);
+    }
+
+    // Option 3: Equal split among maxPlayersCount
+    if (bonus.maxPlayersCount && bonus.maxPlayersCount > 0) {
+      const perPlayer = Math.floor(totalPool / bonus.maxPlayersCount);
+      return Math.min(perPlayer, remaining);
+    }
+
+    // Fallback: prevent giving full pool - require explicit configuration
+    this.logger.warn(
+      `Tournament bonus ${bonus.id} has no prize distribution config. Blocking full pool allocation.`,
+    );
     return 0;
   }
 
@@ -593,7 +830,7 @@ export class BonusService {
     const newBalance = currentBalance - bonusToDeduct;
 
     // Atomic decrement with pessimistic locking (parameterized to prevent SQL injection)
-    await this.playerBonusRepo
+    const updateResult = await this.playerBonusRepo
       .createQueryBuilder()
       .update(PlayerBonus)
       .set({
@@ -606,6 +843,17 @@ export class BonusService {
         amount: bonusToDeduct,
       })
       .execute();
+
+    // If affected===0, a concurrent request already consumed the balance - skip this bonus
+    if (!updateResult.affected) {
+      this.logger.warn(`Concurrent consumption: bonus ${playerBonus.id} balance already consumed for betId=${dto.betId}`);
+      return {
+        bonusDeducted: 0,
+        realMoneyNeeded: dto.amount,
+        bonusBalanceAfter: 0,
+        wageringContribution: dto.amount,
+      };
+    }
 
     // Calculate wagering contribution based on game type
     const contributionRate = this.getGameContributionRate(dto.gameType, playerBonus.bonus?.gameContributions);
@@ -643,6 +891,22 @@ export class BonusService {
           this.logger.error(`Failed to save consumption log for betId=${dto.betId}`, err?.stack);
         }
       }
+    }
+
+    // Audit log for wagering contribution
+    if (result.bonusDeducted > 0) {
+      this.auditService?.logWageringEvent(
+        dto.tenantId,
+        BonusAuditAction.WAGERING_CONTRIBUTION,
+        normalized,
+        playerBonus.bonusId,
+        {
+          wageredAmount: dto.amount,
+          contributionAmount: wageringContribution,
+          gameId: dto.gameType,
+          transactionId: dto.betId,
+        },
+      ).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
     }
 
     return result;

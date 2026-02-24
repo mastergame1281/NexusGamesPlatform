@@ -126,12 +126,19 @@ import { SecurityAuditLog } from './modules/security-audit/entities/security-aud
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET') || 'default-secret-change-in-production',
-        signOptions: { expiresIn: '15m' },
-      }),
+      useFactory: (config: ConfigService) => {
+        const jwtSecret = config.get<string>('JWT_SECRET');
+        if (!jwtSecret) {
+          throw new Error('JWT_SECRET environment variable is required');
+        }
+        return {
+          secret: jwtSecret,
+          signOptions: { expiresIn: '15m' },
+        };
+      },
     }),
 
+    TypeOrmModule.forFeature([DepositWagering]),  // Required by KafkaListener (withdrawal check)
     AuthModule,  // Global module for AuthServiceClient and CircuitBreakerService
     KafkaModule,
     HealthModule,  // Must be first to avoid route conflicts with BonusController's /:id

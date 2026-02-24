@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThanOrEqual, LessThanOrEqual, EntityManager } from 'typeorm';
 import { Transaction, TransactionStatus } from './entities/transaction.entity';
@@ -64,7 +64,20 @@ export class TransactionService {
     return saved;
   }
 
-  async findByWallet(walletId: string, limit = 100): Promise<Transaction[]> {
+  async findByWallet(walletId: string, tenantId: string, limit = 100): Promise<Transaction[]> {
+    limit = Math.min(limit, 500);
+
+    const wallet = await this.walletRepo.findOne({
+      where: { id: walletId },
+      relations: ['player'],
+    });
+    if (!wallet) {
+      throw new NotFoundException(`Wallet ${walletId} not found`);
+    }
+    if (wallet.player?.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: wallet belongs to another tenant');
+    }
+
     return this.transactionRepo.find({
       where: { walletId },
       order: { createdAt: 'DESC' },
@@ -80,7 +93,7 @@ export class TransactionService {
     type?: string;
     status?: string;
     playerId?: string;
-  }, tenantId?: string) {
+  }, tenantId: string) {
     const page = query.page || 0;
     const limit = query.limit || 20;
 
@@ -95,11 +108,8 @@ export class TransactionService {
         .innerJoinAndSelect('t.wallet', 'w')
         .innerJoin('w.player', 'p')
         .addSelect(['p.id', 'p.username', 'p.firstName', 'p.lastName', 'p.email'])
-        .where('t.walletId IN (:...walletIds)', { walletIds });
-
-      if (tenantId) {
-        qb.andWhere('p.tenantId = :tenantId', { tenantId });
-      }
+        .where('t.walletId IN (:...walletIds)', { walletIds })
+        .andWhere('p.tenantId = :tenantId', { tenantId });
 
       if (query.type) {
         qb.andWhere('t.type = :type', { type: query.type });
@@ -128,11 +138,8 @@ export class TransactionService {
     const qb = this.transactionRepo.createQueryBuilder('t')
       .innerJoinAndSelect('t.wallet', 'w')
       .innerJoin('w.player', 'p')
-      .addSelect(['p.id', 'p.username', 'p.firstName', 'p.lastName', 'p.email']);
-
-    if (tenantId) {
-      qb.andWhere('p.tenantId = :tenantId', { tenantId });
-    }
+      .addSelect(['p.id', 'p.username', 'p.firstName', 'p.lastName', 'p.email'])
+      .where('p.tenantId = :tenantId', { tenantId });
 
     if (query.type) {
       qb.andWhere('t.type = :type', { type: query.type });
@@ -182,8 +189,17 @@ export class TransactionService {
     };
   }
 
-  async findByPlayer(playerId: string, query: TransactionQueryDto) {
-    const wallets = await this.walletRepo.find({ where: { playerId } });
+  async findByPlayer(playerId: string, query: TransactionQueryDto, tenantId: string) {
+    const wallets = await this.walletRepo.find({
+      where: { playerId },
+      relations: ['player'],
+    });
+
+    // Verify the player belongs to this tenant
+    if (wallets.length > 0 && wallets[0].player?.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: player belongs to another tenant');
+    }
+
     const walletIds = wallets.map(w => w.id);
 
     if (walletIds.length === 0) {
@@ -223,12 +239,21 @@ export class TransactionService {
     };
   }
 
-  async getUserStats(userId: string): Promise<{
+  async getUserStats(userId: string, tenantId: string): Promise<{
     totalTransactions: number;
     byType: Record<string, { count: number; totalAmount: number }>;
     byStatus: Record<string, number>;
   }> {
-    const wallets = await this.walletRepo.find({ where: { playerId: userId } });
+    const wallets = await this.walletRepo.find({
+      where: { playerId: userId },
+      relations: ['player'],
+    });
+
+    // Verify the player belongs to this tenant
+    if (wallets.length > 0 && wallets[0].player?.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: player belongs to another tenant');
+    }
+
     const walletIds = wallets.map(w => w.id);
 
     if (walletIds.length === 0) {
@@ -275,13 +300,11 @@ export class TransactionService {
   private applyDateAndTenantFilters(
     qb: ReturnType<Repository<Transaction>['createQueryBuilder']>,
     filters: { startDate?: string; endDate?: string },
-    tenantId?: string,
+    tenantId: string,
   ) {
-    if (tenantId && tenantId !== 'system') {
-      qb.innerJoin('t.wallet', 'w')
-        .innerJoin('w.player', 'p')
-        .andWhere('p.tenantId = :tenantId', { tenantId });
-    }
+    qb.innerJoin('t.wallet', 'w')
+      .innerJoin('w.player', 'p')
+      .andWhere('p.tenantId = :tenantId', { tenantId });
     if (filters.startDate) {
       qb.andWhere('t.createdAt >= :startDate', { startDate: new Date(filters.startDate) });
     }
@@ -292,7 +315,7 @@ export class TransactionService {
 
   async getStatsSummary(
     filters: { startDate?: string; endDate?: string },
-    tenantId?: string,
+    tenantId: string,
   ) {
     const qb = this.transactionRepo.createQueryBuilder('t')
       .select('t.type', 'type')
@@ -320,7 +343,7 @@ export class TransactionService {
 
   async getStatsByProvider(
     filters: { startDate?: string; endDate?: string },
-    tenantId?: string,
+    tenantId: string,
   ) {
     const qb = this.transactionRepo.createQueryBuilder('t')
       .select('COALESCE(t.paymentProvider, \'unknown\')', 'provider')
@@ -340,7 +363,7 @@ export class TransactionService {
 
   async getStatsByStatus(
     filters: { startDate?: string; endDate?: string },
-    tenantId?: string,
+    tenantId: string,
   ) {
     const qb = this.transactionRepo.createQueryBuilder('t')
       .select('t.status', 'status')
@@ -360,10 +383,12 @@ export class TransactionService {
 
   async getStatsVolume(
     filters: { startDate?: string; endDate?: string; interval: string },
-    tenantId?: string,
+    tenantId: string,
   ) {
-    const truncUnit = filters.interval === 'monthly' ? 'month'
-      : filters.interval === 'weekly' ? 'week'
+    const validIntervals = ['daily', 'weekly', 'monthly'];
+    const interval = validIntervals.includes(filters.interval) ? filters.interval : 'daily';
+    const truncUnit = interval === 'monthly' ? 'month'
+      : interval === 'weekly' ? 'week'
       : 'day';
 
     const qb = this.transactionRepo.createQueryBuilder('t')
@@ -385,10 +410,16 @@ export class TransactionService {
     }));
   }
 
-  async findOne(id: string): Promise<Transaction> {
-    const transaction = await this.transactionRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<Transaction> {
+    const transaction = await this.transactionRepo.findOne({
+      where: { id },
+      relations: ['wallet', 'wallet.player'],
+    });
     if (!transaction) {
       throw new NotFoundException(`Transaction ${id} not found`);
+    }
+    if (tenantId && (transaction as any).wallet?.player?.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: transaction belongs to another tenant');
     }
     return transaction;
   }

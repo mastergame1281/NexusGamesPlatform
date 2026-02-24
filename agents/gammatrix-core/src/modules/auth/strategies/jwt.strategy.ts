@@ -13,10 +13,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectRepository(Player)
     private playerRepo: Repository<Player>,
   ) {
+    const jwtSecret = config.get<string>('JWT_SECRET');
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET environment variable is required');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRET') || 'default-secret-change-in-production',
+      secretOrKey: jwtSecret,
     });
   }
 
@@ -27,7 +31,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // Admin records are managed by auth-service, not gammatrix-core
       return {
         id: payload.sub,
+        sub: payload.sub,
         email: payload.email,
+        type: 'admin',
         tenantId: payload.tenantId,
         roles: payload.roles || [],
         permissions: payload.permissions || [],
@@ -39,7 +45,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (payload.type === 'service') {
       return {
         id: payload.sub,
+        sub: payload.sub,
         email: payload.email,
+        type: 'service',
         tenantId: payload.tenantId,
         roles: payload.roles || ['service'],
         permissions: payload.permissions || ['*:*:*'],

@@ -13,11 +13,12 @@ import { RoutingModule } from '@modules/routing/routing.module';
 import { ProvidersModule } from '@modules/providers/providers.module';
 import { KafkaModule } from '@common/kafka/kafka.module';
 import { ApprovalRule } from '@modules/withdrawal-approval/entities/approval-rule.entity';
+import { WithdrawalApproval } from '@modules/withdrawal-approval/entities/withdrawal-approval.entity';
 import { WithdrawalApprovalModule } from '@modules/withdrawal-approval/withdrawal-approval.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Transaction, ApprovalRule]),
+    TypeOrmModule.forFeature([Transaction, ApprovalRule, WithdrawalApproval]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -84,7 +84,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
 
       // Setup producer
       this.producer = this.kafka.producer({
-        allowAutoTopicCreation: true,
+        allowAutoTopicCreation: false,
         transactionTimeout: 30000,
         retry: { retries: 10 },
       });
@@ -140,7 +140,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       KafkaTopics.PLAYER_REGISTERED,
       KafkaTopics.PLAYER_VERIFIED,
       KafkaTopics.BET_PLACED,
-      KafkaTopics.GAME_BET_PLACED,
+      // NOTE: GAME_BET_PLACED removed — gammatrix.bet.placed is the canonical bet source to avoid double-counting
       KafkaTopics.BET_WON,
       KafkaTopics.TRANSACTION_COMPLETED,
       KafkaTopics.WALLET_WITHDRAWAL,
@@ -177,6 +177,27 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
             }
           } catch (error) {
             this.logger.error(`Error processing message from ${topic}: ${error.message}`);
+            // Publish failed message to DLQ
+            try {
+              await this.producer?.send({
+                topic: 'bonus-engine.dlq',
+                messages: [
+                  {
+                    key: message.key?.toString() || undefined,
+                    value: JSON.stringify({
+                      originalTopic: topic,
+                      partition,
+                      error: error.message,
+                      originalMessage: message.value?.toString(),
+                      timestamp: new Date().toISOString(),
+                    }),
+                  },
+                ],
+              });
+              this.logger.warn(`Sent failed message from ${topic} to DLQ`);
+            } catch (dlqError) {
+              this.logger.error(`Failed to publish to DLQ: ${(dlqError as Error).message}`);
+            }
           }
         }
       },

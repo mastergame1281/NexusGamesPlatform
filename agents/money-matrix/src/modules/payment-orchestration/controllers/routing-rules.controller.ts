@@ -239,6 +239,59 @@ export class RoutingRulesController {
     return savedRule;
   }
 
+  @Post('evaluate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Evaluate routing rules for a transaction context' })
+  @ApiResponse({
+    status: 200,
+    description: 'Routing evaluation result with selected provider',
+  })
+  async evaluateRules(
+    @Body() body: { amount: number; currency: string; paymentMethod: string; country?: string; tenantId: string },
+  ) {
+    const rules = await this.ruleRepo.find({
+      where: { tenantId: body.tenantId, isEnabled: true },
+      order: { priority: 'DESC' },
+    });
+
+    const matchingRules = rules.filter((rule) => {
+      const config = rule.conditionConfig;
+      if (rule.conditionType === 'amount_range') {
+        if (config.minAmount && body.amount < config.minAmount) return false;
+        if (config.maxAmount && body.amount > config.maxAmount) return false;
+      }
+      if (rule.conditionType === 'currency' && config.currencies && !config.currencies.includes(body.currency)) {
+        return false;
+      }
+      if (rule.conditionType === 'country' && body.country && config.countries && !config.countries.includes(body.country)) {
+        return false;
+      }
+      if (rule.conditionType === 'payment_method' && config.methods && !config.methods.includes(body.paymentMethod)) {
+        return false;
+      }
+      return true;
+    });
+
+    return {
+      totalRulesEvaluated: rules.length,
+      matchingRules: matchingRules.map((r) => ({
+        id: r.id,
+        name: r.name,
+        conditionType: r.conditionType,
+        action: r.action,
+        actionConfig: r.actionConfig,
+        priority: r.priority,
+      })),
+      context: {
+        amount: body.amount,
+        currency: body.currency,
+        paymentMethod: body.paymentMethod,
+        country: body.country || null,
+        tenantId: body.tenantId,
+      },
+    };
+  }
+
   @Get('decisions/recent')
   @ApiOperation({ summary: 'Get recent routing decisions for analytics' })
   @ApiResponse({

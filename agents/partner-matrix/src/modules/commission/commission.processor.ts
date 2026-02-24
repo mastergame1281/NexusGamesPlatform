@@ -64,10 +64,13 @@ export class CommissionProcessor {
     this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${period}`);
 
     try {
-      // Get affiliate with tier
+      // Get affiliate with tier and active deals (fallback)
       const affiliate = await this.prisma.affiliate.findFirst({
         where: { id: affiliateId, tenantId },
-        include: { tier: true },
+        include: {
+          tier: true,
+          deals: { where: { isActive: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+        },
       });
 
       if (!affiliate) {
@@ -75,16 +78,27 @@ export class CommissionProcessor {
         return { success: false, reason: 'Affiliate not found' };
       }
 
-      if (!affiliate.tier) {
-        this.logger.warn(`No tier assigned to affiliate ${affiliateId}`);
-        return { success: false, reason: 'No tier assigned' };
-      }
+      // Resolve deal config: tier first, then custom CommissionDeal fallback
+      let dealConfig: DealConfig;
 
-      const dealConfig = affiliate.tier.dealConfig as unknown as DealConfig;
-
-      if (!dealConfig) {
-        this.logger.warn(`No deal config in tier ${affiliate.tier.name}`);
-        return { success: false, reason: 'No deal config' };
+      if (affiliate.tier?.dealConfig) {
+        dealConfig = affiliate.tier.dealConfig as unknown as DealConfig;
+      } else if (affiliate.deals && affiliate.deals.length > 0) {
+        const deal = affiliate.deals[0];
+        dealConfig = {
+          dealType: deal.dealType,
+          revSharePercentage: deal.revSharePercentage ? Number(deal.revSharePercentage) : undefined,
+          cpaAmount: deal.cpaAmount ? Number(deal.cpaAmount) : undefined,
+          currency: deal.currency,
+          negativeCarryover: deal.negativeCarryover,
+          holdbackDays: (deal.terms as any)?.holdbackDays || 0,
+          deductions: deal.deductions as DealConfig['deductions'] || undefined,
+          productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
+        };
+        this.logger.log(`Using custom deal ${deal.id} for affiliate ${affiliateId} (no tier assigned)`);
+      } else {
+        this.logger.warn(`No tier or active deal for affiliate ${affiliateId}`);
+        return { success: false, reason: 'No tier or active deal' };
       }
 
       // Get player activities for this affiliate and period
@@ -210,28 +224,12 @@ export class CommissionProcessor {
       // Handle negative carryover
       let carryoverAmount = 0;
       if (dealConfig.negativeCarryover && commissionAmount < 0) {
-        carryoverAmount = Math.abs(commissionAmount);
+        carryoverAmount = commissionAmount; // store as negative
         commissionAmount = 0;
       }
 
-      // Skip creating commission if amount is 0 or negative
-      if (commissionAmount <= 0) {
-        this.logger.debug(`No commission to record for affiliate ${affiliateId} (amount: ${commissionAmount})`);
-        return { success: true, commissions: 0, carryover: carryoverAmount };
-      }
-
-      // Get a representative player for the commission record
+      // Get a representative player for the commission record (FK requirement)
       const firstActivity = activities[0];
-
-      // Check for existing commission for this period
-      const existingCommission = await this.prisma.commission.findFirst({
-        where: {
-          tenantId,
-          affiliateId,
-          period,
-          commissionType,
-        },
-      });
 
       // Calculate holdback date if configured
       const holdbackDays = dealConfig.holdbackDays || 0;
@@ -252,37 +250,28 @@ export class CommissionProcessor {
         other: productData.other,
       };
 
-      // Determine initial status based on holdback
-      const initialStatus = holdbackDays > 0 ? 'PENDING' : 'PENDING';
-
-      if (existingCommission) {
-        // Update existing commission
-        await this.prisma.commission.update({
-          where: { id: existingCommission.id },
-          data: {
-            grossRevenue,
-            netRevenue,
-            deductions: deductionsTotal,
-            commissionRate,
-            commissionAmount,
-            carryoverAmount,
-            productBreakdown: fullProductBreakdown,
-            metadata: {
-              ...(existingCommission.metadata as object || {}),
-              holdbackDays,
-              availableAt: availableAt?.toISOString(),
-              bonusDeduction,
-              chargebackDeduction,
-              lastCalculatedAt: new Date().toISOString(),
-            },
-            updatedAt: new Date(),
+      // Wrap delete+create in a transaction to prevent race conditions
+      // with real-time Kafka writes inserting between the two operations.
+      await this.prisma.$transaction(async (tx) => {
+        // Delete ALL existing commission records for this affiliate+period+type
+        // to prevent stale per-player records from accumulating.
+        // The batch processor always creates a single aggregate record.
+        const deleted = await tx.commission.deleteMany({
+          where: {
+            tenantId,
+            affiliateId,
+            period,
+            commissionType,
           },
         });
 
-        this.logger.log(`Updated commission ${existingCommission.id} for affiliate ${affiliateId}: ${commissionAmount}`);
-      } else {
-        // Create new commission
-        await this.prisma.commission.create({
+        if (deleted.count > 0) {
+          this.logger.log(`Cleaned up ${deleted.count} existing commission record(s) for affiliate ${affiliateId} period ${period}`);
+        }
+
+        // Always create aggregate commission record (even when 0)
+        // so dashboard shows correct data and carryover is tracked
+        await tx.commission.create({
           data: {
             tenantId,
             affiliateId,
@@ -297,7 +286,7 @@ export class CommissionProcessor {
             commissionAmount,
             currency: dealConfig.currency || 'BDT',
             productBreakdown: fullProductBreakdown,
-            status: initialStatus,
+            status: 'PENDING',
             carryoverAmount,
             metadata: {
               holdbackDays,
@@ -305,20 +294,24 @@ export class CommissionProcessor {
               bonusDeduction,
               chargebackDeduction,
               calculatedAt: new Date().toISOString(),
+              aggregatePlayerCount: totals.playerCount,
             },
           },
         });
+      });
 
-        this.logger.log(
-          `Created commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
-          (holdbackDays > 0 ? ` (holdback: ${holdbackDays} days, available: ${availableAt?.toISOString()})` : '')
-        );
-      }
+      this.logger.log(
+        `Created aggregate commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
+        ` (${totals.playerCount} players, netRevenue: ${netRevenue})` +
+        (carryoverAmount < 0 ? ` [carryover: ${carryoverAmount}]` : '') +
+        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '')
+      );
 
       return {
         success: true,
         commissions: 1,
         amount: commissionAmount,
+        carryover: carryoverAmount,
         currency: dealConfig.currency || 'BDT',
       };
     } catch (error) {

@@ -11,6 +11,8 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
+  Req,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -26,6 +28,7 @@ import { RolesGuard, Roles } from '@common/guards/roles.guard';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { JwtPayload } from '@common/guards/jwt-auth.guard';
 import { Transaction, TransactionStatus } from '@modules/transactions/entities/transaction.entity';
+import { Request } from 'express';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 import {
   StuckFundsQueryDto,
@@ -62,6 +65,15 @@ export class StuckFundsAdminController {
     private readonly gammatrixClient: GammatrixCoreClient,
   ) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   /**
    * GET /api/v1/admin/reconciliation/stuck-funds
    * List all stuck fund discrepancies
@@ -72,7 +84,9 @@ export class StuckFundsAdminController {
   @ApiResponse({ status: 200, description: 'Stuck funds list retrieved' })
   async listStuckFunds(
     @Query() query: StuckFundsQueryDto,
+    @Req() req: Request,
   ): Promise<{ data: StuckFundsResponseDto[]; total: number; page: number; limit: number }> {
+    const tenantId = this.getTenantId(req);
     const { status = StuckFundsStatus.OPEN, page = 0, limit = 20, fromDate, toDate } = query;
     const skip = page * limit;
 
@@ -80,7 +94,7 @@ export class StuckFundsAdminController {
       Date.now() - StuckFundsAdminController.STUCK_THRESHOLD_HOURS * 60 * 60 * 1000,
     );
 
-    const where: any = {};
+    const where: any = { tenantId };
 
     if (status === StuckFundsStatus.OPEN) {
       where.status = In(StuckFundsAdminController.STUCK_STATUSES);
@@ -121,13 +135,17 @@ export class StuckFundsAdminController {
   @Roles('admin', 'INTERNAL')
   @ApiOperation({ summary: 'Get stuck funds summary statistics' })
   @ApiResponse({ status: 200, description: 'Summary retrieved', type: StuckFundsSummaryDto })
-  async getStuckFundsSummary(): Promise<StuckFundsSummaryDto> {
+  async getStuckFundsSummary(
+    @Req() req: Request,
+  ): Promise<StuckFundsSummaryDto> {
+    const tenantId = this.getTenantId(req);
     const thresholdDate = new Date(
       Date.now() - StuckFundsAdminController.STUCK_THRESHOLD_HOURS * 60 * 60 * 1000,
     );
 
     const openTransactions = await this.transactionRepository.find({
       where: {
+        tenantId,
         status: In(StuckFundsAdminController.STUCK_STATUSES),
         createdAt: LessThanOrEqual(thresholdDate),
       },
@@ -136,6 +154,7 @@ export class StuckFundsAdminController {
 
     const resolvedCount = await this.transactionRepository.count({
       where: {
+        tenantId,
         status: In([TransactionStatus.SUCCESS, TransactionStatus.CANCELLED]),
       },
     });
@@ -179,13 +198,15 @@ export class StuckFundsAdminController {
     @Param('transactionId') transactionId: string,
     @Body() dto: StuckFundsActionDto,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
-    const transaction = await this.findStuckTransaction(transactionId);
+    const tenantId = this.getTenantId(req);
+    const transaction = await this.findStuckTransaction(transactionId, tenantId);
     const walletId = this.extractWalletId(transaction);
     const amount = parseFloat(transaction.amount);
 
     this.logger.warn(
-      `Admin ${user.sub} releasing stuck funds: txn=${transactionId}, wallet=${walletId}, amount=${amount}`,
+      `Admin ${user.sub} releasing stuck funds: txn=${transactionId}, wallet=${walletId}, amount=${amount}, tenant=${tenantId}`,
     );
 
     await this.gammatrixClient.releaseFunds(walletId, amount);
@@ -228,13 +249,15 @@ export class StuckFundsAdminController {
     @Param('transactionId') transactionId: string,
     @Body() dto: StuckFundsActionDto,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
-    const transaction = await this.findStuckTransaction(transactionId);
+    const tenantId = this.getTenantId(req);
+    const transaction = await this.findStuckTransaction(transactionId, tenantId);
     const walletId = this.extractWalletId(transaction);
     const amount = parseFloat(transaction.amount);
 
     this.logger.warn(
-      `Admin ${user.sub} committing stuck funds: txn=${transactionId}, wallet=${walletId}, amount=${amount}`,
+      `Admin ${user.sub} committing stuck funds: txn=${transactionId}, wallet=${walletId}, amount=${amount}, tenant=${tenantId}`,
     );
 
     await this.gammatrixClient.commitReservedFunds(walletId, amount, {
@@ -280,9 +303,11 @@ export class StuckFundsAdminController {
   async verifyWithProvider(
     @Param('transactionId') transactionId: string,
     @CurrentUser() user: JwtPayload,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     const transaction = await this.transactionRepository.findOne({
-      where: { id: transactionId },
+      where: { id: transactionId, tenantId },
     });
 
     if (!transaction) {
@@ -290,7 +315,7 @@ export class StuckFundsAdminController {
     }
 
     this.logger.log(
-      `Admin ${user.sub} verifying stuck transaction: txn=${transactionId}`,
+      `Admin ${user.sub} verifying stuck transaction: txn=${transactionId}, tenant=${tenantId}`,
     );
 
     // Return current known state; StuckFundsService (when available) will
@@ -310,9 +335,9 @@ export class StuckFundsAdminController {
 
   // ===== Private Helpers =====
 
-  private async findStuckTransaction(transactionId: string): Promise<Transaction> {
+  private async findStuckTransaction(transactionId: string, tenantId: string): Promise<Transaction> {
     const transaction = await this.transactionRepository.findOne({
-      where: { id: transactionId },
+      where: { id: transactionId, tenantId },
     });
 
     if (!transaction) {
@@ -348,9 +373,11 @@ export class StuckFundsAdminController {
   private mapToStuckFundsResponse(tx: Transaction): StuckFundsResponseDto {
     const stuckSince = tx.createdAt;
     const isResolved = [TransactionStatus.SUCCESS, TransactionStatus.CANCELLED].includes(tx.status);
+    const ageHours = Math.round(
+      (Date.now() - new Date(stuckSince).getTime()) / (1000 * 60 * 60),
+    );
 
     let recommendedAction = 'investigate';
-    const ageHours = (Date.now() - new Date(stuckSince).getTime()) / (1000 * 60 * 60);
     if (ageHours > 24) {
       recommendedAction = 'release';
     } else if (ageHours > 12) {
@@ -359,17 +386,38 @@ export class StuckFundsAdminController {
 
     return {
       transactionId: tx.id,
+      id: tx.id,
       walletId: tx.paymentDetails?.walletId || tx.metadata?.walletId || 'unknown',
       playerId: tx.userId,
+      playerName: tx.metadata?.playerUsername || tx.metadata?.playerName || null,
       amount: tx.amount,
       currency: tx.currency,
+      type: (tx.type || 'unknown').toUpperCase(),
+      provider: tx.paymentMethod || tx.metadata?.providerId || 'unknown',
+      status: this.mapDisplayStatus(tx),
       ourStatus: tx.status,
       providerStatus: tx.metadata?.providerStatus || 'unknown',
+      ageHours,
       stuckSince,
       recommendedAction: isResolved ? 'none' : recommendedAction,
       resolvedAt: isResolved ? tx.completedAt : undefined,
       resolvedBy: tx.metadata?.releasedBy || tx.metadata?.committedBy || undefined,
       metadata: tx.metadata,
     };
+  }
+
+  private mapDisplayStatus(tx: Transaction): string {
+    if (
+      [TransactionStatus.PENDING, TransactionStatus.AUTHORIZED, TransactionStatus.PROCESSING].includes(tx.status)
+    ) {
+      return 'STUCK';
+    }
+    if (tx.status === TransactionStatus.CANCELLED && tx.metadata?.fundsReleased) {
+      return 'RELEASED';
+    }
+    if (tx.status === TransactionStatus.SUCCESS && tx.metadata?.fundsCommitted) {
+      return 'COMMITTED';
+    }
+    return tx.status.toUpperCase();
   }
 }

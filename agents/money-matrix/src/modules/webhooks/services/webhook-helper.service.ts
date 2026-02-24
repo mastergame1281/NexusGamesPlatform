@@ -186,6 +186,32 @@ export class WebhookHelperService {
   }
 
   /**
+   * Debit wallet directly for late withdrawal webhooks.
+   * Used when funds were already released (e.g., transaction expired then Pay2Local processed it).
+   * Deducts from available balance instead of reserved balance.
+   */
+  async debitWalletDirectly(transaction: any): Promise<void> {
+    const walletId = transaction.metadata?.walletId;
+
+    if (!walletId) {
+      this.logger.error(`No walletId in withdrawal transaction ${transaction.id}`);
+      throw new Error(`No walletId for withdrawal ${transaction.id}`);
+    }
+
+    await this.gammatrixClient.debitWallet(walletId, parseFloat(transaction.amount), {
+      transactionId: transaction.id,
+      source: 'WITHDRAWAL',
+      providerCode: transaction.provider?.code || 'pay2local',
+      externalTransactionId: transaction.externalTransactionId,
+      description: `Late withdrawal via ${transaction.paymentMethod} (funds previously released)`,
+    });
+
+    this.logger.log(
+      `Debited wallet directly for late withdrawal ${transaction.id}, amount: ${transaction.amount}`,
+    );
+  }
+
+  /**
    * Release funds for failed withdrawal
    */
   async releaseFundsForWithdrawal(walletId: string, amount: number): Promise<void> {

@@ -50,8 +50,13 @@ export class WebhooksController {
     this.logger.log(`Received webhook from ${provider}`);
 
     // Get signature from headers based on provider
-    const signature = this.getSignature(provider, headers);
+    let signature = this.getSignature(provider, headers);
     const rawBody = req.rawBody?.toString() || JSON.stringify(payload);
+
+    // Pay2Local may send signature in payload body instead of headers
+    if (!signature && provider.toLowerCase() === 'pay2local' && payload?.signature) {
+      signature = payload.signature;
+    }
 
     // Create webhook log entry
     const webhookLog = this.webhookLogRepo.create({
@@ -100,7 +105,11 @@ export class WebhooksController {
       webhookLog.status = WebhookStatus.VERIFIED;
       await this.webhookLogRepo.save(webhookLog);
     } else {
-      this.logger.warn(`No signature provided for ${provider} webhook`);
+      this.logger.error(`No signature provided for ${provider} webhook - rejecting`);
+      webhookLog.status = WebhookStatus.FAILED;
+      webhookLog.processingError = 'Missing webhook signature';
+      await this.webhookLogRepo.save(webhookLog);
+      throw new UnauthorizedException('Webhook signature is required');
     }
 
     // Process webhook asynchronously

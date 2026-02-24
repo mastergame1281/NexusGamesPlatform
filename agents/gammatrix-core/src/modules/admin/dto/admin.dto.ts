@@ -24,6 +24,11 @@ export class ListAdminUsersDto {
   @IsString()
   search?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by tenant ID (set by server)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
+
   @ApiPropertyOptional({ default: 100 })
   @IsOptional()
   @IsNumber()
@@ -59,6 +64,11 @@ export class CreateAdminUserDto {
   @IsArray()
   @IsString({ each: true })
   permissions?: string[];
+
+  @ApiPropertyOptional({ description: 'Tenant ID (set by server from JWT)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 }
 
 export class UpdateAdminUserDto {
@@ -136,6 +146,11 @@ export class AuditLogQueryDto {
   @IsDateString()
   endDate?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by tenant ID (set by server)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
+
   @ApiPropertyOptional({ default: 100 })
   @IsOptional()
   @IsNumber()
@@ -166,6 +181,11 @@ export class WalletQueryDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by tenant ID (set by server)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 
   @ApiPropertyOptional({ default: 100 })
   @IsOptional()
@@ -268,6 +288,11 @@ export class DailySettlementQueryDto {
   @IsOptional()
   @IsString()
   currency?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by tenant ID (set by server)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 }
 
 export interface DailySettlementReport {
@@ -395,6 +420,11 @@ export class WithdrawalsQueryDto {
   @IsOptional()
   @IsDateString()
   endDate?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by tenant ID (set by server)' })
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
 
   @ApiPropertyOptional({ default: 100 })
   @IsOptional()

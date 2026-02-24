@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, In } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PlayerBonus, PlayerBonusStatus } from './entities/player-bonus.entity';
 import { Bonus, BonusStatus } from './entities/bonus.entity';
+import { BonusAuditService } from '../audit/audit.service';
+import { BonusAuditAction } from '../audit/entities/audit-log.entity';
 
 @Injectable()
 export class BonusSchedulerService {
@@ -16,6 +18,7 @@ export class BonusSchedulerService {
     @InjectRepository(Bonus)
     private bonusRepo: Repository<Bonus>,
     private eventEmitter: EventEmitter2,
+    @Optional() private auditService?: BonusAuditService,
   ) {}
 
   /**
@@ -43,10 +46,11 @@ export class BonusSchedulerService {
       this.logger.log(`Found ${expiredBonuses.length} expired bonuses to process`);
 
       for (const playerBonus of expiredBonuses) {
-        playerBonus.status = PlayerBonusStatus.EXPIRED;
-        playerBonus.bonusBalance = 0;
-        playerBonus.freeSpinsRemaining = 0;
-        await this.playerBonusRepo.save(playerBonus);
+        await this.playerBonusRepo.update(playerBonus.id, {
+          status: PlayerBonusStatus.EXPIRED,
+          bonusBalance: 0,
+          freeSpinsRemaining: 0,
+        });
 
         this.eventEmitter.emit('bonus.expired', {
           playerBonusId: playerBonus.id,
@@ -54,6 +58,18 @@ export class BonusSchedulerService {
           bonusId: playerBonus.bonusId,
           bonusName: playerBonus.bonus?.name,
         });
+
+        this.auditService?.logBonusEvent(
+          playerBonus.tenantId,
+          BonusAuditAction.BONUS_EXPIRED,
+          playerBonus.playerId,
+          playerBonus.bonusId,
+          {
+            previousState: { status: playerBonus.status, bonusBalance: playerBonus.bonusBalance },
+            newState: { status: PlayerBonusStatus.EXPIRED, bonusBalance: 0 },
+            description: `Bonus expired: ${playerBonus.bonus?.name || playerBonus.bonusId}`,
+          },
+        ).catch(err => this.logger.error(`Audit log failed: ${err.message}`));
 
         this.logger.log(`Expired bonus ${playerBonus.id} for player ${playerBonus.playerId}`);
       }
@@ -88,8 +104,7 @@ export class BonusSchedulerService {
       this.logger.log(`Found ${expiredCampaigns.length} expired campaigns`);
 
       for (const bonus of expiredCampaigns) {
-        bonus.status = BonusStatus.INACTIVE;
-        await this.bonusRepo.save(bonus);
+        await this.bonusRepo.update(bonus.id, { status: BonusStatus.INACTIVE });
 
         this.eventEmitter.emit('campaign.deactivated', {
           bonusId: bonus.id,
@@ -131,8 +146,7 @@ export class BonusSchedulerService {
       this.logger.log(`Found ${scheduledCampaigns.length} campaigns to activate`);
 
       for (const bonus of scheduledCampaigns) {
-        bonus.status = BonusStatus.ACTIVE;
-        await this.bonusRepo.save(bonus);
+        await this.bonusRepo.update(bonus.id, { status: BonusStatus.ACTIVE });
 
         this.eventEmitter.emit('campaign.activated', {
           bonusId: bonus.id,
@@ -188,8 +202,7 @@ export class BonusSchedulerService {
         });
 
         // Mark reminder as sent to prevent duplicate notifications
-        playerBonus.reminderSent = true;
-        await this.playerBonusRepo.save(playerBonus);
+        await this.playerBonusRepo.update(playerBonus.id, { reminderSent: true });
 
         this.logger.log(`Sent expiry reminder for bonus ${playerBonus.id}`);
       }

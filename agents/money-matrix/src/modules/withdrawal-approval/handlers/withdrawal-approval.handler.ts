@@ -259,6 +259,51 @@ export class WithdrawalApprovalHandler {
   }
 
   /**
+   * Sync approval status when a transaction fails after being approved
+   */
+  @OnEvent('transaction.failed')
+  async handleTransactionFailed(transaction: Transaction): Promise<void> {
+    if (transaction.type !== TransactionType.WITHDRAWAL) {
+      return;
+    }
+
+    const approval = await this.approvalRepo.findOne({
+      where: { transactionId: transaction.id },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (!approval) {
+      return;
+    }
+
+    // Only sync if approval was in an active/approved state
+    const activeStatuses = [ApprovalStatus.AUTO_APPROVED, ApprovalStatus.APPROVED, ApprovalStatus.PENDING, ApprovalStatus.UNDER_REVIEW];
+    if (!activeStatuses.includes(approval.status)) {
+      return;
+    }
+
+    this.logger.log(`Syncing approval ${approval.id} to cancelled — transaction ${transaction.id} failed`);
+
+    approval.status = ApprovalStatus.CANCELLED;
+    approval.metadata = {
+      ...approval.metadata,
+      cancelledReason: 'transaction_failed',
+      transactionErrorCode: transaction.errorCode,
+      transactionErrorMessage: transaction.errorMessage,
+      syncedAt: new Date().toISOString(),
+    };
+    await this.approvalRepo.save(approval);
+  }
+
+  /**
+   * Sync approval status when a transaction fails via status poll
+   */
+  @OnEvent('transaction.status.failed')
+  async handleTransactionStatusFailed(event: { transaction: Transaction; provider: string; source: string }): Promise<void> {
+    await this.handleTransactionFailed(event.transaction);
+  }
+
+  /**
    * Handle withdrawal cancelled - release reserved funds
    */
   @OnEvent('withdrawal.cancelled')

@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, Logger, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
@@ -12,6 +12,8 @@ import { BonusEngineClient } from '@clients/bonus-engine.client';
 import { IdempotencyService } from './idempotency.service';
 import { TransactionPostProcessor } from './transaction-post-processor.service';
 import { TransactionRefundService } from './transaction-refund.service';
+import { PaymentMethodService } from '@modules/providers/services/payment-method.service';
+import { WithdrawalApproval, ApprovalStatus } from '@modules/withdrawal-approval/entities/withdrawal-approval.entity';
 import Decimal from 'decimal.js';
 
 @Injectable()
@@ -21,6 +23,8 @@ export class TransactionService {
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepo: Repository<Transaction>,
+    @InjectRepository(WithdrawalApproval)
+    private readonly approvalRepo: Repository<WithdrawalApproval>,
     private readonly fraudService: FraudService,
     private readonly routingService: RoutingService,
     private readonly providerService: ProviderService,
@@ -30,6 +34,7 @@ export class TransactionService {
     private readonly idempotencyService: IdempotencyService,
     private readonly postProcessor: TransactionPostProcessor,
     private readonly refundService: TransactionRefundService,
+    private readonly paymentMethodService: PaymentMethodService,
   ) {}
 
   async createTransaction(dto: CreateTransactionDto, idempotencyKey?: string): Promise<Transaction> {
@@ -64,8 +69,9 @@ export class TransactionService {
       return existing;
     }
 
-    // Calculate fees
-    const fee = await this.calculateFee(dto.amount, dto.paymentMethod);
+    // Calculate fees using payment method config
+    const txType = dto.type === TransactionType.WITHDRAWAL ? 'withdrawal' : 'deposit';
+    const fee = await this.calculateFee(dto.amount, dto.paymentMethod, txType);
     const netAmount = new Decimal(dto.amount).minus(fee).toString();
 
     const transaction = this.transactionRepo.create({
@@ -93,11 +99,32 @@ export class TransactionService {
     return saved;
   }
 
-  async processTransaction(transactionId: string, tenantId?: string): Promise<Transaction> {
-    const transaction = await this.findById(transactionId);
+  async processTransaction(transactionId: string, tenantId?: string, preloadedTransaction?: Transaction): Promise<Transaction> {
+    // Use preloaded transaction to avoid read-replica lag after creation
+    const transaction = preloadedTransaction || await this.findById(transactionId);
 
     if (transaction.status !== TransactionStatus.PENDING) {
       throw new BadRequestException('Transaction already processed');
+    }
+
+    // Gate withdrawals on approval — must have an approved/auto-approved record
+    if (transaction.type === TransactionType.WITHDRAWAL) {
+      const approval = await this.approvalRepo.findOne({
+        where: { transactionId: transaction.id },
+        order: { createdAt: 'DESC' },
+      });
+
+      if (!approval) {
+        this.logger.warn(`Withdrawal ${transaction.id} has no approval record — triggering approval flow`);
+        this.eventEmitter.emit('transaction.created', transaction);
+        throw new BadRequestException('Withdrawal requires approval before processing');
+      }
+
+      const approvedStatuses = [ApprovalStatus.AUTO_APPROVED, ApprovalStatus.APPROVED];
+      if (!approvedStatuses.includes(approval.status)) {
+        this.logger.warn(`Withdrawal ${transaction.id} approval status is ${approval.status} — not approved`);
+        throw new BadRequestException(`Withdrawal approval status is '${approval.status}', cannot process`);
+      }
     }
 
     // Get tenant ID from transaction column, metadata, or parameter
@@ -169,6 +196,15 @@ export class TransactionService {
             actionData: result.metadata,
           };
           this.logger.log(`Transaction ${transaction.id} requires redirect: ${result.redirectUrl}`);
+        } else if (result.metadata?.actionType === 'h2h') {
+          // H2H flow — requires user action (manual transfer + submit) but no redirect
+          transaction.status = TransactionStatus.AUTHORIZED;
+          transaction.metadata = {
+            ...transaction.metadata,
+            actionType: 'h2h',
+            actionData: result.metadata,
+          };
+          this.logger.log(`Transaction ${transaction.id} requires H2H action, agent: ${result.metadata?.agentNumber}`);
         } else {
           // Immediate completion (no redirect required)
           transaction.status = TransactionStatus.SUCCESS;
@@ -261,19 +297,34 @@ export class TransactionService {
     return transaction;
   }
 
-  async findAll(limit = 50, offset = 0, playerId?: string): Promise<{ transactions: Transaction[]; total: number }> {
+  async findByIdForTenant(id: string, tenantId: string): Promise<Transaction> {
+    const transaction = await this.findById(id);
+    if (transaction.tenantId !== tenantId) {
+      throw new ForbiddenException('Access denied: transaction belongs to another tenant');
+    }
+    return transaction;
+  }
+
+  async findAll(limit = 50, offset = 0, playerId?: string, tenantId?: string): Promise<{ transactions: Transaction[]; total: number }> {
     try {
+      const where: any = {};
+
+      if (tenantId) {
+        where.tenantId = tenantId;
+      }
+
+      // Filter by userId when playerId is provided
+      if (playerId) {
+        where.userId = playerId;
+      }
+
       const queryOptions: any = {
+        where,
         order: { createdAt: 'DESC' },
         take: limit,
         skip: offset,
         relations: ['provider'],
       };
-
-      // Filter by userId when playerId is provided
-      if (playerId) {
-        queryOptions.where = { userId: playerId };
-      }
 
       const [transactions, total] = await this.transactionRepo.findAndCount(queryOptions);
 
@@ -284,17 +335,21 @@ export class TransactionService {
     }
   }
 
-  async findByUserId(userId: string, limit = 50): Promise<Transaction[]> {
+  async findByUserId(userId: string, limit = 50, tenantId?: string): Promise<Transaction[]> {
+    const where: any = { userId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return this.transactionRepo.find({
-      where: { userId },
+      where,
       order: { createdAt: 'DESC' },
       take: limit,
       relations: ['provider']
     });
   }
 
-  async getUserTransactionStats(userId: string): Promise<any> {
-    const transactions = await this.findByUserId(userId, 1000);
+  async getUserTransactionStats(userId: string, tenantId?: string): Promise<any> {
+    const transactions = await this.findByUserId(userId, 1000, tenantId);
 
     const totalDeposits = transactions
       .filter(t => t.type === 'deposit' && t.status === TransactionStatus.SUCCESS)
@@ -313,11 +368,19 @@ export class TransactionService {
     };
   }
 
-  private async calculateFee(amount: number, paymentMethod: string): Promise<Decimal> {
-    // Simple fee calculation - can be made more complex
-    const feePercent = 0.029; // 2.9%
-    const feeFixed = 0.30;
+  private async calculateFee(amount: number, paymentMethod: string, transactionType: 'deposit' | 'withdrawal' = 'deposit'): Promise<Decimal> {
+    // Look up payment method config for accurate fee calculation
+    const method = await this.paymentMethodService.findByCode(paymentMethod);
 
+    if (method) {
+      const { totalFee } = this.paymentMethodService.calculateFee(method, amount, transactionType);
+      return totalFee;
+    }
+
+    // Fallback only if payment method not found in DB
+    this.logger.warn(`Payment method '${paymentMethod}' not found, using fallback fee (2.9% + 0.30)`);
+    const feePercent = 0.029;
+    const feeFixed = 0.30;
     return new Decimal(amount).times(feePercent).plus(feeFixed);
   }
 
@@ -415,12 +478,17 @@ export class TransactionService {
   /**
    * Get pending withdrawals for admin approval
    */
-  async getPendingWithdrawals(limit = 50, offset = 0) {
+  async getPendingWithdrawals(limit = 50, offset = 0, tenantId?: string) {
+    const where: any = {
+      type: TransactionType.WITHDRAWAL,
+      status: TransactionStatus.PENDING,
+    };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
     const [data, total] = await this.transactionRepo.findAndCount({
-      where: {
-        type: TransactionType.WITHDRAWAL,
-        status: TransactionStatus.PENDING,
-      },
+      where,
       order: { createdAt: 'ASC' },
       take: limit,
       skip: offset,
@@ -465,13 +533,35 @@ export class TransactionService {
       // Trigger actual processing
       return this.processTransaction(transactionId, tenantId);
     } else {
-      // Reject the withdrawal - release reserved funds
+      // Reject the withdrawal - release reserved funds with retry
       if (walletId) {
-        try {
-          await this.gammatrixClient.releaseFunds(walletId, parseFloat(transaction.amount));
-          this.logger.log(`Released reserved funds for rejected withdrawal: ${transactionId}`);
-        } catch (error) {
-          this.logger.error(`Failed to release funds on rejection: ${error.message}`);
+        const released = await this.releaseWithRetry(
+          walletId,
+          parseFloat(transaction.amount),
+          transactionId,
+        );
+
+        if (released) {
+          transaction.metadata = {
+            ...transaction.metadata,
+            fundsReleased: true,
+            releasedAt: new Date().toISOString(),
+          };
+        } else {
+          // Flag for background reconciliation
+          transaction.metadata = {
+            ...transaction.metadata,
+            releaseRequired: true,
+            releaseFailedAt: new Date().toISOString(),
+          };
+          this.logger.error(`Failed to release funds for rejected withdrawal ${transactionId}, flagged for reconciliation`);
+
+          this.eventEmitter.emit('transaction.release_failed', {
+            transactionId,
+            walletId,
+            amount: parseFloat(transaction.amount),
+            requiresManualIntervention: true,
+          });
         }
       }
 

@@ -55,8 +55,9 @@ export class TenantValidationGuard implements CanActivate {
       throw new ForbiddenException('User not authenticated');
     }
 
-    // Get tenant from header
-    const headerTenantId = request.headers['x-tenant-id'] as string;
+    // Get tenant from header and normalize (trim + lowercase)
+    const rawHeaderTenantId = request.headers['x-tenant-id'] as string;
+    const headerTenantId = rawHeaderTenantId?.trim().toLowerCase();
 
     // If no header tenant, allow request (backwards compatibility)
     // The user's tenantId from JWT will be used
@@ -64,7 +65,7 @@ export class TenantValidationGuard implements CanActivate {
       return true;
     }
 
-    const jwtTenantId = user.tenantId;
+    const jwtTenantId = user.tenantId?.toLowerCase();
 
     // Super admins (tenantId = 'default') can access any tenant
     if (jwtTenantId === 'default') {

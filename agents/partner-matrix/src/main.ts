@@ -11,8 +11,11 @@ async function bootstrap() {
 
   // Security
   app.use(helmet());
+  if (!process.env.CORS_ORIGINS) {
+    console.warn('⚠️  CORS_ORIGINS not set — blocking all cross-origin requests by default');
+  }
   app.enableCors({
-    origin: process.env.CORS_ORIGINS?.split(',') || '*',
+    origin: process.env.CORS_ORIGINS?.split(',') || [],
     credentials: true,
     allowedHeaders: [
       'Content-Type',

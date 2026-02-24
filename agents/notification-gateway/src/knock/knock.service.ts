@@ -17,12 +17,26 @@ export interface KnockTriggerResult {
   workflowRunId: string;
 }
 
+// Map tenant UUIDs to slugs for Knock workflow routing
+const TENANT_UUID_TO_SLUG: Record<string, string> = {
+  '20066b6a-3b63-40ac-af64-a9a0af1ea86a': 'jb007',
+  '3a5c9995-67fd-4804-944b-6a91bf4b7271': 'goldplay',
+};
+
 @Injectable()
 export class KnockService implements OnModuleInit {
   private readonly logger = new Logger(KnockService.name);
   private client: Knock | null = null;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly config: ConfigService) {
+    const extra = this.config.get<string>('TENANT_UUID_MAP');
+    if (extra) {
+      for (const pair of extra.split(',')) {
+        const [uuid, slug] = pair.split(':');
+        if (uuid && slug) TENANT_UUID_TO_SLUG[uuid.trim()] = slug.trim();
+      }
+    }
+  }
 
   onModuleInit(): void {
     const apiKey = this.config.get<string>('knock.apiKey');
@@ -103,11 +117,16 @@ export class KnockService implements OnModuleInit {
     }
 
     try {
+      // Normalize UUID tenant IDs to slugs for Knock workflow routing
+      const tenant = options?.tenant
+        ? TENANT_UUID_TO_SLUG[options.tenant] || options.tenant
+        : undefined;
+
       const result = await this.client!.workflows.trigger(workflowKey, {
         recipients,
         data,
         actor: options?.actor,
-        tenant: options?.tenant,
+        tenant,
         cancellationKey: options?.cancellationKey,
       });
 

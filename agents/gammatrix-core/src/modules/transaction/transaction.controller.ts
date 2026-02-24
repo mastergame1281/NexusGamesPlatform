@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Query, Body, UseGuards, HttpCode, HttpStatus, Req, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TransactionService } from './transaction.service';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
@@ -13,6 +13,15 @@ import { Request } from 'express';
 export class TransactionController {
   constructor(private transactionService: TransactionService) {}
 
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
+
   @Get()
   @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get all transactions (admin)' })
@@ -24,17 +33,16 @@ export class TransactionController {
   @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
   @ApiQuery({ name: 'playerId', required: false, type: String })
   findAll(
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('type') type?: TransactionType,
-    @Query('status') status?: TransactionStatus,
-    @Query('playerId') playerId?: string,
-    @Req() req?: Request,
+    @Query('page') page: number,
+    @Query('limit') limit: number,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('type') type: TransactionType,
+    @Query('status') status: TransactionStatus,
+    @Query('playerId') playerId: string,
+    @Req() req: Request,
   ) {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
+    const tenantId = this.getTenantId(req);
 
     return this.transactionService.findAll({
       page: page ? Number(page) : 0,
@@ -63,9 +71,11 @@ export class TransactionController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findByWallet(
     @Param('walletId') walletId: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit: number,
+    @Req() req: Request,
   ) {
-    return this.transactionService.findByWallet(walletId, limit);
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.findByWallet(walletId, tenantId, limit);
   }
 
   @Get('stats/summary')
@@ -75,12 +85,11 @@ export class TransactionController {
   @ApiQuery({ name: 'endDate', required: false, type: String })
   @ApiResponse({ status: 200, description: 'Transaction summary statistics' })
   getStatsSummary(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Req() req?: Request,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Req() req: Request,
   ) {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
+    const tenantId = this.getTenantId(req);
     return this.transactionService.getStatsSummary({ startDate, endDate }, tenantId);
   }
 
@@ -91,12 +100,11 @@ export class TransactionController {
   @ApiQuery({ name: 'endDate', required: false, type: String })
   @ApiResponse({ status: 200, description: 'Transactions by provider' })
   getStatsByProvider(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Req() req?: Request,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Req() req: Request,
   ) {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
+    const tenantId = this.getTenantId(req);
     return this.transactionService.getStatsByProvider({ startDate, endDate }, tenantId);
   }
 
@@ -107,12 +115,11 @@ export class TransactionController {
   @ApiQuery({ name: 'endDate', required: false, type: String })
   @ApiResponse({ status: 200, description: 'Transactions by status' })
   getStatsByStatus(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Req() req?: Request,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Req() req: Request,
   ) {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
+    const tenantId = this.getTenantId(req);
     return this.transactionService.getStatsByStatus({ startDate, endDate }, tenantId);
   }
 
@@ -124,13 +131,12 @@ export class TransactionController {
   @ApiQuery({ name: 'interval', required: false, enum: ['daily', 'weekly', 'monthly'], description: 'Aggregation interval' })
   @ApiResponse({ status: 200, description: 'Transaction volume over time' })
   getStatsVolume(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('interval') interval?: string,
-    @Req() req?: Request,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('interval') interval: string,
+    @Req() req: Request,
   ) {
-    const user = (req as any).user;
-    const tenantId = user?.tenantId;
+    const tenantId = this.getTenantId(req);
     return this.transactionService.getStatsVolume({ startDate, endDate, interval: interval || 'daily' }, tenantId);
   }
 
@@ -145,13 +151,15 @@ export class TransactionController {
   @ApiQuery({ name: 'offset', required: false, type: Number })
   findByPlayer(
     @Param('playerId') playerId: string,
-    @Query('type') type?: TransactionType,
-    @Query('status') status?: TransactionStatus,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
+    @Query('type') type: TransactionType,
+    @Query('status') status: TransactionStatus,
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('limit') limit: number,
+    @Query('offset') offset: number,
+    @Req() req: Request,
   ) {
+    const tenantId = this.getTenantId(req);
     return this.transactionService.findByPlayer(playerId, {
       type,
       status,
@@ -159,15 +167,16 @@ export class TransactionController {
       to,
       limit: limit ? Number(limit) : 100,
       offset: offset ? Number(offset) : 0,
-    });
+    }, tenantId);
   }
 
   @Get('user/:userId/stats')
   @UseGuards(ServiceOrJwtAuthGuard)
   @ApiOperation({ summary: 'Get transaction statistics for a user' })
   @ApiResponse({ status: 200, description: 'User transaction statistics' })
-  getUserStats(@Param('userId') userId: string) {
-    return this.transactionService.getUserStats(userId);
+  getUserStats(@Param('userId') userId: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.getUserStats(userId, tenantId);
   }
 
   @Get(':id')
@@ -175,8 +184,9 @@ export class TransactionController {
   @ApiOperation({ summary: 'Get transaction by ID' })
   @ApiResponse({ status: 200, description: 'Transaction found' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })
-  findOne(@Param('id') id: string) {
-    return this.transactionService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: Request) {
+    const tenantId = this.getTenantId(req);
+    return this.transactionService.findOne(id, tenantId);
   }
 
   @Put(':id/status')

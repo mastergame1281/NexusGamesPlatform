@@ -8,6 +8,7 @@ export class ReconciliationScheduler implements OnModuleInit {
   private intervalId: NodeJS.Timeout | null = null;
   private gammatrixIntervalId: NodeJS.Timeout | null = null;
   private suspiciousPatternIntervalId: NodeJS.Timeout | null = null;
+  private orphanedBetIntervalId: NodeJS.Timeout | null = null;
 
   constructor(
     private reconciliationService: ReconciliationService,
@@ -21,6 +22,7 @@ export class ReconciliationScheduler implements OnModuleInit {
       this.startScheduler();
       this.startGammatrixReconciliation();
       this.startSuspiciousPatternDetection();
+      this.startOrphanedBetReconciliation();
     } else {
       this.logger.log('Reconciliation scheduler disabled');
     }
@@ -93,6 +95,26 @@ export class ReconciliationScheduler implements OnModuleInit {
   }
 
   /**
+   * Start orphaned bet reconciliation scheduler (every 15 minutes)
+   * Finds bets older than 30 min with no WIN/SETTLED and queries provider or auto-refunds
+   */
+  startOrphanedBetReconciliation(): void {
+    const intervalMinutes = this.configService.get<number>('ORPHANED_BET_CHECK_INTERVAL_MINUTES', 15);
+    const intervalMs = intervalMinutes * 60 * 1000;
+
+    this.logger.log(`Starting orphaned bet reconciliation scheduler (every ${intervalMinutes} minutes)`);
+
+    // First run after 2 minutes to let services initialize
+    setTimeout(() => {
+      this.runOrphanedBetReconciliation();
+
+      this.orphanedBetIntervalId = setInterval(() => {
+        this.runOrphanedBetReconciliation();
+      }, intervalMs);
+    }, 2 * 60 * 1000);
+  }
+
+  /**
    * Stop the scheduler
    */
   stopScheduler(): void {
@@ -109,6 +131,11 @@ export class ReconciliationScheduler implements OnModuleInit {
       clearInterval(this.suspiciousPatternIntervalId);
       clearTimeout(this.suspiciousPatternIntervalId);
       this.suspiciousPatternIntervalId = null;
+    }
+    if (this.orphanedBetIntervalId) {
+      clearInterval(this.orphanedBetIntervalId);
+      clearTimeout(this.orphanedBetIntervalId);
+      this.orphanedBetIntervalId = null;
     }
     this.logger.log('All reconciliation schedulers stopped');
   }
@@ -212,6 +239,32 @@ export class ReconciliationScheduler implements OnModuleInit {
   }
 
   /**
+   * Run orphaned bet reconciliation
+   */
+  private async runOrphanedBetReconciliation(): Promise<void> {
+    this.logger.log('Running scheduled orphaned bet reconciliation');
+
+    try {
+      const report = await this.reconciliationService.reconcileOrphanedBets();
+
+      this.logger.log(
+        `Orphaned bet reconciliation complete: total=${report.totalOrphaned}, ` +
+        `settled=${report.settled}, refunded=${report.refunded}, ` +
+        `skipped=${report.skipped}, errors=${report.errors}`,
+      );
+
+      if (report.refunded > 0 || report.settled > 0) {
+        this.logger.warn(
+          `Orphaned bet reconciliation resolved ${report.refunded + report.settled} bets ` +
+          `(${report.refunded} refunded, ${report.settled} settled)`,
+        );
+      }
+    } catch (error) {
+      this.logger.error('Scheduled orphaned bet reconciliation failed', error);
+    }
+  }
+
+  /**
    * Manually trigger reconciliation
    */
   async triggerReconciliation(startTime: number, endTime: number) {
@@ -230,5 +283,12 @@ export class ReconciliationScheduler implements OnModuleInit {
    */
   async triggerSuspiciousPatternDetection() {
     return this.reconciliationService.detectSuspiciousPatterns();
+  }
+
+  /**
+   * Manually trigger orphaned bet reconciliation
+   */
+  async triggerOrphanedBetReconciliation() {
+    return this.reconciliationService.reconcileOrphanedBets();
   }
 }

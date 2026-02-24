@@ -2,6 +2,7 @@ import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, Http
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { PlayerService, PlayerFilters } from './player.service';
 import { UpdatePlayerDto } from './dto/update-player.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ResponsibleGamingLimitsDto, SelfExclusionDto, CheckDepositLimitDto } from './dto/responsible-gaming.dto';
 import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
@@ -19,6 +20,17 @@ export class PlayerController {
   private readonly logger = new Logger(PlayerController.name);
 
   constructor(private playerService: PlayerService) {}
+
+  private isAdminOrService(user: any): boolean {
+    if (user.type === 'service' || user.isService) return true;
+    if (user.type === 'admin' || user.type === 'ADMIN' || user.isAdmin) return true;
+    if (Array.isArray(user.roles)) {
+      return user.roles.some((r: string) =>
+        ['admin', 'ADMIN', 'super_admin', 'SUPER_ADMIN'].includes(r),
+      );
+    }
+    return false;
+  }
 
   @Get()
   @UseGuards(TenantGuard)
@@ -88,8 +100,9 @@ export class PlayerController {
   @ApiResponse({ status: 200, description: 'Player found' })
   @ApiResponse({ status: 403, description: 'Cannot access other player data' })
   @ApiResponse({ status: 404, description: 'Player not found' })
-  findOne(@Param('id') id: string) {
-    return this.playerService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    const tenantId = this.isAdminOrService(user) ? user.tenantId : undefined;
+    return this.playerService.findOne(id, tenantId);
   }
 
   /**
@@ -124,13 +137,32 @@ export class PlayerController {
     @Body() dto: { status: 'ACTIVE' | 'SUSPENDED' | 'BANNED'; reason?: string },
     @CurrentUser() user: any,
   ) {
-    // Only admins can change player status
-    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
-    const isService = user.type === 'service';
-    if (!isAdmin && !isService) {
+    if (!this.isAdminOrService(user)) {
       throw new ForbiddenException('Admin access required to change player status');
     }
     return this.playerService.updateStatus(id, dto.status, dto.reason);
+  }
+
+  /**
+   * Reset player password - Admin only
+   */
+  @Put(':id/password')
+  @UseGuards(PlayerAccessGuard)
+  @ApiOperation({ summary: 'Reset player password (admin only)' })
+  @ApiResponse({ status: 200, description: 'Password updated successfully' })
+  @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async resetPassword(
+    @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
+    @CurrentUser() user: any,
+  ) {
+    if (!this.isAdminOrService(user)) {
+      throw new ForbiddenException('Admin access required to reset player password');
+    }
+    const adminId = user.sub || user.id;
+    await this.playerService.resetPassword(id, dto.newPassword, adminId);
+    return { message: 'Password updated successfully' };
   }
 
   /**
@@ -150,10 +182,7 @@ export class PlayerController {
     @Body() dto: { emailVerified?: boolean; phoneVerified?: boolean },
     @CurrentUser() user: any,
   ) {
-    // Only admins can manually verify players
-    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
-    const isService = user.type === 'service';
-    if (!isAdmin && !isService) {
+    if (!this.isAdminOrService(user)) {
       throw new ForbiddenException('Admin access required to manually verify players');
     }
     const adminId = user.sub || user.id;
@@ -172,10 +201,7 @@ export class PlayerController {
   @ApiResponse({ status: 200, description: 'Player suspended' })
   @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
   suspend(@Param('id') id: string, @CurrentUser() user: any) {
-    // Only admins can suspend players
-    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
-    const isService = user.type === 'service';
-    if (!isAdmin && !isService) {
+    if (!this.isAdminOrService(user)) {
       throw new ForbiddenException('Admin access required to suspend players');
     }
     return this.playerService.suspend(id);
@@ -193,10 +219,7 @@ export class PlayerController {
   @ApiResponse({ status: 200, description: 'Player activated' })
   @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
   activate(@Param('id') id: string, @CurrentUser() user: any) {
-    // Only admins can activate players
-    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
-    const isService = user.type === 'service';
-    if (!isAdmin && !isService) {
+    if (!this.isAdminOrService(user)) {
       throw new ForbiddenException('Admin access required to activate players');
     }
     return this.playerService.activate(id);
@@ -214,10 +237,7 @@ export class PlayerController {
   @ApiResponse({ status: 200, description: 'Player deleted' })
   @ApiResponse({ status: 403, description: 'Forbidden - admin access required' })
   delete(@Param('id') id: string, @CurrentUser() user: any) {
-    // Only admins can delete players
-    const isAdmin = user.type === 'admin' || user.type === 'ADMIN';
-    const isService = user.type === 'service';
-    if (!isAdmin && !isService) {
+    if (!this.isAdminOrService(user)) {
       throw new ForbiddenException('Admin access required to delete players');
     }
     return this.playerService.delete(id);

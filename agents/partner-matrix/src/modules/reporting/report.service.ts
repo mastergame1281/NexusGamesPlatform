@@ -612,8 +612,17 @@ export class ReportService {
       commissionWhere.currency = query.currency.toUpperCase();
     }
 
+    // Build withdrawal where clause with optional date filter
+    const withdrawalWhere: any = {
+      tenantId,
+      affiliateId: { in: subAffiliateIds },
+    };
+    if (Object.keys(dateFilter).length > 0) {
+      withdrawalWhere.withdrawalDate = dateFilter;
+    }
+
     // Get aggregated data for all sub-affiliates
-    const [attributionsByAffiliate, activitiesByAffiliate, commissionsByAffiliate] = await Promise.all([
+    const [attributionsByAffiliate, activitiesByAffiliate, commissionsByAffiliate, withdrawalsByAffiliate] = await Promise.all([
       this.prisma.playerAttribution.groupBy({
         by: ['affiliateId'],
         where: attributionWhere,
@@ -630,6 +639,11 @@ export class ReportService {
         by: ['affiliateId'],
         where: commissionWhere,
         _sum: { commissionAmount: true, netRevenue: true },
+      }),
+      this.prisma.playerWithdrawal.groupBy({
+        by: ['affiliateId'],
+        where: withdrawalWhere,
+        _sum: { amount: true },
       }),
     ]);
 
@@ -653,6 +667,9 @@ export class ReportService {
     const commissionsMap = new Map(
       commissionsByAffiliate.map(c => [c.affiliateId, c]),
     );
+    const withdrawalsMap = new Map(
+      withdrawalsByAffiliate.map(w => [w.affiliateId, w]),
+    );
     const ftdCountsMap = new Map(
       ftdCounts.map(f => [f.affiliateId, f._count.playerId]),
     );
@@ -667,11 +684,12 @@ export class ReportService {
       const commData = commissionsMap.get(sa.id);
       const ftdCount = ftdCountsMap.get(sa.id) || 0;
 
+      const wdData = withdrawalsMap.get(sa.id);
       const clicks = sa.affiliateLinks.reduce((sum, l) => sum + (l.clicks || 0), 0);
       const registrations = attrData?._count?.playerId || 0;
       const ftdAmount = Number(attrData?._sum?.firstDepositAmount || 0);
       const totalDeposit = ftdAmount;
-      const totalWithdrawal = 0;
+      const totalWithdrawal = Number(wdData?._sum?.amount || 0);
       const depositFee = totalDeposit * paymentFeePercent;
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
@@ -730,7 +748,7 @@ export class ReportService {
     });
     const allSubAffiliateIds = allSubAffiliates.map(sa => sa.id);
 
-    const [allAttributions, allActivities, allCommissions, allFtdCounts] = await Promise.all([
+    const [allAttributions, allActivities, allCommissions, allFtdCounts, allWithdrawals] = await Promise.all([
       this.prisma.playerAttribution.groupBy({
         by: ['affiliateId'],
         where: { ...attributionWhere, affiliateId: { in: allSubAffiliateIds } },
@@ -753,6 +771,11 @@ export class ReportService {
         where: { ...attributionWhere, affiliateId: { in: allSubAffiliateIds }, firstDepositDate: { not: null } },
         _count: { playerId: true },
       }),
+      this.prisma.playerWithdrawal.groupBy({
+        by: ['affiliateId'],
+        where: { ...withdrawalWhere, affiliateId: { in: allSubAffiliateIds } },
+        _sum: { amount: true },
+      }),
     ]);
 
     // Build grand total maps
@@ -760,18 +783,22 @@ export class ReportService {
     const allActMap = new Map(allActivities.map(a => [a.affiliateId, a]));
     const allCommMap = new Map(allCommissions.map(c => [c.affiliateId, c]));
     const allFtdMap = new Map(allFtdCounts.map(f => [f.affiliateId, f._count.playerId]));
+    const allWdMap = new Map(allWithdrawals.map(w => [w.affiliateId, w]));
 
     const allRecords = allSubAffiliates.map(sa => {
       const attrData = allAttrMap.get(sa.id);
       const actData = allActMap.get(sa.id);
       const commData = allCommMap.get(sa.id);
       const ftdCount = allFtdMap.get(sa.id) || 0;
+      const wdData = allWdMap.get(sa.id);
 
       const clicks = sa.affiliateLinks.reduce((sum, l) => sum + (l.clicks || 0), 0);
       const registrations = attrData?._count?.playerId || 0;
       const ftdAmount = Number(attrData?._sum?.firstDepositAmount || 0);
       const totalDeposit = ftdAmount;
+      const totalWithdrawal = Number(wdData?._sum?.amount || 0);
       const depositFee = totalDeposit * paymentFeePercent;
+      const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
       const totalWins = Number(actData?._sum?.totalWins || 0);
       const profitLoss = Number(actData?._sum?.netRevenue || 0);
@@ -789,8 +816,8 @@ export class ReportService {
         newDeposits: ftdCount,
         totalDeposit,
         totalDepositPaymentFee: depositFee,
-        totalWithdrawal: 0,
-        totalWithdrawalPaymentFee: 0,
+        totalWithdrawal,
+        totalWithdrawalPaymentFee: withdrawalFee,
         totalNumberOfBets: actData?._count?.id || 0,
         totalTurnover,
         totalWins,
@@ -903,19 +930,29 @@ export class ReportService {
         });
       }
 
-      // Simulate withdrawals based on wins
-      if (Number(activity.totalWins) > Number(activity.totalBets) * 0.5) {
-        transactions.push({
-          id: `txn_wd_${activity.id}_${index}`,
-          type: TransactionType.WITHDRAWAL,
-          amount: Math.round(Number(activity.totalWins) * 0.2 * 100) / 100,
-          currency: 'USD',
-          status: index % 5 === 0 ? TransactionStatus.PENDING : TransactionStatus.COMPLETED,
-          date: new Date(activity.createdAt.getTime() + 86400000),
-          paymentMethod: 'Bank Transfer',
-          reference: `WD-${activity.period}-${index}`,
-        });
-      }
+    });
+
+    // Add real withdrawal records from PlayerWithdrawal table
+    const withdrawals = await this.prisma.playerWithdrawal.findMany({
+      where: {
+        playerId: username,
+        affiliateId,
+        tenantId,
+      },
+      orderBy: { withdrawalDate: 'desc' },
+    });
+
+    withdrawals.forEach((wd) => {
+      transactions.push({
+        id: `txn_wd_${wd.id}`,
+        type: TransactionType.WITHDRAWAL,
+        amount: Number(wd.amount),
+        currency: wd.currency,
+        status: TransactionStatus.COMPLETED,
+        date: wd.withdrawalDate,
+        paymentMethod: 'Bank Transfer',
+        reference: wd.transactionId,
+      });
     });
 
     // Apply type filter
@@ -1176,6 +1213,7 @@ export class ReportService {
         include: {
           activities: true,
           commissions: true,
+          withdrawals: true,
         },
       }),
       this.prisma.playerAttribution.count({ where }),
@@ -1208,10 +1246,14 @@ export class ReportService {
         { commissionAmount: 0 },
       );
 
+      // Aggregate withdrawal data
+      const totalWithdrawal = player.withdrawals.reduce(
+        (sum, w) => sum + Number(w.amount || 0), 0,
+      );
+
       const ftdAmount = Number(player.firstDepositAmount || 0);
-      const totalDeposit = ftdAmount; // Would need deposits table for full tracking
+      const totalDeposit = ftdAmount;
       const depositFee = totalDeposit * paymentFeePercent;
-      const totalWithdrawal = 0; // Would need withdrawals table
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const profitLoss = activityTotals.netRevenue;
       const jackpot = profitLoss * 0.01; // 1% jackpot contribution estimate
@@ -1252,7 +1294,7 @@ export class ReportService {
     // Get grand totals (all records without pagination)
     const allPlayers = await this.prisma.playerAttribution.findMany({
       where,
-      include: { activities: true, commissions: true },
+      include: { activities: true, commissions: true, withdrawals: true },
     });
 
     const allRecords = allPlayers.map(player => {
@@ -1273,16 +1315,21 @@ export class ReportService {
         { commissionAmount: 0 },
       );
 
+      const totalWithdrawal = player.withdrawals.reduce(
+        (sum, w) => sum + Number(w.amount || 0), 0,
+      );
+
       const ftdAmount = Number(player.firstDepositAmount || 0);
       const depositFee = ftdAmount * paymentFeePercent;
+      const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const profitLoss = activityTotals.netRevenue;
       const jackpot = profitLoss * 0.01;
 
       return {
         totalDeposit: ftdAmount,
         totalDepositPaymentFee: depositFee,
-        totalWithdrawal: 0,
-        totalWithdrawalPaymentFee: 0,
+        totalWithdrawal,
+        totalWithdrawalPaymentFee: withdrawalFee,
         totalNumberOfBets: activityTotals.betCount,
         totalTurnover: activityTotals.totalBets,
         profitLoss,

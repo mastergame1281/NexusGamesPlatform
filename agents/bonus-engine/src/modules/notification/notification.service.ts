@@ -244,23 +244,35 @@ export class NotificationService {
     return result;
   }
 
-  async getPlayerNotifications(playerId: string) {
+  async getPlayerNotifications(playerId: string, tenantId?: string) {
+    const where: any = { playerId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return this.logRepo.find({
-      where: { playerId },
+      where,
       order: { createdAt: 'DESC' },
       take: 50,
     });
   }
 
-  async markAsRead(notificationId: string): Promise<void> {
-    const notification = await this.logRepo.findOne({ where: { id: notificationId } });
+  async markAsRead(notificationId: string, tenantId?: string): Promise<void> {
+    const where: any = { id: notificationId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    const notification = await this.logRepo.findOne({ where });
     if (!notification) return;
     notification.isRead = true;
     notification.readAt = new Date();
     await this.logRepo.save(notification);
   }
 
-  async deleteNotification(notificationId: string): Promise<void> {
-    await this.logRepo.delete({ id: notificationId });
+  async deleteNotification(notificationId: string, tenantId?: string): Promise<void> {
+    const where: any = { id: notificationId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    await this.logRepo.delete(where);
   }
 }

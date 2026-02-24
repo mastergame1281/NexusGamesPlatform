@@ -202,6 +202,7 @@ export interface Pay2LocalWithdrawApiRequest {
 export interface Pay2LocalH2HSubmitApiRequest {
   merchant_payment_id: string;
   transaction_id: string;
+  currency: string;
   customer_number?: string;
 }
 

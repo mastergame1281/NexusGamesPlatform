@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
@@ -39,7 +40,7 @@ export class JwtAuthCentralizedGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    this.logger.log(`[Guard] Checking auth for: ${request.method} ${request.url}`);
+    this.logger.debug(`[Guard] Checking auth for: ${request.method} ${request.url}`);
 
     // Check if route is marked as public
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -47,10 +48,10 @@ export class JwtAuthCentralizedGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    this.logger.log(`[Guard] Route isPublic: ${isPublic}`);
+    this.logger.debug(`[Guard] Route isPublic: ${isPublic}`);
 
     if (isPublic) {
-      this.logger.log('[Guard] Public route - allowing access');
+      this.logger.debug('[Guard] Public route - allowing access');
       return true;
     }
 
@@ -58,7 +59,8 @@ export class JwtAuthCentralizedGuard implements CanActivate {
     const internalApiKey = request.headers['x-internal-api-key'] as string;
     const expectedApiKey = this.configService.get<string>('INTERNAL_API_KEY');
 
-    if (internalApiKey && expectedApiKey && internalApiKey === expectedApiKey) {
+    if (internalApiKey && expectedApiKey && internalApiKey.length === expectedApiKey.length &&
+        timingSafeEqual(Buffer.from(internalApiKey), Buffer.from(expectedApiKey))) {
       this.logger.debug('[Guard] Internal API key validated - allowing service access');
       // Set a service user for internal calls
       request.user = {
@@ -79,10 +81,12 @@ export class JwtAuthCentralizedGuard implements CanActivate {
 
     try {
       // Kong validates JWT and passes claims in headers
-      // Check if Kong has already validated (X-Consumer-Custom-ID header)
+      // Require both x-consumer-custom-id and x-kong-request-id to trust Kong headers
+      // (Kong automatically sets x-kong-request-id on every proxied request)
       const kongValidated = request.headers['x-consumer-custom-id'];
+      const kongRequestId = request.headers['x-kong-request-id'];
 
-      if (kongValidated) {
+      if (kongValidated && kongRequestId) {
         // Kong has validated, extract user info from headers
         request.user = this.extractUserFromKongHeaders(request);
         return true;
@@ -146,6 +150,7 @@ export class JwtAuthCentralizedGuard implements CanActivate {
     return {
       sub: request.headers['x-consumer-custom-id'] as string || '',
       email: request.headers['x-consumer-username'] as string,
+      type: request.headers['x-user-type'] as string,
       tenantId: request.headers['x-tenant-id'] as string || '',
       roles: (request.headers['x-user-roles'] as string)?.split(',') || [],
     };

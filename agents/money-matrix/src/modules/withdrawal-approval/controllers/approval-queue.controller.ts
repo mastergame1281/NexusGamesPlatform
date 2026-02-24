@@ -5,9 +5,10 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   HttpCode,
   HttpStatus,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,8 +17,8 @@ import {
   ApiBearerAuth,
   ApiParam,
   ApiQuery,
-  ApiHeader,
 } from '@nestjs/swagger';
+import { Request } from 'express';
 import { ApprovalQueueService } from '../services/approval-queue.service';
 import {
   ApproveWithdrawalDto,
@@ -35,21 +36,30 @@ import { ApprovalStatus, ApprovalTier } from '../entities/withdrawal-approval.en
 @ApiTags('Withdrawal Approval Queue')
 @Controller('approval-queue')
 @ApiBearerAuth()
-@ApiHeader({ name: 'x-tenant-id', required: false, description: 'Tenant ID' })
 export class ApprovalQueueController {
   constructor(private readonly queueService: ApprovalQueueService) {}
+
+  private getTenantId(req: Request): string {
+    const user = (req as any).user;
+    const tenantId = user?.tenantId;
+    if (!tenantId) {
+      throw new ForbiddenException('Tenant context is required');
+    }
+    return tenantId;
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get withdrawal approval queue' })
   @ApiResponse({ status: 200, description: 'Queue retrieved', type: PaginatedApprovalsDto })
   async getQueue(
-    @Headers('x-tenant-id') tenantId: string,
     @Query() filters: ApprovalQueueFilterDto,
+    @Req() req: Request,
   ): Promise<PaginatedApprovalsDto> {
+    const tenantId = this.getTenantId(req);
     const { page = 1, limit = 20, ...filterParams } = filters;
     const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
-      { ...filterParams, tenantId: tenantId || filterParams.tenantId },
+      { ...filterParams, tenantId },
       pageNum - 1,
       limit,
     );
@@ -61,8 +71,9 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get queue statistics' })
   @ApiResponse({ status: 200, description: 'Statistics retrieved', type: ApprovalQueueStatsDto })
   async getStats(
-    @Headers('x-tenant-id') tenantId: string,
+    @Req() req: Request,
   ): Promise<ApprovalQueueStatsDto> {
+    const tenantId = this.getTenantId(req);
     return this.queueService.getQueueStats(tenantId);
   }
 
@@ -70,10 +81,11 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get pending approvals for review' })
   @ApiResponse({ status: 200, description: 'Pending approvals retrieved', type: PaginatedApprovalsDto })
   async getPendingApprovals(
-    @Headers('x-tenant-id') tenantId: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
+    @Req() req: Request,
   ): Promise<PaginatedApprovalsDto> {
+    const tenantId = this.getTenantId(req);
     const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
@@ -93,10 +105,11 @@ export class ApprovalQueueController {
   @ApiOperation({ summary: 'Get overdue SLA approvals' })
   @ApiResponse({ status: 200, description: 'Overdue approvals retrieved', type: PaginatedApprovalsDto })
   async getOverdueApprovals(
-    @Headers('x-tenant-id') tenantId: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
+    @Req() req: Request,
   ): Promise<PaginatedApprovalsDto> {
+    const tenantId = this.getTenantId(req);
     const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
@@ -115,11 +128,14 @@ export class ApprovalQueueController {
     @Query('assignedTo') assignedTo: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
+    @Req() req: Request,
   ): Promise<PaginatedApprovalsDto> {
+    const tenantId = this.getTenantId(req);
     const pageNum = Math.max(1, Number(page));
     return this.queueService.getQueue(
       {
         assignedTo,
+        tenantId,
         status: [
           ApprovalStatus.PENDING,
           ApprovalStatus.UNDER_REVIEW,
@@ -137,9 +153,49 @@ export class ApprovalQueueController {
   @ApiResponse({ status: 200, description: 'User approvals retrieved', type: [WithdrawalApprovalResponseDto] })
   async getUserApprovals(
     @Param('userId') userId: string,
-    @Query('status') status?: ApprovalStatus[],
+    @Query('status') status: ApprovalStatus[] | undefined,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto[]> {
-    return this.queueService.getApprovalsByUser(userId, status);
+    const tenantId = this.getTenantId(req);
+    return this.queueService.getApprovalsByUser(userId, tenantId, status);
+  }
+
+  @Get(':id/sla')
+  @ApiOperation({ summary: 'Get SLA details for a withdrawal approval' })
+  @ApiParam({ name: 'id', description: 'Approval ID' })
+  @ApiResponse({ status: 200, description: 'SLA details retrieved' })
+  @ApiResponse({ status: 404, description: 'Approval not found' })
+  async getApprovalSla(
+    @Param('id') id: string,
+    @Req() req: Request,
+  ) {
+    const tenantId = this.getTenantId(req);
+    const approval = await this.queueService.getApprovalById(id, tenantId);
+    const now = new Date();
+    const slaDeadline = approval.slaDeadline ? new Date(approval.slaDeadline) : null;
+    const timeRemainingMs = slaDeadline ? slaDeadline.getTime() - now.getTime() : null;
+    const isOverdue = slaDeadline ? now > slaDeadline : false;
+
+    let escalationLevel = 0;
+    if (approval.status === ApprovalStatus.ESCALATED) escalationLevel = 2;
+    else if (approval.status === ApprovalStatus.AWAITING_SENIOR_APPROVAL) escalationLevel = 1;
+    if (isOverdue && escalationLevel < 2) escalationLevel = Math.max(escalationLevel, 1);
+
+    return {
+      approvalId: approval.id,
+      slaDeadline: slaDeadline?.toISOString() || null,
+      timeRemaining: timeRemainingMs !== null ? Math.max(0, Math.floor(timeRemainingMs / 1000)) : null,
+      timeRemainingFormatted: timeRemainingMs !== null
+        ? (timeRemainingMs > 0
+          ? `${Math.floor(timeRemainingMs / 3600000)}h ${Math.floor((timeRemainingMs % 3600000) / 60000)}m`
+          : 'Overdue')
+        : 'No SLA set',
+      isOverdue,
+      escalationLevel,
+      status: approval.status,
+      escalatedAt: approval.escalatedAt || null,
+      escalatedTo: approval.escalatedTo || null,
+    };
   }
 
   @Get(':id')
@@ -149,8 +205,10 @@ export class ApprovalQueueController {
   @ApiResponse({ status: 404, description: 'Approval not found' })
   async getApprovalById(
     @Param('id') id: string,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
-    return this.queueService.getApprovalById(id);
+    const tenantId = this.getTenantId(req);
+    return this.queueService.getApprovalById(id, tenantId);
   }
 
   @Post(':id/approve')
@@ -163,7 +221,10 @@ export class ApprovalQueueController {
   async approveWithdrawal(
     @Param('id') id: string,
     @Body() dto: ApproveWithdrawalDto,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.approveWithdrawal({
       approvalId: id,
       ...dto,
@@ -180,7 +241,10 @@ export class ApprovalQueueController {
   async rejectWithdrawal(
     @Param('id') id: string,
     @Body() dto: RejectWithdrawalDto,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.rejectWithdrawal({
       approvalId: id,
       ...dto,
@@ -197,7 +261,10 @@ export class ApprovalQueueController {
   async escalateWithdrawal(
     @Param('id') id: string,
     @Body() dto: EscalateWithdrawalDto,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.escalateWithdrawal({
       approvalId: id,
       ...dto,
@@ -214,7 +281,10 @@ export class ApprovalQueueController {
   async assignWithdrawal(
     @Param('id') id: string,
     @Body() dto: AssignWithdrawalDto,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.assignWithdrawal({
       approvalId: id,
       ...dto,
@@ -232,7 +302,10 @@ export class ApprovalQueueController {
     @Body() dto: AddCommentDto,
     @Query('userId') userId: string,
     @Query('userName') userName: string,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.addComment(
       id,
       userId,
@@ -253,7 +326,10 @@ export class ApprovalQueueController {
     @Param('id') id: string,
     @Query('cancelledBy') cancelledBy: string,
     @Body('reason') reason: string,
+    @Req() req: Request,
   ): Promise<WithdrawalApprovalResponseDto> {
+    const tenantId = this.getTenantId(req);
+    await this.queueService.getApprovalById(id, tenantId);
     return this.queueService.cancelApproval(id, cancelledBy, reason);
   }
 

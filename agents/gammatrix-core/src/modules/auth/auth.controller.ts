@@ -63,9 +63,17 @@ export class AuthController {
   // ==================== ADMIN AUTHENTICATION ====================
 
   @Post('admin/register')
-  @Public()
-  @ApiOperation({ summary: 'Register new admin' })
-  async adminRegister(@Body() dto: AdminRegisterDto) {
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Register new admin (requires super_admin)' })
+  async adminRegister(@Body() dto: AdminRegisterDto, @Req() req: any) {
+    const user = req.user;
+    const isSuperAdmin = user?.isAdmin && Array.isArray(user.roles) &&
+      (user.roles.includes('super_admin') || user.roles.includes('SUPER_ADMIN'));
+    const isService = user?.isService || user?.type === 'service';
+    if (!isSuperAdmin && !isService) {
+      throw new UnauthorizedException('Only super admins can register new admins');
+    }
     return this.authService.adminRegister(dto);
   }
 
@@ -159,33 +167,34 @@ export class AuthController {
     return this.authService.getAdminProfile(req.user.sub || req.user.id);
   }
 
-  // ==================== EMAIL/PHONE OTP VERIFICATION ====================
+  // ==================== EMAIL/PHONE VERIFICATION ====================
 
-  @Post('email/send-otp')
+  @Post('email/send-verification')
   @Public()
-  @ApiOperation({ summary: 'Send OTP to email address' })
-  async sendEmailOtp(@Body() dto: SendEmailOtpDto) {
-    return this.authService.sendEmailOtp(dto.email);
+  @ApiOperation({ summary: 'Send verification code to email address' })
+  async sendEmailVerification(@Body() dto: SendEmailOtpDto, @Req() req: Request) {
+    const tenantId = (req.headers['x-tenant-id'] as string) || dto.tenantId;
+    return this.authService.sendEmailOtp(dto.email, undefined, tenantId);
   }
 
   @Post('email/verify')
   @Public()
-  @ApiOperation({ summary: 'Verify email OTP' })
+  @ApiOperation({ summary: 'Verify email with OTP code' })
   async verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
-    return this.authService.verifyEmailOtp(dto.email, dto.otp);
+    return this.authService.verifyEmailOtp(dto.email, dto.code);
   }
 
-  @Post('phone/send-otp')
+  @Post('phone/send-verification')
   @Public()
-  @ApiOperation({ summary: 'Send OTP to phone number' })
-  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto) {
+  @ApiOperation({ summary: 'Send verification code to phone number' })
+  async sendPhoneVerification(@Body() dto: SendPhoneOtpDto) {
     return this.authService.sendPhoneOtp(dto.phone);
   }
 
   @Post('phone/verify')
   @Public()
-  @ApiOperation({ summary: 'Verify phone OTP' })
+  @ApiOperation({ summary: 'Verify phone number with OTP code' })
   async verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto) {
-    return this.authService.verifyPhoneOtp(dto.phone, dto.otp);
+    return this.authService.verifyPhoneOtp(dto.phone, dto.code);
   }
 }

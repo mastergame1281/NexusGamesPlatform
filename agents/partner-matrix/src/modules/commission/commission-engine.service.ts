@@ -93,7 +93,7 @@ export class CommissionEngineService {
     // Get carryover if applicable
     let carryover = 0;
     if (deal.negativeCarryover) {
-      carryover = await this.getCarryover(context.affiliateId, context.period);
+      carryover = await this.getCarryover(context.affiliateId, context.period, deal.tenantId);
     }
 
     // Apply carryover
@@ -117,6 +117,7 @@ export class CommissionEngineService {
         context.affiliateId,
         context.period,
         newCarryover,
+        deal.tenantId,
       );
     }
 
@@ -321,20 +322,20 @@ export class CommissionEngineService {
   private async getCarryover(
     affiliateId: string,
     period: string,
+    tenantId?: string,
   ): Promise<number> {
+    const where: any = {
+      affiliateId,
+      period: { lt: period },
+      carryoverAmount: { not: 0 },
+    };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
     const lastCommission = await this.prisma.commission.findFirst({
-      where: {
-        affiliateId,
-        period: {
-          lt: period,
-        },
-        carryoverAmount: {
-          not: 0,
-        },
-      },
-      orderBy: {
-        calculationDate: 'desc',
-      },
+      where,
+      orderBy: { calculationDate: 'desc' },
     });
 
     return parseFloat(lastCommission?.carryoverAmount?.toString() || '0');
@@ -344,9 +345,45 @@ export class CommissionEngineService {
     affiliateId: string,
     period: string,
     amount: number,
+    tenantId?: string,
   ): Promise<void> {
-    // This would update the carryover tracking
-    // Implementation depends on your carryover storage strategy
+    // Find the most recent commission for this affiliate/period to store carryover
+    const where: any = { affiliateId, period };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+
+    const existing = await this.prisma.commission.findFirst({
+      where,
+      orderBy: { calculationDate: 'desc' },
+    });
+
+    if (existing) {
+      await this.prisma.commission.update({
+        where: { id: existing.id },
+        data: { carryoverAmount: amount },
+      });
+    } else if (tenantId) {
+      // Create a carryover-only record to persist negative balance
+      await this.prisma.commission.create({
+        data: {
+          tenantId,
+          affiliateId,
+          playerId: 'SYSTEM_CARRYOVER',
+          calculationDate: new Date(),
+          period,
+          commissionType: 'CARRYOVER',
+          grossRevenue: 0,
+          netRevenue: 0,
+          commissionRate: 0,
+          commissionAmount: 0,
+          currency: 'USD',
+          productBreakdown: {},
+          status: 'PENDING',
+          carryoverAmount: amount,
+        },
+      });
+    }
   }
 
   private createZeroCommission(

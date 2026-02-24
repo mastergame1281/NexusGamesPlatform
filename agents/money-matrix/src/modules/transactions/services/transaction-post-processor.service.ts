@@ -63,10 +63,20 @@ export class TransactionPostProcessor {
   ): Promise<void> {
     this.logger.log(`Handling failed ${transaction.type} transaction: ${transaction.id}`);
 
-    try {
-      const walletId = transaction.metadata?.walletId;
+    const walletId = transaction.metadata?.walletId;
 
-      // Emit failed transaction event
+    // CRITICAL: Release reserved funds FIRST, before any other operation
+    // Previously, if Kafka emission threw, fund release was skipped entirely
+    if (transaction.type === TransactionType.WITHDRAWAL && walletId && transaction.metadata?.fundsReserved) {
+      try {
+        await this.releaseWithdrawalFunds(transaction, walletId, tenantId);
+      } catch (error) {
+        this.logger.error(`Failed to release funds for ${transaction.id}: ${error.message}`, error.stack);
+      }
+    }
+
+    // Emit failed transaction event (non-blocking for fund release)
+    try {
       await this.kafkaProducer.emitTransactionFailedEvent({
         payload: createFailedTransactionEventPayload(
           transaction,
@@ -75,13 +85,8 @@ export class TransactionPostProcessor {
           providersAttempted,
         ),
       });
-
-      // If withdrawal failed, release reserved funds
-      if (transaction.type === TransactionType.WITHDRAWAL && walletId) {
-        await this.releaseWithdrawalFunds(transaction, walletId, tenantId);
-      }
     } catch (error) {
-      this.logger.error(`Failed to handle failed transaction: ${error.message}`, error.stack);
+      this.logger.error(`Failed to emit failure event for ${transaction.id}: ${error.message}`);
     }
   }
 
@@ -195,8 +200,40 @@ export class TransactionPostProcessor {
     walletId: string,
     tenantId: string,
   ): Promise<void> {
-    // For withdrawals, funds should have been reserved - now they're released
-    // The actual payout is handled by the provider
+    // Commit reserved funds — deducts from balance + reservedBalance
+    if (transaction.metadata?.fundsReserved) {
+      const committed = await this.commitWithRetry(
+        walletId,
+        parseFloat(transaction.amount),
+        transaction.id,
+        {
+          transactionId: transaction.id,
+          source: 'WITHDRAWAL',
+          providerCode: transaction.metadata?.providerCode || 'unknown',
+          externalTransactionId: transaction.externalTransactionId,
+          description: `Withdrawal via ${transaction.paymentMethod}`,
+        },
+      );
+
+      if (committed) {
+        transaction.metadata = {
+          ...transaction.metadata,
+          fundsCommitted: true,
+          committedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+      } else {
+        // Flag for background reconciliation
+        transaction.metadata = {
+          ...transaction.metadata,
+          commitRequired: true,
+          commitFailedAt: new Date().toISOString(),
+        };
+        await this.transactionRepo.save(transaction);
+        this.logger.error(`Failed to commit reserved funds for ${transaction.id}, flagged for reconciliation`);
+      }
+    }
+
     await this.kafkaProducer.emitWithdrawalEvent({
       payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'COMPLETED'),
     });
@@ -213,7 +250,15 @@ export class TransactionPostProcessor {
       transaction.id,
     );
 
-    if (!released) {
+    if (released) {
+      // Mark funds as released in transaction metadata
+      transaction.metadata = {
+        ...transaction.metadata,
+        fundsReleased: true,
+        releasedAt: new Date().toISOString(),
+      };
+      await this.transactionRepo.save(transaction);
+    } else {
       // Flag for background reconciliation
       transaction.metadata = {
         ...transaction.metadata,
@@ -222,15 +267,19 @@ export class TransactionPostProcessor {
       };
       await this.transactionRepo.save(transaction);
 
-      this.kafkaProducer.emitTransactionFailedEvent({
+      await this.kafkaProducer.emitTransactionFailedEvent({
         payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
       });
     }
 
     // Emit withdrawal failed event
-    await this.kafkaProducer.emitWithdrawalEvent({
-      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
-    });
+    try {
+      await this.kafkaProducer.emitWithdrawalEvent({
+        payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'FAILED'),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to emit withdrawal event for ${transaction.id}: ${error.message}`);
+    }
   }
 
   private async releaseWithRetry(
@@ -247,6 +296,30 @@ export class TransactionPostProcessor {
       } catch (error) {
         this.logger.error(
           `Release attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
+        );
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    return false;
+  }
+
+  private async commitWithRetry(
+    walletId: string,
+    amount: number,
+    transactionId: string,
+    metadata: import('@clients/gammatrix-core.client').DebitMetadata,
+    maxRetries = 3,
+  ): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.gammatrixClient.commitReservedFunds(walletId, amount, metadata);
+        this.logger.log(`Committed reserved funds for transaction ${transactionId} (attempt ${attempt})`);
+        return true;
+      } catch (error) {
+        this.logger.error(
+          `Commit attempt ${attempt}/${maxRetries} failed for ${transactionId}: ${error.message}`,
         );
         if (attempt < maxRetries) {
           await new Promise((r) => setTimeout(r, 1000 * attempt));

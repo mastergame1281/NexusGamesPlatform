@@ -57,11 +57,19 @@ export class NotificationGatewayClient {
     email: string,
     purpose: 'registration' | 'email_change' | 'login_2fa' | 'password_reset' = 'registration',
     userId?: string,
+    tenantId?: string,
   ): Promise<SendOtpResponse> {
     try {
       const response = await this.circuitBreaker.execute<SendOtpResponse>(
         'notification-gateway-send-email-otp',
         async () => {
+          const headers: Record<string, string> = {
+            'X-Internal-Api-Key': this.config.apiKey,
+            'Content-Type': 'application/json',
+          };
+          if (tenantId) {
+            headers['X-Tenant-ID'] = tenantId;
+          }
           const result = await firstValueFrom(
             this.httpService.post(
               `${this.config.baseUrl}/api/v1/verification/send`,
@@ -72,10 +80,7 @@ export class NotificationGatewayClient {
                 userId,
               },
               {
-                headers: {
-                  'X-Internal-Api-Key': this.config.apiKey,
-                  'Content-Type': 'application/json',
-                },
+                headers,
                 timeout: this.config.timeout,
               },
             ),

@@ -20,13 +20,18 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private consumer: Consumer | null = null;
   private isConnected = false;
   private isEnabled = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 20;
 
   private readonly TOPICS = [
     'gammatrix.player.registered',
     'gammatrix.wallet.credited',
     'gammatrix.wallet.debited',
-    'game.bet.placed',
-    'game.round.completed',
+    'game.bet.placed',          // casino-engine (casino/slots)
+    'game.round.completed',     // casino-engine (casino/slots)
+    'gammatrix.bet.placed',     // gammatrix-core (sports/platform)
+    'gammatrix.round.settled',  // gammatrix-core (sports/platform)
   ];
 
   constructor(
@@ -64,6 +69,18 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       sessionTimeout: 30000,
       heartbeatInterval: 3000,
     });
+
+    this.consumer.on('consumer.disconnect', () => {
+      this.logger.warn('Kafka consumer disconnected, scheduling reconnect');
+      this.isConnected = false;
+      this.scheduleReconnect();
+    });
+
+    this.consumer.on('consumer.crash', (event) => {
+      this.logger.error(`Kafka consumer crashed: ${event.payload.error.message}`);
+      this.isConnected = false;
+      this.scheduleReconnect();
+    });
   }
 
   private getSaslConfig(): SASLOptions | undefined {
@@ -88,33 +105,93 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    try {
-      await this.consumer.connect();
-      this.isConnected = true;
-      this.logger.log('Kafka consumer connected');
+    await this.connectWithRetry();
+  }
 
-      await this.consumer.subscribe({
-        topics: this.TOPICS,
-        fromBeginning: false,
-      });
+  private async connectWithRetry(maxRetries = 5) {
+    const consumer = this.consumer!;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        if (!this.isConnected) {
+          await consumer.connect();
+          this.isConnected = true;
+          this.logger.log('Kafka consumer connected');
+        }
 
-      await this.consumer.run({
-        eachMessage: async (payload) => {
-          await this.handleMessage(payload);
-        },
-      });
+        await consumer.subscribe({
+          topics: this.TOPICS,
+          fromBeginning: false,
+        });
 
-      this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
-    } catch (error) {
-      this.logger.error('Failed to connect Kafka consumer', error);
+        await consumer.run({
+          eachMessage: async (payload) => {
+            await this.handleMessage(payload);
+          },
+        });
+
+        this.logger.log(`Subscribed to topics: ${this.TOPICS.join(', ')}`);
+        return;
+      } catch (error) {
+        this.logger.error(`Kafka consumer connect attempt ${attempt}/${maxRetries} failed: ${error.message}`);
+        if (attempt < maxRetries) {
+          const delay = Math.min(5000 * attempt, 30000);
+          this.logger.log(`Retrying in ${delay / 1000}s...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          try { await consumer.disconnect(); } catch {}
+          this.isConnected = false;
+        } else {
+          this.logger.error('Kafka consumer failed to connect after all retries');
+        }
+      }
     }
   }
 
   async onModuleDestroy() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.isConnected && this.consumer) {
       await this.consumer.disconnect();
       this.logger.log('Kafka consumer disconnected');
     }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.logger.error(`Kafka reconnect failed after ${this.maxReconnectAttempts} attempts - manual restart required`);
+      return;
+    }
+
+    const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), 300000);
+    this.reconnectAttempts++;
+    this.logger.warn(`Scheduling Kafka reconnect attempt ${this.reconnectAttempts} in ${delay}ms`);
+
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      try {
+        const consumer = this.consumer!;
+        try { await consumer.disconnect(); } catch {}
+        this.isConnected = false;
+        await consumer.connect();
+        this.isConnected = true;
+        this.logger.log('Kafka consumer reconnected');
+
+        await consumer.subscribe({ topics: this.TOPICS, fromBeginning: false });
+        await consumer.run({
+          eachMessage: async (payload) => {
+            await this.handleMessage(payload);
+          },
+        });
+
+        this.reconnectAttempts = 0;
+        this.logger.log('Kafka consumer fully reconnected and consuming');
+      } catch (error) {
+        this.logger.error(`Kafka reconnect attempt ${this.reconnectAttempts} failed: ${error.message}`);
+        this.scheduleReconnect();
+      }
+    }, delay);
   }
 
   private async handleMessage({ topic, message }: EachMessagePayload) {
@@ -138,9 +215,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           await this.handleWalletDebited(event as WalletDebitedEvent);
           break;
         case 'game.bet.placed':
+        case 'gammatrix.bet.placed':
           await this.handleBetPlaced(event as BetPlacedEvent);
           break;
         case 'game.round.completed':
+        case 'gammatrix.round.settled':
           await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
           break;
         default:
@@ -326,52 +405,56 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
       }
     } else if (event.type === 'WIN') {
-      // Track player win - reduces net revenue (negative GGR impact)
-      await this.commissionService.accumulateActivity(
-        attribution.tenantId,
-        attribution.affiliateId,
-        event.playerId,
-        {
-          bets: 0,
-          wins: event.amount,
-          netRevenue: -event.amount, // Wins reduce net revenue
-        },
-      );
-
-      this.logger.debug(`Tracked win for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      // Skip WIN credits — wins are already tracked by handleGameRoundCompleted
+      // via game.round.completed / gammatrix.round.settled events.
+      // Accumulating here would double-count wins and inflate net revenue.
+      this.logger.debug(`Skipping wallet WIN credit for player ${event.playerId} (tracked via round completion)`);
     }
   }
 
   private async handleWalletDebited(event: WalletDebitedEvent) {
-    // Only track BET type debits for affiliate loss/revenue tracking
-    if (event.type !== 'BET') return;
+    // Skip BET type — already tracked by handleBetPlaced and handleGameRoundCompleted
+    if (event.type === 'BET') return;
 
-    // Get player attribution
-    const attribution = await this.prisma.playerAttribution.findUnique({
-      where: { playerId: event.playerId },
-    });
+    if (event.type === 'WITHDRAWAL') {
+      // Look up player attribution to get affiliateId
+      const attribution = await this.prisma.playerAttribution.findUnique({
+        where: { playerId: event.playerId },
+      });
 
-    if (!attribution) {
-      this.logger.debug(`No attribution found for player ${event.playerId}`);
+      if (!attribution) {
+        this.logger.debug(`No attribution found for player ${event.playerId} on withdrawal`);
+        return;
+      }
+
+      try {
+        await this.prisma.playerWithdrawal.create({
+          data: {
+            tenantId: attribution.tenantId,
+            playerId: event.playerId,
+            affiliateId: attribution.affiliateId,
+            transactionId: event.transactionId,
+            amount: event.amount,
+            currency: event.currency,
+            withdrawalDate: new Date(event.timestamp),
+          },
+        });
+        this.logger.log(`Recorded withdrawal for player ${event.playerId}: ${event.amount} ${event.currency}`);
+      } catch (error: any) {
+        // P2002 = unique constraint violation (Kafka redelivery idempotency)
+        if (error.code === 'P2002') {
+          this.logger.debug(`Duplicate withdrawal event ignored for transaction ${event.transactionId}`);
+        } else {
+          this.logger.error(`Failed to record withdrawal for player ${event.playerId}: ${error.message}`);
+        }
+      }
       return;
     }
 
-    // Track player bet/loss - increases net revenue (positive GGR impact)
-    await this.commissionService.accumulateActivity(
-      attribution.tenantId,
-      attribution.affiliateId,
-      event.playerId,
-      {
-        bets: event.amount,
-        wins: 0,
-        netRevenue: event.amount, // Bets increase net revenue
-      },
-    );
-
-    this.logger.debug(`Tracked bet for player ${event.playerId}: ${event.amount} ${event.currency}`);
+    this.logger.debug(`Ignoring wallet debit type ${event.type} for player ${event.playerId}`);
   }
 
-  private async handleBetPlaced(event: BetPlacedEvent) {
+  private async handleBetPlaced(event: BetPlacedEvent & Record<string, any>) {
     // Get player attribution (includes tenantId for isolation)
     const attribution = await this.prisma.playerAttribution.findUnique({
       where: { playerId: event.playerId },
@@ -379,35 +462,42 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
     if (!attribution) return;
 
+    // Normalize: casino-engine sends betAmount, gammatrix-core sends amount
+    const betAmount = event.betAmount || event.amount || 0;
+
     // Accumulate player activity for period (with tenant context)
     await this.commissionService.accumulateActivity(
       attribution.tenantId,
       attribution.affiliateId,
       event.playerId,
       {
-        bets: event.betAmount,
+        bets: betAmount,
         wins: 0,
-        netRevenue: event.betAmount,
+        netRevenue: 0, // GGR calculated on round completion
       },
     );
 
     // Check for fraud patterns
     await this.fraudService.checkBetPattern(event.playerId, {
-      betAmount: event.betAmount,
-      gameId: event.gameId,
+      betAmount,
+      gameId: event.gameId || event.gameCode,
       timestamp: event.timestamp,
     });
   }
 
-  private async handleGameRoundCompleted(event: GameRoundCompletedEvent) {
+  private async handleGameRoundCompleted(event: GameRoundCompletedEvent & Record<string, any>) {
     const attribution = await this.prisma.playerAttribution.findUnique({
       where: { playerId: event.playerId },
     });
 
     if (!attribution) return;
 
+    // Normalize: casino-engine sends betAmount/winAmount, gammatrix-core sends totalBetAmount/totalWinAmount
+    const betAmount = event.betAmount || event.totalBetAmount || 0;
+    const winAmount = event.winAmount || event.totalWinAmount || 0;
+
     // Calculate GGR (Gross Gaming Revenue)
-    const ggr = event.betAmount - event.winAmount;
+    const ggr = betAmount - winAmount;
 
     // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
@@ -416,7 +506,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       event.playerId,
       {
         bets: 0,
-        wins: event.winAmount,
+        wins: winAmount,
         netRevenue: ggr,
       },
     );

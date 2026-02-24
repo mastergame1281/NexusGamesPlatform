@@ -1,11 +1,16 @@
-import { IsEmail, IsString, IsNotEmpty, Length, Matches } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail, IsString, IsNotEmpty, IsOptional, Length, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SendEmailOtpDto {
   @ApiProperty({ example: 'user@example.com', description: 'Email address to send OTP' })
   @IsEmail()
   @IsNotEmpty()
   email: string;
+
+  @ApiPropertyOptional({ example: 'jb007', description: 'Tenant ID for email channel routing' })
+  @IsString()
+  @IsOptional()
+  tenantId?: string;
 }
 
 export class VerifyEmailOtpDto {
@@ -19,7 +24,7 @@ export class VerifyEmailOtpDto {
   @IsNotEmpty()
   @Length(4, 8)
   @Matches(/^\d+$/, { message: 'OTP must contain only digits' })
-  otp: string;
+  code: string;
 }
 
 export class SendPhoneOtpDto {
@@ -42,5 +47,5 @@ export class VerifyPhoneOtpDto {
   @IsNotEmpty()
   @Length(4, 8)
   @Matches(/^\d+$/, { message: 'OTP must contain only digits' })
-  otp: string;
+  code: string;
 }

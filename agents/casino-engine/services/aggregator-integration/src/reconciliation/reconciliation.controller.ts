@@ -232,4 +232,30 @@ export class ReconciliationController {
       message: 'Scheduler stopped'
     };
   }
+
+  /**
+   * Manually trigger orphaned bet reconciliation
+   */
+  @Post('orphaned-bets')
+  async reconcileOrphanedBets() {
+    this.logger.log('Manual orphaned bet reconciliation triggered');
+
+    try {
+      const report = await this.reconciliationScheduler.triggerOrphanedBetReconciliation();
+
+      return {
+        success: true,
+        data: report
+      };
+    } catch (error) {
+      this.logger.error('Orphaned bet reconciliation failed', error);
+      throw new HttpException(
+        {
+          success: false,
+          message: error.message
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
 }

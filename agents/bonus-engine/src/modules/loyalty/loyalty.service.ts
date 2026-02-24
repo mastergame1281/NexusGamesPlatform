@@ -20,18 +20,24 @@ export class LoyaltyService {
     @Optional() private kafkaService?: KafkaService,
   ) {}
 
-  async initializePlayerLoyalty(playerId: string): Promise<PlayerLoyalty | null> {
-    const existingLoyalty = await this.playerLoyaltyRepo.findOne({ where: { playerId } });
+  async initializePlayerLoyalty(playerId: string, tenantId?: string): Promise<PlayerLoyalty | null> {
+    const where: any = { playerId };
+    if (tenantId) where.tenantId = tenantId;
+    const existingLoyalty = await this.playerLoyaltyRepo.findOne({ where });
     if (existingLoyalty) return existingLoyalty;
 
-    const basicTier = await this.tierRepo.findOne({ where: { level: 1 } });
+    // Find basic tier, preferring the tenant's tier if tenantId is provided
+    const tierWhere: any = { level: 1 };
+    if (tenantId) tierWhere.tenantId = tenantId;
+    const basicTier = await this.tierRepo.findOne({ where: tierWhere });
     if (!basicTier) {
-      this.logger.warn(`No basic loyalty tier (level 1) found. Skipping loyalty initialization for player ${playerId}. Create loyalty tiers via POST /api/v1/loyalty/tiers first.`);
+      this.logger.warn(`No basic loyalty tier (level 1) found${tenantId ? ` for tenant ${tenantId}` : ''}. Skipping loyalty initialization for player ${playerId}. Create loyalty tiers via POST /api/v1/loyalty/tiers first.`);
       return null;
     }
 
     const playerLoyalty = this.playerLoyaltyRepo.create({
       playerId,
+      tenantId: tenantId || basicTier.tenantId,
       tierId: basicTier.id,
       loyaltyPoints: 0,
       lifetimePoints: 0,
@@ -40,20 +46,22 @@ export class LoyaltyService {
     return this.playerLoyaltyRepo.save(playerLoyalty);
   }
 
-  async awardLoyaltyPoints(playerId: string, points: number, source: string): Promise<PlayerLoyalty | null> {
+  async awardLoyaltyPoints(playerId: string, points: number, source: string, tenantId?: string): Promise<PlayerLoyalty | null> {
+    const where: any = { playerId };
+    if (tenantId) where.tenantId = tenantId;
     let playerLoyalty = await this.playerLoyaltyRepo.findOne({
-      where: { playerId },
+      where,
       relations: ['tier'],
     });
 
     if (!playerLoyalty) {
-      const initialized = await this.initializePlayerLoyalty(playerId);
+      const initialized = await this.initializePlayerLoyalty(playerId, tenantId);
       if (!initialized) {
         this.logger.debug(`Skipping loyalty points award for player ${playerId}: no loyalty tiers configured`);
         return null;
       }
       playerLoyalty = await this.playerLoyaltyRepo.findOne({
-        where: { playerId },
+        where,
         relations: ['tier'],
       });
       if (!playerLoyalty) {
@@ -113,9 +121,13 @@ export class LoyaltyService {
     return available;
   }
 
-  async getPlayerLoyalty(playerId: string): Promise<any> {
+  async getPlayerLoyalty(playerId: string, tenantId?: string): Promise<any> {
+    const where: any = { playerId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     const playerLoyalty = await this.playerLoyaltyRepo.findOne({
-      where: { playerId },
+      where,
       relations: ['tier'],
     });
 
@@ -158,14 +170,16 @@ export class LoyaltyService {
   /**
    * Get or create player loyalty (alias for Kafka listener)
    */
-  async getOrCreatePlayerLoyalty(playerId: string): Promise<PlayerLoyalty | null> {
+  async getOrCreatePlayerLoyalty(playerId: string, tenantId?: string): Promise<PlayerLoyalty | null> {
+    const where: any = { playerId };
+    if (tenantId) where.tenantId = tenantId;
     const playerLoyalty = await this.playerLoyaltyRepo.findOne({
-      where: { playerId },
+      where,
       relations: ['tier'],
     });
 
     if (!playerLoyalty) {
-      return this.initializePlayerLoyalty(playerId);
+      return this.initializePlayerLoyalty(playerId, tenantId);
     }
 
     return playerLoyalty;
@@ -174,8 +188,8 @@ export class LoyaltyService {
   /**
    * Award points (alias for Kafka listener)
    */
-  async awardPoints(playerId: string, points: number, reason: string): Promise<PlayerLoyalty | null> {
-    const result = await this.awardLoyaltyPoints(playerId, points, reason);
+  async awardPoints(playerId: string, points: number, reason: string, tenantId?: string): Promise<PlayerLoyalty | null> {
+    const result = await this.awardLoyaltyPoints(playerId, points, reason, tenantId);
 
     if (!result) {
       return null;
@@ -191,8 +205,12 @@ export class LoyaltyService {
     return result;
   }
 
-  async getAllTiers(): Promise<LoyaltyTier[]> {
-    return this.tierRepo.find({ order: { level: 'ASC' } });
+  async getAllTiers(tenantId?: string): Promise<LoyaltyTier[]> {
+    const where: any = {};
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    return this.tierRepo.find({ where, order: { level: 'ASC' } });
   }
 
   async createTier(tenantId: string, data: Partial<LoyaltyTier>): Promise<LoyaltyTier> {

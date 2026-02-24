@@ -6,6 +6,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { TrackingService } from './tracking.service';
 import { AttributionService } from './attribution.service';
 import { ClickTrackingService } from './click-tracking.service';
+import { TrackClickDto, TrackImpressionDto, TrackRegistrationDto, TrackDepositDto } from './dto/tracking.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub: string; tenantId?: string; };
@@ -30,7 +31,7 @@ export class TrackingController {
   @Public()
   @ApiOperation({ summary: 'Track affiliate click' })
   async trackClick(
-    @Body() data: any,
+    @Body() data: TrackClickDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -54,7 +55,7 @@ export class TrackingController {
   @Public()
   @ApiOperation({ summary: 'Track impression' })
   async trackImpression(
-    @Body() data: any,
+    @Body() data: TrackImpressionDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -75,7 +76,7 @@ export class TrackingController {
   @Post('registration')
   @Public()
   @ApiOperation({ summary: 'Track player registration' })
-  async trackRegistration(@Body() data: any, @Headers('x-tenant-id') tenantId: string) {
+  async trackRegistration(@Body() data: TrackRegistrationDto, @Headers('x-tenant-id') tenantId: string) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
     }
@@ -84,15 +85,15 @@ export class TrackingController {
       affiliateId: data.affiliateId,
       playerId: data.playerId,
       clickId: data.clickId,
-      ip: data.ip,
-      userAgent: data.userAgent,
+      ip: data.ip || '',
+      userAgent: data.userAgent || '',
     });
   }
 
   @Post('deposit')
   @Public()
   @ApiOperation({ summary: 'Track player deposit' })
-  async trackDeposit(@Body() data: any, @Headers('x-tenant-id') tenantId: string) {
+  async trackDeposit(@Body() data: TrackDepositDto, @Headers('x-tenant-id') tenantId: string) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required in X-Tenant-ID header');
     }
@@ -100,8 +101,8 @@ export class TrackingController {
       type: 'DEPOSIT',
       affiliateId: data.affiliateId,
       playerId: data.playerId,
-      ip: data.ip,
-      userAgent: data.userAgent,
+      ip: data.ip || '',
+      userAgent: data.userAgent || '',
       data: data.depositData,
     });
   }

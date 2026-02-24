@@ -1,17 +1,12 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { KafkaService, KafkaTopics } from './kafka.service';
-import { BonusService } from '../../modules/bonus/bonus.service';
 import { WageringService } from '../../modules/wagering/wagering.service';
 import { LoyaltyService } from '../../modules/loyalty/loyalty.service';
 import { GamificationService } from '../../modules/gamification/gamification.service';
+import { DepositWagering, DepositWageringStatus } from '../../modules/bonus/entities/deposit-wagering.entity';
 import { normalizePlayerId } from '../../common/utils/player-id.util';
-
-interface PlayerRegisteredEvent {
-  playerId: string;
-  email: string;
-  tenantId: string;
-  timestamp: string;
-}
 
 interface BetPlacedEvent {
   playerId: string;
@@ -34,7 +29,9 @@ interface BetWonEvent {
   roundId: string;
   betId: string;
   winAmount: number;
+  amount?: number;       // Alternative field name from gammatrix-core
   currency: string;
+  tenantId?: string;
   timestamp: string;
 }
 
@@ -67,10 +64,11 @@ export class KafkaListener implements OnModuleInit {
 
   constructor(
     private readonly kafkaService: KafkaService,
-    private readonly bonusService: BonusService,
     private readonly wageringService: WageringService,
     private readonly loyaltyService: LoyaltyService,
     private readonly gamificationService: GamificationService,
+    @InjectRepository(DepositWagering)
+    private readonly depositWageringRepo: Repository<DepositWagering>,
   ) {}
 
   async onModuleInit() {
@@ -78,23 +76,17 @@ export class KafkaListener implements OnModuleInit {
   }
 
   private registerHandlers() {
-    // Handle player registration - check for welcome bonuses
-    this.kafkaService.registerHandler(
-      KafkaTopics.PLAYER_REGISTERED,
-      this.handlePlayerRegistered.bind(this),
-    );
+    // NOTE: PLAYER_REGISTERED handler is in player-events.handler.ts (more complete logic with affiliate handling)
+    // Do NOT register a duplicate handler here to avoid double welcome bonus claims.
 
-    // Handle bet placed from gammatrix-core - track wagering progress
+    // Handle bet placed from gammatrix-core (canonical source) - track wagering progress
     this.kafkaService.registerHandler(
       KafkaTopics.BET_PLACED,
       this.handleBetPlaced.bind(this),
     );
 
-    // Handle bet placed from aggregator/casino-engine - track wagering progress
-    this.kafkaService.registerHandler(
-      KafkaTopics.GAME_BET_PLACED,
-      this.handleBetPlaced.bind(this),
-    );
+    // NOTE: GAME_BET_PLACED (game.bet.placed) is NOT subscribed here to avoid double-counting bets.
+    // gammatrix.bet.placed is the canonical bet source.
 
     // Handle bet won - award loyalty points
     this.kafkaService.registerHandler(
@@ -110,42 +102,6 @@ export class KafkaListener implements OnModuleInit {
       KafkaTopics.WALLET_WITHDRAWAL,
       this.handleWithdrawalRequest.bind(this),
     );
-  }
-
-  /**
-   * Handle new player registration
-   * - Check for auto-claim welcome bonuses
-   * - Initialize loyalty profile
-   * - Initialize gamification profile
-   */
-  private async handlePlayerRegistered(event: PlayerRegisteredEvent) {
-    const playerId = normalizePlayerId(event.playerId);
-    this.logger.log(`Processing player registration: ${playerId}`);
-
-    try {
-      // Initialize loyalty for new player
-      await this.loyaltyService.getOrCreatePlayerLoyalty(playerId);
-
-      // Initialize gamification level
-      await this.gamificationService.getOrCreatePlayerLevel(playerId);
-
-      // Check for auto-claim welcome bonuses
-      const welcomeBonuses = await this.bonusService.findAutoclaimBonuses(event.tenantId, 'WELCOME');
-      for (const bonus of welcomeBonuses) {
-        try {
-          await this.bonusService.claimBonus(event.tenantId, {
-            playerId,
-            bonusId: bonus.id,
-            playerTenantId: event.tenantId, // Player's tenant from registration event
-          });
-          this.logger.log(`Auto-claimed welcome bonus ${bonus.id} for player ${playerId}`);
-        } catch (error) {
-          this.logger.warn(`Failed to auto-claim bonus ${bonus.id}: ${error.message}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error(`Error handling player registration: ${error.message}`);
-    }
   }
 
   /**
@@ -178,21 +134,19 @@ export class KafkaListener implements OnModuleInit {
         this.logger.warn(`Could not resolve tenantId for player ${normalizedEvent.playerId}, skipping gamification`);
       }
 
-      // Get game contribution percentage based on category
-      const contributionPercent = this.getGameContribution(normalizedEvent.gameCategory);
-
       // Track wagering for active bonuses
-      await this.wageringService.trackWagering({
+      // Contribution rate is resolved by wagering.service.ts (single source of truth)
+      const wageringTracked = await this.wageringService.trackWagering({
         playerId: normalizedEvent.playerId,
+        tenantId: tenantId || undefined,
         betAmount: normalizedEvent.amount,
         gameId: normalizedEvent.gameId,
         gameCategory: normalizedEvent.gameCategory,
-        contributionPercent,
         betId: normalizedEvent.betId,
       });
 
-      // Award gamification points for betting (only if tenantId resolved)
-      if (tenantId) {
+      // Award gamification points only if wagering was actually tracked (not a duplicate)
+      if (wageringTracked && tenantId) {
         await this.gamificationService.awardPoints(
           normalizedEvent.playerId,
           tenantId,
@@ -231,19 +185,29 @@ export class KafkaListener implements OnModuleInit {
    */
   private async handleBetWon(event: BetWonEvent) {
     const playerId = normalizePlayerId(event.playerId);
+    const winAmount = event.winAmount ?? event.amount ?? 0;
     this.logger.debug(`Processing bet won: ${event.betId} for player ${playerId}`);
 
     try {
+      // Resolve tenantId - from event or from player's existing records
+      const tenantId = await this.resolveTenantId(playerId, event.tenantId);
+
+      if (!tenantId) {
+        this.logger.warn(`Could not resolve tenantId for player ${playerId}, skipping bet won processing`);
+        return;
+      }
+
       // Award loyalty points based on win
       await this.loyaltyService.awardPoints(
         playerId,
-        Math.floor(event.winAmount * 0.05),
+        Math.floor(winAmount * 0.05),
         'bet_win',
+        tenantId,
       );
 
       // Check achievements
       await this.gamificationService.checkAchievementsByType(playerId, 'WIN', {
-        amount: event.winAmount,
+        amount: winAmount,
       });
 
     } catch (error) {
@@ -279,9 +243,24 @@ export class KafkaListener implements OnModuleInit {
         (bonus) => bonus.remaining > 0,
       );
 
-      if (incompleteWagering.length > 0) {
+      // Also check for pending deposit wagering (1x AML requirement)
+      const pendingDepositWagering = await this.depositWageringRepo.find({
+        where: {
+          playerId,
+          status: DepositWageringStatus.PENDING,
+        },
+      });
+
+      const hasIncompleteBonus = incompleteWagering.length > 0;
+      const hasIncompleteDeposit = pendingDepositWagering.length > 0;
+
+      if (hasIncompleteBonus || hasIncompleteDeposit) {
+        const reasons: string[] = [];
+        if (hasIncompleteBonus) reasons.push('INCOMPLETE_WAGERING');
+        if (hasIncompleteDeposit) reasons.push('INCOMPLETE_DEPOSIT_WAGERING');
+
         this.logger.warn(
-          `Withdrawal blocked for player ${playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering`,
+          `Withdrawal blocked for player ${playerId}: ${incompleteWagering.length} bonus(es) with incomplete wagering, ${pendingDepositWagering.length} pending deposit wagering(s)`,
         );
 
         // Publish withdrawal blocked event for money-matrix to handle
@@ -289,7 +268,7 @@ export class KafkaListener implements OnModuleInit {
           playerId,
           tenantId: payload.tenantId,
           transactionId: payload.transactionId,
-          reason: 'INCOMPLETE_WAGERING',
+          reason: reasons.join(','),
           incompleteWagering: incompleteWagering.map((bonus) => ({
             playerBonusId: bonus.playerBonusId,
             bonusName: bonus.bonusName,
@@ -312,26 +291,4 @@ export class KafkaListener implements OnModuleInit {
     }
   }
 
-  /**
-   * Get game contribution percentage based on category
-   */
-  private getGameContribution(gameCategory?: string): number {
-    const contributions: Record<string, number> = {
-      'slots': 100,
-      'slot': 100,
-      'table-games': 10,
-      'table_games': 10,
-      'blackjack': 10,
-      'roulette': 20,
-      'poker': 10,
-      'live-casino': 10,
-      'live_casino': 10,
-      'video-poker': 10,
-      'scratch-cards': 100,
-      'lottery': 0,
-      'sports': 0,
-    };
-
-    return contributions[gameCategory?.toLowerCase() || 'slots'] ?? 100;
-  }
 }

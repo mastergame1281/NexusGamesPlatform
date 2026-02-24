@@ -13,11 +13,17 @@ import {
   Headers,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NotificationsService } from './notifications.service';
+import { KnockService } from '../knock/knock.service';
 
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly knockService: KnockService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Get('player/:playerId')
   async getPlayerNotifications(
@@ -89,6 +95,26 @@ export class NotificationsController {
     }
 
     return { deleted: true };
+  }
+
+  @Get('knock/token')
+  async getKnockToken(
+    @Headers('authorization') authHeader: string,
+  ) {
+    const user = await this.validateAndGetUser(authHeader);
+
+    const token = await this.knockService.generateUserToken(user.sub);
+    if (!token) {
+      throw new NotFoundException('Knock service not available');
+    }
+
+    const feedId = this.configService.get<string>('knock.feedId') || 'in-app-feed';
+
+    return {
+      token,
+      feedId,
+      expiresIn: 3600,
+    };
   }
 
   @Get('player/:playerId/preferences')
