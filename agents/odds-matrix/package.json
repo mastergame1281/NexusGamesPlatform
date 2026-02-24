@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/odds-matrix",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "NexusGames Odds Matrix - Sports Odds Management Service",
   "author": "NexusGames",
   "private": true,
@@ -65,7 +65,8 @@
     "ts-loader": "^9.5.1",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "webpack": "^5.90.0"
   },
   "jest": {
     "moduleFileExtensions": [
