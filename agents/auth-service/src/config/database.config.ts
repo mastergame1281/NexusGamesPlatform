@@ -41,7 +41,7 @@ export const databaseConfig = (
         database: dbDatabase,
       }],
     },
-    entities: [__dirname + '/../**/*.entity{.ts,.js,.jsc}'],
+    autoLoadEntities: true,
     // SAFETY: synchronize disabled in production unless DB_FORCE_SYNCHRONIZE=true
     synchronize: forceSynchronize || (!isProduction && config.get<boolean>('DB_SYNCHRONIZE', false)),
     logging: config.get<boolean>('DB_LOGGING', false),
