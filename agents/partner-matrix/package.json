@@ -67,7 +67,8 @@
     "socket.io": "^4.8.1",
     "typeorm": "^0.3.19",
     "ua-parser-js": "^1.0.37",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "bytenode": "^1.5.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.2.1",
