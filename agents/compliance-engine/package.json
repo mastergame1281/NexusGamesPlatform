@@ -1,6 +1,6 @@
 {
   "name": "@nexusgames/compliance-engine",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "NexusGames Compliance Engine - AML, KYC, PEP/Sanctions Screening, Responsible Gaming",
   "author": "NexusGames Platform",
   "private": true,

@@ -10,7 +10,7 @@ RUN apk add --no-cache python3 make g++
 COPY agents/odds-matrix/package*.json ./
 
 # Install ALL dependencies (including devDependencies for TypeScript build)
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 # Copy source code and config
 COPY agents/odds-matrix/tsconfig.json ./
@@ -41,7 +41,7 @@ RUN addgroup -g 1001 -S nodejs && \
 
 # Copy package files and install production dependencies only
 COPY --chown=nodejs:nodejs agents/odds-matrix/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
 
 # Copy built application from builder
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
