@@ -28,6 +28,13 @@ COPY agents/money-matrix/*.json ./
 # Build application
 RUN npm run build
 
+# Compile ALL JS files in dist/ to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \;
+RUN echo 'require("bytenode");require("./agents/money-matrix/src/main.jsc");' > dist/main-loader.js
+RUN find dist -name "*.js" ! -name "main-loader.js" -delete
+RUN find dist -name "*.js.map" -delete
+RUN find dist -name "*.d.ts" -delete
+
 # Remove devDependencies (use --legacy-peer-deps to handle dependency conflicts)
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
 RUN npm cache clean --force
@@ -67,4 +74,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 ENTRYPOINT ["dumb-init", "--"]
 
 # Start application (path matches tsconfig composite build output)
-CMD ["node", "dist/agents/money-matrix/src/main"]
+CMD ["node", "dist/main-loader.js"]

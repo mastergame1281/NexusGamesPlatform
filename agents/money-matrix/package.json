@@ -35,6 +35,7 @@
     "@nestjs/typeorm": "^10.0.1",
     "axios": "^1.6.5",
     "bcrypt": "^5.1.1",
+    "bytenode": "^1.5.7",
     "bull": "^4.12.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",
