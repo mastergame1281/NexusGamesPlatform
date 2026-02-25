@@ -64,5 +64,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 # Use dumb-init for proper signal handling
 ENTRYPOINT ["dumb-init", "--"]
 
-# Run Prisma migrations then start application
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main"]
+# Run Prisma migrations (resolve any previously failed ones first) then start application
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20251210_add_tenant_isolation 2>/dev/null; npx prisma migrate deploy && node dist/main"]
