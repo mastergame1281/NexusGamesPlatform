@@ -20,6 +20,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AuthServiceClient } from './clients/auth-service.client';
 import { CircuitBreakerService } from './common/resilience/circuit-breaker.service';
+import { AddTenantIdToGscPlayerMappings1738368000000 } from './migrations/1738368000000-AddTenantIdToGscPlayerMappings';
 
 @Module({
   imports: [
@@ -33,7 +34,9 @@ import { CircuitBreakerService } from './common/resilience/circuit-breaker.servi
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
         url: configService.get('DATABASE_URL'),
-        autoLoadEntities: true,
+        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        migrations: [AddTenantIdToGscPlayerMappings1738368000000],
+        migrationsRun: true,
         synchronize: false,
         logging: configService.get('NODE_ENV') !== 'production',
         ssl: configService.get('DATABASE_SSL') === 'true' || configService.get('DB_SSL') === 'true'

@@ -14,6 +14,7 @@ COPY shared/common ./shared/common
 # Build shared common
 WORKDIR /app/shared/common
 RUN npm install && npm run build
+RUN find dist -name "*.map" -delete
 
 # Copy aggregator-integration service
 WORKDIR /app/services/aggregator-integration
@@ -30,6 +31,7 @@ COPY services/aggregator-integration/. .
 
 # Build the application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \

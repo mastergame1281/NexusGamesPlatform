@@ -20,6 +20,7 @@ COPY agents/auth-service/src ./src
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Compile ALL JS files in dist/ to V8 bytecode
 RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \

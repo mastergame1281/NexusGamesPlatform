@@ -26,6 +26,7 @@ RUN npx prisma generate
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
@@ -71,5 +72,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 # Use dumb-init for proper signal handling
 ENTRYPOINT ["dumb-init", "--"]
 
-# Start application
-CMD ["node", "dist/main-loader.js"]
+# Run Prisma migrations then start application
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20251210_add_tenant_isolation 2>/dev/null; npx prisma migrate deploy && node dist/main-loader.js"]

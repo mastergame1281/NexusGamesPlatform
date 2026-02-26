@@ -20,6 +20,7 @@ RUN npm install
 
 # Build via turbo
 RUN npm run build --filter=game-catalog
+RUN find services shared -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN find services/game-catalog/dist -name "*.js" -exec npx bytenode --compile {} \; \

@@ -20,6 +20,7 @@ RUN npm install
 
 # Build via turbo
 RUN npm run build --filter=content-service
+RUN find services shared -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN find services/content-service/dist -name "*.js" -exec npx bytenode --compile {} \; \

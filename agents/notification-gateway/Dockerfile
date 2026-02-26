@@ -19,6 +19,7 @@ COPY agents/notification-gateway/tsconfig*.json ./
 
 # Build the application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \

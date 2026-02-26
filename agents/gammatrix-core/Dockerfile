@@ -22,6 +22,7 @@ COPY agents/gammatrix-core/*.json ./
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Compile JS to V8 bytecode
 RUN npx bytenode --compile dist/main.js \
