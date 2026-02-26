@@ -22,6 +22,13 @@ RUN npm install
 RUN npm run build
 RUN find services shared -name "*.map" -delete
 
+# Compile JS to V8 bytecode
+RUN find services/provider-integration/dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > services/provider-integration/dist/main-loader.js \
+    && find services/provider-integration/dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find services/provider-integration/dist -name "*.js.map" -delete \
+    && find services/provider-integration/dist -name "*.d.ts" -delete
+
 # Production stage
 FROM node:20-alpine
 
@@ -58,4 +65,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3002/health || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main-loader.js"]

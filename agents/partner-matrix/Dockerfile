@@ -28,6 +28,13 @@ RUN npx prisma generate
 RUN npm run build
 RUN find dist -name "*.map" -delete
 
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
+
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
 
@@ -65,5 +72,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 # Use dumb-init for proper signal handling
 ENTRYPOINT ["dumb-init", "--"]
 
-# Run Prisma migrations (resolve any previously failed ones first) then start application
-CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20251210_add_tenant_isolation 2>/dev/null; npx prisma migrate deploy && node dist/main"]
+# Run Prisma migrations then start application
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20251210_add_tenant_isolation 2>/dev/null; npx prisma migrate deploy && node dist/main-loader.js"]

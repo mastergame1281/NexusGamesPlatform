@@ -22,6 +22,13 @@ RUN npm install
 RUN npm run build --filter=game-catalog
 RUN find services shared -name "*.map" -delete
 
+# Compile JS to V8 bytecode
+RUN find services/game-catalog/dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > services/game-catalog/dist/main-loader.js \
+    && find services/game-catalog/dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find services/game-catalog/dist -name "*.js.map" -delete \
+    && find services/game-catalog/dist -name "*.d.ts" -delete
+
 # Production stage
 FROM node:20-alpine
 
@@ -54,4 +61,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3001/health || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main-loader.js"]

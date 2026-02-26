@@ -20,6 +20,13 @@ COPY agents/compliance-engine/src ./src
 RUN npm run build
 RUN find dist -name "*.map" -delete
 
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./index.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
+
 # Production stage
 FROM node:20-alpine
 
@@ -50,4 +57,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 
 ENTRYPOINT ["dumb-init", "--"]
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/main-loader.js"]

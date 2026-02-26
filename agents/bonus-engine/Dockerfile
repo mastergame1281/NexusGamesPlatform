@@ -29,6 +29,13 @@ COPY agents/bonus-engine/*.json ./
 RUN npm run build
 RUN find dist -name "*.map" -delete
 
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
+
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
 
@@ -66,4 +73,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 ENTRYPOINT ["dumb-init", "--"]
 
 # Start application
-CMD ["node", "dist/main"]
+CMD ["node", "dist/main-loader.js"]

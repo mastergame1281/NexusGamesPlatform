@@ -19,11 +19,10 @@ import { HealthController } from './health.controller';
           master: { url: masterUrl },
           slaves: [{ url: readUrl }],
         },
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        autoLoadEntities: true,
         synchronize: false,
         retryAttempts: 10,
         retryDelay: 3000,
-        autoLoadEntities: true,
         ssl: sslConfig,
         extra: sslConfig ? { ssl: sslConfig } : {},
       };

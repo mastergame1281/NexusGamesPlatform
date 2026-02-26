@@ -23,12 +23,11 @@ import { HealthController } from './health.controller';
           master: { url: masterUrl },
           slaves: [{ url: readUrl }],
         },
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        autoLoadEntities: true,
         synchronize: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'prod' && process.env.DB_SYNC === 'true',
         logging: process.env.NODE_ENV === 'development',
         retryAttempts: 10,
         retryDelay: 3000,
-        autoLoadEntities: true,
         ssl: sslConfig,
         extra: sslConfig ? { ssl: sslConfig } : {},
       };
