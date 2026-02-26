@@ -19,6 +19,7 @@ COPY agents/odds-matrix/src ./src
 
 # Build TypeScript
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Production stage
 FROM node:20-alpine

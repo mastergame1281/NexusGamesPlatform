@@ -20,6 +20,7 @@ COPY agents/auth-service/src ./src
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Production image
 FROM node:20-alpine

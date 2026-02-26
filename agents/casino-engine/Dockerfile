@@ -38,6 +38,7 @@ COPY agents/casino-engine/ .
 
 # Build all workspaces via turbo
 RUN npm run build
+RUN find services shared -name "*.map" -delete
 
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true

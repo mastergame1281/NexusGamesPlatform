@@ -20,6 +20,7 @@ RUN npm install
 
 # Build shared packages first (turbo will handle the dependency order)
 RUN npm run build
+RUN find services shared -name "*.map" -delete
 
 # Production stage
 FROM node:20-alpine

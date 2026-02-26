@@ -26,6 +26,7 @@ RUN npx prisma generate
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Remove devDependencies
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true

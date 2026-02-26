@@ -20,6 +20,7 @@ RUN npm install
 
 # Build via turbo
 RUN npm run build --filter=lobby-service
+RUN find services shared -name "*.map" -delete
 
 # Production stage
 FROM node:20-alpine

@@ -26,6 +26,7 @@ COPY agents/white-label-engine/*.json ./
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Stage 2: Production
 FROM node:20-alpine AS production

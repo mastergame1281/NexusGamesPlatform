@@ -19,6 +19,7 @@ COPY agents/notification-gateway/tsconfig*.json ./
 
 # Build the application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
 # Production stage
 FROM node:20-alpine
