@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
 import { CreateTransactionDto } from '../dto/create-transaction.dto';
 import { FraudService } from '@modules/fraud/services/fraud.service';
@@ -104,6 +105,20 @@ export class TransactionService {
     });
 
     return saved;
+  }
+
+  /**
+   * Triggered by WithdrawalApprovalHandler after auto-approve / manual approve.
+   * Calls processTransaction to route the withdrawal through the payment provider.
+   */
+  @OnEvent('withdrawal.process-ready')
+  async handleWithdrawalProcessReady(event: { transactionId: string; approvalId: string }): Promise<void> {
+    this.logger.log(`Withdrawal approved — processing payment for transaction ${event.transactionId}`);
+    try {
+      await this.processTransaction(event.transactionId);
+    } catch (error) {
+      this.logger.error(`Payment processing failed for withdrawal ${event.transactionId}: ${error.message}`, error.stack);
+    }
   }
 
   async processTransaction(transactionId: string, tenantId?: string, preloadedTransaction?: Transaction): Promise<Transaction> {

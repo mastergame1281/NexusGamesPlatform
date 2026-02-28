@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Transaction, TransactionStatus, TransactionType } from '@modules/transactions/entities/transaction.entity';
@@ -63,6 +64,7 @@ export class WithdrawalApprovalHandler {
     private readonly approvalEngine: ApprovalEngineService,
     private readonly walletsService: WalletsService,
     private readonly kafkaProducer: KafkaProducerService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -370,7 +372,7 @@ export class WithdrawalApprovalHandler {
   }
 
   /**
-   * Process an approved withdrawal
+   * Process an approved withdrawal — trigger payment provider via TransactionService
    */
   private async processApprovedWithdrawal(
     transaction: Transaction,
@@ -379,27 +381,14 @@ export class WithdrawalApprovalHandler {
     this.logger.log(`Processing approved withdrawal ${transaction.id}`);
 
     try {
-      // Update transaction status
-      await this.transactionRepo.update(
-        { id: transaction.id },
-        {
-          status: TransactionStatus.PROCESSING,
-        }
-      );
-
-      // Emit event for payment processing
-      await this.kafkaProducer.emit('money-matrix.withdrawal.process', transaction.id, {
+      // Emit local event so TransactionService picks it up and calls processTransaction
+      // Transaction stays in PENDING status — processTransaction will advance it
+      this.eventEmitter.emit('withdrawal.process-ready', {
         transactionId: transaction.id,
         approvalId: approval.id,
-        userId: transaction.userId,
-        amount: transaction.amount,
-        currency: transaction.currency,
-        paymentMethod: transaction.paymentMethod,
-        paymentDetails: transaction.paymentDetails,
-        timestamp: new Date().toISOString(),
       });
 
-      this.logger.log(`Withdrawal ${transaction.id} sent for processing`);
+      this.logger.log(`Withdrawal ${transaction.id} dispatched for payment processing`);
     } catch (error) {
       this.logger.error(`Error processing withdrawal ${transaction.id}: ${error.message}`);
       throw error;
