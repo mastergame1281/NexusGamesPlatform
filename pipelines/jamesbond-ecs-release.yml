@@ -12,7 +12,7 @@ variables:
   - group: jamesbond-prod-ecr
 
 pool:
-  vmImage: 'ubuntu-latest'
+  name: 'Default'
 
 stages:
   # Stage 1: Parse Tag and Validate
