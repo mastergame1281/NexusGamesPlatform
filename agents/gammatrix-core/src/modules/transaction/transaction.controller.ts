@@ -32,6 +32,9 @@ export class TransactionController {
   @ApiQuery({ name: 'type', enum: TransactionType, required: false })
   @ApiQuery({ name: 'status', enum: TransactionStatus, required: false })
   @ApiQuery({ name: 'playerId', required: false, type: String })
+  @ApiQuery({ name: 'currency', required: false, type: String })
+  @ApiQuery({ name: 'minAmount', required: false, type: Number })
+  @ApiQuery({ name: 'maxAmount', required: false, type: Number })
   findAll(
     @Query('page') page: number,
     @Query('limit') limit: number,
@@ -40,18 +43,24 @@ export class TransactionController {
     @Query('type') type: TransactionType,
     @Query('status') status: TransactionStatus,
     @Query('playerId') playerId: string,
+    @Query('currency') currency: string,
+    @Query('minAmount') minAmount: number,
+    @Query('maxAmount') maxAmount: number,
     @Req() req: Request,
   ) {
     const tenantId = this.getTenantId(req);
 
     return this.transactionService.findAll({
-      page: page ? Number(page) : 0,
+      page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 20,
       startDate,
       endDate,
       type,
       status,
       playerId,
+      currency,
+      minAmount: minAmount ? Number(minAmount) : undefined,
+      maxAmount: maxAmount ? Number(maxAmount) : undefined,
     }, tenantId);
   }
 

@@ -93,9 +93,13 @@ export class TransactionService {
     type?: string;
     status?: string;
     playerId?: string;
+    currency?: string;
+    minAmount?: number;
+    maxAmount?: number;
   }, tenantId: string) {
-    const page = query.page || 0;
+    const page = Math.max(query.page || 1, 1);
     const limit = query.limit || 20;
+    const skip = (page - 1) * limit;
 
     // For playerId filter, we need to find wallets first
     if (query.playerId) {
@@ -123,10 +127,19 @@ export class TransactionService {
       if (query.endDate) {
         qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
       }
+      if (query.currency) {
+        qb.andWhere('t.currency = :currency', { currency: query.currency });
+      }
+      if (query.minAmount != null) {
+        qb.andWhere('t.amount >= :minAmount', { minAmount: query.minAmount });
+      }
+      if (query.maxAmount != null) {
+        qb.andWhere('t.amount <= :maxAmount', { maxAmount: query.maxAmount });
+      }
 
       const [raw, total] = await qb
         .orderBy('t.createdAt', 'DESC')
-        .skip(page * limit)
+        .skip(skip)
         .take(limit)
         .getManyAndCount();
 
@@ -153,10 +166,19 @@ export class TransactionService {
     if (query.endDate) {
       qb.andWhere('t.createdAt <= :endDate', { endDate: new Date(query.endDate) });
     }
+    if (query.currency) {
+      qb.andWhere('t.currency = :currency', { currency: query.currency });
+    }
+    if (query.minAmount != null) {
+      qb.andWhere('t.amount >= :minAmount', { minAmount: query.minAmount });
+    }
+    if (query.maxAmount != null) {
+      qb.andWhere('t.amount <= :maxAmount', { maxAmount: query.maxAmount });
+    }
 
     const [raw, total] = await qb
       .orderBy('t.createdAt', 'DESC')
-      .skip(page * limit)
+      .skip(skip)
       .take(limit)
       .getManyAndCount();
 
