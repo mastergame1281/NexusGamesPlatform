@@ -15,7 +15,6 @@ COPY agents/money-matrix/package-lock.json* ./
 
 # Install all dependencies (including devDependencies for build)
 RUN npm ci --legacy-peer-deps || npm install --no-package-lock
-RUN npm rebuild bcrypt --build-from-source
 
 # Copy shared libraries (relative paths require correct structure)
 COPY shared /workspace/shared
