@@ -94,7 +94,14 @@ export class TransactionService {
 
     const saved = await this.transactionRepo.save(transaction);
 
-    this.eventEmitter.emit('transaction.created', saved);
+    this.eventEmitter.emit('transaction.created', {
+      transactionId: saved.id,
+      userId: saved.userId,
+      type: saved.type,
+      amount: saved.amount,
+      currency: saved.currency,
+      tenantId: saved.tenantId,
+    });
 
     return saved;
   }
@@ -116,7 +123,14 @@ export class TransactionService {
 
       if (!approval) {
         this.logger.warn(`Withdrawal ${transaction.id} has no approval record — triggering approval flow`);
-        this.eventEmitter.emit('transaction.created', transaction);
+        this.eventEmitter.emit('transaction.created', {
+          transactionId: transaction.id,
+          userId: transaction.userId,
+          type: transaction.type,
+          amount: transaction.amount,
+          currency: transaction.currency,
+          tenantId: transaction.tenantId,
+        });
         throw new BadRequestException('Withdrawal requires approval before processing');
       }
 
