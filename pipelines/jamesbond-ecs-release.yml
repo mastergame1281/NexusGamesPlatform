@@ -160,6 +160,27 @@ stages:
             displayName: 'Checkout source'
 
           - task: Bash@3
+            displayName: 'Install AWS CLI & jq'
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+                if ! command -v aws &>/dev/null; then
+                  echo "Installing AWS CLI v2..."
+                  curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+                  unzip -qo /tmp/awscliv2.zip -d /tmp
+                  sudo /tmp/aws/install --update
+                  rm -rf /tmp/aws /tmp/awscliv2.zip
+                fi
+                if ! command -v jq &>/dev/null; then
+                  echo "Installing jq..."
+                  sudo apt-get update -qq && sudo apt-get install -y -qq jq
+                fi
+                aws --version
+                jq --version
+                docker version
+
+          - task: Bash@3
             displayName: 'Build & Push $(serviceName):$(version)'
             env:
               SERVICENAME: $(serviceName)
@@ -259,6 +280,23 @@ stages:
       - job: DeployToECS
         displayName: 'Deploy to ECS Fargate'
         steps:
+          - task: Bash@3
+            displayName: 'Ensure AWS CLI & jq'
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+                if ! command -v aws &>/dev/null; then
+                  curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+                  unzip -qo /tmp/awscliv2.zip -d /tmp
+                  sudo /tmp/aws/install --update
+                  rm -rf /tmp/aws /tmp/awscliv2.zip
+                fi
+                if ! command -v jq &>/dev/null; then
+                  sudo apt-get update -qq && sudo apt-get install -y -qq jq
+                fi
+                aws --version && jq --version
+
           - task: Bash@3
             displayName: 'Update ECS Service $(serviceName)'
             env:
