@@ -1,7 +1,8 @@
 # pipelines/jamesbond-ecs-release.yml
 # ECS Fargate deployment pipeline for jamesbond-prod
 # Triggers on tags: ecs-{service}-v{major}.{minor}.{patch}
-# Example: ecs-auth-service-v1.0.0
+# Example: ecs-money-matrix-v1.2.30
+# Runs on self-hosted Windows agent (Default pool)
 
 trigger:
   tags:
@@ -26,120 +27,74 @@ stages:
             fetchDepth: 1
             displayName: 'Checkout source'
 
-          - task: Bash@3
+          - powershell: |
+              $ErrorActionPreference = "Stop"
+
+              Write-Host "=========================================="
+              Write-Host "STAGE 1: Parsing ECS release tag..."
+              Write-Host "=========================================="
+
+              $fullRef = "$(Build.SourceBranch)"
+              Write-Host "Full ref: $fullRef"
+
+              $tagName = $fullRef -replace '^refs/tags/', ''
+              Write-Host "Tag name: $tagName"
+
+              if ($tagName -notmatch '^ecs-(.+)-v(\d+\.\d+\.\d+)$') {
+                Write-Host "##vso[task.logissue type=error]Invalid tag format: $tagName"
+                Write-Host "Expected: ecs-{service}-v{major}.{minor}.{patch}"
+                exit 1
+              }
+
+              $serviceName = $Matches[1]
+              $version = $Matches[2]
+
+              Write-Host "Service: $serviceName"
+              Write-Host "Version: $version"
+
+              $casinoEngineServices = @(
+                "aggregator-integration", "content-service", "free-rounds",
+                "game-catalog", "lobby-service", "provider-integration", "session-service"
+              )
+
+              if ($casinoEngineServices -contains $serviceName) {
+                $servicePath = "agents/casino-engine/services/$serviceName"
+                $dockerfilePath = "agents/casino-engine/services/$serviceName/Dockerfile"
+                $buildContext = "agents/casino-engine"
+              } else {
+                $servicePath = "agents/$serviceName"
+                $dockerfilePath = "agents/$serviceName/Dockerfile"
+                $buildContext = "."
+              }
+
+              if (-not (Test-Path $servicePath)) {
+                Write-Host "##vso[task.logissue type=error]Service directory not found: $servicePath"
+                exit 1
+              }
+              if (-not (Test-Path $dockerfilePath)) {
+                Write-Host "##vso[task.logissue type=error]Dockerfile not found: $dockerfilePath"
+                exit 1
+              }
+
+              $pkgPath = "$servicePath/package.json"
+              if (Test-Path $pkgPath) {
+                $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
+                if ($pkg.version -ne $version) {
+                  Write-Host "##vso[task.logissue type=error]Version mismatch! Tag=$version package.json=$($pkg.version)"
+                  exit 1
+                }
+                Write-Host "Version validation: PASSED"
+              }
+
+              Write-Host "##vso[task.setvariable variable=serviceName;isOutput=true]$serviceName"
+              Write-Host "##vso[task.setvariable variable=version;isOutput=true]$version"
+              Write-Host "##vso[task.setvariable variable=servicePath;isOutput=true]$servicePath"
+              Write-Host "##vso[task.setvariable variable=dockerfilePath;isOutput=true]$dockerfilePath"
+              Write-Host "##vso[task.setvariable variable=buildContext;isOutput=true]$buildContext"
+
+              Write-Host "Tag parsing completed successfully!"
             name: parseTag
             displayName: 'Parse Tag and Validate'
-            inputs:
-              targetType: 'inline'
-              script: |
-                set -e
-
-                echo "=========================================="
-                echo "STAGE 1: Parsing ECS release tag..."
-                echo "=========================================="
-
-                # Get the tag name from the build source branch
-                fullRef="$(Build.SourceBranch)"
-                echo "Full ref: $fullRef"
-
-                # Extract tag name (remove refs/tags/ prefix)
-                tagName="${fullRef#refs/tags/}"
-                echo "Tag name: $tagName"
-
-                # Validate tag format: ecs-{service}-v{major}.{minor}.{patch}
-                if [[ ! "$tagName" =~ ^ecs-(.+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-                  echo "##vso[task.logissue type=error]Invalid tag format: $tagName"
-                  echo "Expected format: ecs-{service-name}-v{major}.{minor}.{patch}"
-                  echo "Example: ecs-auth-service-v1.0.0"
-                  exit 1
-                fi
-
-                # Extract service name and version
-                serviceName="${BASH_REMATCH[1]}"
-                version="${BASH_REMATCH[2]}"
-
-                echo ""
-                echo "Parsed values:"
-                echo "  Service: $serviceName"
-                echo "  Version: $version"
-                echo ""
-
-                # Casino-engine sub-services list
-                casinoEngineServices="aggregator-integration content-service free-rounds game-catalog lobby-service provider-integration session-service"
-
-                # Determine service path based on service type
-                if echo "$casinoEngineServices" | grep -qw "$serviceName"; then
-                  servicePath="agents/casino-engine/services/$serviceName"
-                  dockerfilePath="agents/casino-engine/services/$serviceName/Dockerfile"
-                  buildContext="agents/casino-engine"
-                  isCasinoEngine="true"
-                  echo "Service type: Casino-engine sub-service"
-                else
-                  servicePath="agents/$serviceName"
-                  dockerfilePath="agents/$serviceName/Dockerfile"
-                  buildContext="."
-                  isCasinoEngine="false"
-                  echo "Service type: Regular agent"
-                fi
-
-                echo "Service path: $servicePath"
-                echo "Dockerfile path: $dockerfilePath"
-                echo "Build context: $buildContext"
-                echo ""
-
-                # Validate service directory exists
-                if [ ! -d "$servicePath" ]; then
-                  echo "##vso[task.logissue type=error]Service directory not found: $servicePath"
-                  exit 1
-                fi
-
-                # Validate Dockerfile exists
-                if [ ! -f "$dockerfilePath" ]; then
-                  echo "##vso[task.logissue type=error]Dockerfile not found: $dockerfilePath"
-                  exit 1
-                fi
-
-                # Validate version matches package.json
-                packageJsonPath="$servicePath/package.json"
-                if [ -f "$packageJsonPath" ]; then
-                  packageVersion=$(grep -o '"version":\s*"[^"]*"' "$packageJsonPath" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
-                  echo "package.json version: $packageVersion"
-
-                  if [ "$packageVersion" != "$version" ]; then
-                    echo "##vso[task.logissue type=error]Version mismatch!"
-                    echo "Tag version: $version"
-                    echo "package.json version: $packageVersion"
-                    echo ""
-                    echo "Please update package.json to match the tag version before releasing."
-                    exit 1
-                  fi
-                  echo "Version validation: PASSED"
-                else
-                  echo "##vso[task.logissue type=warning]package.json not found at $packageJsonPath - skipping version validation"
-                fi
-
-                echo ""
-                echo "=========================================="
-                echo "OUTPUT VARIABLES:"
-                echo "=========================================="
-                echo "serviceName: $serviceName"
-                echo "version: $version"
-                echo "servicePath: $servicePath"
-                echo "dockerfilePath: $dockerfilePath"
-                echo "buildContext: $buildContext"
-                echo "isCasinoEngine: $isCasinoEngine"
-                echo "=========================================="
-
-                # Set output variables for next stages
-                echo "##vso[task.setvariable variable=serviceName;isOutput=true]$serviceName"
-                echo "##vso[task.setvariable variable=version;isOutput=true]$version"
-                echo "##vso[task.setvariable variable=servicePath;isOutput=true]$servicePath"
-                echo "##vso[task.setvariable variable=dockerfilePath;isOutput=true]$dockerfilePath"
-                echo "##vso[task.setvariable variable=buildContext;isOutput=true]$buildContext"
-                echo "##vso[task.setvariable variable=isCasinoEngine;isOutput=true]$isCasinoEngine"
-
-                echo ""
-                echo "Tag parsing completed successfully!"
 
   # Stage 2: Build and Push Docker Image to jamesbond-prod ECR
   - stage: BuildAndPush
@@ -149,7 +104,6 @@ stages:
     variables:
       serviceName: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.serviceName'] ]
       version: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.version'] ]
-      servicePath: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.servicePath'] ]
       dockerfilePath: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.dockerfilePath'] ]
       buildContext: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.buildContext'] ]
     jobs:
@@ -159,91 +113,41 @@ stages:
           - checkout: self
             displayName: 'Checkout source'
 
-          - task: Bash@3
+          - script: |
+              echo === ECR Login ===
+              aws ecr get-login-password --region %AWS_REGION% | docker login --username AWS --password-stdin %ECR_REGISTRY%
+              if %errorlevel% neq 0 (
+                echo ##vso[task.logissue type=error]Failed to login to ECR
+                exit /b 1
+              )
+            displayName: 'ECR Login'
+            env:
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
+              AWS_REGION: $(JAMESBOND_AWS_REGION)
+              ECR_REGISTRY: $(JAMESBOND_ECR_REGISTRY)
+
+          - script: |
+              echo === Building %SERVICENAME%:%VERSION% ===
+              docker build -f %DOCKERFILEPATH% -t %ECR_REGISTRY%/jamesbond-prod/app/jamesbond/%SERVICENAME%:%VERSION% -t %ECR_REGISTRY%/jamesbond-prod/app/jamesbond/%SERVICENAME%:latest %BUILDCONTEXT%
+              if %errorlevel% neq 0 (
+                echo ##vso[task.logissue type=error]Docker build failed for %SERVICENAME%
+                exit /b 1
+              )
+              echo === Pushing %SERVICENAME%:%VERSION% ===
+              docker push %ECR_REGISTRY%/jamesbond-prod/app/jamesbond/%SERVICENAME%:%VERSION%
+              if %errorlevel% neq 0 exit /b %errorlevel%
+              docker push %ECR_REGISTRY%/jamesbond-prod/app/jamesbond/%SERVICENAME%:latest
+              if %errorlevel% neq 0 exit /b %errorlevel%
+              echo === Successfully pushed %SERVICENAME%:%VERSION% ===
             displayName: 'Build & Push $(serviceName):$(version)'
+            workingDirectory: '$(Build.SourcesDirectory)'
             env:
               SERVICENAME: $(serviceName)
               VERSION: $(version)
               DOCKERFILEPATH: $(dockerfilePath)
               BUILDCONTEXT: $(buildContext)
               ECR_REGISTRY: $(JAMESBOND_ECR_REGISTRY)
-              AWS_REGION: $(JAMESBOND_AWS_REGION)
-              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
-              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
-            inputs:
-              targetType: 'inline'
-              workingDirectory: '$(Build.SourcesDirectory)'
-              script: |
-                set -e
-
-                echo "=========================================="
-                echo "STAGE 2: Building Docker image for ECS..."
-                echo "=========================================="
-                echo "Service: $SERVICENAME"
-                echo "Version: $VERSION"
-                echo "ECR Registry: $ECR_REGISTRY"
-                echo "Dockerfile: $DOCKERFILEPATH"
-                echo "Build Context: $BUILDCONTEXT"
-                echo "=========================================="
-
-                # Check Docker is running
-                echo "Checking Docker..."
-                docker version || {
-                  echo "##vso[task.logissue type=error]Docker is not running or not accessible"
-                  exit 1
-                }
-
-                # ECR login
-                echo ""
-                echo "Logging into ECR: $ECR_REGISTRY..."
-                aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" || {
-                  echo "##vso[task.logissue type=error]Failed to login to ECR"
-                  exit 1
-                }
-
-                # Define image tags (ECR repos are under jamesbond-prod/app/jamesbond/)
-                imageTagVersion="${ECR_REGISTRY}/jamesbond-prod/app/jamesbond/${SERVICENAME}:${VERSION}"
-                imageTagLatest="${ECR_REGISTRY}/jamesbond-prod/app/jamesbond/${SERVICENAME}:latest"
-
-                echo ""
-                echo "Building image..."
-                echo "Tags:"
-                echo "  - $imageTagVersion"
-                echo "  - $imageTagLatest"
-                echo ""
-
-                # Build Docker image with version tag and latest tag
-                docker build \
-                  -t "$imageTagVersion" \
-                  -t "$imageTagLatest" \
-                  -f "$DOCKERFILEPATH" \
-                  "$BUILDCONTEXT" || {
-                  echo "##vso[task.logissue type=error]Docker build failed for $SERVICENAME"
-                  exit 1
-                }
-
-                # Push version tag
-                echo ""
-                echo "Pushing $imageTagVersion..."
-                docker push "$imageTagVersion" || {
-                  echo "##vso[task.logissue type=error]Failed to push $imageTagVersion"
-                  exit 1
-                }
-
-                # Push latest tag
-                echo "Pushing $imageTagLatest..."
-                docker push "$imageTagLatest" || {
-                  echo "##vso[task.logissue type=error]Failed to push $imageTagLatest"
-                  exit 1
-                }
-
-                echo ""
-                echo "=========================================="
-                echo "Successfully built and pushed $SERVICENAME"
-                echo "Images:"
-                echo "  - $imageTagVersion"
-                echo "  - $imageTagLatest"
-                echo "=========================================="
 
   # Stage 3: Deploy to ECS (update task definition and force new deployment)
   - stage: DeployECS
@@ -259,7 +163,66 @@ stages:
       - job: DeployToECS
         displayName: 'Deploy to ECS Fargate'
         steps:
-          - task: Bash@3
+          - powershell: |
+              $ErrorActionPreference = "Stop"
+
+              Write-Host "=========================================="
+              Write-Host "STAGE 3: Deploying to ECS Fargate..."
+              Write-Host "=========================================="
+
+              $serviceName = $env:SERVICENAME
+              $version = $env:VERSION
+              $ecsServiceName = "jamesbond-prod-$serviceName"
+              $taskFamily = "jamesbond-prod-$serviceName"
+              $newImage = "$env:ECR_REGISTRY/jamesbond-prod/app/jamesbond/${serviceName}:${version}"
+
+              Write-Host "ECS Service: $ecsServiceName"
+              Write-Host "New Image: $newImage"
+
+              # Get current task definition
+              Write-Host "Fetching current task definition..."
+              $taskDefJson = aws ecs describe-task-definition --task-definition $taskFamily --region $env:AWS_REGION --query "taskDefinition" --output json
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "##vso[task.logissue type=error]Failed to describe task definition: $taskFamily"
+                exit 1
+              }
+
+              # Parse, update image, strip read-only fields
+              $taskDef = $taskDefJson | ConvertFrom-Json
+              $taskDef.containerDefinitions[0].image = $newImage
+
+              foreach ($prop in @('taskDefinitionArn','revision','status','requiresAttributes','compatibilities','registeredAt','registeredBy')) {
+                if ($taskDef.PSObject.Properties[$prop]) {
+                  $taskDef.PSObject.Properties.Remove($prop)
+                }
+              }
+
+              $tempFile = Join-Path $env:TEMP "task-def-$(Get-Random).json"
+              $taskDef | ConvertTo-Json -Depth 20 -Compress | Set-Content -Path $tempFile -Encoding UTF8
+
+              # Register new revision
+              Write-Host "Registering new task definition revision..."
+              $newRevision = aws ecs register-task-definition --region $env:AWS_REGION --cli-input-json "file://$tempFile" --query "taskDefinition.taskDefinitionArn" --output text
+              Remove-Item $tempFile -ErrorAction SilentlyContinue
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "##vso[task.logissue type=error]Failed to register new task definition"
+                exit 1
+              }
+              Write-Host "New task definition: $newRevision"
+
+              # Update ECS service
+              Write-Host "Updating ECS service..."
+              aws ecs update-service --region $env:AWS_REGION --cluster $env:ECS_CLUSTER --service $ecsServiceName --task-definition $newRevision --force-new-deployment --query "service.serviceName" --output text
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "##vso[task.logissue type=error]Failed to update ECS service: $ecsServiceName"
+                exit 1
+              }
+
+              Write-Host "=========================================="
+              Write-Host "ECS DEPLOYMENT COMPLETE"
+              Write-Host "Service: $serviceName v$version"
+              Write-Host "Image: $newImage"
+              Write-Host "=========================================="
             displayName: 'Update ECS Service $(serviceName)'
             env:
               SERVICENAME: $(serviceName)
@@ -269,92 +232,18 @@ stages:
               AWS_REGION: $(JAMESBOND_AWS_REGION)
               AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
               AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
-            inputs:
-              targetType: 'inline'
-              script: |
-                set -e
 
-                echo "=========================================="
-                echo "STAGE 3: Deploying to ECS Fargate..."
-                echo "=========================================="
-                echo "Service: $SERVICENAME"
-                echo "Version: $VERSION"
-                echo "Cluster: $ECS_CLUSTER"
-                echo "=========================================="
-
-                ECS_SERVICE_NAME="jamesbond-prod-${SERVICENAME}"
-                TASK_FAMILY="jamesbond-prod-${SERVICENAME}"
-                NEW_IMAGE="${ECR_REGISTRY}/jamesbond-prod/app/jamesbond/${SERVICENAME}:${VERSION}"
-
-                echo ""
-                echo "ECS Service: $ECS_SERVICE_NAME"
-                echo "Task Family: $TASK_FAMILY"
-                echo "New Image: $NEW_IMAGE"
-                echo ""
-
-                # Get current task definition
-                echo "Fetching current task definition..."
-                TASK_DEF=$(aws ecs describe-task-definition \
-                  --task-definition "$TASK_FAMILY" \
-                  --region "$AWS_REGION" \
-                  --query 'taskDefinition' \
-                  --output json) || {
-                  echo "##vso[task.logissue type=error]Failed to describe task definition: $TASK_FAMILY"
-                  exit 1
-                }
-
-                # Update the image in the container definition
-                echo "Updating container image to $NEW_IMAGE..."
-                NEW_TASK_DEF=$(echo "$TASK_DEF" | jq \
-                  --arg IMAGE "$NEW_IMAGE" \
-                  '.containerDefinitions[0].image = $IMAGE |
-                   del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)')
-
-                # Register new task definition revision
-                echo "Registering new task definition revision..."
-                NEW_REVISION=$(aws ecs register-task-definition \
-                  --region "$AWS_REGION" \
-                  --cli-input-json "$NEW_TASK_DEF" \
-                  --query 'taskDefinition.taskDefinitionArn' \
-                  --output text) || {
-                  echo "##vso[task.logissue type=error]Failed to register new task definition"
-                  exit 1
-                }
-
-                echo "New task definition: $NEW_REVISION"
-
-                # Update ECS service with new task definition
-                echo ""
-                echo "Updating ECS service..."
-                aws ecs update-service \
-                  --region "$AWS_REGION" \
-                  --cluster "$ECS_CLUSTER" \
-                  --service "$ECS_SERVICE_NAME" \
-                  --task-definition "$NEW_REVISION" \
-                  --force-new-deployment \
-                  --query 'service.serviceName' \
-                  --output text || {
-                  echo "##vso[task.logissue type=error]Failed to update ECS service: $ECS_SERVICE_NAME"
-                  exit 1
-                }
-
-                # Wait for deployment to stabilize (timeout 5 min)
-                echo ""
-                echo "Waiting for deployment to stabilize (max 5 minutes)..."
-                aws ecs wait services-stable \
-                  --region "$AWS_REGION" \
-                  --cluster "$ECS_CLUSTER" \
-                  --services "$ECS_SERVICE_NAME" || {
-                  echo "##vso[task.logissue type=warning]Service did not stabilize within timeout - check ECS console"
-                }
-
-                echo ""
-                echo "=========================================="
-                echo "ECS DEPLOYMENT COMPLETE"
-                echo "=========================================="
-                echo "Service: $SERVICENAME"
-                echo "Version: $VERSION"
-                echo "Image: $NEW_IMAGE"
-                echo "Task Definition: $NEW_REVISION"
-                echo "Cluster: $ECS_CLUSTER"
-                echo "=========================================="
+          - script: |
+              echo Waiting for service stability (max 5 min)...
+              aws ecs wait services-stable --cluster %ECS_CLUSTER% --services jamesbond-prod-%SERVICENAME% --region %AWS_REGION%
+              if %errorlevel% neq 0 (
+                echo ##vso[task.logissue type=warning]Service did not stabilize within timeout
+              )
+            displayName: 'Wait for Service Stability'
+            env:
+              SERVICENAME: $(serviceName)
+              ECS_CLUSTER: $(JAMESBOND_ECS_CLUSTER)
+              AWS_REGION: $(JAMESBOND_AWS_REGION)
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
+            timeoutInMinutes: 10
