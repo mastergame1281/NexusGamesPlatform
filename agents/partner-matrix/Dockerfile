@@ -1,24 +1,22 @@
-# Development Dockerfile for Partner Matrix Agent
-# Use Alpine 3.19 which has better OpenSSL 1.1 support for Prisma
-FROM node:20-alpine3.19
+# Stage 1: Build
+FROM node:20-alpine3.19 AS builder
 
-# Set working directory
-WORKDIR /app
+WORKDIR /workspace/agents/partner-matrix
 
-# Install dependencies for building native modules and OpenSSL for Prisma
-RUN apk add --no-cache python3 make g++ curl openssl-dev
+# Install build dependencies and OpenSSL for Prisma
+RUN apk add --no-cache python3 make g++ openssl-dev
 
-# Copy package files (only package.json, not lock file to force fresh install)
+# Copy package files
 COPY agents/partner-matrix/package.json ./
+COPY agents/partner-matrix/package-lock.json* ./
 
-# Install dependencies (fresh install for Alpine, no cache)
-# Rebuild bcrypt from source for Alpine Linux compatibility
+# Install all dependencies (including devDependencies for build)
 RUN npm install --no-package-lock && npm rebuild bcrypt --build-from-source
 
 # Copy shared libraries
-COPY shared /app/shared
+COPY shared /workspace/shared
 
-# Copy application code (excluding node_modules which was already installed)
+# Copy application source and Prisma schema
 COPY agents/partner-matrix/src ./src
 COPY agents/partner-matrix/*.json ./
 COPY agents/partner-matrix/prisma ./prisma
@@ -28,16 +26,51 @@ RUN npx prisma generate
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
 
-# Expose port
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
+
+# Remove devDependencies
+RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
+
+# Stage 2: Production
+FROM node:20-alpine3.19 AS production
+
+WORKDIR /app
+
+# Install runtime dependencies only
+RUN apk add --no-cache curl dumb-init openssl
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+# Copy built application
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/partner-matrix/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/partner-matrix/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/partner-matrix/package.json ./
+COPY --from=builder --chown=nodejs:nodejs /workspace/agents/partner-matrix/prisma ./prisma
+
+# Set environment
+ENV NODE_ENV=production
+ENV PORT=8006
+
 EXPOSE 8006
 
-# Run as root to avoid permission issues in development
-# USER node
+# Switch to non-root user
+USER nodejs
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8006/health || exit 1
 
-# Start application in production mode
-CMD ["npm", "run", "start:prod"]
+# Use dumb-init for proper signal handling
+ENTRYPOINT ["dumb-init", "--"]
+
+# Run Prisma migrations then start application
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20251210_add_tenant_isolation 2>/dev/null; npx prisma migrate deploy && node dist/main-loader.js"]

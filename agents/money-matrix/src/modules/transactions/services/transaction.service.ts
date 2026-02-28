@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Transaction, TransactionStatus, TransactionType } from '../entities/transaction.entity';
 import { CreateTransactionDto } from '../dto/create-transaction.dto';
 import { FraudService } from '@modules/fraud/services/fraud.service';
@@ -94,9 +95,30 @@ export class TransactionService {
 
     const saved = await this.transactionRepo.save(transaction);
 
-    this.eventEmitter.emit('transaction.created', saved);
+    this.eventEmitter.emit('transaction.created', {
+      transactionId: saved.id,
+      userId: saved.userId,
+      type: saved.type,
+      amount: saved.amount,
+      currency: saved.currency,
+      tenantId: saved.tenantId,
+    });
 
     return saved;
+  }
+
+  /**
+   * Triggered by WithdrawalApprovalHandler after auto-approve / manual approve.
+   * Calls processTransaction to route the withdrawal through the payment provider.
+   */
+  @OnEvent('withdrawal.process-ready')
+  async handleWithdrawalProcessReady(event: { transactionId: string; approvalId: string }): Promise<void> {
+    this.logger.log(`Withdrawal approved — processing payment for transaction ${event.transactionId}`);
+    try {
+      await this.processTransaction(event.transactionId);
+    } catch (error) {
+      this.logger.error(`Payment processing failed for withdrawal ${event.transactionId}: ${error.message}`, error.stack);
+    }
   }
 
   async processTransaction(transactionId: string, tenantId?: string, preloadedTransaction?: Transaction): Promise<Transaction> {
@@ -116,7 +138,14 @@ export class TransactionService {
 
       if (!approval) {
         this.logger.warn(`Withdrawal ${transaction.id} has no approval record — triggering approval flow`);
-        this.eventEmitter.emit('transaction.created', transaction);
+        this.eventEmitter.emit('transaction.created', {
+          transactionId: transaction.id,
+          userId: transaction.userId,
+          type: transaction.type,
+          amount: transaction.amount,
+          currency: transaction.currency,
+          tenantId: transaction.tenantId,
+        });
         throw new BadRequestException('Withdrawal requires approval before processing');
       }
 

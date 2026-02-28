@@ -1,0 +1,235 @@
+# pipelines/jamesbond-db-backup.yml
+# Daily RDS database backup via ECS Fargate task
+# Runs pg_dump on all databases and uploads to S3
+
+trigger: none
+
+schedules:
+  - cron: '0 2 * * *'
+    displayName: 'Daily DB Backup at 02:00 UTC'
+    branches:
+      include:
+        - dev
+    always: true
+
+variables:
+  - group: jamesbond-prod-ecr
+
+pool:
+  name: 'Default'
+
+stages:
+  # Stage 1: Run ECS Backup Task
+  - stage: RunBackup
+    displayName: 'Stage 1: Run Database Backup'
+    jobs:
+      - job: RunECSBackupTask
+        displayName: 'Trigger and Monitor ECS Backup Task'
+        timeoutInMinutes: 30
+        steps:
+          - checkout: none
+
+          - task: Bash@3
+            name: runBackup
+            displayName: 'Run ECS Backup Task'
+            env:
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
+              AWS_REGION: $(JAMESBOND_AWS_REGION)
+              ECS_CLUSTER: $(JAMESBOND_ECS_CLUSTER)
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+
+                echo "=========================================="
+                echo "STAGE 1: Running RDS Database Backup"
+                echo "=========================================="
+                echo "Cluster: $ECS_CLUSTER"
+                echo "Region: $AWS_REGION"
+                echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+                echo "=========================================="
+
+                TASK_FAMILY="jamesbond-prod-db-backup"
+
+                # Resolve latest task definition revision
+                echo ""
+                echo "Resolving latest task definition for $TASK_FAMILY..."
+                TASK_DEF_ARN=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_FAMILY" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.taskDefinitionArn' \
+                  --output text)
+
+                echo "Task definition: $TASK_DEF_ARN"
+
+                # Get network configuration from the cluster's existing services
+                # We reuse the same subnets and security groups as the microservices
+                echo ""
+                echo "Getting network configuration..."
+
+                # Fetch from an existing service to get subnet/sg config
+                NET_CONFIG=$(aws ecs describe-services \
+                  --cluster "$ECS_CLUSTER" \
+                  --services "jamesbond-prod-auth-service" \
+                  --region "$AWS_REGION" \
+                  --query 'services[0].networkConfiguration.awsvpcConfiguration' \
+                  --output json)
+
+                SUBNETS=$(echo "$NET_CONFIG" | jq -r '.subnets | join(",")')
+                SECURITY_GROUPS=$(echo "$NET_CONFIG" | jq -r '.securityGroups | join(",")')
+
+                echo "Subnets: $SUBNETS"
+                echo "Security Groups: $SECURITY_GROUPS"
+
+                # Run the backup task
+                echo ""
+                echo "Starting ECS backup task..."
+                RUN_RESULT=$(aws ecs run-task \
+                  --cluster "$ECS_CLUSTER" \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --launch-type FARGATE \
+                  --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUPS],assignPublicIp=DISABLED}" \
+                  --region "$AWS_REGION" \
+                  --output json)
+
+                TASK_ARN=$(echo "$RUN_RESULT" | jq -r '.tasks[0].taskArn')
+
+                if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" = "null" ]; then
+                  echo "##vso[task.logissue type=error]Failed to start ECS task"
+                  echo "$RUN_RESULT" | jq '.failures'
+                  exit 1
+                fi
+
+                TASK_ID=$(echo "$TASK_ARN" | awk -F'/' '{print $NF}')
+                echo "Task started: $TASK_ARN"
+                echo "Task ID: $TASK_ID"
+
+                # Poll for task completion (every 30s, max 20 min)
+                echo ""
+                echo "Waiting for task to complete..."
+                MAX_ATTEMPTS=40
+                ATTEMPT=0
+
+                while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+                  ATTEMPT=$((ATTEMPT + 1))
+
+                  TASK_STATUS=$(aws ecs describe-tasks \
+                    --cluster "$ECS_CLUSTER" \
+                    --tasks "$TASK_ARN" \
+                    --region "$AWS_REGION" \
+                    --query 'tasks[0].lastStatus' \
+                    --output text)
+
+                  echo "  [$ATTEMPT/$MAX_ATTEMPTS] Status: $TASK_STATUS"
+
+                  if [ "$TASK_STATUS" = "STOPPED" ]; then
+                    break
+                  fi
+
+                  sleep 30
+                done
+
+                if [ "$TASK_STATUS" != "STOPPED" ]; then
+                  echo "##vso[task.logissue type=error]Task did not complete within 20 minutes"
+                  exit 1
+                fi
+
+                # Check exit code
+                EXIT_CODE=$(aws ecs describe-tasks \
+                  --cluster "$ECS_CLUSTER" \
+                  --tasks "$TASK_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'tasks[0].containers[0].exitCode' \
+                  --output text)
+
+                STOP_REASON=$(aws ecs describe-tasks \
+                  --cluster "$ECS_CLUSTER" \
+                  --tasks "$TASK_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'tasks[0].stoppedReason' \
+                  --output text)
+
+                echo ""
+                echo "Task completed."
+                echo "Exit code: $EXIT_CODE"
+                echo "Stop reason: $STOP_REASON"
+
+                if [ "$EXIT_CODE" != "0" ]; then
+                  echo "##vso[task.logissue type=error]Backup task failed with exit code $EXIT_CODE"
+                  echo "Check CloudWatch logs at /ecs/jamesbond-prod/db-backup"
+                  exit 1
+                fi
+
+                echo ""
+                echo "##vso[task.setvariable variable=backupDate;isOutput=true]$(date -u '+%Y-%m-%d')"
+                echo "Backup task completed successfully!"
+
+  # Stage 2: Verify Backup
+  - stage: VerifyBackup
+    displayName: 'Stage 2: Verify Backup Files'
+    dependsOn: RunBackup
+    condition: succeeded()
+    variables:
+      backupDate: $[ stageDependencies.RunBackup.RunECSBackupTask.outputs['runBackup.backupDate'] ]
+    jobs:
+      - job: VerifyS3Files
+        displayName: 'Verify S3 Backup Files'
+        steps:
+          - checkout: none
+
+          - task: Bash@3
+            displayName: 'Verify Backup Files in S3'
+            env:
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
+              AWS_REGION: $(JAMESBOND_AWS_REGION)
+              BACKUP_DATE: $(backupDate)
+            inputs:
+              targetType: 'inline'
+              script: |
+                set -e
+
+                echo "=========================================="
+                echo "STAGE 2: Verifying Backup Files"
+                echo "=========================================="
+                echo "Bucket: jamesbond-prod-db-backups"
+                echo "Date: $BACKUP_DATE"
+                echo "=========================================="
+
+                S3_PREFIX="s3://jamesbond-prod-db-backups/$BACKUP_DATE/"
+
+                echo ""
+                echo "Listing backup files..."
+                FILE_LIST=$(aws s3 ls "$S3_PREFIX" --human-readable --region "$AWS_REGION" 2>&1 || true)
+
+                if [ -z "$FILE_LIST" ]; then
+                  echo "##vso[task.logissue type=error]No backup files found for $BACKUP_DATE"
+                  exit 1
+                fi
+
+                echo "$FILE_LIST"
+
+                # Count dump files
+                FILE_COUNT=$(echo "$FILE_LIST" | grep -c '\.dump$' || true)
+
+                echo ""
+                echo "=========================================="
+                echo "  Verification Summary"
+                echo "=========================================="
+                echo "  Date: $BACKUP_DATE"
+                echo "  Dump files found: $FILE_COUNT"
+                echo "=========================================="
+
+                if [ "$FILE_COUNT" -lt 1 ]; then
+                  echo "##vso[task.logissue type=error]No .dump files found!"
+                  exit 1
+                fi
+
+                # Warn if fewer than expected (12 databases)
+                if [ "$FILE_COUNT" -lt 12 ]; then
+                  echo "##vso[task.logissue type=warning]Expected 12 databases but found $FILE_COUNT dumps"
+                fi
+
+                echo ""
+                echo "Backup verification passed!"

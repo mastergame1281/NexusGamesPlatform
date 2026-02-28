@@ -80,11 +80,24 @@ export class ApprovalEngineService {
       };
     }
 
-    // Get player context using the builder
-    const playerContext = await this.playerContextBuilder.build(transaction);
-
     // Get active rules for this tenant, sorted by priority
     const rules = await this.getActiveRules(transaction.tenantId, transaction.currency);
+
+    // Auto-approve when no approval rules are configured
+    if (rules.length === 0) {
+      this.logger.log(`No approval rules configured — auto-approving withdrawal ${transaction.id}`);
+      return {
+        status: ApprovalStatus.AUTO_APPROVED,
+        tier: ApprovalTier.TIER_1_AUTO,
+        triggeredRules: [],
+        riskAssessment: { overallRisk: 'low', factors: [], recommendation: 'No rules configured' },
+        priority: 0,
+        slaMinutes: 0,
+      };
+    }
+
+    // Get player context using the builder
+    const playerContext = await this.playerContextBuilder.build(transaction);
 
     // Evaluate all rules using the evaluator
     const evaluationResults = this.ruleEvaluator.evaluateAll(rules, transaction, playerContext);

@@ -1,6 +1,6 @@
 {
   "name": "@casino-engine/session-service",
-  "version": "1.0.8",
+  "version": "1.0.12",
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",
@@ -17,7 +17,8 @@
     "typeorm": "^0.3.19",
     "pg": "^8.11.3",
     "ioredis": "^5.3.2",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "bytenode": "^1.5.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.2.1",

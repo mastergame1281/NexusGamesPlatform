@@ -1,6 +1,6 @@
 {
   "name": "auth-service",
-  "version": "1.0.20",
+  "version": "1.0.24",
   "description": "NexusGames Centralized Authentication & Authorization Service",
   "author": "NexusGames Platform",
   "private": true,
@@ -51,6 +51,7 @@
     "rxjs": "^7.8.1",
     "speakeasy": "^2.0.0",
     "typeorm": "^0.3.19",
+    "bytenode": "^1.5.7",
     "uuid": "^9.0.1"
   },
   "devDependencies": {

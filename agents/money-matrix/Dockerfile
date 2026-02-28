@@ -15,7 +15,6 @@ COPY agents/money-matrix/package-lock.json* ./
 
 # Install all dependencies (including devDependencies for build)
 RUN npm ci --legacy-peer-deps || npm install --no-package-lock
-RUN npm rebuild bcrypt --build-from-source
 
 # Copy shared libraries (relative paths require correct structure)
 COPY shared /workspace/shared
@@ -27,9 +26,18 @@ COPY agents/money-matrix/*.json ./
 
 # Build application
 RUN npm run build
+RUN find dist -name "*.map" -delete
+
+# Compile ALL JS files in dist/ to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./agents/money-matrix/src/main.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Remove devDependencies (use --legacy-peer-deps to handle dependency conflicts)
 RUN npm prune --production --legacy-peer-deps || npm prune --omit=dev --legacy-peer-deps || true
+RUN npm cache clean --force
 
 # Stage 2: Production
 FROM node:20-alpine AS production
@@ -66,4 +74,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 ENTRYPOINT ["dumb-init", "--"]
 
 # Start application (path matches tsconfig composite build output)
-CMD ["node", "dist/agents/money-matrix/src/main"]
+CMD ["node", "dist/main-loader.js"]

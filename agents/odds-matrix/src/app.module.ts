@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { JwtModule } from '@nestjs/jwt';
 import { APP_GUARD } from '@nestjs/core';
@@ -38,7 +38,7 @@ import { FeedProvider } from './modules/feeds/entities/feed-provider.entity';
 
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
+      useFactory: (config: ConfigService): TypeOrmModuleOptions => {
         const nodeEnv = config.get('NODE_ENV');
         const isProduction =
           nodeEnv === 'production' || nodeEnv === 'prod';
@@ -49,7 +49,7 @@ import { FeedProvider } from './modules/feeds/entities/feed-provider.entity';
           username:
             config.get('DB_USERNAME') ||
             config.get('DB_USER', 'postgres'),
-          password: config.get('DB_PASSWORD'),
+          password: config.get<string>('DB_PASSWORD'),
           database: config.get('DB_NAME', 'odds_matrix'),
           entities: [
             Sport,

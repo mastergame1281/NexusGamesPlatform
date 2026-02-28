@@ -41,11 +41,11 @@ export const databaseConfig = (
         database: dbDatabase,
       }],
     },
-    entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+    autoLoadEntities: true,
     // SAFETY: synchronize disabled in production unless DB_FORCE_SYNCHRONIZE=true
     synchronize: forceSynchronize || (!isProduction && config.get<boolean>('DB_SYNCHRONIZE', false)),
     logging: config.get<boolean>('DB_LOGGING', false),
-    migrations: [__dirname + '/../migrations/**/*{.ts,.js}'],
+    migrations: [__dirname + '/../migrations/**/*{.ts,.js,.jsc}'],
     migrationsRun: config.get<string>('DB_MIGRATIONS_RUN', 'false') === 'true',
     ssl: sslConfig,
     extra: sslConfig ? { ssl: sslConfig } : {},

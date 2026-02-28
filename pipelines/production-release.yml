@@ -6,13 +6,15 @@ trigger:
   tags:
     include:
       - '*-v*.*.*'
+    exclude:
+      - 'ecs-*-v*.*.*'
 
 variables:
   - group: aws-ecr-dev
   - group: nexusgames-prod-secrets
 
 pool:
-  vmImage: 'ubuntu-latest'
+  name: 'Default'
 
 stages:
   # Stage 1: Parse Tag and Validate

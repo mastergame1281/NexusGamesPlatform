@@ -12,7 +12,7 @@ const dataSource = new DataSource({
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_DATABASE || 'gammatrix',
   schema: process.env.DB_SCHEMA || 'public',
-  entities: [__dirname + '/../../../**/*.entity{.ts,.js}'],
+  entities: [__dirname + '/../../../**/*.entity{.ts,.js,.jsc}'],
   synchronize: false,
 });
 

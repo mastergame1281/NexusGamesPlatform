@@ -1,6 +1,6 @@
 {
   "name": "white-label-engine",
-  "version": "1.0.12",
+  "version": "1.0.19",
   "description": "White Label Platform Engine for NexusGames",
   "author": "NexusGames Platform",
   "private": true,
@@ -47,10 +47,13 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.11.3",
+    "reflect-metadata": "^0.2.1",
+    "rxjs": "^7.8.1",
     "sharp": "^0.33.1",
     "stripe": "^20.0.0",
     "typeorm": "^0.3.19",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "bytenode": "^1.5.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.3.0",
@@ -75,6 +78,7 @@
     "ts-loader": "^9.5.1",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "webpack": "^5.90.0"
   }
 }

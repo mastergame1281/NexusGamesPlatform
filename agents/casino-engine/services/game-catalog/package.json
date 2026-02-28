@@ -1,6 +1,6 @@
 {
   "name": "@casino-engine/game-catalog",
-  "version": "1.0.12",
+  "version": "1.0.15",
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",
@@ -26,7 +26,8 @@
     "class-validator": "^0.14.0",
     "class-transformer": "^0.5.1",
     "reflect-metadata": "^0.2.1",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "bytenode": "^1.5.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.2.1",

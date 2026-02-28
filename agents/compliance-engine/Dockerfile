@@ -10,7 +10,7 @@ RUN apk add --no-cache python3 make g++
 COPY agents/compliance-engine/package*.json ./
 
 # Install ALL dependencies (including devDependencies for TypeScript build)
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 # Copy source code and config
 COPY agents/compliance-engine/tsconfig.json ./
@@ -18,25 +18,35 @@ COPY agents/compliance-engine/src ./src
 
 # Build TypeScript
 RUN npm run build
+RUN find dist -name "*.map" -delete
+
+# Compile JS to V8 bytecode
+RUN find dist -name "*.js" -exec npx bytenode --compile {} \; \
+    && echo 'require("bytenode");require("./index.jsc");' > dist/main-loader.js \
+    && find dist -name "*.js" ! -name "main-loader.js" -delete \
+    && find dist -name "*.js.map" -delete \
+    && find dist -name "*.d.ts" -delete
 
 # Production stage
 FROM node:20-alpine
 
 WORKDIR /app
 
-# Install curl for health checks
-RUN apk add --no-cache curl
+# Install curl for health checks and dumb-init for proper signal handling
+RUN apk add --no-cache curl dumb-init
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 # Copy package files and install production dependencies only
-COPY agents/compliance-engine/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=nodejs:nodejs agents/compliance-engine/package*.json ./
+RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
 
 # Copy built application from builder
 COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+
+ENV NODE_ENV=production
 
 USER nodejs
 
@@ -45,4 +55,6 @@ EXPOSE 8008
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8008/health || exit 1
 
-CMD ["node", "dist/index.js"]
+ENTRYPOINT ["dumb-init", "--"]
+
+CMD ["node", "dist/main-loader.js"]

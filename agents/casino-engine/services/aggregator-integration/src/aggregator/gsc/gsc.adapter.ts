@@ -253,16 +253,20 @@ export class GscAdapter extends BaseAggregatorAdapter {
       request
     );
 
+    this.logger.debug(`Launch game raw response: ${JSON.stringify(response).substring(0, 500)}`);
     this.logger.debug(`Launch game response: code=${response.code}, url=${response.url?.substring(0, 50)}...`);
 
+    // Handle response where URL might be nested in data.launch_url
+    const launchUrl = response.url || response.data?.launch_url || (response as any).launch_url;
+
     // GSC Operator APIs return code: 200 for success (not code: 0 which is for wallet callbacks)
-    if (response.code !== GscCarrierCode.SUCCESS || !response.url) {
-      this.logger.error(`Launch game failed - code: ${response.code}, message: ${response.message}`);
-      throw new Error(`Failed to launch game: ${response.message}`);
+    if ((response.code !== GscCarrierCode.SUCCESS && response.code !== undefined) || !launchUrl) {
+      this.logger.error(`Launch game failed - code: ${response.code}, message: ${response.message}, raw: ${JSON.stringify(response).substring(0, 300)}`);
+      throw new Error(`Failed to launch game: ${response.message || JSON.stringify(response).substring(0, 200)}`);
     }
 
-    this.logger.log(`Game launched successfully, URL length: ${response.url.length}`);
-    return response.url;
+    this.logger.log(`Game launched successfully, URL length: ${launchUrl.length}`);
+    return launchUrl;
   }
 
   /**
