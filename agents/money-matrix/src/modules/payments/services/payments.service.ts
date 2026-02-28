@@ -297,34 +297,14 @@ export class PaymentsService {
       },
     });
 
-    // 10. Process the transaction (pass transaction to avoid read-replica lag)
-    try {
-      const processed = await this.transactionService.processTransaction(
-        transaction.id,
-        tenantId,
-        transaction,
-      );
-
-      return this.toStatusResponse(processed);
-    } catch (error) {
-      this.logger.error(`Withdrawal processing failed: ${error.message}`);
-
-      // Safety net: ensure reserved funds are released if transaction processing threw
-      if (transaction?.metadata?.fundsReserved && !transaction?.metadata?.fundsReleased && walletId) {
-        try {
-          this.logger.warn(`Safety net: releasing unreleased funds for ${transaction.id}`);
-          await this.walletsService.releaseFunds(walletId, dto.amount);
-          await this.transactionService.updateTransactionMetadata(transaction.id, {
-            ...transaction.metadata,
-            fundsReleased: true,
-            releasedAt: new Date().toISOString(),
-          });
-        } catch (releaseError) {
-          this.logger.error(`Safety net fund release failed for ${transaction.id}: ${releaseError.message}`);
-        }
-      }
-      return this.toStatusResponse(transaction);
-    }
+    // 10. Withdrawals go through the approval flow asynchronously.
+    // The transaction.created event (emitted by createTransaction) triggers
+    // WithdrawalApprovalHandler which creates an approval record and either
+    // auto-approves or queues for manual review. Do NOT call processTransaction
+    // here — it races with the handler and fails because the approval record
+    // doesn't exist yet.
+    this.logger.log(`Withdrawal ${transaction.id} created, pending approval flow`);
+    return this.toStatusResponse(transaction);
   }
 
   /**
