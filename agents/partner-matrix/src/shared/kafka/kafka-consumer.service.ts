@@ -22,7 +22,8 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   private isEnabled = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
-  private readonly maxReconnectAttempts = 20;
+  private brokers: string[] = [];
+  private sslEnabled = false;
 
   private readonly TOPICS = [
     'gammatrix.player.registered',
@@ -51,12 +52,18 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.isEnabled = true;
-    const brokers = brokersConfig.split(',');
+    this.brokers = brokersConfig.split(',');
+    this.sslEnabled = this.configService.get<string>('KAFKA_SSL', 'false') === 'true';
 
+    this.createKafkaClient();
+    this.setupConsumerEventHandlers();
+  }
+
+  private createKafkaClient(): void {
     this.kafka = new Kafka({
       clientId: 'partner-matrix-consumer',
-      brokers,
-      ssl: this.configService.get<string>('KAFKA_SSL', 'false') === 'true',
+      brokers: this.brokers,
+      ssl: this.sslEnabled,
       sasl: this.getSaslConfig(),
       retry: {
         initialRetryTime: 100,
@@ -69,6 +76,10 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
       sessionTimeout: 30000,
       heartbeatInterval: 3000,
     });
+  }
+
+  private setupConsumerEventHandlers(): void {
+    if (!this.consumer) return;
 
     this.consumer.on('consumer.disconnect', () => {
       this.logger.warn('Kafka consumer disconnected, scheduling reconnect');
@@ -159,9 +170,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer) return;
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      this.logger.error(`Kafka reconnect failed after ${this.maxReconnectAttempts} attempts - manual restart required`);
-      return;
+
+    if (this.reconnectAttempts > 0 && this.reconnectAttempts % 10 === 0) {
+      this.logger.error(`Kafka reconnect: ${this.reconnectAttempts} attempts so far, still retrying...`);
     }
 
     const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), 300000);
@@ -171,15 +182,20 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
       try {
-        const consumer = this.consumer!;
-        try { await consumer.disconnect(); } catch {}
+        // Disconnect old consumer
+        try { await this.consumer?.disconnect(); } catch {}
         this.isConnected = false;
-        await consumer.connect();
-        this.isConnected = true;
-        this.logger.log('Kafka consumer reconnected');
 
-        await consumer.subscribe({ topics: this.TOPICS, fromBeginning: false });
-        await consumer.run({
+        // Create fresh Kafka client to force DNS re-resolution
+        this.createKafkaClient();
+        this.setupConsumerEventHandlers();
+
+        await this.consumer!.connect();
+        this.isConnected = true;
+        this.logger.log('Kafka consumer reconnected with fresh client');
+
+        await this.consumer!.subscribe({ topics: this.TOPICS, fromBeginning: false });
+        await this.consumer!.run({
           eachMessage: async (payload) => {
             await this.handleMessage(payload);
           },
@@ -192,6 +208,14 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         this.scheduleReconnect();
       }
     }, delay);
+  }
+
+  getHealthStatus(): { connected: boolean; reconnectAttempts: number; enabled: boolean } {
+    return {
+      connected: this.isConnected,
+      reconnectAttempts: this.reconnectAttempts,
+      enabled: this.isEnabled,
+    };
   }
 
   private async handleMessage({ topic, message }: EachMessagePayload) {
