@@ -142,6 +142,8 @@ export class CommissionProcessor {
       }
 
       // Calculate gross and net revenue with deductions
+      // Note: PlayerActivity.netRevenue stores GGR (bets - wins), not NGR.
+      // We call it grossRevenue here, then derive actual netRevenue after deductions.
       let grossRevenue = totals.netRevenue;
       let deductionsTotal = 0;
       let bonusDeduction = 0;
@@ -176,6 +178,15 @@ export class CommissionProcessor {
 
       const netRevenue = grossRevenue - deductionsTotal;
 
+      // Retrieve previous negative carryover
+      let previousCarryover = 0;
+      if (dealConfig.negativeCarryover) {
+        previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
+        if (previousCarryover !== 0) {
+          this.logger.debug(`Retrieved carryover ${previousCarryover} for affiliate ${affiliateId}`);
+        }
+      }
+
       // Calculate commission based on deal type
       let commissionAmount = 0;
       let commissionRate = 0;
@@ -184,11 +195,15 @@ export class CommissionProcessor {
       // Check for product-specific rates
       const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
 
+      // Deduction ratio: used to scale product-level commission proportionally
+      const deductionRatio = grossRevenue > 0 ? netRevenue / grossRevenue : 1;
+
       switch (dealConfig.dealType) {
         case 'REVENUE_SHARE':
           if (hasProductRates) {
-            // Calculate commission per product with different rates
-            commissionAmount = this.calculateProductCommission(productData, dealConfig.productRates!);
+            // Calculate commission per product, then apply deductions proportionally
+            const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+            commissionAmount = rawProductCommission * deductionRatio;
             commissionRate = dealConfig.revSharePercentage || 0; // Default rate for display
           } else {
             commissionRate = dealConfig.revSharePercentage || 0;
@@ -204,7 +219,8 @@ export class CommissionProcessor {
         case 'HYBRID':
           // Both rev share and CPA
           if (hasProductRates) {
-            commissionAmount = this.calculateProductCommission(productData, dealConfig.productRates!);
+            const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+            commissionAmount = rawHybridCommission * deductionRatio;
           } else {
             commissionRate = dealConfig.revSharePercentage || 0;
             commissionAmount = netRevenue * (commissionRate / 100);
@@ -221,7 +237,15 @@ export class CommissionProcessor {
           return { success: false, reason: 'Unknown deal type' };
       }
 
-      // Handle negative carryover
+      // Apply previous carryover to commission
+      if (previousCarryover !== 0) {
+        this.logger.debug(
+          `Applying carryover ${previousCarryover} to commission ${commissionAmount} for affiliate ${affiliateId}`,
+        );
+        commissionAmount += previousCarryover;
+      }
+
+      // Handle negative carryover: if commission is still negative, carry forward
       let carryoverAmount = 0;
       if (dealConfig.negativeCarryover && commissionAmount < 0) {
         carryoverAmount = commissionAmount; // store as negative

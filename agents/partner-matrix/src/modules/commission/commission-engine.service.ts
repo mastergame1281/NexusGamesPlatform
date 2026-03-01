@@ -319,7 +319,7 @@ export class CommissionEngineService {
     return breakdown;
   }
 
-  private async getCarryover(
+  async getCarryover(
     affiliateId: string,
     period: string,
     tenantId?: string,
