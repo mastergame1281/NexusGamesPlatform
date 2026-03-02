@@ -93,7 +93,7 @@ export class WithdrawalCodeService {
       amount: params.amount,
       currency: params.currency,
       status: MobCashWithdrawalStatus.PENDING_REGISTRATION,
-      merchantReference: params.merchantReference ?? null,
+      merchantReference: params.merchantReference ?? undefined,
     });
 
     const saved = await this.withdrawalRepo.save(withdrawal);
