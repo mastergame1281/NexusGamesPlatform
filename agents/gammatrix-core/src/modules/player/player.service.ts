@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, MoreThan } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -425,7 +425,7 @@ export class PlayerService {
     }
 
     if (nextSeq > 99999) {
-      throw new Error('Account number sequence exhausted for tenant');
+      throw new InternalServerErrorException('Account number sequence exhausted for tenant');
     }
 
     const partial = '1' + String(nextSeq).padStart(5, '0');
@@ -435,24 +435,38 @@ export class PlayerService {
 
   /**
    * Assign an account number to a player who does not yet have one.
+   * Retries up to MAX_RETRIES times on unique constraint collisions from concurrent calls.
    */
   async assignAccountNumber(playerId: string, tenantId: string): Promise<Player> {
     const player = await this.findOne(playerId, tenantId);
     if (player.accountNumber) {
-      this.logger.log(`Player ${playerId} already has account number ${player.accountNumber}`);
+      this.logger.debug(`Player ${playerId} already has account number ${player.accountNumber}`);
       return player;
     }
 
-    const accountNumber = await this.generateAccountNumber(tenantId);
-    await this.playerRepo.update(playerId, { accountNumber });
-    this.logger.log(`Assigned account number ${accountNumber} to player ${playerId}`);
-    return this.findOne(playerId, tenantId);
+    const MAX_RETRIES = 3;
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const accountNumber = await this.generateAccountNumber(tenantId);
+        await this.playerRepo.update(playerId, { accountNumber });
+        this.logger.log(`Assigned account number ${accountNumber} to player ${playerId}`);
+        return this.findOne(playerId, tenantId);
+      } catch (error) {
+        if (attempt === MAX_RETRIES) throw error;
+        this.logger.warn(`Account number collision, retrying (${attempt}/${MAX_RETRIES})`);
+      }
+    }
+    throw new InternalServerErrorException('Failed to assign account number');
   }
 
   /**
    * Look up a player by their 8-digit account number within a tenant.
+   * Returns null immediately if the format is invalid (8 digits, prefix '1').
    */
   async findByAccountNumber(accountNumber: string, tenantId: string): Promise<Player | null> {
+    if (!/^\d{8}$/.test(accountNumber) || accountNumber[0] !== '1') {
+      return null;
+    }
     return this.playerRepo.findOne({ where: { accountNumber, tenantId } });
   }
 }
