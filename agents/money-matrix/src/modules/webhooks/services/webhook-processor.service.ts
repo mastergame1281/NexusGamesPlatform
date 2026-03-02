@@ -7,6 +7,8 @@ import { PayPalWebhookHandler } from './handlers/paypal-webhook.handler';
 import { Pay2LocalWebhookHandler } from './handlers/pay2local-webhook.handler';
 import { CryptoWebhookHandler } from './handlers/crypto-webhook.handler';
 import { APayWebhookHandler } from './handlers/apay-webhook.handler';
+import { JB007WebhookHandler } from './handlers/jb007-webhook.handler';
+import { NativePayWebhookHandler } from './handlers/nativepay-webhook.handler';
 
 export interface WebhookProcessingResult {
   success: boolean;
@@ -30,6 +32,8 @@ export class WebhookProcessorService {
     private readonly pay2localHandler: Pay2LocalWebhookHandler,
     private readonly cryptoHandler: CryptoWebhookHandler,
     private readonly apayHandler: APayWebhookHandler,
+    private readonly jb007Handler: JB007WebhookHandler,
+    private readonly nativepayHandler: NativePayWebhookHandler,
   ) {}
 
   /**
@@ -82,6 +86,10 @@ export class WebhookProcessorService {
         return this.pay2localHandler.process(webhookLog);
       case 'apay':
         return this.apayHandler.process(webhookLog);
+      case 'jb007':
+        return this.jb007Handler.process(webhookLog);
+      case 'nativepay':
+        return this.nativepayHandler.process(webhookLog);
       default:
         return { success: false, error: `Unknown provider: ${providerCode}` };
     }
