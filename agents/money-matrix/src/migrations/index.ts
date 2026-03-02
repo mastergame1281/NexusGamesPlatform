@@ -11,6 +11,7 @@ import { AddMissingApprovalRuleColumns1735689600000 } from './1735689600000-AddM
 import { AddFraudChecksTable1735700000000 } from './1735700000000-AddFraudChecksTable';
 import { AddJB007Provider1740000000000 } from './1740000000000-AddJB007Provider';
 import { AddNativePayProvider1740000000001 } from './1740000000001-AddNativePayProvider';
+import { AddMobCashWithdrawals1740000000002 } from './1740000000002-AddMobCashWithdrawals';
 
 export const migrations = [
   InitialSchema1732531200000,
@@ -26,4 +27,5 @@ export const migrations = [
   AddFraudChecksTable1735700000000,
   AddJB007Provider1740000000000,
   AddNativePayProvider1740000000001,
+  AddMobCashWithdrawals1740000000002,
 ];
