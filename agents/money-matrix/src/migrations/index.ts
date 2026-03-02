@@ -9,6 +9,8 @@ import { CreatePCIAccessLogsTable1734200000000 } from './1734200000000-CreatePCI
 import { AddCircuitBreakerStates1734821000000 } from './1734821000000-AddCircuitBreakerStates';
 import { AddMissingApprovalRuleColumns1735689600000 } from './1735689600000-AddMissingApprovalRuleColumns';
 import { AddFraudChecksTable1735700000000 } from './1735700000000-AddFraudChecksTable';
+import { AddJB007Provider1740000000000 } from './1740000000000-AddJB007Provider';
+import { AddNativePayProvider1740000000001 } from './1740000000001-AddNativePayProvider';
 
 export const migrations = [
   InitialSchema1732531200000,
@@ -22,4 +24,6 @@ export const migrations = [
   AddCircuitBreakerStates1734821000000,
   AddMissingApprovalRuleColumns1735689600000,
   AddFraudChecksTable1735700000000,
+  AddJB007Provider1740000000000,
+  AddNativePayProvider1740000000001,
 ];
