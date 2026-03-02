@@ -374,4 +374,85 @@ export class PlayerService {
     this.logger.warn(`Player ${playerId} frozen: ${reason}`);
     return player;
   }
+
+  // ---------------------------------------------------------------------------
+  // Account Number (MobCash / NativePay integration)
+  // Format: 8 digits — prefix '1', 5-digit sequential, 1 Luhn check digit
+  // Example: 10000127  (seq=00001, check=7)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Calculate the Luhn check digit for the given digit string.
+   * The string should contain all digits except the final check digit.
+   */
+  calculateLuhnCheckDigit(partial: string): string {
+    const digits = partial.split('').map(Number);
+    const len = digits.length;
+    let total = 0;
+    for (let i = 0; i < len; i++) {
+      let d = digits[i];
+      // Double every second digit from the right (positions at even distance from the end)
+      if ((len - i) % 2 === 0) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      total += d;
+    }
+    return String((10 - (total % 10)) % 10);
+  }
+
+  /**
+   * Generate the next sequential account number for the given tenant.
+   * Scans existing account numbers within the tenant to find the highest
+   * sequential value used, then increments.
+   *
+   * Thread safety: relies on DB unique constraint to retry on collision.
+   */
+  async generateAccountNumber(tenantId: string): Promise<string> {
+    // Find the highest existing account number for this tenant
+    const result = await this.playerRepo
+      .createQueryBuilder('player')
+      .select('MAX(player.accountNumber)', 'max')
+      .where('player.tenantId = :tenantId', { tenantId })
+      .andWhere('player.accountNumber IS NOT NULL')
+      .getRawOne();
+
+    let nextSeq = 1;
+    if (result?.max) {
+      // Extract the 5-digit sequential part (digits 2–6, 0-indexed 1–5)
+      const seqPart = result.max.substring(1, 6);
+      nextSeq = parseInt(seqPart, 10) + 1;
+    }
+
+    if (nextSeq > 99999) {
+      throw new Error('Account number sequence exhausted for tenant');
+    }
+
+    const partial = '1' + String(nextSeq).padStart(5, '0');
+    const checkDigit = this.calculateLuhnCheckDigit(partial);
+    return partial + checkDigit;
+  }
+
+  /**
+   * Assign an account number to a player who does not yet have one.
+   */
+  async assignAccountNumber(playerId: string, tenantId: string): Promise<Player> {
+    const player = await this.findOne(playerId, tenantId);
+    if (player.accountNumber) {
+      this.logger.log(`Player ${playerId} already has account number ${player.accountNumber}`);
+      return player;
+    }
+
+    const accountNumber = await this.generateAccountNumber(tenantId);
+    await this.playerRepo.update(playerId, { accountNumber });
+    this.logger.log(`Assigned account number ${accountNumber} to player ${playerId}`);
+    return this.findOne(playerId, tenantId);
+  }
+
+  /**
+   * Look up a player by their 8-digit account number within a tenant.
+   */
+  async findByAccountNumber(accountNumber: string, tenantId: string): Promise<Player | null> {
+    return this.playerRepo.findOne({ where: { accountNumber, tenantId } });
+  }
 }

@@ -76,13 +76,15 @@ export class PlayerController {
     if (user.type === 'admin' || user.type === 'ADMIN' || user.type === 'service') {
       throw new ForbiddenException('Admin/service accounts do not have player profiles');
     }
-    // Return the JWT payload for players (sub is the player ID)
+    // Fetch the full player record to include the account number (not stored in JWT)
+    const player = await this.playerService.findOne(user.sub, user.tenantId);
     return {
       id: user.sub,
       email: user.email,
       tenantId: user.tenantId,
       type: user.type,
       roles: user.roles,
+      accountNumber: player.accountNumber ?? null,
     };
   }
 
