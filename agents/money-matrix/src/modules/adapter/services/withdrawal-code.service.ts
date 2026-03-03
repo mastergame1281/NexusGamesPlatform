@@ -6,6 +6,7 @@ import {
   MobCashWithdrawal,
   MobCashWithdrawalStatus,
 } from '../entities/mobcash-withdrawal.entity';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 
 /**
  * Alphabet for MobCash withdrawal code generation.
@@ -55,6 +56,7 @@ export class WithdrawalCodeService {
   constructor(
     @InjectRepository(MobCashWithdrawal)
     private readonly withdrawalRepo: Repository<MobCashWithdrawal>,
+    private readonly gammatrixClient: GammatrixCoreClient,
   ) {}
 
   /**
@@ -120,24 +122,68 @@ export class WithdrawalCodeService {
   async expireUnclaimedCodes(): Promise<void> {
     const now = new Date();
 
-    const result = await this.withdrawalRepo
-      .createQueryBuilder()
-      .update(MobCashWithdrawal)
-      .set({ status: MobCashWithdrawalStatus.EXPIRED })
-      .where('status IN (:...statuses)', { statuses: EXPIRABLE_STATUSES })
-      .andWhere('code_expires_at < :now', { now })
-      .execute();
+    // Find expired records before updating so we can refund
+    const expiredWithdrawals = await this.withdrawalRepo.find({
+      where: {
+        status: In(EXPIRABLE_STATUSES),
+        codeExpiresAt: LessThan(now),
+      },
+    });
 
-    const count = result.affected ?? 0;
-
-    if (count > 0) {
-      this.logger.log(
-        `expireUnclaimedCodes: expired ${count} withdrawal code(s) at ${now.toISOString()}`,
-      );
-    } else {
+    if (expiredWithdrawals.length === 0) {
       this.logger.debug(
         `expireUnclaimedCodes: no expired codes found at ${now.toISOString()}`,
       );
+      return;
     }
+
+    // Refund each expired withdrawal and mark as EXPIRED
+    for (const withdrawal of expiredWithdrawals) {
+      try {
+        // Refund the debited amount back to the player's wallet
+        const wallet = await this.gammatrixClient.getPlayerWalletByCurrency(
+          withdrawal.userId,
+          withdrawal.currency,
+          'REAL_MONEY',
+        );
+
+        if (wallet) {
+          await this.gammatrixClient.creditWallet(
+            wallet.id,
+            Number(withdrawal.amount),
+            {
+              transactionId: `${withdrawal.transactionId}-REFUND`,
+              source: 'REFUND',
+              providerCode: 'mobcash',
+              externalTransactionId: withdrawal.transactionId,
+              description: `MobCash withdrawal expired — code ${withdrawal.withdrawalCode}`,
+            },
+          );
+
+          this.logger.log(
+            `expireUnclaimedCodes: refunded ${withdrawal.amount} ${withdrawal.currency} ` +
+            `to userId=${withdrawal.userId} for expired code=${withdrawal.withdrawalCode}`,
+          );
+        } else {
+          this.logger.error(
+            `expireUnclaimedCodes: no wallet found for userId=${withdrawal.userId} ` +
+            `currency=${withdrawal.currency} — cannot refund code=${withdrawal.withdrawalCode}`,
+          );
+        }
+
+        withdrawal.status = MobCashWithdrawalStatus.EXPIRED;
+        await this.withdrawalRepo.save(withdrawal);
+      } catch (err: any) {
+        this.logger.error(
+          `expireUnclaimedCodes: failed to refund code=${withdrawal.withdrawalCode} — ${err.message}. ` +
+          `Will retry on next cron run.`,
+        );
+        // Leave status unchanged so next cron run retries
+      }
+    }
+
+    this.logger.log(
+      `expireUnclaimedCodes: processed ${expiredWithdrawals.length} expired withdrawal(s) at ${now.toISOString()}`,
+    );
   }
 }

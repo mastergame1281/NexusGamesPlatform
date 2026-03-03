@@ -6,6 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 
 import { MobCashWithdrawal } from './entities/mobcash-withdrawal.entity';
 import { AdapterController } from './adapter.controller';
+import { MobCashController } from './mobcash.controller';
 import { AdapterService } from './adapter.service';
 import { HmacAuthGuard } from './guards/hmac-auth.guard';
 import { WithdrawalCodeService } from './services/withdrawal-code.service';
@@ -18,7 +19,7 @@ import { NativePayMerchantApiService } from './services/nativepay-merchant-api.s
     ConfigModule,
     ScheduleModule.forRoot(),
   ],
-  controllers: [AdapterController],
+  controllers: [AdapterController, MobCashController],
   providers: [
     AdapterService,
     HmacAuthGuard,

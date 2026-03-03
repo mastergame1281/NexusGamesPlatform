@@ -1,4 +1,4 @@
-import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -9,8 +9,11 @@ import {
   CreditPlayerDto,
   DebitPlayerDto,
   NotifyWithdrawalCompleteDto,
+  PlayerMobCashWithdrawDto,
 } from './dto/adapter.dto';
 import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
+import { WithdrawalCodeService } from './services/withdrawal-code.service';
+import { NativePayMerchantApiService } from './services/nativepay-merchant-api.service';
 
 /**
  * AdapterService handles NativePay ↔ Platform integration calls.
@@ -27,6 +30,8 @@ export class AdapterService {
     @InjectRepository(MobCashWithdrawal)
     private readonly mobCashWithdrawalRepo: Repository<MobCashWithdrawal>,
     private readonly gammatrixClient: GammatrixCoreClient,
+    private readonly withdrawalCodeService: WithdrawalCodeService,
+    private readonly nativePayApi: NativePayMerchantApiService,
   ) {}
 
   /**
@@ -229,5 +234,117 @@ export class AdapterService {
       `notifyWithdrawalComplete: marked COMPLETED — withdrawal.id=${withdrawal.id}`,
     );
     return { success: true, withdrawalId: withdrawal.id };
+  }
+
+  /**
+   * Player-initiated MobCash withdrawal.
+   *
+   * Flow:
+   * 1. Look up the player's wallet and verify sufficient balance
+   * 2. Debit the withdrawal amount from the wallet immediately
+   * 3. Generate a unique MBC-XXXX-XXXX withdrawal code (24h expiry)
+   * 4. Register the withdrawal with NativePay so agents can look up the code
+   * 5. Return the code to the player
+   *
+   * If the code expires unclaimed, the expiry cron will refund the debited amount.
+   *
+   * @param userId - Authenticated player's UUID
+   * @param tenantId - Tenant context from JWT
+   * @param dto - Withdrawal amount and optional currency
+   */
+  async requestMobCashWithdrawal(
+    userId: string,
+    tenantId: string,
+    dto: PlayerMobCashWithdrawDto,
+  ): Promise<{
+    withdrawal_code: string;
+    amount: number;
+    currency: string;
+    expires_at: Date;
+    status: string;
+  }> {
+    const currency = dto.currency || 'BDT';
+
+    this.logger.log(
+      `requestMobCashWithdrawal: userId=${userId} amount=${dto.amount} ${currency}`,
+    );
+
+    // 1. Get player's real-money wallet
+    const wallet = await this.gammatrixClient.getPlayerWalletByCurrency(
+      userId,
+      currency,
+      'REAL_MONEY',
+    );
+
+    if (!wallet) {
+      throw new NotFoundException(`No ${currency} wallet found for player`);
+    }
+
+    // 2. Check available balance
+    if (wallet.availableBalance < dto.amount) {
+      throw new BadRequestException(
+        `Insufficient balance. Available: ${wallet.availableBalance} ${currency}, requested: ${dto.amount} ${currency}`,
+      );
+    }
+
+    // 3. Generate a unique transaction reference
+    const transactionId = `MBC-WD-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    // 4. Debit the wallet immediately
+    await this.gammatrixClient.debitWallet(wallet.id, dto.amount, {
+      transactionId,
+      source: 'WITHDRAWAL',
+      providerCode: 'mobcash',
+      externalTransactionId: transactionId,
+      description: 'MobCash cash-out withdrawal',
+    });
+
+    this.logger.log(
+      `requestMobCashWithdrawal: debited ${dto.amount} ${currency} from wallet=${wallet.id}`,
+    );
+
+    // 5. Create withdrawal record with generated code
+    const withdrawal = await this.withdrawalCodeService.createWithdrawal({
+      transactionId,
+      userId,
+      tenantId,
+      amount: String(dto.amount),
+      currency,
+      merchantReference: transactionId,
+    });
+
+    // 6. Register withdrawal with NativePay
+    const registrationResult = await this.nativePayApi.registerWithdrawal({
+      withdrawalId: withdrawal.id,
+      withdrawalCode: withdrawal.withdrawalCode,
+      userId,
+      amount: String(dto.amount),
+      currency,
+      merchantReference: transactionId,
+    });
+
+    if (registrationResult.success) {
+      withdrawal.status = MobCashWithdrawalStatus.REGISTERED;
+      withdrawal.nativepayWithdrawalId =
+        registrationResult.data?.withdrawal_id ?? null;
+      await this.mobCashWithdrawalRepo.save(withdrawal);
+
+      this.logger.log(
+        `requestMobCashWithdrawal: registered with NativePay — code=${withdrawal.withdrawalCode}`,
+      );
+    } else {
+      this.logger.warn(
+        `requestMobCashWithdrawal: NativePay registration failed — ${registrationResult.error}. ` +
+        `Code ${withdrawal.withdrawalCode} remains PENDING_REGISTRATION.`,
+      );
+    }
+
+    return {
+      withdrawal_code: withdrawal.withdrawalCode,
+      amount: dto.amount,
+      currency,
+      expires_at: withdrawal.codeExpiresAt,
+      status: withdrawal.status,
+    };
   }
 }
