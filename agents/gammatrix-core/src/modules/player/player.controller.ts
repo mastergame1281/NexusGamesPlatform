@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, HttpCode, HttpStatus, ForbiddenException, Logger } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, Query, HttpCode, HttpStatus, ForbiddenException, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { PlayerService, PlayerFilters } from './player.service';
 import { UpdatePlayerDto } from './dto/update-player.dto';
@@ -76,13 +76,52 @@ export class PlayerController {
     if (user.type === 'admin' || user.type === 'ADMIN' || user.type === 'service') {
       throw new ForbiddenException('Admin/service accounts do not have player profiles');
     }
-    // Return the JWT payload for players (sub is the player ID)
+    // Fetch the full player record to include the account number (not stored in JWT)
+    const player = await this.playerService.findOne(user.sub, user.tenantId);
     return {
       id: user.sub,
       email: user.email,
       tenantId: user.tenantId,
       type: user.type,
       roles: user.roles,
+      accountNumber: player.accountNumber ?? null,
+    };
+  }
+
+  /**
+   * Look up a player by account number — internal service use only.
+   * GET /api/v1/players/by-account-number?accountNumber=ACC-123456&tenantId=xxx
+   * Requires X-Internal-Api-Key header (ServiceAuthGuard).
+   */
+  @Get('by-account-number')
+  @UseGuards(ServiceAuthGuard)
+  @ApiOperation({ summary: 'Get player by account number (internal service use)' })
+  @ApiQuery({ name: 'accountNumber', required: true, type: String })
+  @ApiQuery({ name: 'tenantId', required: true, type: String })
+  @ApiHeader({ name: 'X-Internal-Api-Key', description: 'Internal service API key', required: true })
+  @ApiResponse({ status: 200, description: 'Player found' })
+  @ApiResponse({ status: 400, description: 'accountNumber and tenantId are required' })
+  @ApiResponse({ status: 404, description: 'Player not found' })
+  async getByAccountNumber(
+    @Query('accountNumber') accountNumber: string,
+    @Query('tenantId') tenantId: string,
+  ) {
+    if (!accountNumber || !tenantId) {
+      throw new BadRequestException('accountNumber and tenantId are required');
+    }
+    const player = await this.playerService.findByAccountNumber(accountNumber, tenantId);
+    if (!player) {
+      throw new NotFoundException(`Player not found for account number: ${accountNumber}`);
+    }
+    return {
+      id: player.id,
+      accountNumber: player.accountNumber,
+      email: player.email,
+      username: player.username,
+      firstName: player.firstName,
+      lastName: player.lastName,
+      status: player.status,
+      tenantId: player.tenantId,
     };
   }
 

@@ -45,17 +45,17 @@ export class ProviderService {
   async processPayment(transaction: Transaction, provider: PaymentProvider): Promise<PaymentResult> {
     let providerImpl;
 
-    // Special handling for Pay2Local - use factory for tenant-specific instances
-    if (provider.code === 'pay2local') {
+    // Special handling for factory-based providers (tenant-specific instances)
+    if (provider.code === 'pay2local' || provider.code === 'jb007' || provider.code === 'nativepay') {
       try {
-        this.logger.log(`Creating tenant-specific Pay2Local provider for tenant ${transaction.tenantId}`);
-        providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
+        this.logger.log(`Creating tenant-specific ${provider.code} provider for tenant ${transaction.tenantId}`);
+        providerImpl = await this.providerFactory.createProvider(
           transaction.tenantId,
-          'pay2local',
+          provider.code,
           { autoProvision: true },
         );
       } catch (error) {
-        this.logger.error(`Failed to create Pay2Local provider: ${error.message}`);
+        this.logger.error(`Failed to create ${provider.code} provider: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
@@ -169,17 +169,17 @@ export class ProviderService {
   ): Promise<PaymentResult> {
     let providerImpl;
 
-    // Special handling for Pay2Local - use factory for tenant-specific instances
-    if (provider.code === 'pay2local') {
+    // Special handling for factory-based providers (tenant-specific instances)
+    if (provider.code === 'pay2local' || provider.code === 'jb007' || provider.code === 'nativepay') {
       try {
-        this.logger.log(`Creating tenant-specific Pay2Local provider for refund (tenant ${originalTransaction.tenantId})`);
-        providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
+        this.logger.log(`Creating tenant-specific ${provider.code} provider for refund (tenant ${originalTransaction.tenantId})`);
+        providerImpl = await this.providerFactory.createProvider(
           originalTransaction.tenantId,
-          'pay2local',
+          provider.code,
           { autoProvision: true },
         );
       } catch (error) {
-        this.logger.error(`Failed to create Pay2Local provider for refund: ${error.message}`);
+        this.logger.error(`Failed to create ${provider.code} provider for refund: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
