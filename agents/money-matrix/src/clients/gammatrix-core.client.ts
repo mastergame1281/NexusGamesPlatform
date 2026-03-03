@@ -463,6 +463,43 @@ export class GammatrixCoreClient implements OnModuleInit {
   }
 
   /**
+   * Get player details by account number (e.g. ACC-123456)
+   * Calls the internal GET /api/v1/players/by-account-number endpoint.
+   */
+  async getPlayerByAccountNumber(accountNumber: string, tenantId: string): Promise<PlayerResponse & { accountNumber: string; firstName?: string; lastName?: string }> {
+    try {
+      const response = await firstValueFrom(
+        this.httpService
+          .get<PlayerResponse & { accountNumber: string; firstName?: string; lastName?: string }>(
+            `${this.baseUrl}/api/v1/players/by-account-number?accountNumber=${encodeURIComponent(accountNumber)}&tenantId=${encodeURIComponent(tenantId)}`,
+            this.getServiceHeaders(),
+          )
+          .pipe(
+            retry({
+              count: this.maxRetries,
+              delay: (error, retryCount) => {
+                this.logger.warn(
+                  `Retry ${retryCount}/${this.maxRetries} for getPlayerByAccountNumber: ${error.message}`,
+                );
+                return timer(this.retryDelayMs * retryCount);
+              },
+            }),
+            catchError((error: AxiosError) => {
+              this.logger.error(
+                `Failed to get player by account number ${accountNumber}: ${error.message}`,
+              );
+              throw error;
+            }),
+          ),
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`getPlayerByAccountNumber failed for ${accountNumber}`, error);
+      throw error;
+    }
+  }
+
+  /**
    * Get player details
    */
   async getPlayer(playerId: string): Promise<PlayerResponse> {

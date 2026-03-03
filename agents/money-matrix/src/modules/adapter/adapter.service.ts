@@ -10,6 +10,7 @@ import {
   DebitPlayerDto,
   NotifyWithdrawalCompleteDto,
 } from './dto/adapter.dto';
+import { GammatrixCoreClient } from '@clients/gammatrix-core.client';
 
 /**
  * AdapterService handles NativePay ↔ Platform integration calls.
@@ -17,9 +18,6 @@ import {
  * This service bridges NativePay's merchant adapter API with the platform's
  * internal wallet and player systems. Each operation is idempotent — duplicate
  * requests with the same reference are detected and rejected gracefully.
- *
- * TODOs are marked where integration with gammatrix-core or the wallet service
- * is required once those internal clients are available.
  */
 @Injectable()
 export class AdapterService {
@@ -28,6 +26,7 @@ export class AdapterService {
   constructor(
     @InjectRepository(MobCashWithdrawal)
     private readonly mobCashWithdrawalRepo: Repository<MobCashWithdrawal>,
+    private readonly gammatrixClient: GammatrixCoreClient,
   ) {}
 
   /**
@@ -42,7 +41,7 @@ export class AdapterService {
   async creditPlayer(
     dto: CreditPlayerDto,
     tenantId: string,
-  ): Promise<{ success: boolean; reference: string }> {
+  ): Promise<{ merchant_ref: string; status: string }> {
     this.logger.log(
       `creditPlayer: account=${dto.player_account_id} amount=${dto.amount} ${dto.currency} ref=${dto.reference} tenant=${tenantId}`,
     );
@@ -61,14 +60,26 @@ export class AdapterService {
       );
     }
 
-    // TODO: look up internal playerId from player_account_id via gammatrix-core client
-    // const player = await this.gammatrixCoreClient.getPlayerByAccountId(dto.player_account_id, tenantId);
+    // Look up player by account number
+    const player = await this.gammatrixClient.getPlayerByAccountNumber(dto.player_account_id, tenantId);
 
-    // TODO: credit the player's wallet via WalletsService or a direct wallet client
-    // await this.walletsService.credit(player.id, dto.currency, dto.amount, dto.reference);
+    // Get player's real money wallet for the requested currency
+    const wallet = await this.gammatrixClient.getPlayerWalletByCurrency(player.id, dto.currency, 'REAL_MONEY');
+    if (!wallet) {
+      throw new NotFoundException(`No ${dto.currency} wallet found for player`);
+    }
 
-    this.logger.log(`creditPlayer: successfully credited (stub) ref=${dto.reference}`);
-    return { success: true, reference: dto.reference };
+    // Credit wallet
+    await this.gammatrixClient.creditWallet(wallet.id, dto.amount, {
+      transactionId: dto.reference,
+      source: 'DEPOSIT',
+      providerCode: 'mobcash',
+      externalTransactionId: dto.reference,
+      description: 'MobCash agent deposit via NativePay',
+    });
+
+    this.logger.log(`creditPlayer: successfully credited ref=${dto.reference} wallet=${wallet.id}`);
+    return { merchant_ref: dto.reference, status: 'credited' };
   }
 
   /**
@@ -83,7 +94,7 @@ export class AdapterService {
   async debitPlayer(
     dto: DebitPlayerDto,
     tenantId: string,
-  ): Promise<{ success: boolean; reference: string }> {
+  ): Promise<{ merchant_ref: string; status: string }> {
     this.logger.log(
       `debitPlayer: account=${dto.player_account_id} amount=${dto.amount} ${dto.currency} ref=${dto.reference} tenant=${tenantId}`,
     );
@@ -102,14 +113,26 @@ export class AdapterService {
       );
     }
 
-    // TODO: look up internal playerId from player_account_id via gammatrix-core client
-    // const player = await this.gammatrixCoreClient.getPlayerByAccountId(dto.player_account_id, tenantId);
+    // Look up player by account number
+    const player = await this.gammatrixClient.getPlayerByAccountNumber(dto.player_account_id, tenantId);
 
-    // TODO: debit the player's wallet via WalletsService or a direct wallet client
-    // await this.walletsService.debit(player.id, dto.currency, dto.amount, dto.reference);
+    // Get player's real money wallet for the requested currency
+    const wallet = await this.gammatrixClient.getPlayerWalletByCurrency(player.id, dto.currency, 'REAL_MONEY');
+    if (!wallet) {
+      throw new NotFoundException(`No ${dto.currency} wallet found for player`);
+    }
 
-    this.logger.log(`debitPlayer: successfully debited (stub) ref=${dto.reference}`);
-    return { success: true, reference: dto.reference };
+    // Debit wallet
+    await this.gammatrixClient.debitWallet(wallet.id, dto.amount, {
+      transactionId: dto.reference,
+      source: 'WITHDRAWAL',
+      providerCode: 'mobcash',
+      externalTransactionId: dto.reference,
+      description: 'MobCash agent debit via NativePay',
+    });
+
+    this.logger.log(`debitPlayer: successfully debited ref=${dto.reference} wallet=${wallet.id}`);
+    return { merchant_ref: dto.reference, status: 'debited' };
   }
 
   /**
@@ -124,14 +147,18 @@ export class AdapterService {
   ): Promise<Record<string, any>> {
     this.logger.log(`getPlayerInfo: accountId=${accountId} tenant=${tenantId}`);
 
-    // TODO: look up player via gammatrix-core client
-    // const player = await this.gammatrixCoreClient.getPlayerByAccountId(accountId, tenantId);
-    // return { id: player.id, accountId: player.accountNumber, email: player.email, tenantId: player.tenantId };
+    const player = await this.gammatrixClient.getPlayerByAccountNumber(accountId, tenantId);
+
+    // Return partial name for privacy (first name + last initial)
+    const name = player.firstName
+      ? `${player.firstName} ${player.lastName?.[0] || ''}.`.trim()
+      : 'Player';
 
     return {
-      accountId,
-      tenantId,
-      // Stub — replace with real data once gammatrix-core client is wired
+      player_account_id: accountId,
+      name,
+      status: player.status || 'active',
+      currency: 'BDT',
     };
   }
 
@@ -147,16 +174,15 @@ export class AdapterService {
   ): Promise<Record<string, any>> {
     this.logger.log(`getPlayerBalance: accountId=${accountId} tenant=${tenantId}`);
 
-    // TODO: look up player then fetch wallet balance
-    // const player = await this.gammatrixCoreClient.getPlayerByAccountId(accountId, tenantId);
-    // const wallets = await this.walletsService.getPlayerWallets(player.id);
-    // return { accountId, balances: wallets.map(w => ({ currency: w.currency, balance: w.balance })) };
+    const player = await this.gammatrixClient.getPlayerByAccountNumber(accountId, tenantId);
+    const wallets = await this.gammatrixClient.getPlayerWallets(player.id);
+
+    const realMoneyWallet = wallets.find((w) => w.walletType === 'REAL_MONEY');
 
     return {
-      accountId,
-      tenantId,
-      balances: [],
-      // Stub — replace with real data once wallet client is wired
+      player_account_id: accountId,
+      available_balance: realMoneyWallet?.availableBalance ?? 0,
+      currency: realMoneyWallet?.currency ?? 'BDT',
     };
   }
 
