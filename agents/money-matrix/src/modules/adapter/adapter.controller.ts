@@ -30,7 +30,7 @@ import {
  *
  * Base route: /api/v1/adapter
  */
-@Controller('api/v1/adapter')
+@Controller('adapter')
 @Public()
 @UseGuards(HmacAuthGuard)
 export class AdapterController {
