@@ -96,19 +96,24 @@ export class CommissionEngineService {
       deal,
     );
 
-    // Calculate commission with carryover applied to commission amount (not revenue base)
+    // Carryover is applied to net revenue (not commission).
+    // If net revenue is negative, the full negative net revenue carries forward.
     let commission = 0;
     let newCarryover = 0;
 
     if (deal.negativeCarryover) {
       const result = await this.prisma.$transaction(async (tx) => {
         const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
-        let comm = netRevenue * (rate / 100) + co;
+        const adjustedNetRevenue = netRevenue + co;
+        let comm = 0;
         let nco = 0;
-        if (comm < 0) {
-          nco = comm;
+        if (adjustedNetRevenue < 0) {
+          // Net revenue still negative after carryover — carry forward the full net revenue
+          nco = adjustedNetRevenue;
           comm = 0;
           await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
+        } else {
+          comm = adjustedNetRevenue * (rate / 100);
         }
         return { commission: comm, carryover: nco };
       });
@@ -284,14 +289,23 @@ export class CommissionEngineService {
     if (deal.negativeCarryover) {
       const result = await this.prisma.$transaction(async (tx) => {
         const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
-        let amt = amount + co;
+        const adjustedBase = base + co;
+        let comm = 0;
         let nco = 0;
-        if (amt < 0) {
-          nco = amt;
-          amt = 0;
+        if (adjustedBase < 0) {
+          nco = adjustedBase;
+          comm = 0;
           await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
+        } else {
+          comm = adjustedBase * (rate / 100);
+          if (config.maxCommission && comm > config.maxCommission) {
+            comm = config.maxCommission;
+          }
+          if (config.minCommission && comm < config.minCommission) {
+            comm = config.minCommission;
+          }
         }
-        return { amount: amt, carryover: nco };
+        return { amount: comm, carryover: nco };
       });
       amount = result.amount;
       newCarryover = result.carryover;
