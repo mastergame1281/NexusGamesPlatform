@@ -371,6 +371,7 @@ export class DealService {
     return {
       dealType: deal.dealType as DealConfig['dealType'],
       revSharePercentage: deal.revSharePercentage?.toNumber(),
+      turnoverPercentage: deal.turnoverPercentage?.toNumber(),
       cpaAmount: deal.cpaAmount?.toNumber(),
       cpaQualifyingDeposit: deal.cpaQualifyingDeposit?.toNumber(),
       hybridConfig: deal.hybridConfig as DealConfig['hybridConfig'],

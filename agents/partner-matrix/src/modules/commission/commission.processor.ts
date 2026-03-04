@@ -8,23 +8,35 @@ import { CommissionEngineService } from './commission-engine.service';
 interface CommissionJobData {
   tenantId: string;
   affiliateId: string;
-  period: string;
+  period: string; // kept for backwards compatibility (manual/API triggers)
+  activityPeriod?: string; // YYYY-MM — used for PlayerActivity queries
+  commissionPeriod?: string; // granular key (YYYY-Www / YYYY-MM-DD / YYYY-MM-H1|H2 / YYYY-MM)
 }
 
 interface DealConfig {
   dealType: string;
   revSharePercentage?: number;
+  turnoverPercentage?: number;
   cpaAmount?: number;
   currency?: string;
   calculationPeriod?: string;
   negativeCarryover?: boolean;
   holdbackDays?: number; // Days before commission becomes available
+  highRollerExclusion?: boolean;
+  highRollerThreshold?: number;
+  minPayoutAmount?: number;
+  baseCurrency?: string;
+  fxConversionTiming?: 'PER_TRANSACTION' | 'PERIOD_END';
   deductions?: {
     bonusDeduction?: boolean;
     chargebackDeduction?: boolean;
     paymentProcessingFee?: boolean;
     platformFeePercentage?: number;
     paymentProcessingPercentage?: number;
+    jackpotContributionPercentage?: number;
+    providerRoyaltyPercentage?: number;
+    taxPercentage?: number;
+    licensingFeePercentage?: number;
   };
   productRates?: {
     casino?: number;
@@ -60,8 +72,14 @@ export class CommissionProcessor {
   @Process('calculate-affiliate')
   async handleCalculateAffiliate(job: Job<CommissionJobData>) {
     const { tenantId, affiliateId, period } = job.data;
+    // activityPeriod is always YYYY-MM for PlayerActivity lookups.
+    // commissionPeriod is the granular key stored on commission records
+    // (e.g. YYYY-Www, YYYY-MM-DD, YYYY-MM-H1, or YYYY-MM for monthly).
+    // Legacy jobs without these fields fall back to period for both.
+    const activityPeriod = job.data.activityPeriod || period;
+    const commissionPeriod = job.data.commissionPeriod || period;
 
-    this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${period}`);
+    this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${commissionPeriod} (activity: ${activityPeriod})`);
 
     try {
       // Get affiliate with tier and active deals (fallback)
@@ -92,6 +110,8 @@ export class CommissionProcessor {
           currency: deal.currency,
           negativeCarryover: deal.negativeCarryover,
           holdbackDays: (deal.terms as any)?.holdbackDays || 0,
+          highRollerExclusion: deal.highRollerExclusion,
+          highRollerThreshold: deal.highRollerThreshold ? Number(deal.highRollerThreshold) : undefined,
           deductions: deal.deductions as DealConfig['deductions'] || undefined,
           productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
         };
@@ -101,22 +121,34 @@ export class CommissionProcessor {
         return { success: false, reason: 'No tier or active deal' };
       }
 
-      // Get player activities for this affiliate and period
+      // Get player activities for this affiliate and period.
+      // Always use activityPeriod (YYYY-MM) since PlayerActivity is stored at monthly granularity.
       const activities = await this.prisma.playerActivity.findMany({
         where: {
           tenantId,
           affiliateId,
-          period,
+          period: activityPeriod,
         },
       });
 
       if (activities.length === 0) {
-        this.logger.debug(`No activities found for affiliate ${affiliateId} in period ${period}`);
+        this.logger.debug(`No activities found for affiliate ${affiliateId} in activity period ${activityPeriod}`);
         return { success: true, commissions: 0 };
       }
 
+      // High-roller exclusion: filter out players whose totalBets exceed threshold
+      let filteredActivities = activities;
+      if (dealConfig.highRollerExclusion && dealConfig.highRollerThreshold) {
+        const threshold = Number(dealConfig.highRollerThreshold);
+        filteredActivities = activities.filter(act => Number(act.totalBets) <= threshold);
+        const excluded = activities.length - filteredActivities.length;
+        if (excluded > 0) {
+          this.logger.log(`Excluded ${excluded} high-roller player(s) (threshold: ${threshold}) for affiliate ${affiliateId}`);
+        }
+      }
+
       // Aggregate totals with product breakdown
-      const totals = activities.reduce(
+      const totals = filteredActivities.reduce(
         (acc, act) => ({
           totalBets: acc.totalBets + Number(act.totalBets),
           totalWins: acc.totalWins + Number(act.totalWins),
@@ -138,14 +170,31 @@ export class CommissionProcessor {
         totals.netRevenue = recalculatedGGR;
       }
 
+      // FX conversion: convert to deal's base currency if needed
+      let fxRate = 1;
+      if (dealConfig.baseCurrency) {
+        const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({ where: { tenantId } });
+        const rates = (tenantConfig as any)?.exchangeRates as Record<string, Record<string, number>> | null;
+        const activityCurrency = dealConfig.currency || 'BDT';
+        if (rates && activityCurrency !== dealConfig.baseCurrency) {
+          fxRate = rates[activityCurrency]?.[dealConfig.baseCurrency] || 1;
+          if (fxRate !== 1) {
+            totals.totalBets *= fxRate;
+            totals.totalWins *= fxRate;
+            totals.netRevenue *= fxRate;
+            this.logger.debug(`Applied FX rate ${fxRate} (${activityCurrency} -> ${dealConfig.baseCurrency}) for affiliate ${affiliateId}`);
+          }
+        }
+      }
+
       // Get bonus data for affiliated players in this period
       // This would ideally come from bonus-engine via Kafka, stored in a bonus tracking table
       // For now, estimate from player attributions or use 0 if not tracked
-      const bonusData = await this.getBonusDataForPeriod(tenantId, affiliateId, period);
-      const chargebackData = await this.getChargebackDataForPeriod(tenantId, affiliateId, period);
+      const bonusData = await this.getBonusDataForPeriod(tenantId, affiliateId, activityPeriod);
+      const chargebackData = await this.getChargebackDataForPeriod(tenantId, affiliateId, activityPeriod);
 
       // Get product breakdown (casino vs sports vs other)
-      const productData = await this.getProductBreakdown(tenantId, affiliateId, period);
+      const productData = await this.getProductBreakdown(tenantId, affiliateId, activityPeriod);
 
       // Skip if no revenue to calculate
       if (totals.netRevenue === 0 && dealConfig.dealType !== 'CPA') {
@@ -160,11 +209,22 @@ export class CommissionProcessor {
       let deductionsTotal = 0;
       let bonusDeduction = 0;
       let chargebackDeduction = 0;
+      let jackpotFee = 0;
+      let providerRoyalty = 0;
+      let taxFee = 0;
+      let licensingFee = 0;
 
-      if (dealConfig.deductions) {
+      // Industry standard: deductions only apply when GGR is positive.
+      // Negative GGR means the house lost money — no fees should be deducted,
+      // and the full negative amount carries forward via negative carryover.
+      if (dealConfig.deductions && grossRevenue > 0) {
         const {
           platformFeePercentage = 0,
           paymentProcessingPercentage = 0,
+          jackpotContributionPercentage = 0,
+          providerRoyaltyPercentage = 0,
+          taxPercentage = 0,
+          licensingFeePercentage = 0,
           bonusDeduction: shouldDeductBonus = false,
           chargebackDeduction: shouldDeductChargeback = false,
         } = dealConfig.deductions;
@@ -172,6 +232,12 @@ export class CommissionProcessor {
         // Platform and payment processing fees
         const platformFee = grossRevenue * (platformFeePercentage / 100);
         const processingFee = grossRevenue * (paymentProcessingPercentage / 100);
+
+        // iGaming industry-standard deductions
+        jackpotFee = grossRevenue * (jackpotContributionPercentage / 100);
+        providerRoyalty = grossRevenue * (providerRoyaltyPercentage / 100);
+        taxFee = grossRevenue * (taxPercentage / 100);
+        licensingFee = grossRevenue * (licensingFeePercentage / 100);
 
         // Bonus deduction (if enabled in tier config)
         if (shouldDeductBonus && bonusData.totalBonus > 0) {
@@ -185,12 +251,20 @@ export class CommissionProcessor {
           this.logger.debug(`Deducting chargeback amount: ${chargebackDeduction}`);
         }
 
-        deductionsTotal = platformFee + processingFee + bonusDeduction + chargebackDeduction;
+        deductionsTotal =
+          platformFee +
+          processingFee +
+          jackpotFee +
+          providerRoyalty +
+          taxFee +
+          licensingFee +
+          bonusDeduction +
+          chargebackDeduction;
       }
 
       const netRevenue = grossRevenue - deductionsTotal;
 
-      // Retrieve previous negative carryover
+      // Retrieve previous negative carryover (stored as full net revenue, not commission amount)
       let previousCarryover = 0;
       if (dealConfig.negativeCarryover) {
         previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
@@ -204,65 +278,92 @@ export class CommissionProcessor {
       let commissionRate = 0;
       let commissionType = dealConfig.dealType;
 
-      // Check for product-specific rates
-      const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
-
-      // Deduction ratio: used to scale product-level commission proportionally
-      const deductionRatio = grossRevenue > 0 ? netRevenue / grossRevenue : 1;
-
-      switch (dealConfig.dealType) {
-        case 'REVENUE_SHARE':
-          if (hasProductRates) {
-            // Calculate commission per product, then apply deductions proportionally
-            const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
-            commissionAmount = rawProductCommission * deductionRatio;
-            commissionRate = dealConfig.revSharePercentage || 0; // Default rate for display
-          } else {
-            commissionRate = dealConfig.revSharePercentage || 0;
-            commissionAmount = netRevenue * (commissionRate / 100);
-          }
-          break;
-
-        case 'CPA':
-          // CPA is handled separately on registration/FTD events
-          commissionAmount = 0;
-          break;
-
-        case 'HYBRID':
-          // Both rev share and CPA
-          if (hasProductRates) {
-            const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
-            commissionAmount = rawHybridCommission * deductionRatio;
-          } else {
-            commissionRate = dealConfig.revSharePercentage || 0;
-            commissionAmount = netRevenue * (commissionRate / 100);
-          }
-          break;
-
-        case 'TURNOVER':
-          commissionRate = dealConfig.revSharePercentage || 0;
-          commissionAmount = totals.totalBets * (commissionRate / 100);
-          break;
-
-        default:
-          this.logger.warn(`Unknown deal type: ${dealConfig.dealType}`);
-          return { success: false, reason: 'Unknown deal type' };
-      }
-
-      // Apply previous carryover to commission
-      if (previousCarryover !== 0) {
-        this.logger.debug(
-          `Applying carryover ${previousCarryover} to commission ${commissionAmount} for affiliate ${affiliateId}`,
-        );
-        commissionAmount += previousCarryover;
-      }
-
-      // Handle negative carryover: if commission is still negative, carry forward
+      // When net revenue is negative, no commission is earned and the full
+      // negative net revenue carries forward (not a percentage of it).
+      // The affiliate must generate enough positive GGR in future periods
+      // to cover the full deficit before earning commission again.
       let carryoverAmount = 0;
-      if (dealConfig.negativeCarryover && commissionAmount < 0) {
-        carryoverAmount = commissionAmount; // store as negative
+
+      // Apply previous carryover at net revenue level first
+      let adjustedNetRevenue = netRevenue + previousCarryover;
+
+      if (adjustedNetRevenue <= 0 && dealConfig.negativeCarryover && dealConfig.dealType !== 'CPA') {
+        // Full negative balance carries forward — no commission earned
+        carryoverAmount = adjustedNetRevenue;
         commissionAmount = 0;
+        commissionRate = dealConfig.revSharePercentage || 0;
+        this.logger.debug(
+          `Negative adjusted net revenue ${adjustedNetRevenue} for affiliate ${affiliateId} — full amount carries forward`,
+        );
+      } else {
+        // Positive (or non-carryover) path: calculate commission normally
+        // Check for product-specific rates
+        const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
+
+        // Deduction ratio: used to scale product-level commission proportionally
+        const deductionRatio = grossRevenue > 0 ? netRevenue / grossRevenue : 1;
+
+        // Use adjustedNetRevenue (with carryover applied) for commission calculation
+        const commissionableRevenue = dealConfig.negativeCarryover ? adjustedNetRevenue : netRevenue;
+
+        switch (dealConfig.dealType) {
+          case 'REVENUE_SHARE':
+            if (hasProductRates) {
+              // Calculate commission per product, then apply deductions proportionally
+              const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+              // Scale by carryover-adjusted ratio if carryover was applied
+              const carryoverAdjustment = previousCarryover !== 0 && grossRevenue > 0
+                ? commissionableRevenue / netRevenue
+                : 1;
+              commissionAmount = rawProductCommission * deductionRatio * carryoverAdjustment;
+              commissionRate = dealConfig.revSharePercentage || 0;
+            } else {
+              commissionRate = dealConfig.revSharePercentage || 0;
+              commissionAmount = commissionableRevenue * (commissionRate / 100);
+            }
+            break;
+
+          case 'CPA':
+            // CPA is handled separately on registration/FTD events
+            commissionAmount = 0;
+            break;
+
+          case 'HYBRID':
+            // Both rev share and CPA
+            if (hasProductRates) {
+              const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+              const carryoverAdjustment = previousCarryover !== 0 && grossRevenue > 0
+                ? commissionableRevenue / netRevenue
+                : 1;
+              commissionAmount = rawHybridCommission * deductionRatio * carryoverAdjustment;
+            } else {
+              commissionRate = dealConfig.revSharePercentage || 0;
+              commissionAmount = commissionableRevenue * (commissionRate / 100);
+            }
+            break;
+
+          case 'TURNOVER':
+            commissionRate = dealConfig.turnoverPercentage || dealConfig.revSharePercentage || 0;
+            commissionAmount = totals.totalBets * (commissionRate / 100);
+            break;
+
+          default:
+            this.logger.warn(`Unknown deal type: ${dealConfig.dealType}`);
+            return { success: false, reason: 'Unknown deal type' };
+        }
+
+        // If commission went negative after carryover (shouldn't happen with the check above, safety net)
+        if (dealConfig.negativeCarryover && commissionAmount < 0) {
+          carryoverAmount = commissionAmount;
+          commissionAmount = 0;
+        }
       }
+
+      // Minimum payout threshold check requires final commissionAmount (after held roll-in),
+      // so commissionStatus is resolved inside the transaction below.
+      // Declared here so it's accessible for the post-transaction log.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let commissionStatus: any = 'PENDING';
 
       // Get a representative player for the commission record (FK requirement)
       const firstActivity = activities[0];
@@ -288,21 +389,46 @@ export class CommissionProcessor {
 
       // Wrap delete+create in a transaction to prevent race conditions
       // with real-time Kafka writes inserting between the two operations.
+      // Held commission roll-in is also inside the transaction so the aggregate
+      // and the deleteMany of held records are atomic.
       await this.prisma.$transaction(async (tx) => {
-        // Delete ALL existing commission records for this affiliate+period+type
+        // Roll in held commissions from previous periods (inside transaction for atomicity)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const heldStatus = 'HELD' as any;
+        const heldCommissions = await tx.commission.aggregate({
+          where: { tenantId, affiliateId, status: heldStatus, period: { not: commissionPeriod } },
+          _sum: { commissionAmount: true },
+        });
+        const heldAmount = Number(heldCommissions._sum?.commissionAmount || 0);
+        if (heldAmount > 0) {
+          commissionAmount += heldAmount;
+          this.logger.debug(`Rolling in ${heldAmount} held commission for affiliate ${affiliateId}`);
+          await tx.commission.deleteMany({
+            where: { tenantId, affiliateId, status: heldStatus, period: { not: commissionPeriod } },
+          });
+        }
+
+        // Minimum payout threshold: hold commission if below minimum
+        commissionStatus = 'PENDING';
+        if (dealConfig.minPayoutAmount && commissionAmount > 0 && commissionAmount < dealConfig.minPayoutAmount) {
+          commissionStatus = 'HELD';
+          this.logger.debug(`Commission ${commissionAmount} below min payout ${dealConfig.minPayoutAmount} for affiliate ${affiliateId} — held`);
+        }
+
+        // Delete ALL existing commission records for this affiliate+commissionPeriod+type
         // to prevent stale per-player records from accumulating.
         // The batch processor always creates a single aggregate record.
         const deleted = await tx.commission.deleteMany({
           where: {
             tenantId,
             affiliateId,
-            period,
+            period: commissionPeriod,
             commissionType,
           },
         });
 
         if (deleted.count > 0) {
-          this.logger.log(`Cleaned up ${deleted.count} existing commission record(s) for affiliate ${affiliateId} period ${period}`);
+          this.logger.log(`Cleaned up ${deleted.count} existing commission record(s) for affiliate ${affiliateId} period ${commissionPeriod}`);
         }
 
         // Always create aggregate commission record (even when 0)
@@ -313,7 +439,7 @@ export class CommissionProcessor {
             affiliateId,
             playerId: firstActivity.playerId,
             calculationDate: new Date(),
-            period,
+            period: commissionPeriod,
             commissionType,
             grossRevenue,
             netRevenue,
@@ -322,15 +448,20 @@ export class CommissionProcessor {
             commissionAmount,
             currency: dealConfig.currency || 'BDT',
             productBreakdown: fullProductBreakdown,
-            status: 'PENDING',
+            status: commissionStatus,
             carryoverAmount,
             metadata: {
               holdbackDays,
               availableAt: availableAt?.toISOString(),
               bonusDeduction,
               chargebackDeduction,
+              jackpotDeduction: jackpotFee,
+              providerRoyaltyDeduction: providerRoyalty,
+              taxDeduction: taxFee,
+              licensingFeeDeduction: licensingFee,
               calculatedAt: new Date().toISOString(),
               aggregatePlayerCount: totals.playerCount,
+              fxRate: fxRate !== 1 ? fxRate : undefined,
             },
           },
         });
@@ -340,7 +471,8 @@ export class CommissionProcessor {
         `Created aggregate commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
         ` (${totals.playerCount} players, netRevenue: ${netRevenue})` +
         (carryoverAmount < 0 ? ` [carryover: ${carryoverAmount}]` : '') +
-        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '')
+        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '') +
+        (commissionStatus === 'HELD' ? ` [HELD: below min payout ${dealConfig.minPayoutAmount}]` : '')
       );
 
       return {

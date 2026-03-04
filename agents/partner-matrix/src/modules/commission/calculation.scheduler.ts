@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { getISOWeek, getISOWeekYear } from 'date-fns';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionService } from './commission.service';
 
@@ -64,8 +65,16 @@ export class CalculationScheduler {
   }
 
   /**
+   * Build the YYYY-MM activity period string for a given date.
+   */
+  private buildActivityPeriod(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  /**
    * Monthly: runs at 23:00 on last day of month (before daily/weekly at midnight).
    * Finalizes previous month so carryover is available for next month's calculations.
+   * commissionPeriod = YYYY-MM (same as activityPeriod for monthly)
    */
   @Cron('0 23 28-31 * *')
   async calculateMonthlyCommissions() {
@@ -79,19 +88,20 @@ export class CalculationScheduler {
 
     this.logger.log('Starting monthly commission calculation for all tenants');
 
-    const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const activityPeriod = this.buildActivityPeriod(now);
+    const commissionPeriod = activityPeriod; // YYYY-MM
 
     try {
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(`Processing monthly calculations for ${tenantIds.length} tenants, period: ${period}`);
+      this.logger.log(`Processing monthly calculations for ${tenantIds.length} tenants, period: ${commissionPeriod}`);
 
       for (const tenantId of tenantIds) {
         try {
           const affiliateIds = await this.getAffiliatesByCalculationPeriod(tenantId, 'MONTHLY');
           if (affiliateIds.length === 0) continue;
 
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period, affiliateIds);
-          this.logger.log(`Tenant ${tenantId}: Queued monthly commission for ${result.queued} affiliates, period: ${period}`);
+          const result = await this.commissionService.queueBatchCalculation(tenantId, activityPeriod, affiliateIds, commissionPeriod);
+          this.logger.log(`Tenant ${tenantId}: Queued monthly commission for ${result.queued} affiliates, period: ${commissionPeriod}`);
         } catch (error) {
           this.logger.error(`Failed to queue monthly commissions for tenant ${tenantId}`, error);
         }
@@ -104,25 +114,29 @@ export class CalculationScheduler {
   /**
    * Weekly: runs at midnight every Sunday.
    * Only processes affiliates with calculationPeriod = WEEKLY.
+   * commissionPeriod = YYYY-Www (ISO week, e.g. 2026-W10)
    */
   @Cron('0 0 * * 0')
   async calculateWeeklyCommissions() {
     this.logger.log('Starting weekly commission calculation for all tenants');
 
     const today = new Date();
-    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const activityPeriod = this.buildActivityPeriod(today);
+    const isoWeek = getISOWeek(today);
+    const isoYear = getISOWeekYear(today);
+    const commissionPeriod = `${isoYear}-W${String(isoWeek).padStart(2, '0')}`;
 
     try {
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(`Processing weekly calculations for ${tenantIds.length} tenants, period: ${period}`);
+      this.logger.log(`Processing weekly calculations for ${tenantIds.length} tenants, period: ${commissionPeriod}`);
 
       for (const tenantId of tenantIds) {
         try {
           const affiliateIds = await this.getAffiliatesByCalculationPeriod(tenantId, 'WEEKLY');
           if (affiliateIds.length === 0) continue;
 
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period, affiliateIds);
-          this.logger.log(`Tenant ${tenantId}: Queued weekly commission for ${result.queued} affiliates, period: ${period}`);
+          const result = await this.commissionService.queueBatchCalculation(tenantId, activityPeriod, affiliateIds, commissionPeriod);
+          this.logger.log(`Tenant ${tenantId}: Queued weekly commission for ${result.queued} affiliates, period: ${commissionPeriod}`);
         } catch (error) {
           this.logger.error(`Failed to queue weekly commissions for tenant ${tenantId}`, error);
         }
@@ -135,31 +149,67 @@ export class CalculationScheduler {
   /**
    * Daily: runs at midnight every day.
    * Only processes affiliates with calculationPeriod = DAILY.
+   * commissionPeriod = YYYY-MM-DD
    */
   @Cron('0 0 * * *')
   async calculateDailyCommissions() {
     this.logger.log('Starting daily commission calculation for all tenants');
 
     const today = new Date();
-    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const activityPeriod = this.buildActivityPeriod(today);
+    const commissionPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
     try {
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${period}`);
+      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${commissionPeriod}`);
 
       for (const tenantId of tenantIds) {
         try {
           const affiliateIds = await this.getAffiliatesByCalculationPeriod(tenantId, 'DAILY');
           if (affiliateIds.length === 0) continue;
 
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period, affiliateIds);
-          this.logger.log(`Tenant ${tenantId}: Queued daily commission for ${result.queued} affiliates, period: ${period}`);
+          const result = await this.commissionService.queueBatchCalculation(tenantId, activityPeriod, affiliateIds, commissionPeriod);
+          this.logger.log(`Tenant ${tenantId}: Queued daily commission for ${result.queued} affiliates, period: ${commissionPeriod}`);
         } catch (error) {
           this.logger.error(`Failed to queue daily commissions for tenant ${tenantId}`, error);
         }
       }
     } catch (error) {
       this.logger.error('Failed daily commission calculation', error);
+    }
+  }
+
+  /**
+   * Biweekly: runs at midnight on the 1st and 16th of each month.
+   * Only processes affiliates with calculationPeriod = BIWEEKLY.
+   * commissionPeriod = YYYY-MM-H1 (days 1-15) or YYYY-MM-H2 (days 16-end)
+   */
+  @Cron('0 0 1,16 * *')
+  async calculateBiweeklyCommissions() {
+    this.logger.log('Starting biweekly commission calculation for all tenants');
+
+    const today = new Date();
+    const activityPeriod = this.buildActivityPeriod(today);
+    const half = today.getDate() < 16 ? 'H1' : 'H2';
+    const commissionPeriod = `${activityPeriod}-${half}`;
+
+    try {
+      const tenantIds = await this.getActiveTenantIds();
+      this.logger.log(`Processing biweekly calculations for ${tenantIds.length} tenants, period: ${commissionPeriod}`);
+
+      for (const tenantId of tenantIds) {
+        try {
+          const affiliateIds = await this.getAffiliatesByCalculationPeriod(tenantId, 'BIWEEKLY');
+          if (affiliateIds.length === 0) continue;
+
+          const result = await this.commissionService.queueBatchCalculation(tenantId, activityPeriod, affiliateIds, commissionPeriod);
+          this.logger.log(`Tenant ${tenantId}: Queued biweekly commission for ${result.queued} affiliates, period: ${commissionPeriod}`);
+        } catch (error) {
+          this.logger.error(`Failed to queue biweekly commissions for tenant ${tenantId}`, error);
+        }
+      }
+    } catch (error) {
+      this.logger.error('Failed biweekly commission calculation', error);
     }
   }
 }

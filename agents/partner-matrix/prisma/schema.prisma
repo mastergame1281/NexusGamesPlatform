@@ -33,6 +33,7 @@ enum CommissionStatus {
   APPROVED
   PAID
   CANCELLED
+  HELD
 }
 
 enum MarketingMaterialType {
@@ -1016,6 +1017,7 @@ model TenantAffiliateConfig {
 
   postbackUrls          Json                    @default("{}") @map("postback_urls")
   defaultDealTemplate   Json                    @default("{}") @map("default_deal_template")
+  exchangeRates         Json?                   @map("exchange_rates")
 
   createdAt             DateTime                @default(now()) @map("created_at")
   updatedAt             DateTime                @updatedAt @map("updated_at")

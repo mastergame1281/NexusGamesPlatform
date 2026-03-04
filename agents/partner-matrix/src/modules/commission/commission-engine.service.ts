@@ -83,12 +83,23 @@ export class CommissionEngineService {
     context: CommissionContext,
     deal: any,
   ): Promise<Commission> {
+    const grossRevenue = context.activity.grossRevenue;
     let netRevenue = context.activity.netRevenue;
 
-    // Apply deductions
-    if (deal.deductions) {
+    // Apply deductions only when GGR is positive (industry standard).
+    // Negative GGR means the house lost money — no fees should be deducted.
+    if (deal.deductions && grossRevenue > 0) {
       netRevenue = this.applyDeductions(netRevenue, deal.deductions);
     }
+
+    // Get carryover if applicable
+    let carryover = 0;
+    if (deal.negativeCarryover) {
+      carryover = await this.getCarryover(context.affiliateId, context.period, deal.tenantId);
+    }
+
+    // Apply carryover
+    netRevenue += carryover;
 
     // Determine rate (tiered or flat)
     const rate = this.determineRevShareRate(
@@ -96,31 +107,20 @@ export class CommissionEngineService {
       deal,
     );
 
-    // Carryover is applied to net revenue (not commission).
-    // If net revenue is negative, the full negative net revenue carries forward.
-    let commission = 0;
-    let newCarryover = 0;
+    // Calculate commission
+    let commission = netRevenue * (rate / 100);
 
-    if (deal.negativeCarryover) {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
-        const adjustedNetRevenue = netRevenue + co;
-        let comm = 0;
-        let nco = 0;
-        if (adjustedNetRevenue < 0) {
-          // Net revenue still negative after carryover — carry forward the full net revenue
-          nco = adjustedNetRevenue;
-          comm = 0;
-          await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
-        } else {
-          comm = adjustedNetRevenue * (rate / 100);
-        }
-        return { commission: comm, carryover: nco };
-      });
-      commission = result.commission;
-      newCarryover = result.carryover;
-    } else {
-      commission = netRevenue * (rate / 100);
+    // Handle negative carryover: store full net revenue deficit (not rate×netRevenue)
+    let newCarryover = 0;
+    if (netRevenue < 0 && deal.negativeCarryover) {
+      newCarryover = netRevenue;
+      commission = 0;
+      await this.updateCarryover(
+        context.affiliateId,
+        context.period,
+        newCarryover,
+        deal.tenantId,
+      );
     }
 
     // Calculate product breakdown
@@ -154,10 +154,17 @@ export class CommissionEngineService {
       return this.createZeroCommission(context, 'NOT_ELIGIBLE_CPA');
     }
 
+    // Check CPA qualifying deposit minimum
+    if (deal.cpaQualifyingDeposit) {
+      const minDeposit = parseFloat(deal.cpaQualifyingDeposit.toString());
+      if (context.activity.deposits < minDeposit) {
+        return this.createZeroCommission(context, 'CPA_DEPOSIT_BELOW_MINIMUM');
+      }
+    }
+
     // Check if CPA already paid for this player
     const existingCpa = await this.prisma.commission.findFirst({
       where: {
-        tenantId: deal.tenantId,
         playerId: context.playerId,
         affiliateId: context.affiliateId,
         commissionType: 'CPA',
@@ -194,17 +201,23 @@ export class CommissionEngineService {
       context.activity.deposits > 0 &&
       config.cpaEnabled
     ) {
-      const existingCpa = await this.prisma.commission.findFirst({
-        where: {
-          tenantId: deal.tenantId,
-          playerId: context.playerId,
-          affiliateId: context.affiliateId,
-          commissionType: 'HYBRID',
-        },
-      });
+      const minDeposit = deal.cpaQualifyingDeposit ? parseFloat(deal.cpaQualifyingDeposit.toString()) : 0;
+      if (minDeposit > 0 && context.activity.deposits < minDeposit) {
+        // Skip CPA component — deposit below minimum
+        cpaAmount = 0;
+      } else {
+        // existing CPA dedup check
+        const existingCpa = await this.prisma.commission.findFirst({
+          where: {
+            playerId: context.playerId,
+            affiliateId: context.affiliateId,
+            commissionType: 'HYBRID',
+          },
+        });
 
-      if (!existingCpa) {
-        cpaAmount = parseFloat(config.cpaAmount || 0);
+        if (!existingCpa) {
+          cpaAmount = parseFloat(config.cpaAmount || 0);
+        }
       }
     }
 
@@ -263,69 +276,9 @@ export class CommissionEngineService {
     context: CommissionContext,
     deal: any,
   ): Promise<Commission> {
-    const config = deal.calculationSettings as any;
-    if (!config || !config.formula) {
-      return this.createZeroCommission(context, 'CUSTOM_NO_CONFIG');
-    }
-
-    const base = config.formula === 'TURNOVER'
-      ? context.activity.totalBets
-      : context.activity.netRevenue;
-    const rate = parseFloat(config.rate?.toString() || '0');
-    let amount = base * (rate / 100);
-
-    if (config.deductions) {
-      amount = this.applyDeductions(amount, config.deductions);
-    }
-    if (config.maxCommission && amount > config.maxCommission) {
-      amount = config.maxCommission;
-    }
-    if (config.minCommission && amount < config.minCommission) {
-      amount = config.minCommission;
-    }
-
-    let newCarryover = 0;
-
-    if (deal.negativeCarryover) {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
-        const adjustedBase = base + co;
-        let comm = 0;
-        let nco = 0;
-        if (adjustedBase < 0) {
-          nco = adjustedBase;
-          comm = 0;
-          await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
-        } else {
-          comm = adjustedBase * (rate / 100);
-          if (config.maxCommission && comm > config.maxCommission) {
-            comm = config.maxCommission;
-          }
-          if (config.minCommission && comm < config.minCommission) {
-            comm = config.minCommission;
-          }
-        }
-        return { amount: comm, carryover: nco };
-      });
-      amount = result.amount;
-      newCarryover = result.carryover;
-    }
-
-    return {
-      affiliateId: context.affiliateId,
-      playerId: context.playerId,
-      dealId: context.dealId,
-      type: 'CUSTOM',
-      amount,
-      rate,
-      period: context.period,
-      grossRevenue: context.activity.grossRevenue,
-      netRevenue: context.activity.netRevenue,
-      productBreakdown: this.calculateProductBreakdown(
-        context.activity.productBreakdown, rate, config.productRates,
-      ),
-      carryover: newCarryover,
-    };
+    // Implement custom calculation logic here
+    // This would be based on specific business rules
+    return this.createZeroCommission(context, 'CUSTOM_NOT_IMPLEMENTED');
   }
 
   private determineRevShareRate(grossRevenue: number, deal: any): number {
@@ -349,22 +302,15 @@ export class CommissionEngineService {
   private applyDeductions(revenue: number, deductions: any): number {
     let result = revenue;
 
-    // Percentage-based fees
-    if (deductions.platformFeePercentage) {
-      result -= revenue * (deductions.platformFeePercentage / 100);
-    }
-    if (deductions.paymentProcessingPercentage) {
-      result -= revenue * (deductions.paymentProcessingPercentage / 100);
-    }
-
-    // Flat amount deductions
-    if (typeof deductions.chargebacks === 'number') {
+    if (deductions.chargebacks) {
       result -= deductions.chargebacks;
     }
-    if (typeof deductions.bonuses === 'number') {
+
+    if (deductions.bonuses) {
       result -= deductions.bonuses;
     }
-    if (typeof deductions.adminFees === 'number') {
+
+    if (deductions.adminFees) {
       result -= deductions.adminFees;
     }
 
@@ -394,9 +340,7 @@ export class CommissionEngineService {
     affiliateId: string,
     period: string,
     tenantId?: string,
-    tx?: any,
   ): Promise<number> {
-    const prisma = tx || this.prisma;
     const where: any = {
       affiliateId,
       period: { lt: period },
@@ -406,7 +350,7 @@ export class CommissionEngineService {
       where.tenantId = tenantId;
     }
 
-    const lastCommission = await prisma.commission.findFirst({
+    const lastCommission = await this.prisma.commission.findFirst({
       where,
       orderBy: { calculationDate: 'desc' },
     });
@@ -419,28 +363,26 @@ export class CommissionEngineService {
     period: string,
     amount: number,
     tenantId?: string,
-    tx?: any,
   ): Promise<void> {
-    const prisma = tx || this.prisma;
     // Find the most recent commission for this affiliate/period to store carryover
     const where: any = { affiliateId, period };
     if (tenantId) {
       where.tenantId = tenantId;
     }
 
-    const existing = await prisma.commission.findFirst({
+    const existing = await this.prisma.commission.findFirst({
       where,
       orderBy: { calculationDate: 'desc' },
     });
 
     if (existing) {
-      await prisma.commission.update({
+      await this.prisma.commission.update({
         where: { id: existing.id },
         data: { carryoverAmount: amount },
       });
     } else if (tenantId) {
       // Create a carryover-only record to persist negative balance
-      await prisma.commission.create({
+      await this.prisma.commission.create({
         data: {
           tenantId,
           affiliateId,
