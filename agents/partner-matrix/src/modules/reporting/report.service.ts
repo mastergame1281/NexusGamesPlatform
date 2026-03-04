@@ -6,12 +6,52 @@ import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
 import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
 import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
+import { GammatrixIntegration, GammatrixPlayerProfile } from '../integration/gammatrix.integration';
 
 @Injectable()
 export class ReportService {
   private readonly logger = new Logger(ReportService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private gammatrixIntegration: GammatrixIntegration,
+  ) {}
+
+  /**
+   * Resolve usernames for player attributions that are missing metadata.username.
+   * Batch-fetches from gammatrix-core and lazy-backfills the metadata.
+   * Returns a Map of playerId -> username.
+   */
+  private async resolvePlayerUsernames(
+    attributions: Array<{ playerId: string; metadata: any }>,
+  ): Promise<Map<string, GammatrixPlayerProfile>> {
+    const missingIds = attributions
+      .filter(a => {
+        const meta = a.metadata as Record<string, any> | null;
+        return !meta?.username;
+      })
+      .map(a => a.playerId);
+
+    if (!missingIds.length) return new Map();
+
+    const profiles = await this.gammatrixIntegration.getPlayerProfiles(missingIds);
+
+    // Lazy backfill: update metadata for players that were missing usernames
+    for (const [playerId, profile] of profiles) {
+      this.prisma.playerAttribution.update({
+        where: { playerId },
+        data: {
+          metadata: {
+            ...(attributions.find(a => a.playerId === playerId)?.metadata as Record<string, any> || {}),
+            username: profile.username,
+            email: profile.email,
+          },
+        },
+      }).catch(err => this.logger.warn(`Lazy backfill failed for ${playerId}: ${err.message}`));
+    }
+
+    return profiles;
+  }
 
   async searchMembers(tenantId: string, affiliateId: string, query: MemberSearchDto) {
     const [affiliate, tenantConfig] = await Promise.all([
@@ -29,10 +69,11 @@ export class ReportService {
 
     const where: any = { tenantId, affiliateId };
 
-    // Filter by username - ONLY if non-empty
+    // Filter by username - search both playerId and metadata.username
     if (query.username?.trim()) {
       where.OR = [
         { playerId: { contains: query.username.trim(), mode: 'insensitive' } },
+        { metadata: { path: ['username'], string_contains: query.username.trim() } },
       ];
     }
 
@@ -83,6 +124,9 @@ export class ReportService {
     const refCode = affiliateLink?.keywords || affiliate.code;
     const baseUrl = affiliateLink?.trackingUrl || (trackingDomain ? `https://${trackingDomain}?ref=${refCode}` : null);
 
+    // Resolve missing usernames from gammatrix-core (lazy backfill)
+    const playerProfiles = await this.resolvePlayerUsernames(attributions);
+
     // Calculate 30-day threshold for active status
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -90,6 +134,7 @@ export class ReportService {
     return {
       data: attributions.map(attr => {
         const metadata = attr.metadata as Record<string, any> | null;
+        const profile = playerProfiles.get(attr.playerId);
         const lastActivity = attr.activities?.[0];
         const lastActivityDate = lastActivity?.updatedAt || attr.firstDepositDate || attr.registrationDate;
         const isActive = lastActivityDate && new Date(lastActivityDate) >= thirtyDaysAgo;
@@ -98,7 +143,7 @@ export class ReportService {
           // Required fields
           id: attr.playerId,
           registeredTime: attr.registrationDate,
-          username: metadata?.username || metadata?.playerName || attr.playerId.substring(0, 8),
+          username: metadata?.username || profile?.username || attr.playerId.substring(0, 8),
           affiliateUrl: baseUrl,
           phoneNumber: metadata?.phoneNumber || metadata?.phone || null,
           emailAddress: metadata?.email || metadata?.emailAddress || null,
@@ -1222,9 +1267,13 @@ export class ReportService {
     // Payment processing percentage from tenant config (default 3%)
     const paymentFeePercent = (tenantConfig?.revenueSharePercent ? 3 : 3) / 100;
 
+    // Resolve missing usernames from gammatrix-core (lazy backfill)
+    const playerProfiles = await this.resolvePlayerUsernames(players);
+
     // Transform to player performance records with exact field names in order
     const records = players.map(player => {
       const metadata = player.metadata as Record<string, any> | null;
+      const profile = playerProfiles.get(player.playerId);
 
       // Aggregate activity data for this player
       const activityTotals = player.activities.reduce(
@@ -1260,7 +1309,7 @@ export class ReportService {
 
       // Return fields in exact order expected by frontend
       return {
-        username: metadata?.username || metadata?.playerName || player.playerId.substring(0, 8),
+        username: metadata?.username || profile?.username || player.playerId.substring(0, 8),
         keyword: player.source || player.campaign || '',
         signUpCountry: metadata?.country || metadata?.signUpCountry || 'BD',
         currency: metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT',
@@ -1525,15 +1574,19 @@ export class ReportService {
       _sum: { firstDepositAmount: true },
     });
 
+    // Resolve missing usernames from gammatrix-core (lazy backfill)
+    const playerProfiles = await this.resolvePlayerUsernames(players);
+
     // Transform to response format
     const data = players.map(player => {
       const metadata = player.metadata as Record<string, any> | null;
+      const profile = playerProfiles.get(player.playerId);
       const hasFtd = player.firstDepositDate !== null;
       const playerCurrency = metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT';
 
       return {
         playerId: player.playerId,
-        username: metadata?.username || metadata?.playerName || player.playerId.substring(0, 8),
+        username: metadata?.username || profile?.username || player.playerId.substring(0, 8),
         registrationDate: player.registrationDate,
         registrationSource: player.source || 'direct',
         campaign: player.campaign || null,

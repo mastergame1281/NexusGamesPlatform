@@ -316,6 +316,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           medium: event.metadata?.medium || null,
           campaign: event.metadata?.campaign || null,
           attributionChain: await this.buildAttributionChain(affiliateId),
+          metadata: {
+            username: event.username || null,
+            email: event.email || null,
+            ipAddress: event.registrationIp || null,
+          },
         },
       });
       this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId} in tenant ${tenantId}`);
@@ -489,9 +494,6 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Normalize: casino-engine sends betAmount, gammatrix-core sends amount
     const betAmount = event.betAmount || event.amount || 0;
 
-    const productType = event.productType || event.gameType ||
-      (event.topic?.includes('game.bet') ? 'casino' : 'sports');
-
     // Accumulate player activity for period (with tenant context)
     await this.commissionService.accumulateActivity(
       attribution.tenantId,
@@ -501,7 +503,6 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         bets: betAmount,
         wins: 0,
         netRevenue: 0, // GGR calculated on round completion
-        productType,
       },
     );
 
@@ -521,14 +522,14 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     if (!attribution) return;
 
     // Normalize: casino-engine sends betAmount/winAmount, gammatrix-core sends totalBetAmount/totalWinAmount
-    const betAmount = event.betAmount || event.totalBetAmount || 0;
-    const winAmount = event.winAmount || event.totalWinAmount || 0;
+    // Use ?? (nullish coalescing) to preserve explicit 0 values instead of treating them as falsy
+    const betAmount = event.totalBetAmount ?? event.betAmount ?? 0;
+    const winAmount = event.totalWinAmount ?? event.winAmount ?? 0;
 
     // Calculate GGR (Gross Gaming Revenue)
-    const ggr = betAmount - winAmount;
-
-    const productType = event.productType || event.gameType ||
-      (event.topic?.includes('game.round') ? 'casino' : 'sports');
+    // When gammatrix-core provides netResult (win - bet from player perspective), negate it for house GGR.
+    // Fall back to betAmount - winAmount for casino-engine events that don't have netResult.
+    const ggr = event.netResult !== undefined ? -event.netResult : betAmount - winAmount;
 
     // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
@@ -539,7 +540,6 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         bets: 0,
         wins: winAmount,
         netRevenue: ggr,
-        productType,
       },
     );
   }

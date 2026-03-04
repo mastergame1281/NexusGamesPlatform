@@ -33,9 +33,6 @@ interface DealConfig {
     poker?: number;
     other?: number;
   };
-  highRollerExclusion?: boolean;
-  highRollerThreshold?: number;
-  turnoverPercentage?: number;
 }
 
 interface ProductBreakdown {
@@ -97,9 +94,6 @@ export class CommissionProcessor {
           holdbackDays: (deal.terms as any)?.holdbackDays || 0,
           deductions: deal.deductions as DealConfig['deductions'] || undefined,
           productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
-          highRollerExclusion: deal.highRollerExclusion,
-          highRollerThreshold: deal.highRollerThreshold ? Number(deal.highRollerThreshold) : undefined,
-          turnoverPercentage: deal.turnoverPercentage ? Number(deal.turnoverPercentage) : undefined,
         };
         this.logger.log(`Using custom deal ${deal.id} for affiliate ${affiliateId} (no tier assigned)`);
       } else {
@@ -108,7 +102,7 @@ export class CommissionProcessor {
       }
 
       // Get player activities for this affiliate and period
-      let activities = await this.prisma.playerActivity.findMany({
+      const activities = await this.prisma.playerActivity.findMany({
         where: {
           tenantId,
           affiliateId,
@@ -121,18 +115,6 @@ export class CommissionProcessor {
         return { success: true, commissions: 0 };
       }
 
-      // Filter out high roller players if exclusion is enabled
-      if (dealConfig.highRollerExclusion && dealConfig.highRollerThreshold) {
-        const threshold = dealConfig.highRollerThreshold;
-        activities = activities.filter(
-          (act) => Number(act.totalBets) < threshold,
-        );
-        if (activities.length === 0) {
-          this.logger.debug(`All players are high rollers for affiliate ${affiliateId}`);
-          return { success: true, commissions: 0 };
-        }
-      }
-
       // Aggregate totals with product breakdown
       const totals = activities.reduce(
         (acc, act) => ({
@@ -143,6 +125,18 @@ export class CommissionProcessor {
         }),
         { totalBets: 0, totalWins: 0, netRevenue: 0, playerCount: 0 },
       );
+
+      // GGR safety net: recalculate from raw bets/wins and compare against accumulated netRevenue.
+      // If they diverge by more than 0.01 (e.g. due to pre-existing race-condition corruption),
+      // log a warning and use the recalculated value as the authoritative GGR.
+      const recalculatedGGR = totals.totalBets - totals.totalWins;
+      if (Math.abs(recalculatedGGR - totals.netRevenue) > 0.01) {
+        this.logger.warn(
+          `GGR mismatch for affiliate ${affiliateId}: accumulated netRevenue=${totals.netRevenue}, ` +
+            `recalculated GGR (totalBets - totalWins)=${recalculatedGGR}. Using recalculated value.`,
+        );
+        totals.netRevenue = recalculatedGGR;
+      }
 
       // Get bonus data for affiliated players in this period
       // This would ideally come from bonus-engine via Kafka, stored in a bonus tracking table
@@ -196,7 +190,7 @@ export class CommissionProcessor {
 
       const netRevenue = grossRevenue - deductionsTotal;
 
-      // Retrieve previous negative carryover (stored as negative net revenue)
+      // Retrieve previous negative carryover
       let previousCarryover = 0;
       if (dealConfig.negativeCarryover) {
         previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
@@ -205,83 +199,69 @@ export class CommissionProcessor {
         }
       }
 
-      // Apply carryover to net revenue (carryover IS net revenue, not commission)
-      const adjustedNetRevenue = netRevenue + previousCarryover;
-
       // Calculate commission based on deal type
       let commissionAmount = 0;
       let commissionRate = 0;
       let commissionType = dealConfig.dealType;
 
-      // If net revenue is still negative after carryover, carry forward and skip calculation
-      let carryoverAmount = 0;
-      if (dealConfig.negativeCarryover && adjustedNetRevenue < 0) {
-        carryoverAmount = adjustedNetRevenue;
-        commissionAmount = 0;
-        this.logger.debug(
-          `Net revenue ${adjustedNetRevenue} still negative for affiliate ${affiliateId}, carrying forward`,
-        );
-      } else {
-        // Use adjusted net revenue for commission calculation
-        const effectiveNetRevenue = dealConfig.negativeCarryover ? adjustedNetRevenue : netRevenue;
+      // Check for product-specific rates
+      const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
 
-        // Check for product-specific rates
-        const hasProductRates = dealConfig.productRates && Object.keys(dealConfig.productRates).length > 0;
+      // Deduction ratio: used to scale product-level commission proportionally
+      const deductionRatio = grossRevenue > 0 ? netRevenue / grossRevenue : 1;
 
-        // Deduction ratio: used to scale product-level commission proportionally
-        const deductionRatio = grossRevenue > 0 ? effectiveNetRevenue / grossRevenue : 1;
-
-        switch (dealConfig.dealType) {
-          case 'REVENUE_SHARE':
-            if (hasProductRates) {
-              const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
-              commissionAmount = rawProductCommission * deductionRatio;
-              commissionRate = dealConfig.revSharePercentage || 0;
-            } else {
-              commissionRate = dealConfig.revSharePercentage || 0;
-              commissionAmount = effectiveNetRevenue * (commissionRate / 100);
-            }
-            break;
-
-          case 'CPA':
-            commissionAmount = 0;
-            break;
-
-          case 'HYBRID':
-            if (hasProductRates) {
-              const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
-              commissionAmount = rawHybridCommission * deductionRatio;
-            } else {
-              commissionRate = dealConfig.revSharePercentage || 0;
-              commissionAmount = effectiveNetRevenue * (commissionRate / 100);
-            }
-            break;
-
-          case 'TURNOVER':
-            commissionRate = dealConfig.turnoverPercentage || dealConfig.revSharePercentage || 0;
-            commissionAmount = totals.totalBets * (commissionRate / 100);
-            break;
-
-          case 'CUSTOM': {
-            const customConfig = dealConfig as any;
-            if (customConfig.formula) {
-              const base = customConfig.formula === 'TURNOVER' ? totals.totalBets : effectiveNetRevenue;
-              commissionRate = parseFloat(customConfig.rate?.toString() || '0');
-              commissionAmount = base * (commissionRate / 100);
-              if (customConfig.maxCommission && commissionAmount > customConfig.maxCommission) {
-                commissionAmount = customConfig.maxCommission;
-              }
-              if (customConfig.minCommission && commissionAmount < customConfig.minCommission) {
-                commissionAmount = customConfig.minCommission;
-              }
-            }
-            break;
+      switch (dealConfig.dealType) {
+        case 'REVENUE_SHARE':
+          if (hasProductRates) {
+            // Calculate commission per product, then apply deductions proportionally
+            const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+            commissionAmount = rawProductCommission * deductionRatio;
+            commissionRate = dealConfig.revSharePercentage || 0; // Default rate for display
+          } else {
+            commissionRate = dealConfig.revSharePercentage || 0;
+            commissionAmount = netRevenue * (commissionRate / 100);
           }
+          break;
 
-          default:
-            this.logger.warn(`Unknown deal type: ${dealConfig.dealType}`);
-            return { success: false, reason: 'Unknown deal type' };
-        }
+        case 'CPA':
+          // CPA is handled separately on registration/FTD events
+          commissionAmount = 0;
+          break;
+
+        case 'HYBRID':
+          // Both rev share and CPA
+          if (hasProductRates) {
+            const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+            commissionAmount = rawHybridCommission * deductionRatio;
+          } else {
+            commissionRate = dealConfig.revSharePercentage || 0;
+            commissionAmount = netRevenue * (commissionRate / 100);
+          }
+          break;
+
+        case 'TURNOVER':
+          commissionRate = dealConfig.revSharePercentage || 0;
+          commissionAmount = totals.totalBets * (commissionRate / 100);
+          break;
+
+        default:
+          this.logger.warn(`Unknown deal type: ${dealConfig.dealType}`);
+          return { success: false, reason: 'Unknown deal type' };
+      }
+
+      // Apply previous carryover to commission
+      if (previousCarryover !== 0) {
+        this.logger.debug(
+          `Applying carryover ${previousCarryover} to commission ${commissionAmount} for affiliate ${affiliateId}`,
+        );
+        commissionAmount += previousCarryover;
+      }
+
+      // Handle negative carryover: if commission is still negative, carry forward
+      let carryoverAmount = 0;
+      if (dealConfig.negativeCarryover && commissionAmount < 0) {
+        carryoverAmount = commissionAmount; // store as negative
+        commissionAmount = 0;
       }
 
       // Get a representative player for the commission record (FK requirement)

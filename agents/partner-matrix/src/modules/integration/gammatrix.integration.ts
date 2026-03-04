@@ -1,10 +1,22 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
+import { firstValueFrom } from 'rxjs';
 import { PrismaService } from '../../prisma/prisma.service';
+
+export interface GammatrixPlayerProfile {
+  id: string;
+  username: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  currency?: string;
+  status?: string;
+}
 
 @Injectable()
 export class GammatrixIntegration {
+  private readonly logger = new Logger(GammatrixIntegration.name);
   private baseUrl: string;
   private apiKey: string;
 
@@ -15,6 +27,37 @@ export class GammatrixIntegration {
   ) {
     this.baseUrl = this.config.get('integrations.gammatrixCore.url') || '';
     this.apiKey = this.config.get('integrations.gammatrixCore.apiKey') || '';
+  }
+
+  /**
+   * Batch fetch player profiles from gammatrix-core.
+   * Returns a Map of playerId -> profile for quick lookup.
+   */
+  async getPlayerProfiles(playerIds: string[]): Promise<Map<string, GammatrixPlayerProfile>> {
+    const map = new Map<string, GammatrixPlayerProfile>();
+    if (!playerIds.length || !this.baseUrl) return map;
+
+    try {
+      const response = await firstValueFrom(
+        this.http.post(
+          `${this.baseUrl}/api/v1/internal/players/batch`,
+          { playerIds },
+          {
+            headers: {
+              'X-Internal-Api-Key': this.apiKey,
+              'Content-Type': 'application/json',
+            },
+            timeout: 5000,
+          },
+        ),
+      );
+      for (const player of response.data?.players || []) {
+        map.set(player.id, player);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to batch-fetch player profiles: ${error.message}`);
+    }
+    return map;
   }
 
   async handlePlayerRegistration(data: {

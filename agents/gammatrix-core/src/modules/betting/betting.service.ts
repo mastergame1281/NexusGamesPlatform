@@ -61,9 +61,11 @@ export class BettingService {
     }
 
     return this.dataSource.transaction(async (manager) => {
-      // Find or create game round
+      // Find or create game round — pessimistic lock prevents concurrent BET/WIN
+      // transactions from overwriting each other's round totals
       let round = await manager.findOne(GameRound, {
         where: { provider: dto.provider, externalRoundId: dto.externalRoundId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!round) {
@@ -214,71 +216,112 @@ export class BettingService {
 
   /**
    * Settle a game round
+   * Wrapped in a transaction with pessimistic lock to prevent concurrent settlement races.
+   * Re-aggregates totalBetAmount and totalWinAmount from the bets table before saving
+   * to ensure correctness even when placeBet incremental updates raced.
    */
   async settleRound(dto: SettleRoundDto): Promise<GameRoundResponseDto> {
-    const round = await this.roundRepo.findOne({
-      where: [
-        { id: dto.roundId },
-        { provider: dto.provider, externalRoundId: dto.roundId },
-      ],
-    });
+    return this.dataSource.transaction(async (manager) => {
+      const round = await manager.findOne(GameRound, {
+        where: [
+          { id: dto.roundId },
+          { provider: dto.provider, externalRoundId: dto.roundId },
+        ],
+        lock: { mode: 'pessimistic_write' },
+      });
 
-    if (!round) {
-      throw new NotFoundException(`Round not found: ${dto.roundId}`);
-    }
+      if (!round) {
+        throw new NotFoundException(`Round not found: ${dto.roundId}`);
+      }
 
-    if (round.status !== GameRoundStatus.OPEN) {
-      this.logger.warn(`Round ${round.id} already settled with status ${round.status}`);
+      if (round.status !== GameRoundStatus.OPEN) {
+        this.logger.warn(`Round ${round.id} already settled with status ${round.status}`);
+        return this.toRoundResponse(round);
+      }
+
+      // Re-aggregate totals from the bets table to get authoritative values.
+      // This corrects any drift caused by concurrent placeBet incremental updates.
+      const aggregation = await manager
+        .createQueryBuilder(Bet, 'bet')
+        .select(
+          "COALESCE(SUM(CASE WHEN bet.action IN ('BET','TIP') THEN bet.amount ELSE 0 END), 0)",
+          'totalBet',
+        )
+        .addSelect(
+          "COALESCE(SUM(CASE WHEN bet.action = 'WIN' THEN bet.amount ELSE 0 END), 0)",
+          'totalWin',
+        )
+        .where('bet.roundId = :roundId', { roundId: round.id })
+        .getRawOne();
+
+      const reAggTotalBet = parseFloat(aggregation.totalBet);
+      const reAggTotalWin = parseFloat(aggregation.totalWin);
+
+      const storedTotalBet = Number(round.totalBetAmount);
+      const storedTotalWin = Number(round.totalWinAmount);
+
+      if (
+        Math.abs(reAggTotalBet - storedTotalBet) > 0.001 ||
+        Math.abs(reAggTotalWin - storedTotalWin) > 0.001
+      ) {
+        this.logger.warn(
+          `Round ${round.id} totals drift detected — stored: bet=${storedTotalBet} win=${storedTotalWin}, ` +
+            `re-aggregated: bet=${reAggTotalBet} win=${reAggTotalWin}. Using re-aggregated values.`,
+        );
+      }
+
+      // Use re-aggregated values as the authoritative base
+      round.totalBetAmount = reAggTotalBet;
+      round.totalWinAmount = reAggTotalWin;
+
+      // Apply DTO overrides AFTER re-aggregation
+      if (dto.totalWinAmount !== undefined) {
+        round.totalWinAmount = dto.totalWinAmount;
+      }
+      if (dto.validBetAmount !== undefined) {
+        round.validBetAmount = dto.validBetAmount;
+      }
+      if (dto.tipAmount !== undefined) {
+        round.totalTipAmount = dto.tipAmount;
+      }
+      if (dto.jackpotAmount !== undefined) {
+        round.totalJackpotAmount = dto.jackpotAmount;
+      }
+
+      round.netResult = Number(round.totalWinAmount) - Number(round.totalBetAmount);
+      round.status = dto.status;
+      round.settledAt = new Date();
+
+      if (dto.providerData) {
+        round.providerData = { ...round.providerData, ...dto.providerData };
+      }
+
+      await manager.save(round);
+
+      this.logger.log(`Round ${round.id} settled with status ${dto.status}`);
+
+      // Publish round settled event with authoritative re-aggregated totals
+      this.kafkaService
+        .publish(
+          KafkaTopics.ROUND_SETTLED,
+          {
+            roundId: round.id,
+            playerId: round.playerId,
+            provider: round.provider,
+            gameCode: round.gameCode,
+            totalBetAmount: Number(round.totalBetAmount),
+            totalWinAmount: Number(round.totalWinAmount),
+            netResult: Number(round.netResult),
+            validBetAmount: round.validBetAmount,
+            currency: round.currency,
+            status: round.status,
+          },
+          round.playerId,
+        )
+        .catch((err) => this.logger.error(`Kafka publish failed: ${err.message}`));
+
       return this.toRoundResponse(round);
-    }
-
-    // Update round with settlement data
-    if (dto.totalWinAmount !== undefined) {
-      round.totalWinAmount = dto.totalWinAmount;
-    }
-    if (dto.validBetAmount !== undefined) {
-      round.validBetAmount = dto.validBetAmount;
-    }
-    if (dto.tipAmount !== undefined) {
-      round.totalTipAmount = dto.tipAmount;
-    }
-    if (dto.jackpotAmount !== undefined) {
-      round.totalJackpotAmount = dto.jackpotAmount;
-    }
-
-    round.netResult = Number(round.totalWinAmount) - Number(round.totalBetAmount);
-    round.status = dto.status;
-    round.settledAt = new Date();
-
-    if (dto.providerData) {
-      round.providerData = { ...round.providerData, ...dto.providerData };
-    }
-
-    await this.roundRepo.save(round);
-
-    this.logger.log(`Round ${round.id} settled with status ${dto.status}`);
-
-    // Publish round settled event
-    this.kafkaService
-      .publish(
-        KafkaTopics.ROUND_SETTLED,
-        {
-          roundId: round.id,
-          playerId: round.playerId,
-          provider: round.provider,
-          gameCode: round.gameCode,
-          totalBetAmount: round.totalBetAmount,
-          totalWinAmount: round.totalWinAmount,
-          validBetAmount: round.validBetAmount,
-          netResult: round.netResult,
-          currency: round.currency,
-          status: round.status,
-        },
-        round.playerId,
-      )
-      .catch((err) => this.logger.error(`Kafka publish failed: ${err.message}`));
-
-    return this.toRoundResponse(round);
+    });
   }
 
   /**
