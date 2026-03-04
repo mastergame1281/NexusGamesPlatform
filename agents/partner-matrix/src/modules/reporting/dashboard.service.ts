@@ -305,7 +305,7 @@ export class DashboardService {
 
     const [
       dailyStatsTotals,
-      todayActivity,
+      currentMonthStatsCount,
       activityTotals,
       commissionTotals,
       adjustmentCommissions,
@@ -327,10 +327,17 @@ export class DashboardService {
           carryover: true,
         },
       }),
-      // Fall back to real-time calculation for today's data (not yet aggregated)
-      this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId, period: new Date().toISOString().slice(0, 7) },
-        _sum: { totalBets: true, totalWins: true, bonusAmount: true },
+      // Real-time activity for today — only counts activity updated AFTER latest daily_stats
+      // Since player_activities are monthly-bucketed, we compare against daily_stats
+      // to avoid double-counting. If daily_stats has current month, skip real-time.
+      this.prisma.affiliateDailyStat.count({
+        where: {
+          tenantId,
+          affiliateId,
+          date: {
+            gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+          },
+        },
       }),
       // Player activity totals (still needed for bonus fallback)
       this.prisma.playerActivity.aggregate({
@@ -433,9 +440,20 @@ export class DashboardService {
       }
     }
 
-    // Compute today's GGR from real-time activity (not yet in daily_stats)
-    const todayGGR = Number(todayActivity._sum?.totalBets || 0) - Number(todayActivity._sum?.totalWins || 0);
-    const todayTurnover = Number(todayActivity._sum?.totalBets || 0);
+    // Only add real-time data if daily_stats doesn't have current month yet
+    // (avoids double-counting since player_activities are monthly-bucketed)
+    let todayGGR = 0;
+    let todayTurnover = 0;
+    if (currentMonthStatsCount === 0) {
+      // No daily_stats for current month — read from player_activities
+      const currentPeriod = new Date().toISOString().slice(0, 7);
+      const realTime = await this.prisma.playerActivity.aggregate({
+        where: { tenantId, affiliateId, period: currentPeriod },
+        _sum: { totalBets: true, totalWins: true },
+      });
+      todayGGR = Number(realTime._sum?.totalBets || 0) - Number(realTime._sum?.totalWins || 0);
+      todayTurnover = Number(realTime._sum?.totalBets || 0);
+    }
 
     return {
       totalProfitLoss: parseFloat(dailyStatsTotals._sum?.ggr?.toString() || '0') + todayGGR,
@@ -588,8 +606,10 @@ export class DashboardService {
       const deductions = parseFloat(revenueData._sum?.deductions?.toString() || '0');
       const commissionAmount = parseFloat(commissions._sum?.commissionAmount?.toString() || '0');
       // Use daily_stats GGR for historical accuracy; fall back to real-time totalBets-totalWins
-      const activityNetRevenue = parseFloat(dailyStatsData._sum?.ggr?.toString() || '0')
-        || (Number(activityData._sum?.totalBets || 0) - Number(activityData._sum?.totalWins || 0));
+      // Use _count to check if daily_stats has data (don't use || since GGR can be 0 or negative)
+      const activityNetRevenue = (dailyStatsData._count ?? 0) > 0
+        ? parseFloat(dailyStatsData._sum?.ggr?.toString() || '0')
+        : (Number(activityData._sum?.totalBets || 0) - Number(activityData._sum?.totalWins || 0));
 
       // Get bonus data from commission productBreakdown for this period
       const periodCommissions = await this.prisma.commission.findMany({
@@ -613,8 +633,9 @@ export class DashboardService {
       });
 
       // Use daily_stats turnover for historical accuracy; fall back to real-time totalBets
-      const turnoverAmount = parseFloat(dailyStatsData._sum?.turnover?.toString() || '0')
-        || parseFloat(activityData._sum?.totalBets?.toString() || '0');
+      const turnoverAmount = (dailyStatsData._count ?? 0) > 0
+        ? parseFloat(dailyStatsData._sum?.turnover?.toString() || '0')
+        : parseFloat(activityData._sum?.totalBets?.toString() || '0');
 
       return {
         registeredUsers: { count: registrations, amount: 0 },
