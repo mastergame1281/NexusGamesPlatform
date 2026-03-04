@@ -28,7 +28,7 @@ const DEFAULT_DEDUCTIONS = {
   platformFeePercentage: 5,
   paymentProcessingPercentage: 3,
   jackpotContributionPercentage: 1,
-  providerRoyaltyPercentage: 10,
+  providerRoyaltyPercentage: 5,
   taxPercentage: 0,
   licensingFeePercentage: 0,
   bonusDeduction: true,
