@@ -101,6 +101,61 @@ export class PlayerPerformanceQueryDto {
   limit?: number = 10;
 }
 
+export enum PresetPeriod {
+  TODAY = 'today',
+  YESTERDAY = 'yesterday',
+  THIS_WEEK = 'thisWeek',
+  LAST_WEEK = 'lastWeek',
+  THIS_MONTH = 'thisMonth',
+  LAST_MONTH = 'lastMonth',
+}
+
+export class DailyStatsQueryDto {
+  @ApiPropertyOptional({ enum: PresetPeriod, description: 'Preset period filter' })
+  @IsOptional()
+  @IsEnum(PresetPeriod)
+  period?: PresetPeriod;
+
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ description: 'End date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  endDate?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  page?: number = 1;
+
+  @ApiPropertyOptional({ default: 31 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  limit?: number = 31;
+}
+
+export class ProductBreakdownQueryDto {
+  @ApiPropertyOptional({ enum: PresetPeriod, description: 'Preset period filter' })
+  @IsOptional()
+  @IsEnum(PresetPeriod)
+  period?: PresetPeriod;
+
+  @ApiPropertyOptional({ description: 'Start date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ description: 'End date (ISO 8601)' })
+  @IsOptional()
+  @IsDateString()
+  endDate?: string;
+}
+
 export class ActivityQueryDto {
   @ApiPropertyOptional({ default: 1, description: 'Page number for pagination' })
   @IsOptional()

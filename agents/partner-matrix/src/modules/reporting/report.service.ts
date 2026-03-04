@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto, DailyStatsQueryDto, ProductBreakdownQueryDto, PresetPeriod } from './dto/performance-report.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
 import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
@@ -1685,5 +1685,214 @@ export class ReportService {
     }
 
     return allDescendants;
+  }
+
+  private resolveDateRange(period?: PresetPeriod, startDate?: string, endDate?: string): { start: Date; end: Date } {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (period) {
+      switch (period) {
+        case PresetPeriod.TODAY:
+          return { start: today, end: today };
+        case PresetPeriod.YESTERDAY: {
+          const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+          return { start: yesterday, end: yesterday };
+        }
+        case PresetPeriod.THIS_WEEK: {
+          const dayOfWeek = now.getDay();
+          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+          const weekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
+          return { start: weekStart, end: today };
+        }
+        case PresetPeriod.LAST_WEEK: {
+          const dayOfWeek = now.getDay();
+          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+          const thisWeekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
+          const lastWeekStart = new Date(thisWeekStart.getTime() - 7 * 24 * 60 * 60 * 1000);
+          const lastWeekEnd = new Date(thisWeekStart.getTime() - 24 * 60 * 60 * 1000);
+          return { start: lastWeekStart, end: lastWeekEnd };
+        }
+        case PresetPeriod.THIS_MONTH:
+          return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: today };
+        case PresetPeriod.LAST_MONTH: {
+          const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+          const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+          return { start: lastMonthStart, end: lastMonthEnd };
+        }
+      }
+    }
+
+    if (startDate || endDate) {
+      return {
+        start: startDate ? new Date(startDate) : new Date(now.getFullYear(), now.getMonth(), 1),
+        end: endDate ? new Date(endDate) : today,
+      };
+    }
+
+    // Default: current month
+    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: today };
+  }
+
+  async getDailyStats(tenantId: string, affiliateId: string, query: DailyStatsQueryDto) {
+    const { start, end } = this.resolveDateRange(query.period, query.startDate, query.endDate);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 31;
+    const skip = (page - 1) * limit;
+
+    const where = {
+      tenantId,
+      affiliateId,
+      date: { gte: start, lte: end },
+    };
+
+    const [data, total, aggregates] = await Promise.all([
+      this.prisma.affiliateDailyStat.findMany({
+        where,
+        orderBy: { date: 'asc' },
+        skip,
+        take: limit,
+      }),
+      this.prisma.affiliateDailyStat.count({ where }),
+      this.prisma.affiliateDailyStat.aggregate({
+        where,
+        _sum: {
+          turnover: true,
+          totalWins: true,
+          ggr: true,
+          totalDeductions: true,
+          netRevenue: true,
+          commission: true,
+          playerCount: true,
+          betCount: true,
+          platformFee: true,
+          paymentFee: true,
+          jackpotFee: true,
+          providerRoyalty: true,
+          taxFee: true,
+          licensingFee: true,
+          bonusDeduction: true,
+          chargebackDeduction: true,
+        },
+      }),
+    ]);
+
+    return {
+      data: data.map(row => ({
+        date: row.date,
+        turnover: Number(row.turnover),
+        totalWins: Number(row.totalWins),
+        ggr: Number(row.ggr),
+        playerCount: row.playerCount,
+        betCount: row.betCount,
+        platformFee: Number(row.platformFee),
+        paymentFee: Number(row.paymentFee),
+        jackpotFee: Number(row.jackpotFee),
+        providerRoyalty: Number(row.providerRoyalty),
+        taxFee: Number(row.taxFee),
+        licensingFee: Number(row.licensingFee),
+        bonusDeduction: Number(row.bonusDeduction),
+        chargebackDeduction: Number(row.chargebackDeduction),
+        totalDeductions: Number(row.totalDeductions),
+        netRevenue: Number(row.netRevenue),
+        commission: Number(row.commission),
+        carryover: Number(row.carryover),
+      })),
+      summary: {
+        turnover: Number(aggregates._sum.turnover ?? 0),
+        totalWins: Number(aggregates._sum.totalWins ?? 0),
+        ggr: Number(aggregates._sum.ggr ?? 0),
+        playerCount: aggregates._sum.playerCount ?? 0,
+        betCount: aggregates._sum.betCount ?? 0,
+        totalDeductions: Number(aggregates._sum.totalDeductions ?? 0),
+        netRevenue: Number(aggregates._sum.netRevenue ?? 0),
+        commission: Number(aggregates._sum.commission ?? 0),
+      },
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getProductBreakdown(tenantId: string, affiliateId: string, query: ProductBreakdownQueryDto) {
+    const { start, end } = this.resolveDateRange(query.period, query.startDate, query.endDate);
+
+    // Convert date range to period strings (YYYY-MM)
+    const periods: string[] = [];
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor <= end) {
+      periods.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    const where = {
+      tenantId,
+      affiliateId,
+      period: { in: periods },
+    };
+
+    // Get aggregated sums per productType
+    const grouped = await this.prisma.playerActivity.groupBy({
+      by: ['productType'],
+      where,
+      _sum: {
+        totalBets: true,
+        totalWins: true,
+        betCount: true,
+      },
+    });
+
+    // Get distinct player counts per productType via raw query
+    const distinctCounts = await this.prisma.$queryRaw<Array<{ product_type: string | null; player_count: number }>>`
+      SELECT product_type, COUNT(DISTINCT player_id)::int as player_count
+      FROM player_activities
+      WHERE tenant_id = ${tenantId}
+        AND affiliate_id = ${affiliateId}
+        AND period = ANY(${periods})
+      GROUP BY product_type
+    `;
+
+    const playerCountMap = new Map<string | null, number>();
+    for (const row of distinctCounts) {
+      playerCountMap.set(row.product_type, row.player_count);
+    }
+
+    // Calculate totals
+    let totalTurnover = 0;
+    const products = grouped.map(g => {
+      const turnover = Number(g._sum.totalBets ?? 0);
+      totalTurnover += turnover;
+      return {
+        productType: g.productType ?? 'unknown',
+        turnover,
+        totalWins: Number(g._sum.totalWins ?? 0),
+        ggr: turnover - Number(g._sum.totalWins ?? 0),
+        betCount: g._sum.betCount ?? 0,
+        playerCount: playerCountMap.get(g.productType) ?? 0,
+        percentage: 0,
+      };
+    });
+
+    // Compute percentages
+    for (const p of products) {
+      p.percentage = totalTurnover > 0 ? Math.round((p.turnover / totalTurnover) * 10000) / 100 : 0;
+    }
+
+    const totalWins = products.reduce((sum, p) => sum + p.totalWins, 0);
+    const totalGgr = products.reduce((sum, p) => sum + p.ggr, 0);
+    const totalBets = products.reduce((sum, p) => sum + p.betCount, 0);
+
+    return {
+      data: products,
+      totals: {
+        turnover: totalTurnover,
+        totalWins,
+        ggr: totalGgr,
+        betCount: totalBets,
+      },
+    };
   }
 }
