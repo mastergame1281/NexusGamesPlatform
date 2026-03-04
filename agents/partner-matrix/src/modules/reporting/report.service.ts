@@ -762,7 +762,7 @@ export class ReportService {
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
       const totalWins = Number(actData?._sum?.totalWins || 0);
-      const profitLoss = Number(actData?._sum?.netRevenue || 0);
+      const profitLoss = Number(actData?._sum?.totalBets || 0) - Number(actData?._sum?.totalWins || 0);
       const jackpot = profitLoss * 0.01;
       const bonus = Number(actData?._sum?.bonusAmount || 0);
       const commission = Number(commData?._sum?.commissionAmount || 0);
@@ -884,7 +884,7 @@ export class ReportService {
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
       const totalWins = Number(actData?._sum?.totalWins || 0);
-      const profitLoss = Number(actData?._sum?.netRevenue || 0);
+      const profitLoss = Number(actData?._sum?.totalBets || 0) - Number(actData?._sum?.totalWins || 0);
       const jackpot = profitLoss * 0.01;
       const bonus = Number(actData?._sum?.bonusAmount || 0);
       const commission = Number(commData?._sum?.commissionAmount || 0);
@@ -1342,7 +1342,7 @@ export class ReportService {
       const totalDeposit = ftdAmount;
       const depositFee = totalDeposit * paymentFeePercent;
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
-      const profitLoss = activityTotals.netRevenue;
+      const profitLoss = activityTotals.totalBets - activityTotals.totalWins;
       const jackpot = profitLoss * 0.01; // 1% jackpot contribution estimate
 
       // Return fields in exact order expected by frontend

@@ -180,6 +180,7 @@ model Affiliate {
   postbackLogs    PostbackLog[]   @relation("PostbackLogs")
   bankAccounts    BankAccount[]
   affiliateLinks  AffiliateLink[]
+  dailyStats      AffiliateDailyStat[]
 
   @@unique([tenantId, code])  // Unique affiliate code per tenant
   @@unique([tenantId, username])  // Unique username per tenant
@@ -882,6 +883,46 @@ model PlayerActivity {
   @@index([affiliateId, period])
   @@index([productType])
   @@map("player_activities")
+}
+
+model AffiliateDailyStat {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  affiliateId     String   @map("affiliate_id")
+  date            DateTime @db.Date
+
+  // Activity
+  turnover        Decimal  @default(0) @map("turnover") @db.Decimal(18, 2)
+  totalWins       Decimal  @default(0) @map("total_wins") @db.Decimal(18, 2)
+  ggr             Decimal  @default(0) @map("ggr") @db.Decimal(18, 2)
+  playerCount     Int      @default(0) @map("player_count")
+  betCount        Int      @default(0) @map("bet_count")
+
+  // Deductions
+  platformFee          Decimal @default(0) @map("platform_fee") @db.Decimal(18, 2)
+  paymentFee           Decimal @default(0) @map("payment_fee") @db.Decimal(18, 2)
+  jackpotFee           Decimal @default(0) @map("jackpot_fee") @db.Decimal(18, 2)
+  providerRoyalty      Decimal @default(0) @map("provider_royalty") @db.Decimal(18, 2)
+  taxFee               Decimal @default(0) @map("tax_fee") @db.Decimal(18, 2)
+  licensingFee         Decimal @default(0) @map("licensing_fee") @db.Decimal(18, 2)
+  bonusDeduction       Decimal @default(0) @map("bonus_deduction") @db.Decimal(18, 2)
+  chargebackDeduction  Decimal @default(0) @map("chargeback_deduction") @db.Decimal(18, 2)
+  totalDeductions      Decimal @default(0) @map("total_deductions") @db.Decimal(18, 2)
+
+  // Result
+  netRevenue      Decimal  @default(0) @map("net_revenue") @db.Decimal(18, 2)
+  commission      Decimal  @default(0) @map("commission") @db.Decimal(18, 2)
+  carryover       Decimal  @default(0) @map("carryover") @db.Decimal(18, 2)
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  affiliate       Affiliate @relation(fields: [affiliateId], references: [id])
+
+  @@unique([affiliateId, date])
+  @@index([tenantId, affiliateId])
+  @@index([tenantId, date])
+  @@map("affiliate_daily_stats")
 }
 
 model PostbackLog {

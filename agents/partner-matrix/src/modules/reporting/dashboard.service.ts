@@ -304,6 +304,8 @@ export class DashboardService {
     const paymentProcessingPercentage = dealConfig?.deductions?.paymentProcessingPercentage || 3; // Default 3%
 
     const [
+      dailyStatsTotals,
+      todayActivity,
       activityTotals,
       commissionTotals,
       adjustmentCommissions,
@@ -312,10 +314,28 @@ export class DashboardService {
       paymentFees,
       depositTotals,
     ] = await Promise.all([
-      // Player activity totals
+      // Read from daily stats for accurate pre-computed metrics
+      this.prisma.affiliateDailyStat.aggregate({
+        where: { tenantId, affiliateId },
+        _sum: {
+          turnover: true,
+          ggr: true,
+          jackpotFee: true,
+          totalDeductions: true,
+          bonusDeduction: true,
+          commission: true,
+          carryover: true,
+        },
+      }),
+      // Fall back to real-time calculation for today's data (not yet aggregated)
+      this.prisma.playerActivity.aggregate({
+        where: { tenantId, affiliateId, period: new Date().toISOString().slice(0, 7) },
+        _sum: { totalBets: true, totalWins: true, bonusAmount: true },
+      }),
+      // Player activity totals (still needed for bonus fallback)
       this.prisma.playerActivity.aggregate({
         where: { tenantId, affiliateId },
-        _sum: { netRevenue: true, totalBets: true, bonusAmount: true },
+        _sum: { totalBets: true, bonusAmount: true },
       }),
       // Commission totals with product breakdown
       this.prisma.commission.aggregate({
@@ -401,21 +421,28 @@ export class DashboardService {
       }
     }
 
-    // Calculate jackpot contribution if not tracked - estimate as 1% of turnover (industry standard)
-    if (totalJackpot === 0) {
+    // Use jackpotFee from daily stats; fall back to commission productBreakdown or 1% estimate
+    const dailyStatsJackpot = parseFloat(dailyStatsTotals._sum?.jackpotFee?.toString() || '0');
+    if (dailyStatsJackpot > 0) {
+      totalJackpot = dailyStatsJackpot;
+    } else if (totalJackpot === 0) {
       const turnover = parseFloat(activityTotals._sum?.totalBets?.toString() || '0');
-      // Only estimate if there's actual activity
+      // Only estimate if there's actual activity and no daily stats yet
       if (turnover > 0) {
         totalJackpot = turnover * 0.01; // 1% jackpot contribution
       }
     }
 
+    // Compute today's GGR from real-time activity (not yet in daily_stats)
+    const todayGGR = Number(todayActivity._sum?.totalBets || 0) - Number(todayActivity._sum?.totalWins || 0);
+    const todayTurnover = Number(todayActivity._sum?.totalBets || 0);
+
     return {
-      totalProfitLoss: parseFloat(activityTotals._sum?.netRevenue?.toString() || '0'),
+      totalProfitLoss: parseFloat(dailyStatsTotals._sum?.ggr?.toString() || '0') + todayGGR,
       totalJackpot: Math.round(totalJackpot * 100) / 100,
       totalBonusRecycle: 0,
-      totalDeduction: parseFloat(commissionTotals._sum?.deductions?.toString() || '0'),
-      totalRevenueTurnover: parseFloat(activityTotals._sum?.totalBets?.toString() || '0'),
+      totalDeduction: parseFloat(dailyStatsTotals._sum?.totalDeductions?.toString() || '0'),
+      totalRevenueTurnover: parseFloat(dailyStatsTotals._sum?.turnover?.toString() || '0') + todayTurnover,
       totalBonus: Math.round(totalBonus * 100) / 100,
       totalVipCashBonus: Math.round(totalVipCashBonus * 100) / 100,
       totalRevenueAdjustment: parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0'),
@@ -481,7 +508,7 @@ export class DashboardService {
 
     // Helper function to get metrics for a period
     const getMetricsForPeriod = async (start: Date, end: Date) => {
-      const [registrations, firstDepositData, revenueData, commissions, activityData, withdrawalData] = await Promise.all([
+      const [registrations, firstDepositData, revenueData, commissions, dailyStatsData, activityData, withdrawalData] = await Promise.all([
         // Registered users (player attributions)
         this.prisma.playerAttribution.count({
           where: {
@@ -519,7 +546,17 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
-        // Player activity data for more accurate deposit/withdrawal tracking
+        // Daily stats for accurate pre-computed GGR (historical periods)
+        this.prisma.affiliateDailyStat.aggregate({
+          where: {
+            tenantId,
+            affiliateId,
+            date: { gte: start, lte: end },
+          },
+          _sum: { turnover: true, ggr: true, totalDeductions: true },
+          _count: true,
+        }),
+        // Real-time fallback: raw player activity for turnover + live GGR calculation
         this.prisma.playerActivity.aggregate({
           where: {
             tenantId,
@@ -529,7 +566,7 @@ export class DashboardService {
               lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
             },
           },
-          _sum: { totalBets: true, totalWins: true, netRevenue: true },
+          _sum: { totalBets: true, totalWins: true },
           _count: { playerId: true },
         }),
         // Withdrawal data
@@ -550,7 +587,9 @@ export class DashboardService {
       const netRevenue = parseFloat(revenueData._sum?.netRevenue?.toString() || '0');
       const deductions = parseFloat(revenueData._sum?.deductions?.toString() || '0');
       const commissionAmount = parseFloat(commissions._sum?.commissionAmount?.toString() || '0');
-      const activityNetRevenue = parseFloat(activityData._sum?.netRevenue?.toString() || '0');
+      // Use daily_stats GGR for historical accuracy; fall back to real-time totalBets-totalWins
+      const activityNetRevenue = parseFloat(dailyStatsData._sum?.ggr?.toString() || '0')
+        || (Number(activityData._sum?.totalBets || 0) - Number(activityData._sum?.totalWins || 0));
 
       // Get bonus data from commission productBreakdown for this period
       const periodCommissions = await this.prisma.commission.findMany({
@@ -573,14 +612,16 @@ export class DashboardService {
         }
       });
 
-      const turnoverAmount = parseFloat(activityData._sum?.totalBets?.toString() || '0');
+      // Use daily_stats turnover for historical accuracy; fall back to real-time totalBets
+      const turnoverAmount = parseFloat(dailyStatsData._sum?.turnover?.toString() || '0')
+        || parseFloat(activityData._sum?.totalBets?.toString() || '0');
 
       return {
         registeredUsers: { count: registrations, amount: 0 },
         firstDeposit: { count: ftdCount, amount: ftdAmount },
         deposits: { count: ftdCount, amount: ftdAmount },
         withdrawals: { count: withdrawalData._count, amount: parseFloat(withdrawalData._sum?.amount?.toString() || '0') },
-        netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
+        netGaming: { count: 0, amount: activityNetRevenue },
         commission: { count: revenueData._count, amount: commissionAmount },
         bonus: { count: 0, amount: bonusAmount },
         vipCashBonus: { count: 0, amount: vipCashBonusAmount },

@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { getISOWeek, getISOWeekYear } from 'date-fns';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionService } from './commission.service';
+import { DailyStatsService } from './daily-stats.service';
 
 @Injectable()
 export class CalculationScheduler {
@@ -11,6 +12,7 @@ export class CalculationScheduler {
   constructor(
     private commissionService: CommissionService,
     private prisma: PrismaService,
+    private dailyStatsService: DailyStatsService,
   ) {}
 
   /**
@@ -211,5 +213,19 @@ export class CalculationScheduler {
     } catch (error) {
       this.logger.error('Failed biweekly commission calculation', error);
     }
+  }
+
+  /**
+   * Daily stats aggregation — runs at 00:30 UTC.
+   * Aggregates yesterday's data into affiliate_daily_stats for dashboard display.
+   * Runs at 00:30 (not 00:00) to avoid race with daily commission cron.
+   */
+  @Cron('30 0 * * *')
+  async aggregateDailyStats() {
+    this.logger.log('Starting daily stats aggregation cron');
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const result = await this.dailyStatsService.aggregateForDate(yesterday);
+    this.logger.log(`Daily stats cron complete: ${result.processed} affiliates, ${result.errors} errors`);
   }
 }

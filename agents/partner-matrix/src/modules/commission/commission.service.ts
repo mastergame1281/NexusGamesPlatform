@@ -550,7 +550,7 @@ export class CommissionService {
     }
 
     // Upsert activity accumulation with tenant context
-    await this.prisma.playerActivity.upsert({
+    const result = await this.prisma.playerActivity.upsert({
       where: {
         playerId_affiliateId_period: {
           playerId,
@@ -565,18 +565,32 @@ export class CommissionService {
         period,
         totalBets: activity.bets,
         totalWins: activity.wins,
-        netRevenue: activity.netRevenue,
+        netRevenue: activity.bets - activity.wins, // GGR = bets - wins
         betCount: activity.bets > 0 ? 1 : 0,
         productType: activity.productType || null,
       },
       update: {
         totalBets: { increment: activity.bets },
         totalWins: { increment: activity.wins },
-        netRevenue: { increment: activity.netRevenue },
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
         productType: mergedProductType,
       },
     });
+
+    // Recalculate netRevenue from authoritative bets/wins to prevent drift
+    const correctGGR = Number(result.totalBets) - Number(result.totalWins);
+    if (Math.abs(correctGGR - Number(result.netRevenue)) > 0.01) {
+      await this.prisma.playerActivity.update({
+        where: {
+          playerId_affiliateId_period: {
+            playerId,
+            affiliateId,
+            period,
+          },
+        },
+        data: { netRevenue: correctGGR },
+      });
+    }
   }
 
   /**

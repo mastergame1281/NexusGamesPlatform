@@ -6,6 +6,7 @@ import { CommissionController } from './commission.controller';
 import { DealService } from './deal.service';
 import { CalculationScheduler } from './calculation.scheduler';
 import { CommissionProcessor } from './commission.processor';
+import { DailyStatsService } from './daily-stats.service';
 
 @Module({
   imports: [
@@ -20,7 +21,8 @@ import { CommissionProcessor } from './commission.processor';
     DealService,
     CalculationScheduler,
     CommissionProcessor,
+    DailyStatsService,
   ],
-  exports: [CommissionService, CommissionEngineService, DealService],
+  exports: [CommissionService, CommissionEngineService, DealService, DailyStatsService],
 })
 export class CommissionModule {}
