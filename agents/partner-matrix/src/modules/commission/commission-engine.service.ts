@@ -258,9 +258,54 @@ export class CommissionEngineService {
     context: CommissionContext,
     deal: any,
   ): Promise<Commission> {
-    // Implement custom calculation logic here
-    // This would be based on specific business rules
-    return this.createZeroCommission(context, 'CUSTOM_NOT_IMPLEMENTED');
+    const config = deal.calculationSettings as any;
+    if (!config || !config.formula) {
+      return this.createZeroCommission(context, 'CUSTOM_NO_CONFIG');
+    }
+
+    const base = config.formula === 'TURNOVER'
+      ? context.activity.totalBets
+      : context.activity.netRevenue;
+    const rate = parseFloat(config.rate?.toString() || '0');
+    let amount = base * (rate / 100);
+
+    if (config.deductions) {
+      amount = this.applyDeductions(amount, config.deductions);
+    }
+    if (config.maxCommission && amount > config.maxCommission) {
+      amount = config.maxCommission;
+    }
+    if (config.minCommission && amount < config.minCommission) {
+      amount = config.minCommission;
+    }
+
+    let carryover = 0;
+    if (deal.negativeCarryover) {
+      carryover = await this.getCarryover(context.affiliateId, context.period, deal.tenantId);
+      amount += carryover;
+    }
+    let newCarryover = 0;
+    if (amount < 0 && deal.negativeCarryover) {
+      newCarryover = amount;
+      amount = 0;
+      await this.updateCarryover(context.affiliateId, context.period, newCarryover, deal.tenantId);
+    }
+
+    return {
+      affiliateId: context.affiliateId,
+      playerId: context.playerId,
+      dealId: context.dealId,
+      type: 'CUSTOM',
+      amount,
+      rate,
+      period: context.period,
+      grossRevenue: context.activity.grossRevenue,
+      netRevenue: context.activity.netRevenue,
+      productBreakdown: this.calculateProductBreakdown(
+        context.activity.productBreakdown, rate, config.productRates,
+      ),
+      carryover: newCarryover,
+    };
   }
 
   private determineRevShareRate(grossRevenue: number, deal: any): number {
