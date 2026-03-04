@@ -12,8 +12,12 @@ export interface DealConfig {
   calculationPeriod: 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
   negativeCarryover: boolean;
   highRollerExclusion?: boolean;
+  highRollerThreshold?: number;
   productRates?: ProductRates;
   deductions?: Deductions;
+  minPayoutAmount?: number;
+  baseCurrency?: string;
+  fxConversionTiming?: 'PER_TRANSACTION' | 'PERIOD_END';
 }
 
 export interface HybridConfig {
@@ -32,6 +36,14 @@ export interface Deductions {
   paymentProcessingFee?: number;
   chargebacks?: boolean;
   bonuses?: boolean;
+  platformFeePercentage?: number;
+  paymentProcessingPercentage?: number;
+  bonusDeduction?: boolean;
+  chargebackDeduction?: boolean;
+  jackpotContributionPercentage?: number;
+  providerRoyaltyPercentage?: number;
+  taxPercentage?: number;
+  licensingFeePercentage?: number;
   [key: string]: number | boolean | undefined;
 }
 

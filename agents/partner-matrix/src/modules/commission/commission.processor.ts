@@ -19,12 +19,21 @@ interface DealConfig {
   calculationPeriod?: string;
   negativeCarryover?: boolean;
   holdbackDays?: number; // Days before commission becomes available
+  highRollerExclusion?: boolean;
+  highRollerThreshold?: number;
+  minPayoutAmount?: number;
+  baseCurrency?: string;
+  fxConversionTiming?: 'PER_TRANSACTION' | 'PERIOD_END';
   deductions?: {
     bonusDeduction?: boolean;
     chargebackDeduction?: boolean;
     paymentProcessingFee?: boolean;
     platformFeePercentage?: number;
     paymentProcessingPercentage?: number;
+    jackpotContributionPercentage?: number;
+    providerRoyaltyPercentage?: number;
+    taxPercentage?: number;
+    licensingFeePercentage?: number;
   };
   productRates?: {
     casino?: number;
@@ -92,6 +101,8 @@ export class CommissionProcessor {
           currency: deal.currency,
           negativeCarryover: deal.negativeCarryover,
           holdbackDays: (deal.terms as any)?.holdbackDays || 0,
+          highRollerExclusion: deal.highRollerExclusion,
+          highRollerThreshold: deal.highRollerThreshold ? Number(deal.highRollerThreshold) : undefined,
           deductions: deal.deductions as DealConfig['deductions'] || undefined,
           productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
         };
@@ -115,8 +126,19 @@ export class CommissionProcessor {
         return { success: true, commissions: 0 };
       }
 
+      // High-roller exclusion: filter out players whose totalBets exceed threshold
+      let filteredActivities = activities;
+      if (dealConfig.highRollerExclusion && dealConfig.highRollerThreshold) {
+        const threshold = Number(dealConfig.highRollerThreshold);
+        filteredActivities = activities.filter(act => Number(act.totalBets) <= threshold);
+        const excluded = activities.length - filteredActivities.length;
+        if (excluded > 0) {
+          this.logger.log(`Excluded ${excluded} high-roller player(s) (threshold: ${threshold}) for affiliate ${affiliateId}`);
+        }
+      }
+
       // Aggregate totals with product breakdown
-      const totals = activities.reduce(
+      const totals = filteredActivities.reduce(
         (acc, act) => ({
           totalBets: acc.totalBets + Number(act.totalBets),
           totalWins: acc.totalWins + Number(act.totalWins),
@@ -136,6 +158,23 @@ export class CommissionProcessor {
             `recalculated GGR (totalBets - totalWins)=${recalculatedGGR}. Using recalculated value.`,
         );
         totals.netRevenue = recalculatedGGR;
+      }
+
+      // FX conversion: convert to deal's base currency if needed
+      let fxRate = 1;
+      if (dealConfig.baseCurrency) {
+        const tenantConfig = await this.prisma.tenantAffiliateConfig.findUnique({ where: { tenantId } });
+        const rates = (tenantConfig as any)?.exchangeRates as Record<string, Record<string, number>> | null;
+        const activityCurrency = dealConfig.currency || 'BDT';
+        if (rates && activityCurrency !== dealConfig.baseCurrency) {
+          fxRate = rates[activityCurrency]?.[dealConfig.baseCurrency] || 1;
+          if (fxRate !== 1) {
+            totals.totalBets *= fxRate;
+            totals.totalWins *= fxRate;
+            totals.netRevenue *= fxRate;
+            this.logger.debug(`Applied FX rate ${fxRate} (${activityCurrency} -> ${dealConfig.baseCurrency}) for affiliate ${affiliateId}`);
+          }
+        }
       }
 
       // Get bonus data for affiliated players in this period
@@ -160,11 +199,19 @@ export class CommissionProcessor {
       let deductionsTotal = 0;
       let bonusDeduction = 0;
       let chargebackDeduction = 0;
+      let jackpotFee = 0;
+      let providerRoyalty = 0;
+      let taxFee = 0;
+      let licensingFee = 0;
 
       if (dealConfig.deductions) {
         const {
           platformFeePercentage = 0,
           paymentProcessingPercentage = 0,
+          jackpotContributionPercentage = 0,
+          providerRoyaltyPercentage = 0,
+          taxPercentage = 0,
+          licensingFeePercentage = 0,
           bonusDeduction: shouldDeductBonus = false,
           chargebackDeduction: shouldDeductChargeback = false,
         } = dealConfig.deductions;
@@ -172,6 +219,12 @@ export class CommissionProcessor {
         // Platform and payment processing fees
         const platformFee = grossRevenue * (platformFeePercentage / 100);
         const processingFee = grossRevenue * (paymentProcessingPercentage / 100);
+
+        // iGaming industry-standard deductions
+        jackpotFee = grossRevenue * (jackpotContributionPercentage / 100);
+        providerRoyalty = grossRevenue * (providerRoyaltyPercentage / 100);
+        taxFee = grossRevenue * (taxPercentage / 100);
+        licensingFee = grossRevenue * (licensingFeePercentage / 100);
 
         // Bonus deduction (if enabled in tier config)
         if (shouldDeductBonus && bonusData.totalBonus > 0) {
@@ -185,7 +238,15 @@ export class CommissionProcessor {
           this.logger.debug(`Deducting chargeback amount: ${chargebackDeduction}`);
         }
 
-        deductionsTotal = platformFee + processingFee + bonusDeduction + chargebackDeduction;
+        deductionsTotal =
+          platformFee +
+          processingFee +
+          jackpotFee +
+          providerRoyalty +
+          taxFee +
+          licensingFee +
+          bonusDeduction +
+          chargebackDeduction;
       }
 
       const netRevenue = grossRevenue - deductionsTotal;
@@ -264,6 +325,31 @@ export class CommissionProcessor {
         commissionAmount = 0;
       }
 
+      // Roll in held commissions from previous periods
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const heldStatus = 'HELD' as any;
+      const heldCommissions = await this.prisma.commission.aggregate({
+        where: { tenantId, affiliateId, status: heldStatus, period: { not: period } },
+        _sum: { commissionAmount: true },
+      });
+      const heldAmount = Number(heldCommissions._sum?.commissionAmount || 0);
+      if (heldAmount > 0) {
+        commissionAmount += heldAmount;
+        this.logger.debug(`Rolling in ${heldAmount} held commission for affiliate ${affiliateId}`);
+        // Delete the held records since they're now included
+        await this.prisma.commission.deleteMany({
+          where: { tenantId, affiliateId, status: heldStatus, period: { not: period } },
+        });
+      }
+
+      // Minimum payout threshold: hold commission if below minimum
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let commissionStatus: any = 'PENDING';
+      if (dealConfig.minPayoutAmount && commissionAmount > 0 && commissionAmount < dealConfig.minPayoutAmount) {
+        commissionStatus = 'HELD';
+        this.logger.debug(`Commission ${commissionAmount} below min payout ${dealConfig.minPayoutAmount} for affiliate ${affiliateId} — held`);
+      }
+
       // Get a representative player for the commission record (FK requirement)
       const firstActivity = activities[0];
 
@@ -322,15 +408,20 @@ export class CommissionProcessor {
             commissionAmount,
             currency: dealConfig.currency || 'BDT',
             productBreakdown: fullProductBreakdown,
-            status: 'PENDING',
+            status: commissionStatus,
             carryoverAmount,
             metadata: {
               holdbackDays,
               availableAt: availableAt?.toISOString(),
               bonusDeduction,
               chargebackDeduction,
+              jackpotDeduction: jackpotFee,
+              providerRoyaltyDeduction: providerRoyalty,
+              taxDeduction: taxFee,
+              licensingFeeDeduction: licensingFee,
               calculatedAt: new Date().toISOString(),
               aggregatePlayerCount: totals.playerCount,
+              fxRate: fxRate !== 1 ? fxRate : undefined,
             },
           },
         });
@@ -340,7 +431,8 @@ export class CommissionProcessor {
         `Created aggregate commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
         ` (${totals.playerCount} players, netRevenue: ${netRevenue})` +
         (carryoverAmount < 0 ? ` [carryover: ${carryoverAmount}]` : '') +
-        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '')
+        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '') +
+        (commissionStatus === 'HELD' ? ` [HELD: below min payout ${dealConfig.minPayoutAmount}]` : '')
       );
 
       return {
