@@ -445,9 +445,21 @@ export class AffiliateService {
   async getEarnings(tenantId: string, id: string, period: string, startDate?: string, endDate?: string) {
     await this.findOne(tenantId, id);
 
+    const where: any = { affiliateId: id, tenantId };
+
+    if (period) {
+      where.period = period;
+    }
+
+    if (startDate || endDate) {
+      where.calculationDate = {};
+      if (startDate) where.calculationDate.gte = new Date(startDate);
+      if (endDate) where.calculationDate.lte = new Date(endDate);
+    }
+
     const commissions = await this.prisma.commission.groupBy({
       by: ['currency'],
-      where: { affiliateId: id, tenantId },
+      where,
       _sum: { commissionAmount: true, grossRevenue: true },
     });
 

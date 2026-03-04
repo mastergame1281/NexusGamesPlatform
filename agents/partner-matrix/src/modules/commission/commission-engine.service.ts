@@ -83,10 +83,12 @@ export class CommissionEngineService {
     context: CommissionContext,
     deal: any,
   ): Promise<Commission> {
+    const grossRevenue = context.activity.grossRevenue;
     let netRevenue = context.activity.netRevenue;
 
-    // Apply deductions
-    if (deal.deductions) {
+    // Apply deductions only when GGR is positive (industry standard).
+    // Negative GGR means the house lost money — no fees should be deducted.
+    if (deal.deductions && grossRevenue > 0) {
       netRevenue = this.applyDeductions(netRevenue, deal.deductions);
     }
 
@@ -108,10 +110,10 @@ export class CommissionEngineService {
     // Calculate commission
     let commission = netRevenue * (rate / 100);
 
-    // Handle negative carryover
+    // Handle negative carryover: store full net revenue deficit (not rate×netRevenue)
     let newCarryover = 0;
-    if (commission < 0 && deal.negativeCarryover) {
-      newCarryover = commission;
+    if (netRevenue < 0 && deal.negativeCarryover) {
+      newCarryover = netRevenue;
       commission = 0;
       await this.updateCarryover(
         context.affiliateId,

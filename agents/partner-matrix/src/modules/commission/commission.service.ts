@@ -384,12 +384,19 @@ export class CommissionService {
   }
 
   /**
-   * Queue batch calculation for tenant's affiliates
+   * Queue batch calculation for tenant's affiliates.
+   * @param tenantId   - tenant identifier
+   * @param activityPeriod  - YYYY-MM period used for PlayerActivity lookups
+   * @param affiliateIds    - optional pre-filtered list of affiliate IDs
+   * @param commissionPeriod - granular commission key (e.g. YYYY-Www, YYYY-MM-DD, YYYY-MM-H1).
+   *                           Defaults to activityPeriod when omitted (monthly / manual triggers).
    */
-  async queueBatchCalculation(tenantId: string, period: string, affiliateIds?: string[]) {
+  async queueBatchCalculation(tenantId: string, activityPeriod: string, affiliateIds?: string[], commissionPeriod?: string) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
+
+    const resolvedCommissionPeriod = commissionPeriod || activityPeriod;
 
     let ids: string[];
 
@@ -409,7 +416,9 @@ export class CommissionService {
       await this.commissionQueue.add('calculate-affiliate', {
         tenantId,
         affiliateId,
-        period,
+        period: resolvedCommissionPeriod, // legacy field — kept for backwards compatibility
+        activityPeriod,
+        commissionPeriod: resolvedCommissionPeriod,
       });
     }
 
@@ -517,6 +526,29 @@ export class CommissionService {
 
     const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
 
+    // Check for existing record to determine correct productType merge
+    const existing = await this.prisma.playerActivity.findUnique({
+      where: {
+        playerId_affiliateId_period: {
+          playerId,
+          affiliateId,
+          period,
+        },
+      },
+      select: { productType: true },
+    });
+
+    // Determine merged productType: if existing and incoming differ, use 'MIXED'
+    let mergedProductType: string | null = activity.productType || null;
+    if (existing) {
+      const existingType = existing.productType;
+      if (existingType && activity.productType && existingType !== activity.productType) {
+        mergedProductType = 'MIXED';
+      } else if (existingType && !activity.productType) {
+        mergedProductType = existingType;
+      }
+    }
+
     // Upsert activity accumulation with tenant context
     await this.prisma.playerActivity.upsert({
       where: {
@@ -542,7 +574,7 @@ export class CommissionService {
         totalWins: { increment: activity.wins },
         netRevenue: { increment: activity.netRevenue },
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
-        ...(activity.productType ? { productType: activity.productType } : {}),
+        productType: mergedProductType,
       },
     });
   }

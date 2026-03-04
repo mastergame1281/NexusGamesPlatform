@@ -5,6 +5,7 @@
 export interface DealConfig {
   dealType: 'REVENUE_SHARE' | 'CPA' | 'HYBRID' | 'TURNOVER';
   revSharePercentage?: number;
+  turnoverPercentage?: number;
   cpaAmount?: number;
   cpaQualifyingDeposit?: number;
   hybridConfig?: HybridConfig;

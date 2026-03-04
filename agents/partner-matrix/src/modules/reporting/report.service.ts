@@ -199,11 +199,19 @@ export class ReportService {
       _sum: { clicks: true, conversions: true },
     });
 
+    // Count unique clicks by distinct IP address from TrackingClick records
+    const uniqueClickRecords = await this.prisma.trackingClick.findMany({
+      where: { affiliateId, tenantId },
+      select: { ipAddress: true },
+      distinct: ['ipAddress'],
+    });
+    const uniqueClickCount = uniqueClickRecords.length;
+
     return {
       period: query.period || 'monthly',
       stats: {
         clicks: linksData._sum?.clicks || 0,
-        uniqueClicks: Math.floor((linksData._sum?.clicks || 0) * 0.78),
+        uniqueClicks: uniqueClickCount,
         registrations: attributions._count?.playerId || 0,
         ftds: ftdCount,
         deposits: attributions._sum?.firstDepositAmount || 0,
@@ -702,6 +710,21 @@ export class ReportService {
       _count: { playerId: true },
     });
 
+    // Get distinct IP counts per sub-affiliate for accurate unique click counts
+    const clickWhere: any = { tenantId, affiliateId: { in: subAffiliateIds } };
+    if (Object.keys(dateFilter).length > 0) {
+      clickWhere.timestamp = dateFilter;
+    }
+    const uniqueClickRows = await this.prisma.trackingClick.findMany({
+      where: clickWhere,
+      select: { affiliateId: true, ipAddress: true },
+      distinct: ['affiliateId', 'ipAddress'],
+    });
+    const uniqueClicksMap = new Map<string, number>();
+    for (const row of uniqueClickRows) {
+      uniqueClicksMap.set(row.affiliateId, (uniqueClicksMap.get(row.affiliateId) || 0) + 1);
+    }
+
     // Create lookup maps
     const attributionsMap = new Map(
       attributionsByAffiliate.map(a => [a.affiliateId, a]),
@@ -755,7 +778,7 @@ export class ReportService {
         status: sa.status,
         level: hierarchyLevel,
         clicks,
-        uniqueClicks: Math.floor(clicks * 0.78),
+        uniqueClicks: uniqueClicksMap.get(sa.id) || 0,
         registrations,
         ftdCount,
         ftdAmount: Math.round(ftdAmount * 100) / 100,
@@ -830,6 +853,21 @@ export class ReportService {
     const allFtdMap = new Map(allFtdCounts.map(f => [f.affiliateId, f._count.playerId]));
     const allWdMap = new Map(allWithdrawals.map(w => [w.affiliateId, w]));
 
+    // Get distinct IP counts for all sub-affiliates (grand total scope)
+    const allClickWhere: any = { tenantId, affiliateId: { in: allSubAffiliateIds } };
+    if (Object.keys(dateFilter).length > 0) {
+      allClickWhere.timestamp = dateFilter;
+    }
+    const allUniqueClickRows = await this.prisma.trackingClick.findMany({
+      where: allClickWhere,
+      select: { affiliateId: true, ipAddress: true },
+      distinct: ['affiliateId', 'ipAddress'],
+    });
+    const allUniqueClicksMap = new Map<string, number>();
+    for (const row of allUniqueClickRows) {
+      allUniqueClicksMap.set(row.affiliateId, (allUniqueClicksMap.get(row.affiliateId) || 0) + 1);
+    }
+
     const allRecords = allSubAffiliates.map(sa => {
       const attrData = allAttrMap.get(sa.id);
       const actData = allActMap.get(sa.id);
@@ -853,7 +891,7 @@ export class ReportService {
 
       return {
         clicks,
-        uniqueClicks: Math.floor(clicks * 0.78),
+        uniqueClicks: allUniqueClicksMap.get(sa.id) || 0,
         registrations,
         ftdCount,
         ftdAmount,
