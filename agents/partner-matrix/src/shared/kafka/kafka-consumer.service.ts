@@ -489,6 +489,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Normalize: casino-engine sends betAmount, gammatrix-core sends amount
     const betAmount = event.betAmount || event.amount || 0;
 
+    const productType = event.productType || event.gameType ||
+      (event.topic?.includes('game.bet') ? 'casino' : 'sports');
+
     // Accumulate player activity for period (with tenant context)
     await this.commissionService.accumulateActivity(
       attribution.tenantId,
@@ -498,6 +501,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         bets: betAmount,
         wins: 0,
         netRevenue: 0, // GGR calculated on round completion
+        productType,
       },
     );
 
@@ -523,6 +527,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     // Calculate GGR (Gross Gaming Revenue)
     const ggr = betAmount - winAmount;
 
+    const productType = event.productType || event.gameType ||
+      (event.topic?.includes('game.round') ? 'casino' : 'sports');
+
     // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
       attribution.tenantId,
@@ -532,6 +539,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         bets: 0,
         wins: winAmount,
         netRevenue: ggr,
+        productType,
       },
     );
   }
