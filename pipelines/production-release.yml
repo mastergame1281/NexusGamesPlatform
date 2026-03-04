@@ -290,7 +290,8 @@ stages:
                 echo "Cluster: $ECS_CLUSTER"
                 echo "=========================================="
 
-                ECS_SERVICE_NAME="${ECS_CLUSTER}-${SERVICENAME}"
+                ECS_SERVICE_PREFIX="${ECS_CLUSTER%-cluster}"
+                ECS_SERVICE_NAME="${ECS_SERVICE_PREFIX}-${SERVICENAME}"
                 NEW_IMAGE="${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
 
                 echo "ECS service: $ECS_SERVICE_NAME"
