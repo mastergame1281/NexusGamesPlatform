@@ -279,16 +279,22 @@ export class CommissionEngineService {
       amount = config.minCommission;
     }
 
-    let carryover = 0;
-    if (deal.negativeCarryover) {
-      carryover = await this.getCarryover(context.affiliateId, context.period, deal.tenantId);
-      amount += carryover;
-    }
     let newCarryover = 0;
-    if (amount < 0 && deal.negativeCarryover) {
-      newCarryover = amount;
-      amount = 0;
-      await this.updateCarryover(context.affiliateId, context.period, newCarryover, deal.tenantId);
+
+    if (deal.negativeCarryover) {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
+        let amt = amount + co;
+        let nco = 0;
+        if (amt < 0) {
+          nco = amt;
+          amt = 0;
+          await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
+        }
+        return { amount: amt, carryover: nco };
+      });
+      amount = result.amount;
+      newCarryover = result.carryover;
     }
 
     return {
