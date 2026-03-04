@@ -90,35 +90,32 @@ export class CommissionEngineService {
       netRevenue = this.applyDeductions(netRevenue, deal.deductions);
     }
 
-    // Get carryover if applicable
-    let carryover = 0;
-    if (deal.negativeCarryover) {
-      carryover = await this.getCarryover(context.affiliateId, context.period, deal.tenantId);
-    }
-
-    // Apply carryover
-    netRevenue += carryover;
-
     // Determine rate (tiered or flat)
     const rate = this.determineRevShareRate(
       context.activity.grossRevenue,
       deal,
     );
 
-    // Calculate commission
-    let commission = netRevenue * (rate / 100);
-
-    // Handle negative carryover
+    // Calculate commission with carryover applied to commission amount (not revenue base)
+    let commission = 0;
     let newCarryover = 0;
-    if (commission < 0 && deal.negativeCarryover) {
-      newCarryover = commission;
-      commission = 0;
-      await this.updateCarryover(
-        context.affiliateId,
-        context.period,
-        newCarryover,
-        deal.tenantId,
-      );
+
+    if (deal.negativeCarryover) {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const co = await this.getCarryover(context.affiliateId, context.period, deal.tenantId, tx);
+        let comm = netRevenue * (rate / 100) + co;
+        let nco = 0;
+        if (comm < 0) {
+          nco = comm;
+          comm = 0;
+          await this.updateCarryover(context.affiliateId, context.period, nco, deal.tenantId, tx);
+        }
+        return { commission: comm, carryover: nco };
+      });
+      commission = result.commission;
+      newCarryover = result.carryover;
+    } else {
+      commission = netRevenue * (rate / 100);
     }
 
     // Calculate product breakdown
@@ -155,6 +152,7 @@ export class CommissionEngineService {
     // Check if CPA already paid for this player
     const existingCpa = await this.prisma.commission.findFirst({
       where: {
+        tenantId: deal.tenantId,
         playerId: context.playerId,
         affiliateId: context.affiliateId,
         commissionType: 'CPA',
@@ -193,6 +191,7 @@ export class CommissionEngineService {
     ) {
       const existingCpa = await this.prisma.commission.findFirst({
         where: {
+          tenantId: deal.tenantId,
           playerId: context.playerId,
           affiliateId: context.affiliateId,
           commissionType: 'HYBRID',
@@ -285,15 +284,22 @@ export class CommissionEngineService {
   private applyDeductions(revenue: number, deductions: any): number {
     let result = revenue;
 
-    if (deductions.chargebacks) {
+    // Percentage-based fees
+    if (deductions.platformFeePercentage) {
+      result -= revenue * (deductions.platformFeePercentage / 100);
+    }
+    if (deductions.paymentProcessingPercentage) {
+      result -= revenue * (deductions.paymentProcessingPercentage / 100);
+    }
+
+    // Flat amount deductions
+    if (typeof deductions.chargebacks === 'number') {
       result -= deductions.chargebacks;
     }
-
-    if (deductions.bonuses) {
+    if (typeof deductions.bonuses === 'number') {
       result -= deductions.bonuses;
     }
-
-    if (deductions.adminFees) {
+    if (typeof deductions.adminFees === 'number') {
       result -= deductions.adminFees;
     }
 
@@ -323,7 +329,9 @@ export class CommissionEngineService {
     affiliateId: string,
     period: string,
     tenantId?: string,
+    tx?: any,
   ): Promise<number> {
+    const prisma = tx || this.prisma;
     const where: any = {
       affiliateId,
       period: { lt: period },
@@ -333,7 +341,7 @@ export class CommissionEngineService {
       where.tenantId = tenantId;
     }
 
-    const lastCommission = await this.prisma.commission.findFirst({
+    const lastCommission = await prisma.commission.findFirst({
       where,
       orderBy: { calculationDate: 'desc' },
     });
@@ -346,26 +354,28 @@ export class CommissionEngineService {
     period: string,
     amount: number,
     tenantId?: string,
+    tx?: any,
   ): Promise<void> {
+    const prisma = tx || this.prisma;
     // Find the most recent commission for this affiliate/period to store carryover
     const where: any = { affiliateId, period };
     if (tenantId) {
       where.tenantId = tenantId;
     }
 
-    const existing = await this.prisma.commission.findFirst({
+    const existing = await prisma.commission.findFirst({
       where,
       orderBy: { calculationDate: 'desc' },
     });
 
     if (existing) {
-      await this.prisma.commission.update({
+      await prisma.commission.update({
         where: { id: existing.id },
         data: { carryoverAmount: amount },
       });
     } else if (tenantId) {
       // Create a carryover-only record to persist negative balance
-      await this.prisma.commission.create({
+      await prisma.commission.create({
         data: {
           tenantId,
           affiliateId,
