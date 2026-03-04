@@ -501,7 +501,7 @@ export class CommissionService {
     tenantId: string,
     affiliateId: string,
     playerId: string,
-    activity: { bets: number; wins: number; netRevenue: number },
+    activity: { bets: number; wins: number; netRevenue: number; productType?: string },
   ): Promise<void> {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
@@ -527,12 +527,14 @@ export class CommissionService {
         totalWins: activity.wins,
         netRevenue: activity.netRevenue,
         betCount: activity.bets > 0 ? 1 : 0,
+        productType: activity.productType || null,
       },
       update: {
         totalBets: { increment: activity.bets },
         totalWins: { increment: activity.wins },
         netRevenue: { increment: activity.netRevenue },
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
+        ...(activity.productType ? { productType: activity.productType } : {}),
       },
     });
   }
