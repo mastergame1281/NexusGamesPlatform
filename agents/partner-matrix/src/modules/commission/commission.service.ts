@@ -386,26 +386,34 @@ export class CommissionService {
   /**
    * Queue batch calculation for tenant's affiliates
    */
-  async queueBatchCalculation(tenantId: string, period: string) {
+  async queueBatchCalculation(tenantId: string, period: string, affiliateIds?: string[]) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    // Queue calculation for active affiliates in this tenant only
-    const affiliates = await this.prisma.affiliate.findMany({
-      where: { tenantId, status: 'ACTIVE' },
-      select: { id: true },
-    });
+    let ids: string[];
 
-    for (const affiliate of affiliates) {
+    if (affiliateIds && affiliateIds.length > 0) {
+      // Use provided affiliate IDs (pre-filtered by scheduler)
+      ids = affiliateIds;
+    } else {
+      // Fallback: queue all active affiliates (for manual/API triggers)
+      const affiliates = await this.prisma.affiliate.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      ids = affiliates.map((a) => a.id);
+    }
+
+    for (const affiliateId of ids) {
       await this.commissionQueue.add('calculate-affiliate', {
         tenantId,
-        affiliateId: affiliate.id,
+        affiliateId,
         period,
       });
     }
 
-    return { queued: affiliates.length };
+    return { queued: ids.length };
   }
 
   /**
