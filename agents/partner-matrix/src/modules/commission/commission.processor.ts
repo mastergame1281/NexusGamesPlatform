@@ -33,6 +33,9 @@ interface DealConfig {
     poker?: number;
     other?: number;
   };
+  highRollerExclusion?: boolean;
+  highRollerThreshold?: number;
+  turnoverPercentage?: number;
 }
 
 interface ProductBreakdown {
@@ -94,6 +97,9 @@ export class CommissionProcessor {
           holdbackDays: (deal.terms as any)?.holdbackDays || 0,
           deductions: deal.deductions as DealConfig['deductions'] || undefined,
           productRates: deal.useProductRates ? deal.productRates as DealConfig['productRates'] : undefined,
+          highRollerExclusion: deal.highRollerExclusion,
+          highRollerThreshold: deal.highRollerThreshold ? Number(deal.highRollerThreshold) : undefined,
+          turnoverPercentage: deal.turnoverPercentage ? Number(deal.turnoverPercentage) : undefined,
         };
         this.logger.log(`Using custom deal ${deal.id} for affiliate ${affiliateId} (no tier assigned)`);
       } else {
@@ -102,7 +108,7 @@ export class CommissionProcessor {
       }
 
       // Get player activities for this affiliate and period
-      const activities = await this.prisma.playerActivity.findMany({
+      let activities = await this.prisma.playerActivity.findMany({
         where: {
           tenantId,
           affiliateId,
@@ -113,6 +119,18 @@ export class CommissionProcessor {
       if (activities.length === 0) {
         this.logger.debug(`No activities found for affiliate ${affiliateId} in period ${period}`);
         return { success: true, commissions: 0 };
+      }
+
+      // Filter out high roller players if exclusion is enabled
+      if (dealConfig.highRollerExclusion && dealConfig.highRollerThreshold) {
+        const threshold = dealConfig.highRollerThreshold;
+        activities = activities.filter(
+          (act) => Number(act.totalBets) < threshold,
+        );
+        if (activities.length === 0) {
+          this.logger.debug(`All players are high rollers for affiliate ${affiliateId}`);
+          return { success: true, commissions: 0 };
+        }
       }
 
       // Aggregate totals with product breakdown
@@ -228,9 +246,25 @@ export class CommissionProcessor {
           break;
 
         case 'TURNOVER':
-          commissionRate = dealConfig.revSharePercentage || 0;
+          commissionRate = dealConfig.turnoverPercentage || dealConfig.revSharePercentage || 0;
           commissionAmount = totals.totalBets * (commissionRate / 100);
           break;
+
+        case 'CUSTOM': {
+          const customConfig = dealConfig as any;
+          if (customConfig.formula) {
+            const base = customConfig.formula === 'TURNOVER' ? totals.totalBets : netRevenue;
+            commissionRate = parseFloat(customConfig.rate?.toString() || '0');
+            commissionAmount = base * (commissionRate / 100);
+            if (customConfig.maxCommission && commissionAmount > customConfig.maxCommission) {
+              commissionAmount = customConfig.maxCommission;
+            }
+            if (customConfig.minCommission && commissionAmount < customConfig.minCommission) {
+              commissionAmount = customConfig.minCommission;
+            }
+          }
+          break;
+        }
 
         default:
           this.logger.warn(`Unknown deal type: ${dealConfig.dealType}`);
