@@ -29,10 +29,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     'gammatrix.player.registered',
     'gammatrix.wallet.credited',
     'gammatrix.wallet.debited',
-    'game.bet.placed',          // casino-engine (casino/slots)
-    'game.round.completed',     // casino-engine (casino/slots)
-    'gammatrix.bet.placed',     // gammatrix-core (sports/platform)
-    'gammatrix.round.settled',  // gammatrix-core (sports/platform)
+    'game.bet.placed',          // casino-engine: authoritative bet amounts
+    'gammatrix.round.settled',  // gammatrix-core: authoritative win amounts (totalWinAmount)
+    // NOTE: gammatrix.bet.placed and game.round.completed REMOVED to prevent double-counting.
+    // Both casino-engine and gammatrix-core fire events for the same bets/rounds.
+    // We use game.bet.placed for bets (accurate amounts) and gammatrix.round.settled for wins.
   ];
 
   constructor(
@@ -239,10 +240,8 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           await this.handleWalletDebited(event as WalletDebitedEvent);
           break;
         case 'game.bet.placed':
-        case 'gammatrix.bet.placed':
           await this.handleBetPlaced(event as BetPlacedEvent);
           break;
-        case 'game.round.completed':
         case 'gammatrix.round.settled':
           await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
           break;
