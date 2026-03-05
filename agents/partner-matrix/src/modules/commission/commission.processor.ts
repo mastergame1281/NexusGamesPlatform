@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CommissionEngineService } from './commission-engine.service';
 import {
   applyDeductions as calcDeductions,
   calcRevShare,
@@ -76,7 +75,6 @@ export class CommissionProcessor {
 
   constructor(
     private prisma: PrismaService,
-    private commissionEngine: CommissionEngineService,
   ) {}
 
   @Process('calculate-affiliate')
@@ -244,7 +242,7 @@ export class CommissionProcessor {
       // Retrieve previous negative carryover (stored as full net revenue, not commission amount)
       let previousCarryover = 0;
       if (dealConfig.negativeCarryover) {
-        previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
+        previousCarryover = await this.getCarryover(affiliateId, period, tenantId);
         if (previousCarryover !== 0) {
           this.logger.debug(`Retrieved carryover ${previousCarryover} for affiliate ${affiliateId}`);
         }
@@ -351,11 +349,9 @@ export class CommissionProcessor {
         }
       }
 
-      // Minimum payout threshold check requires final commissionAmount (after held roll-in),
-      // so commissionStatus is resolved inside the transaction below.
-      // Declared here so it's accessible for the post-transaction log.
+      // Commission is now always CALCULATED; minimum payout is handled by weekly settlement.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let commissionStatus: any = 'PENDING';
+      const commissionStatus: any = 'CALCULATED';
 
       // Get a representative player for the commission record (FK requirement)
       const firstActivity = activities[0];
@@ -384,29 +380,6 @@ export class CommissionProcessor {
       // Held commission roll-in is also inside the transaction so the aggregate
       // and the deleteMany of held records are atomic.
       await this.prisma.$transaction(async (tx) => {
-        // Roll in held commissions from previous periods (inside transaction for atomicity)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const heldStatus = 'HELD' as any;
-        const heldCommissions = await tx.commission.aggregate({
-          where: { tenantId, affiliateId, status: heldStatus, period: { not: commissionPeriod } },
-          _sum: { commissionAmount: true },
-        });
-        const heldAmount = Number(heldCommissions._sum?.commissionAmount || 0);
-        if (heldAmount > 0) {
-          commissionAmount += heldAmount;
-          this.logger.debug(`Rolling in ${heldAmount} held commission for affiliate ${affiliateId}`);
-          await tx.commission.deleteMany({
-            where: { tenantId, affiliateId, status: heldStatus, period: { not: commissionPeriod } },
-          });
-        }
-
-        // Minimum payout threshold: hold commission if below minimum
-        commissionStatus = 'PENDING';
-        if (dealConfig.minPayoutAmount && commissionAmount > 0 && commissionAmount < dealConfig.minPayoutAmount) {
-          commissionStatus = 'HELD';
-          this.logger.debug(`Commission ${commissionAmount} below min payout ${dealConfig.minPayoutAmount} for affiliate ${affiliateId} — held`);
-        }
-
         // Delete ALL existing commission records for this affiliate+commissionPeriod+type
         // to prevent stale per-player records from accumulating.
         // The batch processor always creates a single aggregate record.
@@ -463,8 +436,7 @@ export class CommissionProcessor {
         `Created aggregate commission for affiliate ${affiliateId}: ${commissionAmount} ${dealConfig.currency || 'BDT'}` +
         ` (${totals.playerCount} players, netRevenue: ${netRevenue})` +
         (carryoverAmount < 0 ? ` [carryover: ${carryoverAmount}]` : '') +
-        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '') +
-        (commissionStatus === 'HELD' ? ` [HELD: below min payout ${dealConfig.minPayoutAmount}]` : '')
+        (holdbackDays > 0 ? ` [holdback: ${holdbackDays}d]` : '')
       );
 
       return {
@@ -493,6 +465,19 @@ export class CommissionProcessor {
   @OnQueueFailed()
   onFailed(job: Job<CommissionJobData>, err: Error) {
     this.logger.error(`Failed job ${job.id} for affiliate ${job.data.affiliateId}: ${err.message}`);
+  }
+
+  private async getCarryover(affiliateId: string, period: string, tenantId: string): Promise<number> {
+    const lastCommission = await this.prisma.commission.findFirst({
+      where: {
+        affiliateId,
+        tenantId,
+        period: { lt: period },
+        carryoverAmount: { not: 0 },
+      },
+      orderBy: { calculationDate: 'desc' },
+    });
+    return parseFloat(lastCommission?.carryoverAmount?.toString() || '0');
   }
 
   /**
