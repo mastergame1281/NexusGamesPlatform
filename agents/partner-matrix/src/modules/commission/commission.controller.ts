@@ -26,15 +26,12 @@ export class CommissionController {
   }
 
   @Post('calculate')
-  @ApiOperation({ summary: 'Calculate commission for player' })
+  @ApiOperation({ summary: 'Calculate commission for player (deprecated — use batch calculation)' })
   async calculate(@Req() req: AuthenticatedRequest, @Body() data: any) {
-    const tenantId = this.getTenantId(req);
-    return this.commissionService.calculateForPlayer(
-      tenantId,
-      data.playerId,
-      data.activity,
-      data.period,
-    );
+    return {
+      success: false,
+      reason: 'Real-time commission calculation has been removed. Commissions are now calculated daily via batch processing.',
+    };
   }
 
   @Get()

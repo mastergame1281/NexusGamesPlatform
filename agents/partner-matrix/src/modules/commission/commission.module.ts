@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bull';
 import { CommissionService } from './commission.service';
-import { CommissionEngineService } from './commission-engine.service';
 import { CommissionController } from './commission.controller';
 import { DealService } from './deal.service';
 import { CalculationScheduler } from './calculation.scheduler';
@@ -17,12 +16,11 @@ import { DailyStatsService } from './daily-stats.service';
   controllers: [CommissionController],
   providers: [
     CommissionService,
-    CommissionEngineService,
     DealService,
     CalculationScheduler,
     CommissionProcessor,
     DailyStatsService,
   ],
-  exports: [CommissionService, CommissionEngineService, DealService, DailyStatsService],
+  exports: [CommissionService, DealService, DailyStatsService],
 })
 export class CommissionModule {}

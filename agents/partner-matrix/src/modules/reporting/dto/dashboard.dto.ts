@@ -23,6 +23,10 @@ export interface SummaryTotals {
   totalRevenueAdjustment: number;
   totalReferralCommission: number;
   totalPaymentFee: number;
+  negativeCarryForward: number;
+  totalNetProfit: number;
+  commissionPercentage: number;
+  earnings: number;
 }
 
 export interface CommissionBreakdown {
@@ -47,7 +51,7 @@ export interface PeriodMetricsResponse {
   lastPeriodCommission: number;
   lastPeriodPlayers: number;
 
-  // Summary totals (all-time)
+  // Summary totals (current week)
   summary: SummaryTotals;
 
   // Commission breakdown by status

@@ -315,23 +315,65 @@ stages:
                 echo "Current task definition: $TASK_DEF_ARN"
 
                 # Get task definition JSON and update the image
-                TASK_DEF=$(aws ecs describe-task-definition \
+                TASK_DEF_JSON=$(aws ecs describe-task-definition \
                   --task-definition "$TASK_DEF_ARN" \
                   --region "$AWS_REGION" \
-                  --query 'taskDefinition')
+                  --output json)
 
-                # Register new task definition with updated image
-                NEW_TASK_DEF=$(echo "$TASK_DEF" | \
-                  jq --arg IMAGE "$NEW_IMAGE" '.containerDefinitions[0].image = $IMAGE' | \
-                  jq 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)')
+                # Extract fields needed for register-task-definition using --query
+                FAMILY=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.family' \
+                  --output text)
+                TASK_ROLE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.taskRoleArn' \
+                  --output text)
+                EXEC_ROLE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.executionRoleArn' \
+                  --output text)
+                NET_MODE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.networkMode' \
+                  --output text)
+                CPU=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.cpu' \
+                  --output text)
+                MEMORY=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.memory' \
+                  --output text)
+                CONTAINER_DEFS=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.containerDefinitions' \
+                  --output json)
+
+                # Update the image in container definitions using sed
+                UPDATED_CONTAINER_DEFS=$(echo "$CONTAINER_DEFS" | \
+                  sed "s|\"image\": *\"[^\"]*\"|\"image\": \"$NEW_IMAGE\"|")
 
                 echo "Registering new task definition..."
-                NEW_TASK_DEF_ARN=$(echo "$NEW_TASK_DEF" | \
-                  aws ecs register-task-definition \
-                    --cli-input-json file:///dev/stdin \
-                    --region "$AWS_REGION" \
-                    --query 'taskDefinition.taskDefinitionArn' \
-                    --output text)
+                NEW_TASK_DEF_ARN=$(aws ecs register-task-definition \
+                  --family "$FAMILY" \
+                  --task-role-arn "$TASK_ROLE" \
+                  --execution-role-arn "$EXEC_ROLE" \
+                  --network-mode "$NET_MODE" \
+                  --cpu "$CPU" \
+                  --memory "$MEMORY" \
+                  --requires-compatibilities FARGATE \
+                  --container-definitions "$UPDATED_CONTAINER_DEFS" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.taskDefinitionArn' \
+                  --output text)
 
                 echo "New task definition: $NEW_TASK_DEF_ARN"
 
