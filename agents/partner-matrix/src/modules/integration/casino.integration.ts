@@ -15,12 +15,11 @@ export class CasinoIntegration {
     activity: any;
     period: string;
   }) {
-    // Calculate commissions for player activity
-    return this.commissionService.calculateForPlayer(
-      data.tenantId,
-      data.playerId,
-      data.activity,
-      data.period,
-    );
+    // Real-time commission calculation removed — commissions are now calculated daily via batch processing.
+    // Activity accumulation handles the data collection; batch processor calculates commissions.
+    return {
+      success: false,
+      reason: 'Real-time commission calculation has been removed. Commissions are now calculated daily via batch processing.',
+    };
   }
 }
