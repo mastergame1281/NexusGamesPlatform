@@ -11,6 +11,7 @@ import {
   WalletDebitedEvent,
   BetPlacedEvent,
   GameRoundCompletedEvent,
+  BonusClaimedEvent,
 } from './events';
 
 @Injectable()
@@ -31,6 +32,7 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     'gammatrix.wallet.debited',
     'game.bet.placed',          // casino-engine: authoritative bet amounts
     'gammatrix.round.settled',  // gammatrix-core: authoritative win amounts (totalWinAmount)
+    'bonus.bonus.claimed',      // bonus-engine: bonus amounts for deduction tracking
     // NOTE: gammatrix.bet.placed and game.round.completed REMOVED to prevent double-counting.
     // Both casino-engine and gammatrix-core fire events for the same bets/rounds.
     // We use game.bet.placed for bets (accurate amounts) and gammatrix.round.settled for wins.
@@ -244,6 +246,9 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           break;
         case 'gammatrix.round.settled':
           await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
+          break;
+        case 'bonus.bonus.claimed':
+          await this.handleBonusClaimed(event as BonusClaimedEvent);
           break;
         default:
           this.logger.debug(`No handler for topic: ${topic}`);
@@ -540,6 +545,48 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         wins: winAmount,
         netRevenue: ggr,
       },
+    );
+  }
+
+  private async handleBonusClaimed(event: BonusClaimedEvent) {
+    const amount = event.amount || 0;
+    if (amount <= 0) return;
+
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) return;
+
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+    // Increment bonusAmount on the player's activity record for this period
+    await this.prisma.playerActivity.upsert({
+      where: {
+        playerId_affiliateId_period: {
+          playerId: event.playerId,
+          affiliateId: attribution.affiliateId,
+          period,
+        },
+      },
+      create: {
+        tenantId: attribution.tenantId,
+        playerId: event.playerId,
+        affiliateId: attribution.affiliateId,
+        period,
+        totalBets: 0,
+        totalWins: 0,
+        netRevenue: 0,
+        betCount: 0,
+        bonusAmount: amount,
+      },
+      update: {
+        bonusAmount: { increment: amount },
+      },
+    });
+
+    this.logger.log(
+      `Tracked bonus ${amount} for player ${event.playerId} (affiliate ${attribution.affiliateId}, period ${period})`,
     );
   }
 }

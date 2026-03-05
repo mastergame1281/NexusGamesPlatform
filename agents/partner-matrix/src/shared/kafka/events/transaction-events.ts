@@ -57,3 +57,13 @@ export interface GameRoundCompletedEvent {
   netResult?: number;   // net result from player perspective (win - bet); negate for GGR
   validBetAmount?: number;
 }
+
+export interface BonusClaimedEvent {
+  eventType?: 'bonus.bonus.claimed';
+  tenantId?: string;
+  playerId: string;
+  bonusId: string;
+  playerBonusId: string;
+  amount: number;
+  timestamp?: Date;
+}
