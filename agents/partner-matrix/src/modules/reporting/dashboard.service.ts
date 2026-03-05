@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { startOfISOWeek, endOfISOWeek } from 'date-fns';
+import { startOfISOWeek, endOfISOWeek, getISOWeek, getISOWeekYear } from 'date-fns';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SummaryTotals, CommissionBreakdown, PeriodMetricsResponse, PeriodData } from './dto/dashboard.dto';
 
@@ -446,13 +446,15 @@ export class DashboardService {
       todayTurnover = Number(realTime._sum?.totalBets || 0);
     }
 
-    // Negative carry forward: get the LATEST carryoverAmount before this week
-    // (carryoverAmounts are cumulative in the batch processor — each record already includes previous carryover)
+    // Negative carry forward: get the LATEST carryoverAmount from periods before this week.
+    // Uses period-based comparison (same as batch processor's getCarryover) because
+    // calculationDate = new Date() when batch runs, not the period's actual date.
+    const currentWeekPeriod = `${getISOWeekYear(now)}-W${String(getISOWeek(now)).padStart(2, '0')}`;
     const lastCarryoverRecord = await this.prisma.commission.findFirst({
       where: {
         tenantId,
         affiliateId,
-        calculationDate: { lt: weekStart },
+        period: { lt: currentWeekPeriod },
         carryoverAmount: { not: 0 },
       },
       orderBy: { calculationDate: 'desc' },
