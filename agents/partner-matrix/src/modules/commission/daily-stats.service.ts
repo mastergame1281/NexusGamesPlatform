@@ -16,7 +16,11 @@ export class DailyStatsService {
     const dateStr = dateOnly.toISOString().slice(0, 10); // YYYY-MM-DD
     const periodMonth = dateStr.slice(0, 7); // YYYY-MM for PlayerActivity lookup
 
-    this.logger.log(`Aggregating daily stats for ${dateStr}`);
+    // Use 1st of month as the canonical date since player_activities are monthly buckets.
+    // This prevents duplicate rows when the scheduler runs on different days of the same month.
+    const monthStartDate = new Date(date.getFullYear(), date.getMonth(), 1);
+
+    this.logger.log(`Aggregating daily stats for ${dateStr} (period ${periodMonth})`);
 
     // Get all active affiliates with their tier config
     const affiliates = await this.prisma.affiliate.findMany({
@@ -29,7 +33,7 @@ export class DailyStatsService {
 
     for (const affiliate of affiliates) {
       try {
-        await this.aggregateForAffiliate(affiliate, dateOnly, periodMonth);
+        await this.aggregateForAffiliate(affiliate, monthStartDate, periodMonth);
         processed++;
       } catch (error) {
         this.logger.error(
