@@ -518,7 +518,7 @@ export class CommissionService {
       }),
     ]);
 
-    const byStatus = { PENDING: 0, APPROVED: 0, PROCESSING: 0, PAID: 0 };
+    const byStatus = { CALCULATED: 0, PAYABLE: 0, SETTLED: 0, HELD: 0, PROCESSING: 0, PAID: 0, PENDING: 0, APPROVED: 0 };
     byStatusData.forEach((item) => {
       const status = item.status as keyof typeof byStatus;
       if (status in byStatus) {
