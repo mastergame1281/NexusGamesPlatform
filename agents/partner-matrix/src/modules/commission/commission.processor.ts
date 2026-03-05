@@ -4,6 +4,16 @@ import { Job } from 'bull';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionEngineService } from './commission-engine.service';
+import {
+  applyDeductions as calcDeductions,
+  calcRevShare,
+  calcTurnover,
+  calcCustom,
+  calcProductCommission,
+  DeductionConfig,
+  ProductData,
+  ProductRates,
+} from './commission-calc';
 
 interface CommissionJobData {
   tenantId: string;
@@ -206,63 +216,30 @@ export class CommissionProcessor {
       // Note: PlayerActivity.netRevenue stores GGR (bets - wins), not NGR.
       // We call it grossRevenue here, then derive actual netRevenue after deductions.
       let grossRevenue = totals.netRevenue;
-      let deductionsTotal = 0;
-      let bonusDeduction = 0;
-      let chargebackDeduction = 0;
-      let jackpotFee = 0;
-      let providerRoyalty = 0;
-      let taxFee = 0;
-      let licensingFee = 0;
 
-      // Industry standard: deductions only apply when GGR is positive.
-      // Negative GGR means the house lost money — no fees should be deducted,
-      // and the full negative amount carries forward via negative carryover.
+      // Apply deductions via pure function (only when GGR > 0, enforced inside calcDeductions)
+      let deductionsResult = { netRevenue: grossRevenue, totalDeductions: 0, breakdown: {
+        platformFee: 0, processingFee: 0, jackpotFee: 0, providerRoyalty: 0,
+        taxFee: 0, licensingFee: 0, bonusDeduction: 0, chargebackDeduction: 0,
+      }};
+
       if (dealConfig.deductions && grossRevenue > 0) {
-        const {
-          platformFeePercentage = 0,
-          paymentProcessingPercentage = 0,
-          jackpotContributionPercentage = 0,
-          providerRoyaltyPercentage = 0,
-          taxPercentage = 0,
-          licensingFeePercentage = 0,
-          bonusDeduction: shouldDeductBonus = false,
-          chargebackDeduction: shouldDeductChargeback = false,
-        } = dealConfig.deductions;
-
-        // Platform and payment processing fees
-        const platformFee = grossRevenue * (platformFeePercentage / 100);
-        const processingFee = grossRevenue * (paymentProcessingPercentage / 100);
-
-        // iGaming industry-standard deductions
-        jackpotFee = grossRevenue * (jackpotContributionPercentage / 100);
-        providerRoyalty = grossRevenue * (providerRoyaltyPercentage / 100);
-        taxFee = grossRevenue * (taxPercentage / 100);
-        licensingFee = grossRevenue * (licensingFeePercentage / 100);
-
-        // Bonus deduction (if enabled in tier config)
-        if (shouldDeductBonus && bonusData.totalBonus > 0) {
-          bonusDeduction = bonusData.totalBonus;
-          this.logger.debug(`Deducting bonus amount: ${bonusDeduction}`);
-        }
-
-        // Chargeback deduction (if enabled in tier config)
-        if (shouldDeductChargeback && chargebackData.totalChargeback > 0) {
-          chargebackDeduction = chargebackData.totalChargeback;
-          this.logger.debug(`Deducting chargeback amount: ${chargebackDeduction}`);
-        }
-
-        deductionsTotal =
-          platformFee +
-          processingFee +
-          jackpotFee +
-          providerRoyalty +
-          taxFee +
-          licensingFee +
-          bonusDeduction +
-          chargebackDeduction;
+        deductionsResult = calcDeductions(
+          grossRevenue,
+          dealConfig.deductions as DeductionConfig,
+          bonusData.totalBonus,
+          chargebackData.totalChargeback,
+        );
       }
 
-      const netRevenue = grossRevenue - deductionsTotal;
+      const netRevenue = deductionsResult.netRevenue;
+      const deductionsTotal = deductionsResult.totalDeductions;
+      const bonusDeduction = deductionsResult.breakdown.bonusDeduction;
+      const chargebackDeduction = deductionsResult.breakdown.chargebackDeduction;
+      const jackpotFee = deductionsResult.breakdown.jackpotFee;
+      const providerRoyalty = deductionsResult.breakdown.providerRoyalty;
+      const taxFee = deductionsResult.breakdown.taxFee;
+      const licensingFee = deductionsResult.breakdown.licensingFee;
 
       // Retrieve previous negative carryover (stored as full net revenue, not commission amount)
       let previousCarryover = 0;
@@ -310,7 +287,10 @@ export class CommissionProcessor {
           case 'REVENUE_SHARE':
             if (hasProductRates) {
               // Calculate commission per product, then apply deductions proportionally
-              const rawProductCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+              const rawProductCommission = calcProductCommission(
+                productData as unknown as ProductData,
+                dealConfig.productRates as unknown as ProductRates,
+              );
               // Scale by carryover-adjusted ratio if carryover was applied
               const carryoverAdjustment = previousCarryover !== 0 && grossRevenue > 0
                 ? commissionableRevenue / netRevenue
@@ -331,7 +311,10 @@ export class CommissionProcessor {
           case 'HYBRID':
             // Both rev share and CPA
             if (hasProductRates) {
-              const rawHybridCommission = this.calculateProductCommission(productData, dealConfig.productRates!);
+              const rawHybridCommission = calcProductCommission(
+                productData as unknown as ProductData,
+                dealConfig.productRates as unknown as ProductRates,
+              );
               const carryoverAdjustment = previousCarryover !== 0 && grossRevenue > 0
                 ? commissionableRevenue / netRevenue
                 : 1;
@@ -344,7 +327,16 @@ export class CommissionProcessor {
 
           case 'TURNOVER':
             commissionRate = dealConfig.turnoverPercentage || dealConfig.revSharePercentage || 0;
-            commissionAmount = totals.totalBets * (commissionRate / 100);
+            commissionAmount = calcTurnover(totals.totalBets, commissionRate);
+            break;
+
+          case 'CUSTOM':
+            commissionAmount = calcCustom(totals.totalBets, commissionableRevenue, {
+              formula: (dealConfig as any).customFormula,
+              rate: (dealConfig as any).customRate,
+              maxCommission: (dealConfig as any).maxCommission,
+              minCommission: (dealConfig as any).minCommission,
+            });
             break;
 
           default:
@@ -662,48 +654,4 @@ export class CommissionProcessor {
     }
   }
 
-  /**
-   * Calculate commission with product-specific rates
-   * Allows different commission percentages for casino vs sports vs other products
-   */
-  private calculateProductCommission(
-    productData: {
-      casino: { bets: number; wins: number; ngr: number };
-      sports: { bets: number; wins: number; ngr: number };
-      liveCasino: { bets: number; wins: number; ngr: number };
-      other: { bets: number; wins: number; ngr: number };
-    },
-    productRates: {
-      casino?: number;
-      sports?: number;
-      liveCasino?: number;
-      poker?: number;
-      other?: number;
-    },
-  ): number {
-    let totalCommission = 0;
-
-    // Casino commission
-    if (productData.casino.ngr > 0 && productRates.casino) {
-      totalCommission += productData.casino.ngr * (productRates.casino / 100);
-    }
-
-    // Sports commission
-    if (productData.sports.ngr > 0 && productRates.sports) {
-      totalCommission += productData.sports.ngr * (productRates.sports / 100);
-    }
-
-    // Live casino commission
-    if (productData.liveCasino.ngr > 0 && productRates.liveCasino) {
-      totalCommission += productData.liveCasino.ngr * (productRates.liveCasino / 100);
-    }
-
-    // Other products commission (includes poker if no specific rate)
-    if (productData.other.ngr > 0) {
-      const otherRate = productRates.other || productRates.poker || 0;
-      totalCommission += productData.other.ngr * (otherRate / 100);
-    }
-
-    return totalCommission;
-  }
 }
