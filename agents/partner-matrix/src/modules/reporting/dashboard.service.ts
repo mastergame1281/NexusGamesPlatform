@@ -342,8 +342,9 @@ export class DashboardService {
         where: { tenantId, affiliateId, date: { gte: weekStart, lte: weekEnd } },
       }),
       // Player activity totals for current month (bonus fallback)
+      // Uses startsWith to match both YYYY-MM (legacy) and YYYY-MM-DD (daily) period formats
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId, period: now.toISOString().slice(0, 7) },
+        where: { tenantId, affiliateId, period: { startsWith: now.toISOString().slice(0, 7) } },
         _sum: { totalBets: true, bonusAmount: true },
       }),
       // This week's commission totals
@@ -434,12 +435,14 @@ export class DashboardService {
     }
 
     // Real-time fallback: if no daily_stats for this week yet, read from player_activities
+    // Scope to current week (Mon-Sun) using YYYY-MM-DD date range on period field
     let todayGGR = 0;
     let todayTurnover = 0;
     if (currentMonthStatsCount === 0) {
-      const currentPeriod = now.toISOString().slice(0, 7);
+      const weekStartStr = weekStart.toISOString().slice(0, 10);
+      const weekEndStr = weekEnd.toISOString().slice(0, 10);
       const realTime = await this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId, period: currentPeriod },
+        where: { tenantId, affiliateId, period: { gte: weekStartStr, lte: weekEndStr } },
         _sum: { totalBets: true, totalWins: true },
       });
       todayGGR = Number(realTime._sum?.totalBets || 0) - Number(realTime._sum?.totalWins || 0);
@@ -617,13 +620,15 @@ export class DashboardService {
           _count: true,
         }),
         // Real-time fallback: raw player activity for turnover + live GGR calculation
+        // Range covers both legacy YYYY-MM and new YYYY-MM-DD period formats:
+        // gte "2026-03" matches "2026-03" and gte "2026-03-01"; lte "2026-03-31" caps daily records
         this.prisma.playerActivity.aggregate({
           where: {
             tenantId,
             affiliateId,
             period: {
               gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
-              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
+              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-31`,
             },
           },
           _sum: { totalBets: true, totalWins: true },

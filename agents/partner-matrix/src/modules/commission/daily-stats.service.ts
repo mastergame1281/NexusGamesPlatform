@@ -57,13 +57,13 @@ export class DailyStatsService {
     const dealConfig = (affiliate.tier?.dealConfig as any) || {};
     const deductions = dealConfig.deductions || {};
 
-    // Query player activities for this affiliate in the month
-    // (PlayerActivity is bucketed monthly, not daily)
+    // Query player activities for this affiliate in the month.
+    // Uses startsWith to match both YYYY-MM (legacy monthly) and YYYY-MM-DD (new daily) buckets.
     const activities = await this.prisma.playerActivity.aggregate({
       where: {
         tenantId: affiliate.tenantId,
         affiliateId: affiliate.id,
-        period: periodMonth,
+        period: { startsWith: periodMonth },
       },
       _sum: {
         totalBets: true,

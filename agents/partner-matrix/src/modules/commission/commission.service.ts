@@ -266,12 +266,19 @@ export class CommissionService {
   /**
    * Queue batch calculation for tenant's affiliates.
    * @param tenantId   - tenant identifier
-   * @param activityPeriod  - YYYY-MM period used for PlayerActivity lookups
+   * @param activityPeriod  - period prefix for PlayerActivity lookups (YYYY-MM or YYYY-MM-DD)
    * @param affiliateIds    - optional pre-filtered list of affiliate IDs
-   * @param commissionPeriod - granular commission key (e.g. YYYY-Www, YYYY-MM-DD, YYYY-MM-H1).
-   *                           Defaults to activityPeriod when omitted (monthly / manual triggers).
+   * @param commissionPeriod - granular commission key (e.g. YYYY-Www, YYYY-MM-DD).
+   *                           Defaults to activityPeriod when omitted (manual triggers).
+   * @param dateRange - optional explicit date range for weekly scoping
    */
-  async queueBatchCalculation(tenantId: string, activityPeriod: string, affiliateIds?: string[], commissionPeriod?: string) {
+  async queueBatchCalculation(
+    tenantId: string,
+    activityPeriod: string,
+    affiliateIds?: string[],
+    commissionPeriod?: string,
+    dateRange?: { activityStartDate: string; activityEndDate: string },
+  ) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
@@ -281,10 +288,8 @@ export class CommissionService {
     let ids: string[];
 
     if (affiliateIds && affiliateIds.length > 0) {
-      // Use provided affiliate IDs (pre-filtered by scheduler)
       ids = affiliateIds;
     } else {
-      // Fallback: queue all active affiliates (for manual/API triggers)
       const affiliates = await this.prisma.affiliate.findMany({
         where: { tenantId, status: 'ACTIVE' },
         select: { id: true },
@@ -296,9 +301,13 @@ export class CommissionService {
       await this.commissionQueue.add('calculate-affiliate', {
         tenantId,
         affiliateId,
-        period: resolvedCommissionPeriod, // legacy field — kept for backwards compatibility
+        period: resolvedCommissionPeriod,
         activityPeriod,
         commissionPeriod: resolvedCommissionPeriod,
+        ...(dateRange && {
+          activityStartDate: dateRange.activityStartDate,
+          activityEndDate: dateRange.activityEndDate,
+        }),
       });
     }
 
@@ -369,7 +378,7 @@ export class CommissionService {
         affiliateId,
         playerId,
         calculationDate: new Date(),
-        period: new Date().toISOString().slice(0, 7),
+        period: new Date().toISOString().slice(0, 10),
         commissionType: 'CPA',
         grossRevenue: 0,
         netRevenue: 0,
@@ -404,7 +413,7 @@ export class CommissionService {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format (daily buckets)
 
     // Check for existing record to determine correct productType merge
     const existing = await this.prisma.playerActivity.findUnique({

@@ -859,7 +859,7 @@ model PlayerActivity {
   player      PlayerAttribution @relation(fields: [playerId], references: [playerId])
 
   affiliateId String   @map("affiliate_id")
-  period      String   // YYYY-MM format
+  period      String   // YYYY-MM-DD format (daily buckets; legacy data may have YYYY-MM)
 
   // Core activity metrics
   totalBets   Decimal  @default(0) @map("total_bets") @db.Decimal(15, 2)

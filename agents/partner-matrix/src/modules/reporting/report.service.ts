@@ -410,24 +410,20 @@ export class ReportService {
 
     // Apply date filters if provided
     if (query.dateFrom || query.dateTo) {
-      // Filter by period field (YYYY-MM format)
-      const conditions: string[] = [];
+      // Filter by period field — supports both YYYY-MM (legacy) and YYYY-MM-DD (daily) formats
+      const periodFilter: any = {};
       if (query.dateFrom) {
         const fromDate = new Date(query.dateFrom);
-        const fromPeriod = `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`;
-        conditions.push(fromPeriod);
+        // Use YYYY-MM as lower bound (matches both monthly and daily records for that month)
+        periodFilter.gte = `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`;
       }
       if (query.dateTo) {
         const toDate = new Date(query.dateTo);
-        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}`;
-        // We need to use >= and <= for period comparison
-        if (conditions.length > 0) {
-          where.period = { gte: conditions[0], lte: toPeriod };
-        } else {
-          where.period = { lte: toPeriod };
-        }
-      } else if (conditions.length > 0) {
-        where.period = { gte: conditions[0] };
+        // Use YYYY-MM-31 as upper bound to include all daily records in that month
+        periodFilter.lte = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}-31`;
+      }
+      if (Object.keys(periodFilter).length > 0) {
+        where.period = periodFilter;
       }
     }
 
@@ -643,7 +639,7 @@ export class ReportService {
     };
     if (query.dateFrom || query.dateTo) {
       const fromPeriod = query.dateFrom ? new Date(query.dateFrom).toISOString().slice(0, 7) : undefined;
-      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 7) : undefined;
+      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 7) + '-31' : undefined;
       if (fromPeriod && toPeriod) {
         activityWhere.period = { gte: fromPeriod, lte: toPeriod };
       } else if (fromPeriod) {
@@ -1119,7 +1115,7 @@ export class ReportService {
 
     // Filter by period if dates are provided
     if (query.dateFrom || query.dateTo) {
-      // Convert dates to period format (YYYY-MM)
+      // Convert dates to period range — supports both YYYY-MM and YYYY-MM-DD
       if (query.dateFrom) {
         const fromDate = new Date(query.dateFrom);
         activityWhere.period = {
@@ -1128,7 +1124,7 @@ export class ReportService {
       }
       if (query.dateTo) {
         const toDate = new Date(query.dateTo);
-        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}`;
+        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}-31`;
         if (activityWhere.period) {
           activityWhere.period.lte = toPeriod;
         } else {
@@ -1845,18 +1841,14 @@ export class ReportService {
   async getProductBreakdown(tenantId: string, affiliateId: string, query: ProductBreakdownQueryDto) {
     const { start, end } = this.resolveDateRange(query.period, query.startDate, query.endDate);
 
-    // Convert date range to period strings (YYYY-MM)
-    const periods: string[] = [];
-    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-    while (cursor <= end) {
-      periods.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
+    // Convert date range to period range — supports both YYYY-MM and YYYY-MM-DD formats
+    const startPeriod = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
+    const endPeriod = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-31`;
 
     const where = {
       tenantId,
       affiliateId,
-      period: { in: periods },
+      period: { gte: startPeriod, lte: endPeriod },
     };
 
     // Get aggregated sums per productType
@@ -1876,7 +1868,8 @@ export class ReportService {
       FROM player_activities
       WHERE tenant_id = ${tenantId}
         AND affiliate_id = ${affiliateId}
-        AND period = ANY(${periods})
+        AND period >= ${startPeriod}
+        AND period <= ${endPeriod}
       GROUP BY product_type
     `;
 

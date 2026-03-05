@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { startOfISOWeek, endOfISOWeek, getISOWeek, getISOWeekYear } from 'date-fns';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionService } from './commission.service';
 import { DailyStatsService } from './daily-stats.service';
@@ -27,32 +28,46 @@ export class CalculationScheduler {
   }
 
   /**
-   * Build the YYYY-MM activity period string for a given date.
+   * Format date as YYYY-MM-DD string.
    */
-  private buildActivityPeriod(date: Date): string {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  private formatDate(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
   /**
    * Daily: runs at midnight every day.
-   * Calculates commissions for ALL active affiliates (no period filtering).
-   * commissionPeriod = YYYY-MM-DD
+   * Calculates commissions using this week's activity (Mon 00:00 → now).
+   * commissionPeriod = YYYY-Www (ISO week)
    */
   @Cron('0 0 * * *')
   async calculateDailyCommissions() {
-    this.logger.log('Starting daily commission calculation for all tenants (all affiliates)');
+    this.logger.log('Starting daily commission calculation for all tenants');
     const today = new Date();
-    const activityPeriod = this.buildActivityPeriod(today);
-    const commissionPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const weekStart = startOfISOWeek(today);
+    const weekEnd = endOfISOWeek(today);
+    const weekNum = getISOWeek(today);
+    const weekYear = getISOWeekYear(today);
+    const commissionPeriod = `${weekYear}-W${String(weekNum).padStart(2, '0')}`;
+    const activityStartDate = this.formatDate(weekStart);
+    const activityEndDate = this.formatDate(weekEnd);
 
     try {
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${commissionPeriod}`);
+      this.logger.log(
+        `Processing daily calculations for ${tenantIds.length} tenants, ` +
+        `week: ${commissionPeriod}, activity range: ${activityStartDate} → ${activityEndDate}`,
+      );
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.queueBatchCalculation(tenantId, activityPeriod, undefined, commissionPeriod);
-          this.logger.log(`Tenant ${tenantId}: Queued daily commission for ${result.queued} affiliates, period: ${commissionPeriod}`);
+          const result = await this.commissionService.queueBatchCalculation(
+            tenantId,
+            activityStartDate, // legacy activityPeriod field
+            undefined,
+            commissionPeriod,
+            { activityStartDate, activityEndDate },
+          );
+          this.logger.log(`Tenant ${tenantId}: Queued daily commission for ${result.queued} affiliates, week: ${commissionPeriod}`);
         } catch (error) {
           this.logger.error(`Failed to queue daily commissions for tenant ${tenantId}`, error);
         }

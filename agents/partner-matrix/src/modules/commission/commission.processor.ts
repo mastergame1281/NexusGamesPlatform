@@ -80,9 +80,9 @@ export class CommissionProcessor {
   @Process('calculate-affiliate')
   async handleCalculateAffiliate(job: Job<CommissionJobData>) {
     const { tenantId, affiliateId, period } = job.data;
-    // activityPeriod is always YYYY-MM for PlayerActivity lookups.
-    // commissionPeriod is the granular key stored on commission records
-    // (e.g. YYYY-Www, YYYY-MM-DD, YYYY-MM-H1, or YYYY-MM for monthly).
+    // activityPeriod is a period prefix for PlayerActivity lookups (YYYY-MM or YYYY-MM-DD).
+    // commissionPeriod is the granular key stored on commission records (e.g. YYYY-Www).
+    // When activityStartDate/activityEndDate are provided, they scope to exact date range (weekly).
     // Legacy jobs without these fields fall back to period for both.
     const activityPeriod = job.data.activityPeriod || period;
     const commissionPeriod = job.data.commissionPeriod || period;
@@ -130,12 +130,19 @@ export class CommissionProcessor {
       }
 
       // Get player activities for this affiliate and period.
-      // Always use activityPeriod (YYYY-MM) since PlayerActivity is stored at monthly granularity.
+      // activityPeriod can be YYYY-MM (monthly, legacy) or YYYY-MM-DD (daily, new).
+      // Use startsWith to match both: "2026-03" matches "2026-03", "2026-03-01", "2026-03-15", etc.
+      // For weekly scoping, job.data may include startDate/endDate for precise date ranges.
+      const activityStartDate = (job.data as any).activityStartDate;
+      const activityEndDate = (job.data as any).activityEndDate;
+
       const activities = await this.prisma.playerActivity.findMany({
         where: {
           tenantId,
           affiliateId,
-          period: activityPeriod,
+          ...(activityStartDate && activityEndDate
+            ? { period: { gte: activityStartDate, lte: activityEndDate } }
+            : { period: { startsWith: activityPeriod } }),
         },
       });
 
