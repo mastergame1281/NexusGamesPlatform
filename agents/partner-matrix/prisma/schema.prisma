@@ -871,6 +871,7 @@ model PlayerActivity {
   productType String?  @map("product_type")  // casino, sports, liveCasino, poker, other
 
   // Deduction tracking
+  depositAmount   Decimal  @default(0) @map("deposit_amount") @db.Decimal(15, 2)
   bonusAmount     Decimal  @default(0) @map("bonus_amount") @db.Decimal(15, 2)
   chargebackAmount Decimal @default(0) @map("chargeback_amount") @db.Decimal(15, 2)
 
@@ -905,6 +906,7 @@ model AffiliateDailyStat {
   providerRoyalty      Decimal @default(0) @map("provider_royalty") @db.Decimal(18, 2)
   taxFee               Decimal @default(0) @map("tax_fee") @db.Decimal(18, 2)
   licensingFee         Decimal @default(0) @map("licensing_fee") @db.Decimal(18, 2)
+  depositBonusDeduction Decimal @default(0) @map("deposit_bonus_deduction") @db.Decimal(18, 2)
   bonusDeduction       Decimal @default(0) @map("bonus_deduction") @db.Decimal(18, 2)
   chargebackDeduction  Decimal @default(0) @map("chargeback_deduction") @db.Decimal(18, 2)
   totalDeductions      Decimal @default(0) @map("total_deductions") @db.Decimal(18, 2)

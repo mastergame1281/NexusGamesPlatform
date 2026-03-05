@@ -39,6 +39,7 @@ export interface Deductions {
   bonuses?: boolean;
   platformFeePercentage?: number;
   paymentProcessingPercentage?: number;
+  depositBonusPercentage?: number;
   bonusDeduction?: boolean;
   chargebackDeduction?: boolean;
   jackpotContributionPercentage?: number;

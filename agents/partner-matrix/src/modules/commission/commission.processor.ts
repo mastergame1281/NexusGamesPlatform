@@ -207,6 +207,7 @@ export class CommissionProcessor {
       // For now, estimate from player attributions or use 0 if not tracked
       const bonusData = await this.getBonusDataForPeriod(tenantId, affiliateId, activityPeriod);
       const chargebackData = await this.getChargebackDataForPeriod(tenantId, affiliateId, activityPeriod);
+      const depositData = await this.getDepositDataForPeriod(tenantId, affiliateId, activityPeriod);
 
       // Get product breakdown (casino vs sports vs other)
       const productData = await this.getProductBreakdown(tenantId, affiliateId, activityPeriod);
@@ -225,7 +226,7 @@ export class CommissionProcessor {
       // Apply deductions via pure function (only when GGR > 0, enforced inside calcDeductions)
       let deductionsResult = { netRevenue: grossRevenue, totalDeductions: 0, breakdown: {
         platformFee: 0, processingFee: 0, jackpotFee: 0, providerRoyalty: 0,
-        taxFee: 0, licensingFee: 0, bonusDeduction: 0, chargebackDeduction: 0,
+        taxFee: 0, licensingFee: 0, depositBonusDeduction: 0, bonusDeduction: 0, chargebackDeduction: 0,
       }};
 
       if (dealConfig.deductions && grossRevenue > 0) {
@@ -234,12 +235,14 @@ export class CommissionProcessor {
           dealConfig.deductions as DeductionConfig,
           bonusData.totalBonus,
           chargebackData.totalChargeback,
+          depositData.totalDeposits,
         );
       }
 
       const netRevenue = deductionsResult.netRevenue;
       const deductionsTotal = deductionsResult.totalDeductions;
       const bonusDeduction = deductionsResult.breakdown.bonusDeduction;
+      const depositBonusDeduction = deductionsResult.breakdown.depositBonusDeduction;
       const chargebackDeduction = deductionsResult.breakdown.chargebackDeduction;
       const jackpotFee = deductionsResult.breakdown.jackpotFee;
       const providerRoyalty = deductionsResult.breakdown.providerRoyalty;
@@ -426,6 +429,7 @@ export class CommissionProcessor {
               holdbackDays,
               availableAt: availableAt?.toISOString(),
               bonusDeduction,
+              depositBonusDeduction,
               chargebackDeduction,
               jackpotDeduction: jackpotFee,
               providerRoyaltyDeduction: providerRoyalty,
@@ -558,6 +562,33 @@ export class CommissionProcessor {
     } catch (error) {
       this.logger.warn(`Failed to get chargeback data for affiliate ${affiliateId}: ${error}`);
       return { totalChargeback: 0, chargebackCount: 0 };
+    }
+  }
+
+  /**
+   * Get deposit data for affiliated players in a period
+   * Used to calculate deposit bonus deduction (percentage of deposits)
+   */
+  private async getDepositDataForPeriod(
+    tenantId: string,
+    affiliateId: string,
+    period: string,
+  ): Promise<{ totalDeposits: number }> {
+    try {
+      const activities = await this.prisma.playerActivity.findMany({
+        where: { tenantId, affiliateId, period },
+        select: { depositAmount: true },
+      });
+
+      const totalDeposits = activities.reduce(
+        (sum, act) => sum + Number(act.depositAmount || 0),
+        0,
+      );
+
+      return { totalDeposits };
+    } catch (error) {
+      this.logger.warn(`Failed to get deposit data for affiliate ${affiliateId}: ${error}`);
+      return { totalDeposits: 0 };
     }
   }
 

@@ -7,6 +7,7 @@ export interface DeductionConfig {
   providerRoyaltyPercentage?: number;
   taxPercentage?: number;
   licensingFeePercentage?: number;
+  depositBonusPercentage?: number;
   bonusDeduction?: boolean;
   chargebackDeduction?: boolean;
   // Legacy flat amounts
@@ -22,6 +23,7 @@ export interface DeductionBreakdown {
   providerRoyalty: number;
   taxFee: number;
   licensingFee: number;
+  depositBonusDeduction: number;
   bonusDeduction: number;
   chargebackDeduction: number;
 }
@@ -69,6 +71,7 @@ export function applyDeductions(
   deductions: DeductionConfig,
   bonusAmount: number = 0,
   chargebackAmount: number = 0,
+  depositAmount: number = 0,
 ): DeductionResult {
   const breakdown: DeductionBreakdown = {
     platformFee: 0,
@@ -77,6 +80,7 @@ export function applyDeductions(
     providerRoyalty: 0,
     taxFee: 0,
     licensingFee: 0,
+    depositBonusDeduction: 0,
     bonusDeduction: 0,
     chargebackDeduction: 0,
   };
@@ -92,6 +96,11 @@ export function applyDeductions(
   breakdown.providerRoyalty = grossRevenue * ((deductions.providerRoyaltyPercentage || 0) / 100);
   breakdown.taxFee = grossRevenue * ((deductions.taxPercentage || 0) / 100);
   breakdown.licensingFee = grossRevenue * ((deductions.licensingFeePercentage || 0) / 100);
+
+  // Deposit bonus deduction: percentage of total deposits
+  if (deductions.depositBonusPercentage && depositAmount > 0) {
+    breakdown.depositBonusDeduction = depositAmount * (deductions.depositBonusPercentage / 100);
+  }
 
   // Conditional deductions
   if (deductions.bonusDeduction && bonusAmount > 0) {
@@ -119,6 +128,7 @@ export function applyDeductions(
     breakdown.providerRoyalty +
     breakdown.taxFee +
     breakdown.licensingFee +
+    breakdown.depositBonusDeduction +
     breakdown.bonusDeduction +
     breakdown.chargebackDeduction;
 

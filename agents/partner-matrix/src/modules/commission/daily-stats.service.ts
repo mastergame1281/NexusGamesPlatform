@@ -68,6 +68,7 @@ export class DailyStatsService {
       _sum: {
         totalBets: true,
         totalWins: true,
+        depositAmount: true,
         bonusAmount: true,
         chargebackAmount: true,
         betCount: true,
@@ -88,6 +89,7 @@ export class DailyStatsService {
     let providerRoyalty = 0;
     let taxFee = 0;
     let licensingFee = 0;
+    let depositBonusDeductionAmt = 0;
     let bonusDeductionAmt = 0;
     let chargebackDeductionAmt = 0;
 
@@ -99,6 +101,10 @@ export class DailyStatsService {
       taxFee = ggr * (deductions.taxPercentage || 0) / 100;
       licensingFee = ggr * (deductions.licensingFeePercentage || 0) / 100;
 
+      if (deductions.depositBonusPercentage) {
+        const totalDeposits = Number(activities._sum?.depositAmount || 0);
+        depositBonusDeductionAmt = totalDeposits * (deductions.depositBonusPercentage / 100);
+      }
       if (deductions.bonusDeduction) {
         bonusDeductionAmt = Number(activities._sum?.bonusAmount || 0);
       }
@@ -109,7 +115,7 @@ export class DailyStatsService {
 
     const totalDeductions = platformFee + paymentFee + jackpotFee +
       providerRoyalty + taxFee + licensingFee +
-      bonusDeductionAmt + chargebackDeductionAmt;
+      depositBonusDeductionAmt + bonusDeductionAmt + chargebackDeductionAmt;
     const netRevenue = ggr - totalDeductions;
 
     // Get commission data for this affiliate in this period
@@ -154,6 +160,7 @@ export class DailyStatsService {
         providerRoyalty: round2(providerRoyalty),
         taxFee: round2(taxFee),
         licensingFee: round2(licensingFee),
+        depositBonusDeduction: round2(depositBonusDeductionAmt),
         bonusDeduction: round2(bonusDeductionAmt),
         chargebackDeduction: round2(chargebackDeductionAmt),
         totalDeductions: round2(totalDeductions),
@@ -173,6 +180,7 @@ export class DailyStatsService {
         providerRoyalty: round2(providerRoyalty),
         taxFee: round2(taxFee),
         licensingFee: round2(licensingFee),
+        depositBonusDeduction: round2(depositBonusDeductionAmt),
         bonusDeduction: round2(bonusDeductionAmt),
         chargebackDeduction: round2(chargebackDeductionAmt),
         totalDeductions: round2(totalDeductions),

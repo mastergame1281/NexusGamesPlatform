@@ -437,6 +437,32 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
         this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
       }
+
+      // Accumulate deposit amount for deposit bonus deduction tracking
+      const period = new Date().toISOString().slice(0, 10);
+      await this.prisma.playerActivity.upsert({
+        where: {
+          playerId_affiliateId_period: {
+            playerId: event.playerId,
+            affiliateId: attribution.affiliateId,
+            period,
+          },
+        },
+        create: {
+          tenantId: attribution.tenantId,
+          playerId: event.playerId,
+          affiliateId: attribution.affiliateId,
+          period,
+          totalBets: 0,
+          totalWins: 0,
+          netRevenue: 0,
+          betCount: 0,
+          depositAmount: event.amount,
+        },
+        update: {
+          depositAmount: { increment: event.amount },
+        },
+      });
     } else if (event.type === 'WIN') {
       // Skip WIN credits — wins are already tracked by handleGameRoundCompleted
       // via game.round.completed / gammatrix.round.settled events.
