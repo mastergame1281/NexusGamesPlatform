@@ -378,41 +378,32 @@ export class DashboardService {
       }),
     ]);
 
-    // Get bonus/jackpot data from commission productBreakdown JSON
-    const commissionsWithBreakdown = await this.prisma.commission.findMany({
-      where: { tenantId, affiliateId },
-      select: { productBreakdown: true, metadata: true },
-    });
-
-    let totalBonus = 0;
+    // Use bonusDeduction from this week's daily stats (already aggregated above)
+    let totalBonus = parseFloat(dailyStatsTotals._sum?.bonusDeduction?.toString() || '0');
     let totalVipCashBonus = 0;
     let totalJackpot = 0;
 
-    commissionsWithBreakdown.forEach((c) => {
-      const breakdown = c.productBreakdown as Record<string, any> | null;
-      const metadata = c.metadata as Record<string, any> | null;
-
-      if (breakdown) {
-        // Bonus from productBreakdown
-        totalBonus += parseFloat(breakdown.bonusAmount?.toString() || breakdown.bonus?.toString() || '0');
-        totalVipCashBonus += parseFloat(breakdown.vipBonus?.toString() || breakdown.vipCashBonus?.toString() || '0');
-        // Jackpot contribution (platform takes a cut for jackpot pool)
-        totalJackpot += parseFloat(breakdown.jackpot?.toString() || breakdown.jackpotContribution?.toString() || '0');
+    // If no daily stats bonus, fall back to player activity bonus for the current month
+    if (totalBonus === 0) {
+      const activityBonus = parseFloat(activityTotals._sum?.bonusAmount?.toString() || '0');
+      if (activityBonus > 0) {
+        totalBonus = activityBonus;
       }
+    }
 
-      // Also check metadata for bonus deduction info
-      if (metadata) {
-        if (!breakdown?.bonusAmount && metadata.bonusDeduction) {
-          totalBonus += parseFloat(metadata.bonusDeduction?.toString() || '0');
-        }
-      }
+    // Get VIP bonus and jackpot from this week's commission productBreakdown
+    const weekCommissions = await this.prisma.commission.findMany({
+      where: { tenantId, affiliateId, calculationDate: { gte: weekStart, lte: weekEnd } },
+      select: { productBreakdown: true },
     });
 
-    // Also add bonus from player activity if available
-    const activityBonus = parseFloat(activityTotals._sum?.bonusAmount?.toString() || '0');
-    if (activityBonus > 0 && totalBonus === 0) {
-      totalBonus = activityBonus;
-    }
+    weekCommissions.forEach((c) => {
+      const breakdown = c.productBreakdown as Record<string, any> | null;
+      if (breakdown) {
+        totalVipCashBonus += parseFloat(breakdown.vipBonus?.toString() || breakdown.vipCashBonus?.toString() || '0');
+        totalJackpot += parseFloat(breakdown.jackpot?.toString() || breakdown.jackpotContribution?.toString() || '0');
+      }
+    });
 
     // Calculate referral commission (combine all referral-type commissions)
     const referralAmount = parseFloat(referralCommissions._sum?.commissionAmount?.toString() || '0');
@@ -455,17 +446,19 @@ export class DashboardService {
       todayTurnover = Number(realTime._sum?.totalBets || 0);
     }
 
-    // Negative carry forward: sum of all carryover from commission records BEFORE this week
-    const previousCarryover = await this.prisma.commission.aggregate({
+    // Negative carry forward: get the LATEST carryoverAmount before this week
+    // (carryoverAmounts are cumulative in the batch processor — each record already includes previous carryover)
+    const lastCarryoverRecord = await this.prisma.commission.findFirst({
       where: {
         tenantId,
         affiliateId,
         calculationDate: { lt: weekStart },
         carryoverAmount: { not: 0 },
       },
-      _sum: { carryoverAmount: true },
+      orderBy: { calculationDate: 'desc' },
+      select: { carryoverAmount: true },
     });
-    const negativeCarryForward = parseFloat(previousCarryover._sum?.carryoverAmount?.toString() || '0');
+    const negativeCarryForward = parseFloat(lastCarryoverRecord?.carryoverAmount?.toString() || '0');
 
     // Commission percentage from tier config
     const commissionPercentage = dealConfig?.revSharePercentage || 0;
