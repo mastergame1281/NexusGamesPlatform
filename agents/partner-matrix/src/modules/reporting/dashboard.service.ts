@@ -46,7 +46,7 @@ export class DashboardService {
       }),
       this.prisma.playerAttribution.count({ where: { tenantId, affiliateId } }),
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, status: 'PENDING' },
+        where: { tenantId, affiliateId, status: { in: ['PENDING', 'APPROVED', 'HELD'] } },
         _sum: { commissionAmount: true },
       }),
       this.prisma.commission.aggregate({
@@ -522,11 +522,11 @@ export class DashboardService {
   async getCommissionBreakdownWithProcessing(tenantId: string, affiliateId: string): Promise<CommissionBreakdown> {
     const [pending, approved, processingPayments] = await Promise.all([
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, status: 'PENDING' },
+        where: { tenantId, affiliateId, status: { in: ['PENDING', 'HELD'] }, commissionAmount: { gt: 0 } },
         _sum: { commissionAmount: true },
       }),
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, status: 'APPROVED' },
+        where: { tenantId, affiliateId, status: 'APPROVED', commissionAmount: { gt: 0 } },
         _sum: { commissionAmount: true },
       }),
       this.prisma.payment.aggregate({

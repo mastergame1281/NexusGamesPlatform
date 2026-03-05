@@ -143,7 +143,7 @@ export class ReportService {
           // Required fields
           id: attr.playerId,
           registeredTime: attr.registrationDate,
-          username: metadata?.username || profile?.username || attr.playerId.substring(0, 8),
+          username: metadata?.username || profile?.username || ('*******' + attr.playerId.slice(-4)),
           affiliateUrl: baseUrl,
           phoneNumber: metadata?.phoneNumber || metadata?.phone || null,
           emailAddress: metadata?.email || metadata?.emailAddress || null,
@@ -1325,6 +1325,30 @@ export class ReportService {
         { totalBets: 0, totalWins: 0, netRevenue: 0, betCount: 0, bonusAmount: 0 },
       );
 
+      // Per-product breakdown (game type details)
+      const productMap = new Map<string, { count: number; bet: number; turnover: number; profitLoss: number; jackpot: number }>();
+      for (const act of player.activities) {
+        const type = (act.productType || 'Other').charAt(0).toUpperCase() + (act.productType || 'other').slice(1);
+        const existing = productMap.get(type) || { count: 0, bet: 0, turnover: 0, profitLoss: 0, jackpot: 0 };
+        const bets = Number(act.totalBets || 0);
+        const wins = Number(act.totalWins || 0);
+        const ggr = bets - wins;
+        existing.count += act.betCount || 0;
+        existing.bet += bets;
+        existing.turnover += bets;
+        existing.profitLoss += ggr;
+        existing.jackpot += ggr * 0.01;
+        productMap.set(type, existing);
+      }
+      const gameTypeBreakdown = Array.from(productMap.entries()).map(([gameType, data]) => ({
+        gameType,
+        count: data.count,
+        bet: Math.round(data.bet * 100) / 100,
+        turnover: Math.round(data.turnover * 100) / 100,
+        profitLoss: Math.round(data.profitLoss * 100) / 100,
+        jackpot: Math.round(data.jackpot * 100) / 100,
+      }));
+
       // Aggregate commission data
       const commissionTotals = player.commissions.reduce(
         (acc, comm) => ({
@@ -1347,7 +1371,7 @@ export class ReportService {
 
       // Return fields in exact order expected by frontend
       return {
-        username: metadata?.username || profile?.username || player.playerId.substring(0, 8),
+        username: metadata?.username || profile?.username || ('*******' + player.playerId.slice(-4)),
         keyword: player.source || player.campaign || '',
         signUpCountry: metadata?.country || metadata?.signUpCountry || 'BD',
         currency: metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT',
@@ -1372,6 +1396,7 @@ export class ReportService {
         vipCashBonus: 0,
         referralCommission: Math.round(commissionTotals.commissionAmount * 100) / 100,
         revenueAdjustment: 0,
+        gameTypeBreakdown,
       };
     });
 
@@ -1624,7 +1649,7 @@ export class ReportService {
 
       return {
         playerId: player.playerId,
-        username: metadata?.username || profile?.username || player.playerId.substring(0, 8),
+        username: metadata?.username || profile?.username || ('*******' + player.playerId.slice(-4)),
         registrationDate: player.registrationDate,
         registrationSource: player.source || 'direct',
         campaign: player.campaign || null,
