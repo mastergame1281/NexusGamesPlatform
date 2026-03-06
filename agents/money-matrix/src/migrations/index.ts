@@ -12,6 +12,7 @@ import { AddFraudChecksTable1735700000000 } from './1735700000000-AddFraudChecks
 import { AddJB007Provider1740000000000 } from './1740000000000-AddJB007Provider';
 import { AddNativePayProvider1740000000001 } from './1740000000001-AddNativePayProvider';
 import { AddMobCashWithdrawals1740000000002 } from './1740000000002-AddMobCashWithdrawals';
+import { EnableJB007Withdrawal1741000000000 } from './1741000000000-EnableJB007Withdrawal';
 
 export const migrations = [
   InitialSchema1732531200000,
@@ -28,4 +29,5 @@ export const migrations = [
   AddJB007Provider1740000000000,
   AddNativePayProvider1740000000001,
   AddMobCashWithdrawals1740000000002,
+  EnableJB007Withdrawal1741000000000,
 ];

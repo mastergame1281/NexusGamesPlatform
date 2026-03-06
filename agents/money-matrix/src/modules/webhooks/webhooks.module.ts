@@ -16,6 +16,7 @@ import { TenantPaymentProvider } from '../providers/entities/tenant-provider.ent
 import { APayProjectMapping } from '../providers/entities/apay-project-mapping.entity';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { ProvidersModule } from '../providers/providers.module';
+import { WalletsModule } from '../wallets/wallets.module';
 import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
 
 @Module({
@@ -23,6 +24,7 @@ import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
     TypeOrmModule.forFeature([WebhookLog, Transaction, TenantPaymentProvider, APayProjectMapping]),
     TransactionsModule,
     ProvidersModule,
+    WalletsModule,
   ],
   controllers: [WebhooksController],
   providers: [

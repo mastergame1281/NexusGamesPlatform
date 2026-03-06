@@ -291,9 +291,18 @@ export class DashboardService {
   }
 
   /**
-   * Get summary totals (all-time) for an affiliate
+   * Get summary totals (current week) for an affiliate
    */
   async getSummaryTotals(tenantId: string, affiliateId: string): Promise<SummaryTotals> {
+    // Calculate current week boundaries (Monday start)
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dayOfWeek = now.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const weekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
+    const weekStartPeriod = weekStart.toISOString().slice(0, 10); // YYYY-MM-DD
+    const todayPeriod = now.toISOString().slice(0, 10);
+
     // Get affiliate with tier config for commission rate and payment fee percentage
     const affiliate = await this.prisma.affiliate.findFirst({
       where: { id: affiliateId, tenantId },
@@ -318,39 +327,39 @@ export class DashboardService {
       depositTotals,
       latestCarryover,
     ] = await Promise.all([
-      // Player activity totals
+      // Player activity totals (current week)
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, period: { gte: weekStartPeriod, lte: todayPeriod } },
         _sum: { netRevenue: true, totalBets: true, bonusAmount: true },
       }),
-      // Commission totals with product breakdown
+      // Commission totals (current week)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, calculationDate: { gte: weekStart } },
         _sum: { deductions: true, commissionAmount: true },
       }),
-      // Adjustment commissions (manual adjustments)
+      // Adjustment commissions (current week)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, commissionType: { in: ['ADJUSTMENT', 'MANUAL_ADJUSTMENT'] } },
+        where: { tenantId, affiliateId, commissionType: { in: ['ADJUSTMENT', 'MANUAL_ADJUSTMENT'] }, calculationDate: { gte: weekStart } },
         _sum: { commissionAmount: true },
       }),
-      // Referral commissions (direct referral bonuses)
+      // Referral commissions (current week)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, commissionType: { in: ['REFERRAL', 'REFERRAL_BONUS'] } },
+        where: { tenantId, affiliateId, commissionType: { in: ['REFERRAL', 'REFERRAL_BONUS'] }, calculationDate: { gte: weekStart } },
         _sum: { commissionAmount: true },
       }),
-      // Sub-affiliate commissions (earnings from downline)
+      // Sub-affiliate commissions (current week)
       this.prisma.commission.aggregate({
-        where: { tenantId, affiliateId, commissionType: { in: ['SUB_AFFILIATE', 'OVERRIDE', 'MULTI_TIER'] } },
+        where: { tenantId, affiliateId, commissionType: { in: ['SUB_AFFILIATE', 'OVERRIDE', 'MULTI_TIER'] }, calculationDate: { gte: weekStart } },
         _sum: { commissionAmount: true },
       }),
-      // Payment processing fees (from actual payments)
+      // Payment processing fees (current week)
       this.prisma.payment.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, createdAt: { gte: weekStart } },
         _sum: { processingFee: true },
       }),
-      // Deposit totals for calculating payment fee if no payments exist
+      // Deposit totals (current week)
       this.prisma.playerAttribution.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, firstDepositDate: { gte: weekStart } },
         _sum: { firstDepositAmount: true },
       }),
       // Latest negative carry forward (weekly settlement)
@@ -361,9 +370,9 @@ export class DashboardService {
       }),
     ]);
 
-    // Get bonus/jackpot data from commission productBreakdown JSON
+    // Get bonus/jackpot data from commission productBreakdown JSON (current week)
     const commissionsWithBreakdown = await this.prisma.commission.findMany({
-      where: { tenantId, affiliateId },
+      where: { tenantId, affiliateId, calculationDate: { gte: weekStart } },
       select: { productBreakdown: true, metadata: true },
     });
 

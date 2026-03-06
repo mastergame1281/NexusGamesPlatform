@@ -34,3 +34,26 @@ export interface JB007VerifyResponse {
   metadata: string;
   payment_method: string;
 }
+
+export interface JB007WithdrawalRequest {
+  amount: string;
+  transaction_id: string;
+  user_id: string;
+  user_mobile: string;
+  wallet_name: string;
+  domain_name: string;
+}
+
+export interface JB007WithdrawalResponse {
+  callback_url?: string;
+  status?: number;       // 0 = error
+  message?: string;
+}
+
+export interface JB007WithdrawalCallbackPayload {
+  transactionId: string;
+  wallet: string;
+  Amount: string;
+  mobile: string;
+  status: string;        // 'pending' | 'completed' | 'failed'
+}

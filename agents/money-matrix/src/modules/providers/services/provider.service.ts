@@ -8,6 +8,7 @@ import { PayPalProvider } from '../integrations/paypal.provider';
 import { CryptoProvider } from '../integrations/crypto.provider';
 import { PaymentProviderFactory } from './payment-provider.factory';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
+import { JB007Provider } from '../integrations/jb007.provider';
 
 interface PaymentResult {
   success: boolean;
@@ -46,7 +47,7 @@ export class ProviderService {
     let providerImpl;
 
     // Special handling for factory-based providers (tenant-specific instances)
-    if (provider.code === 'pay2local' || provider.code === 'jb007') {
+    if (provider.code === 'pay2local') {
       try {
         this.logger.log(`Creating tenant-specific Pay2Local provider for tenant ${transaction.tenantId}`);
         providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
@@ -56,6 +57,22 @@ export class ProviderService {
         );
       } catch (error) {
         this.logger.error(`Failed to create Pay2Local provider: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    } else if (provider.code === 'jb007') {
+      try {
+        this.logger.log(`Creating tenant-specific JB007Cloud provider for tenant ${transaction.tenantId}`);
+        providerImpl = await this.providerFactory.createProvider<JB007Provider>(
+          transaction.tenantId,
+          'jb007',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create JB007Cloud provider: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
@@ -170,7 +187,7 @@ export class ProviderService {
     let providerImpl;
 
     // Special handling for factory-based providers (tenant-specific instances)
-    if (provider.code === 'pay2local' || provider.code === 'jb007') {
+    if (provider.code === 'pay2local') {
       try {
         this.logger.log(`Creating tenant-specific Pay2Local provider for refund (tenant ${originalTransaction.tenantId})`);
         providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
@@ -180,6 +197,22 @@ export class ProviderService {
         );
       } catch (error) {
         this.logger.error(`Failed to create Pay2Local provider for refund: ${error.message}`);
+        return {
+          success: false,
+          errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
+          errorMessage: error.message || 'Failed to configure payment provider',
+        };
+      }
+    } else if (provider.code === 'jb007') {
+      try {
+        this.logger.log(`Creating tenant-specific JB007Cloud provider for refund (tenant ${originalTransaction.tenantId})`);
+        providerImpl = await this.providerFactory.createProvider<JB007Provider>(
+          originalTransaction.tenantId,
+          'jb007',
+          { autoProvision: true },
+        );
+      } catch (error) {
+        this.logger.error(`Failed to create JB007Cloud provider for refund: ${error.message}`);
         return {
           success: false,
           errorCode: error.error || 'PROVIDER_CONFIGURATION_ERROR',
