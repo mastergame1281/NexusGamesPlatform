@@ -1,17 +1,23 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CommissionEngineService, PlayerActivity } from './commission-engine.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { CommissionListQueryDto } from './dto/commission-list.dto';
 import { CommissionSummaryResponse } from './dto/commission-summary.dto';
 
+export interface PlayerActivity {
+  totalBets: number;
+  totalWins: number;
+  netRevenue: number;
+  bonusAmount?: number;
+  chargebackAmount?: number;
+}
+
 @Injectable()
 export class CommissionService {
   constructor(
     private prisma: PrismaService,
-    private commissionEngine: CommissionEngineService,
     private eventEmitter: EventEmitter2,
     @InjectQueue('commission-calculation') private commissionQueue: Queue,
   ) {}
@@ -63,13 +69,7 @@ export class CommissionService {
     const effectiveDeal = customOverrideDeal || activeDeal!;
 
     // Calculate for direct affiliate using effective deal
-    const commission = await this.commissionEngine.calculate({
-      dealId: effectiveDeal.id,
-      affiliateId: attribution.affiliateId,
-      playerId,
-      period,
-      activity,
-    });
+    const commission = this.calculateDealCommission(effectiveDeal, attribution.affiliateId, playerId, period, activity);
 
     if (commission.amount > 0) {
       const stored = await this.storeCommission(tenantId, commission, effectiveDeal.currency);
@@ -128,13 +128,52 @@ export class CommissionService {
       netRevenue: activity.netRevenue * reductionFactor,
     };
 
-    return this.commissionEngine.calculate({
-      dealId: deal.id,
-      affiliateId: tier.affiliateId,
+    return this.calculateDealCommission(deal, tier.affiliateId, playerId, period, tierActivity);
+  }
+
+  /**
+   * Calculate commission for a deal using pure calc functions
+   */
+  private calculateDealCommission(
+    deal: any,
+    affiliateId: string,
+    playerId: string,
+    period: string,
+    activity: PlayerActivity,
+  ) {
+    const rate = deal.revSharePercentage ? Number(deal.revSharePercentage) : 0;
+    let amount = 0;
+
+    switch (deal.dealType) {
+      case 'REVENUE_SHARE':
+        amount = activity.netRevenue * (rate / 100);
+        break;
+      case 'CPA':
+        amount = deal.cpaAmount ? Number(deal.cpaAmount) : 0;
+        break;
+      case 'HYBRID':
+        amount = activity.netRevenue * (rate / 100);
+        if (deal.cpaAmount) amount += Number(deal.cpaAmount);
+        break;
+      case 'TURNOVER':
+        amount = activity.totalBets * (rate / 100);
+        break;
+      default:
+        amount = 0;
+    }
+
+    return {
+      affiliateId,
       playerId,
       period,
-      activity: tierActivity,
-    });
+      type: deal.dealType,
+      grossRevenue: activity.totalBets - activity.totalWins,
+      netRevenue: activity.netRevenue,
+      rate,
+      amount: Math.max(0, amount),
+      productBreakdown: {},
+      carryover: 0,
+    };
   }
 
   /**

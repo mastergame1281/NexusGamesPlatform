@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto, DailyStatsQueryDto, ProductBreakdownQueryDto, PresetPeriod } from './dto/performance-report.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
 import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
@@ -1580,5 +1580,164 @@ export class ReportService {
     }
 
     return allDescendants;
+  }
+
+  /**
+   * Get daily stats breakdown for an affiliate
+   */
+  async getDailyStats(tenantId: string, affiliateId: string, query: DailyStatsQueryDto) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    const dateRange = this.getDateRangeFromPreset(query.period, query.startDate, query.endDate);
+
+    const activities = await this.prisma.playerActivity.findMany({
+      where: {
+        tenantId,
+        affiliateId,
+        ...(dateRange ? { period: dateRange } : {}),
+      },
+      orderBy: { period: 'desc' },
+      take: query.limit || 31,
+      skip: ((query.page || 1) - 1) * (query.limit || 31),
+    });
+
+    const total = await this.prisma.playerActivity.count({
+      where: {
+        tenantId,
+        affiliateId,
+        ...(dateRange ? { period: dateRange } : {}),
+      },
+    });
+
+    // Group by period (day)
+    const dailyMap = new Map<string, { bets: number; wins: number; netRevenue: number; betCount: number }>();
+    for (const act of activities) {
+      const existing = dailyMap.get(act.period) || { bets: 0, wins: 0, netRevenue: 0, betCount: 0 };
+      existing.bets += Number(act.totalBets || 0);
+      existing.wins += Number(act.totalWins || 0);
+      existing.netRevenue += Number(act.netRevenue || 0);
+      existing.betCount += act.betCount || 0;
+      dailyMap.set(act.period, existing);
+    }
+
+    const data = Array.from(dailyMap.entries()).map(([period, stats]) => ({
+      period,
+      totalBets: Math.round(stats.bets * 100) / 100,
+      totalWins: Math.round(stats.wins * 100) / 100,
+      netRevenue: Math.round(stats.netRevenue * 100) / 100,
+      betCount: stats.betCount,
+    }));
+
+    return {
+      data,
+      pagination: {
+        page: query.page || 1,
+        limit: query.limit || 31,
+        total,
+      },
+    };
+  }
+
+  /**
+   * Get product type breakdown (casino, sports, etc.)
+   */
+  async getProductBreakdown(tenantId: string, affiliateId: string, query: ProductBreakdownQueryDto) {
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: affiliateId, tenantId },
+    });
+    if (!affiliate) throw new NotFoundException('Affiliate not found');
+
+    const dateRange = this.getDateRangeFromPreset(query.period, query.startDate, query.endDate);
+
+    const activities = await this.prisma.playerActivity.findMany({
+      where: {
+        tenantId,
+        affiliateId,
+        ...(dateRange ? { period: dateRange } : {}),
+      },
+      select: { productType: true, totalBets: true, totalWins: true, netRevenue: true },
+    });
+
+    const breakdown: Record<string, { bets: number; wins: number; ngr: number; count: number }> = {};
+
+    for (const act of activities) {
+      const product = (act.productType || 'other').toLowerCase();
+      if (!breakdown[product]) {
+        breakdown[product] = { bets: 0, wins: 0, ngr: 0, count: 0 };
+      }
+      breakdown[product].bets += Number(act.totalBets || 0);
+      breakdown[product].wins += Number(act.totalWins || 0);
+      breakdown[product].ngr += Number(act.netRevenue || 0);
+      breakdown[product].count += 1;
+    }
+
+    return {
+      data: Object.entries(breakdown).map(([product, stats]) => ({
+        product,
+        totalBets: Math.round(stats.bets * 100) / 100,
+        totalWins: Math.round(stats.wins * 100) / 100,
+        netRevenue: Math.round(stats.ngr * 100) / 100,
+        playerCount: stats.count,
+      })),
+    };
+  }
+
+  /**
+   * Convert preset period to date range for period field queries
+   */
+  private getDateRangeFromPreset(
+    preset?: PresetPeriod,
+    startDate?: string,
+    endDate?: string,
+  ): { gte: string; lte: string } | undefined {
+    if (startDate && endDate) {
+      return {
+        gte: new Date(startDate).toISOString().slice(0, 10),
+        lte: new Date(endDate).toISOString().slice(0, 10),
+      };
+    }
+
+    if (!preset) return undefined;
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    switch (preset) {
+      case PresetPeriod.TODAY:
+        return { gte: today.toISOString().slice(0, 10), lte: today.toISOString().slice(0, 10) };
+      case PresetPeriod.YESTERDAY: {
+        const yesterday = new Date(today.getTime() - 86400000);
+        return { gte: yesterday.toISOString().slice(0, 10), lte: yesterday.toISOString().slice(0, 10) };
+      }
+      case PresetPeriod.THIS_WEEK: {
+        const dayOfWeek = now.getDay();
+        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+        const weekStart = new Date(today.getTime() + mondayOffset * 86400000);
+        return { gte: weekStart.toISOString().slice(0, 10), lte: today.toISOString().slice(0, 10) };
+      }
+      case PresetPeriod.LAST_WEEK: {
+        const dayOfWeek = now.getDay();
+        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+        const thisWeekStart = new Date(today.getTime() + mondayOffset * 86400000);
+        const lastWeekStart = new Date(thisWeekStart.getTime() - 7 * 86400000);
+        const lastWeekEnd = new Date(thisWeekStart.getTime() - 86400000);
+        return { gte: lastWeekStart.toISOString().slice(0, 10), lte: lastWeekEnd.toISOString().slice(0, 10) };
+      }
+      case PresetPeriod.THIS_MONTH: {
+        const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        return { gte: monthStart, lte: today.toISOString().slice(0, 10) };
+      }
+      case PresetPeriod.LAST_MONTH: {
+        const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+        const monthStr = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
+        return { gte: monthStr, lte: lastMonthEnd.toISOString().slice(0, 10) };
+      }
+      default:
+        return undefined;
+    }
   }
 }
