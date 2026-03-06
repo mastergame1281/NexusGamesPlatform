@@ -470,9 +470,12 @@ export class DashboardService {
     const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const lastMonthEnd = new Date(thisMonthStart.getTime() - 1);
 
+    // End of yesterday (23:59:59.999) for accurate date-based queries
+    const yesterdayEnd = new Date(today.getTime() - 1);
+
     const periods = [
       { name: 'Today', start: today, end: now },
-      { name: 'Yesterday', start: yesterday, end: today },
+      { name: 'Yesterday', start: yesterday, end: yesterdayEnd },
       { name: 'This Week', start: thisWeekStart, end: now },
       { name: 'Last Week', start: lastWeekStart, end: lastWeekEnd },
       { name: 'This Month', start: thisMonthStart, end: now },
@@ -519,13 +522,16 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
-        // Player activity data — use YYYY-MM-DD range for daily granularity
+        // Player activity data — daily granularity with backwards compatibility
+        // When start is 1st of month, use YYYY-MM to also catch legacy monthly rows
         this.prisma.playerActivity.aggregate({
           where: {
             tenantId,
             affiliateId,
             period: {
-              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
+              gte: start.getDate() === 1
+                ? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`
+                : `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
               lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`,
             },
           },
@@ -580,11 +586,11 @@ export class DashboardService {
         firstDeposit: { count: ftdCount, amount: ftdAmount },
         deposits: { count: ftdCount, amount: ftdAmount },
         withdrawals: { count: withdrawalData._count, amount: parseFloat(withdrawalData._sum?.amount?.toString() || '0') },
-        netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
+        netGaming: { count: activityData._count?.playerId || 0, amount: activityNetRevenue || netRevenue },
         commission: { count: revenueData._count, amount: commissionAmount },
         bonus: { count: 0, amount: bonusAmount },
         vipCashBonus: { count: 0, amount: vipCashBonusAmount },
-        turnover: { count: 0, amount: turnoverAmount },
+        turnover: { count: activityData._count?.playerId || 0, amount: turnoverAmount },
       };
     };
 
