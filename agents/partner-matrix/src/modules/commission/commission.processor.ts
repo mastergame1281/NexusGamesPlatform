@@ -9,6 +9,7 @@ interface CommissionJobData {
   tenantId: string;
   affiliateId: string;
   period: string;
+  applyCarryover?: boolean; // Only true for weekly settlement runs
 }
 
 interface DealConfig {
@@ -59,9 +60,9 @@ export class CommissionProcessor {
 
   @Process('calculate-affiliate')
   async handleCalculateAffiliate(job: Job<CommissionJobData>) {
-    const { tenantId, affiliateId, period } = job.data;
+    const { tenantId, affiliateId, period, applyCarryover = false } = job.data;
 
-    this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${period}`);
+    this.logger.log(`Processing commission for affiliate ${affiliateId} in tenant ${tenantId} for period ${period} (carryover: ${applyCarryover})`);
 
     try {
       // Get affiliate with tier and active deals (fallback)
@@ -178,12 +179,12 @@ export class CommissionProcessor {
 
       const netRevenue = grossRevenue - deductionsTotal;
 
-      // Retrieve previous negative carryover
+      // Retrieve previous negative carryover (only on weekly settlement runs)
       let previousCarryover = 0;
-      if (dealConfig.negativeCarryover) {
+      if (dealConfig.negativeCarryover && applyCarryover) {
         previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
         if (previousCarryover !== 0) {
-          this.logger.debug(`Retrieved carryover ${previousCarryover} for affiliate ${affiliateId}`);
+          this.logger.debug(`Retrieved weekly carryover ${previousCarryover} for affiliate ${affiliateId}`);
         }
       }
 
@@ -245,9 +246,9 @@ export class CommissionProcessor {
         commissionAmount += previousCarryover;
       }
 
-      // Handle negative carryover: if commission is still negative, carry forward
+      // Handle negative carryover: only carry forward on weekly settlement runs
       let carryoverAmount = 0;
-      if (dealConfig.negativeCarryover && commissionAmount < 0) {
+      if (dealConfig.negativeCarryover && applyCarryover && commissionAmount < 0) {
         carryoverAmount = commissionAmount; // store as negative
         commissionAmount = 0;
       }

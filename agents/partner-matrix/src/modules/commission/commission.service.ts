@@ -386,7 +386,7 @@ export class CommissionService {
   /**
    * Queue batch calculation for tenant's affiliates
    */
-  async queueBatchCalculation(tenantId: string, period: string) {
+  async queueBatchCalculation(tenantId: string, period: string, applyCarryover = false) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
@@ -402,6 +402,7 @@ export class CommissionService {
         tenantId,
         affiliateId: affiliate.id,
         period,
+        applyCarryover,
       });
     }
 
@@ -560,8 +561,15 @@ export class CommissionService {
 
     const dateRange = this.getPeriodDateRange(period);
 
-    // Convert period to YYYY-MM format for activity filtering
-    const periodMonth = new Date().toISOString().slice(0, 7);
+    // Negative carry forward is calculated on a weekly cycle (Sunday midnight)
+    // Get the start of the current week for activity filtering
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const weekStart = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
+    weekStart.setHours(0, 0, 0, 0);
+
+    // Activity period uses YYYY-MM format
+    const periodMonth = now.toISOString().slice(0, 7);
 
     const [byStatusData, byTypeData, totals, activityTotals, latestCarryover] = await Promise.all([
       this.prisma.commission.groupBy({
@@ -579,18 +587,20 @@ export class CommissionService {
         _sum: { commissionAmount: true, netRevenue: true },
         _count: true,
       }),
-      // Bug fix: filter activity totals by the same date range period
+      // Filter activity totals by current period
       this.prisma.playerActivity.aggregate({
         where: { tenantId, affiliateId, period: periodMonth },
         _sum: { totalBets: true, netRevenue: true },
       }),
-      // Bug fix: get only the LATEST carryover (not sum of all)
-      // Each period's carryover already includes previous periods
+      // Negative carry forward: weekly cycle — get the latest carryover
+      // from the most recent weekly calculation (not sum of all records)
       this.prisma.commission.findFirst({
         where: {
           tenantId,
           affiliateId,
           carryoverAmount: { not: 0 },
+          // Only consider carryovers calculated at or after last weekly boundary
+          calculationDate: { gte: weekStart },
         },
         orderBy: { calculationDate: 'desc' },
         select: { carryoverAmount: true },
