@@ -8,6 +8,7 @@ import { EncryptionService } from '@common/services/encryption.service';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 import { APayProvider } from '../integrations/apay.provider';
+import { JB007Provider } from '../integrations/jb007.provider';
 import {
   ProviderNotConfiguredException,
   ProviderNotActiveException,
@@ -95,6 +96,8 @@ export class PaymentProviderFactory {
         return this.createPay2LocalProvider(credentials) as T;
       case 'apay':
         return this.createAPayProvider(credentials) as T;
+      case 'jb007':
+        return this.createJB007Provider(credentials) as T;
       default:
         throw new Error(`Provider '${providerCode}' not supported by factory`);
     }
@@ -153,6 +156,28 @@ export class PaymentProviderFactory {
         baseUrl: baseUrl || 'https://api.a-pay.one',
         returnUrl,
         webhookSecret,
+      },
+      this.httpService,
+      this.circuitBreaker,
+    );
+  }
+
+  private createJB007Provider(credentials: Record<string, string>): JB007Provider {
+    const { apiKey, baseUrl, successUrl, cancelUrl } = credentials;
+
+    if (!apiKey || !successUrl || !cancelUrl) {
+      throw new InvalidCredentialsException(
+        'jb007',
+        'Missing required credentials: apiKey, successUrl, cancelUrl',
+      );
+    }
+
+    return new JB007Provider(
+      {
+        apiKey,
+        baseUrl: baseUrl || 'https://secure.jb007.cloud',
+        successUrl,
+        cancelUrl,
       },
       this.httpService,
       this.circuitBreaker,

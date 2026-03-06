@@ -45,8 +45,8 @@ export class ProviderService {
   async processPayment(transaction: Transaction, provider: PaymentProvider): Promise<PaymentResult> {
     let providerImpl;
 
-    // Special handling for Pay2Local - use factory for tenant-specific instances
-    if (provider.code === 'pay2local') {
+    // Special handling for factory-based providers (tenant-specific instances)
+    if (provider.code === 'pay2local' || provider.code === 'jb007') {
       try {
         this.logger.log(`Creating tenant-specific Pay2Local provider for tenant ${transaction.tenantId}`);
         providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(
@@ -169,8 +169,8 @@ export class ProviderService {
   ): Promise<PaymentResult> {
     let providerImpl;
 
-    // Special handling for Pay2Local - use factory for tenant-specific instances
-    if (provider.code === 'pay2local') {
+    // Special handling for factory-based providers (tenant-specific instances)
+    if (provider.code === 'pay2local' || provider.code === 'jb007') {
       try {
         this.logger.log(`Creating tenant-specific Pay2Local provider for refund (tenant ${originalTransaction.tenantId})`);
         providerImpl = await this.providerFactory.createProvider<Pay2LocalProvider>(

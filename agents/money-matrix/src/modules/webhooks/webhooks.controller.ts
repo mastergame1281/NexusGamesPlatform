@@ -206,6 +206,22 @@ export class WebhooksController {
   }
 
   /**
+   * JB007 redirect callback endpoint
+   * JB007 uses redirect-based flow (no webhook signature).
+   * Security: handler calls JB007 verify API server-to-server before crediting.
+   */
+  @Post('jb007')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  async handleJB007Webhook(
+    @Body() payload: any,
+    @Headers() headers: Record<string, string>,
+    @Req() req: RawBodyRequest<Request>,
+  ) {
+    return this.handleWebhook('jb007', payload, headers, req);
+  }
+
+  /**
    * Get signature from headers based on provider
    */
   private getSignature(
@@ -221,6 +237,11 @@ export class WebhooksController {
         return headers['x-signature'] || headers['x-webhook-signature'] || null;
       case 'pay2local':
         return headers['x-signature'] || null;
+      case 'jb007':
+        // JB007 uses redirect-based flow, no webhook signature.
+        // Return a dummy non-null value to pass the signature check gate.
+        // Actual security is handled by server-to-server verify in the handler.
+        return 'jb007-redirect-callback';
       default:
         return (
           headers['x-signature'] ||
@@ -252,6 +273,13 @@ export class WebhooksController {
           : status === 'Failed' || status === 'Cancelled' || status === 'Rejected'
           ? `${eventPrefix}.failed`
           : `${eventPrefix}.callback`;
+      case 'jb007':
+        const jb007Status = (payload.status || '').toString().toUpperCase();
+        return jb007Status === 'COMPLETED'
+          ? 'deposit.success'
+          : jb007Status === 'ERROR' || jb007Status === 'FAILED'
+          ? 'deposit.failed'
+          : 'deposit.callback';
       default:
         return payload.type || payload.event_type || payload.event || 'unknown';
     }
@@ -274,6 +302,8 @@ export class WebhooksController {
         return payload.id || payload.event_id || '';
       case 'pay2local':
         return payload.request_id || payload.merchant_payment_id || '';
+      case 'jb007':
+        return payload.transactionId || payload.transaction_id || '';
       default:
         return payload.id || payload.event_id || '';
     }

@@ -14,6 +14,7 @@ import { PayPalProvider } from './integrations/paypal.provider';
 import { CryptoProvider } from './integrations/crypto.provider';
 import { Pay2LocalProvider } from './integrations/pay2local.provider';
 import { APayProvider } from './integrations/apay.provider';
+import { JB007Provider } from './integrations/jb007.provider';
 import { ProvidersController, PaymentMethodsController } from './providers.controller';
 import { TenantProviderController } from './controllers/tenant-provider.controller';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
@@ -68,9 +69,22 @@ import { EncryptionService } from '@common/services/encryption.service';
       },
       inject: [HttpService, CircuitBreakerService],
     },
+    {
+      provide: JB007Provider,
+      useFactory: (httpService: HttpService, circuitBreaker: CircuitBreakerService) => {
+        const placeholderConfig = {
+          apiKey: '',
+          baseUrl: process.env.JB007_BASE_URL || 'https://secure.jb007.cloud',
+          successUrl: process.env.JB007_SUCCESS_URL || '',
+          cancelUrl: process.env.JB007_CANCEL_URL || '',
+        };
+        return new JB007Provider(placeholderConfig, httpService, circuitBreaker);
+      },
+      inject: [HttpService, CircuitBreakerService],
+    },
     CircuitBreakerService,
     EncryptionService,
   ],
-  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider, APayProvider],
+  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider, APayProvider, JB007Provider],
 })
 export class ProvidersModule {}

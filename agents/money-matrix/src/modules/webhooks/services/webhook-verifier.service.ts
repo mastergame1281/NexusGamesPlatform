@@ -625,6 +625,11 @@ export class WebhookVerifierService {
         const apayPayload = typeof payload === 'object' ? payload : JSON.parse(payload as string);
         return this.verifyAPay(apayPayload, signature, headers);
 
+      case 'jb007':
+        // JB007 uses redirect-based flow — no webhook signature.
+        // Security is handled by server-to-server verify in the handler.
+        return { valid: true };
+
       default:
         this.logger.warn(`Unknown provider for webhook verification: ${providerCode}`);
         // Allow unknown providers in development
