@@ -1,21 +1,141 @@
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { CommissionEngineService, PlayerActivity } from './commission-engine.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { CommissionListQueryDto } from './dto/commission-list.dto';
 import { CommissionSummaryResponse } from './dto/commission-summary.dto';
-import { getISOWeek, getISOWeekYear, startOfISOWeek, endOfISOWeek, subWeeks, format } from 'date-fns';
 
 @Injectable()
 export class CommissionService {
-  private readonly logger = new Logger(CommissionService.name);
-
   constructor(
     private prisma: PrismaService,
+    private commissionEngine: CommissionEngineService,
     private eventEmitter: EventEmitter2,
     @InjectQueue('commission-calculation') private commissionQueue: Queue,
   ) {}
+
+  /**
+   * Calculate commission for player within tenant
+   */
+  async calculateForPlayer(
+    tenantId: string,
+    playerId: string,
+    activity: PlayerActivity,
+    period: string,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    // Get player attribution within tenant, including tier for fallback
+    const attribution = await this.prisma.playerAttribution.findFirst({
+      where: { playerId, tenantId },
+      include: { affiliate: { include: { deals: true, tier: true } } },
+    });
+
+    if (!attribution || !attribution.affiliate) {
+      return { success: false, reason: 'No attribution found' };
+    }
+
+    const calculations = [];
+
+    // Resolve effective deal: tier config takes priority, custom override deals override tier,
+    // regular deals are only used if no tier is assigned (matches batch processor logic).
+    const tier = attribution.affiliate.tier as any;
+    const customOverrideDeal = attribution.affiliate.deals.find(
+      (d: any) => d.isActive && d.isCustomOverride,
+    );
+    const activeDeal = attribution.affiliate.deals.find((d: any) => d.isActive);
+
+    if (customOverrideDeal) {
+      // Custom override deal takes highest priority
+    } else if (tier?.dealConfig) {
+      // Tier-based affiliate: commissions calculated by batch processor
+      return { success: true, reason: 'Using tier config (calculated by scheduler)' };
+    } else if (!activeDeal) {
+      return { success: false, reason: 'No active deal or tier config' };
+    }
+
+    // At this point, either customOverrideDeal or activeDeal must exist
+    // (we returned early above if neither was available)
+    const effectiveDeal = customOverrideDeal || activeDeal!;
+
+    // Calculate for direct affiliate using effective deal
+    const commission = await this.commissionEngine.calculate({
+      dealId: effectiveDeal.id,
+      affiliateId: attribution.affiliateId,
+      playerId,
+      period,
+      activity,
+    });
+
+    if (commission.amount > 0) {
+      const stored = await this.storeCommission(tenantId, commission, effectiveDeal.currency);
+      calculations.push(stored);
+    }
+
+    // Calculate for sub-affiliates in chain (same tenant only)
+    const chain = attribution.attributionChain as any[];
+    if (chain && chain.length > 0) {
+      for (const tier of chain) {
+        const tierCommission = await this.calculateTierCommission(
+          tenantId,
+          tier,
+          playerId,
+          activity,
+          period,
+        );
+        if (tierCommission && tierCommission.amount > 0) {
+          const stored = await this.storeCommission(tenantId, tierCommission);
+          calculations.push(stored);
+        }
+      }
+    }
+
+    // Emit event with tenantId
+    await this.eventEmitter.emitAsync('commissions.calculated', { tenantId, calculations });
+
+    return { success: true, commissions: calculations };
+  }
+
+  private async calculateTierCommission(
+    tenantId: string,
+    tier: any,
+    playerId: string,
+    activity: PlayerActivity,
+    period: string,
+  ) {
+    // Get tier affiliate's active deal (same tenant only)
+    const affiliate = await this.prisma.affiliate.findFirst({
+      where: { id: tier.affiliateId, tenantId },
+      include: { deals: { where: { isActive: true } } },
+    });
+
+    if (!affiliate || affiliate.deals.length === 0) {
+      return null;
+    }
+
+    const deal = affiliate.deals[0];
+
+    // Apply tier reduction from deal terms, defaulting to 50% if not configured
+    const subAffiliateShare = (deal.terms as any)?.subAffiliateSharePercent ?? 50;
+    const reductionFactor = subAffiliateShare / 100;
+
+    const tierActivity = {
+      ...activity,
+      netRevenue: activity.netRevenue * reductionFactor,
+    };
+
+    return this.commissionEngine.calculate({
+      dealId: deal.id,
+      affiliateId: tier.affiliateId,
+      playerId,
+      period,
+      activity: tierActivity,
+    });
+  }
 
   /**
    * Store commission with tenant context
@@ -264,54 +384,29 @@ export class CommissionService {
   }
 
   /**
-   * Queue batch calculation for tenant's affiliates.
-   * @param tenantId   - tenant identifier
-   * @param activityPeriod  - period prefix for PlayerActivity lookups (YYYY-MM or YYYY-MM-DD)
-   * @param affiliateIds    - optional pre-filtered list of affiliate IDs
-   * @param commissionPeriod - granular commission key (e.g. YYYY-Www, YYYY-MM-DD).
-   *                           Defaults to activityPeriod when omitted (manual triggers).
-   * @param dateRange - optional explicit date range for weekly scoping
+   * Queue batch calculation for tenant's affiliates
    */
-  async queueBatchCalculation(
-    tenantId: string,
-    activityPeriod: string,
-    affiliateIds?: string[],
-    commissionPeriod?: string,
-    dateRange?: { activityStartDate: string; activityEndDate: string },
-  ) {
+  async queueBatchCalculation(tenantId: string, period: string, applyCarryover = false) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const resolvedCommissionPeriod = commissionPeriod || activityPeriod;
+    // Queue calculation for active affiliates in this tenant only
+    const affiliates = await this.prisma.affiliate.findMany({
+      where: { tenantId, status: 'ACTIVE' },
+      select: { id: true },
+    });
 
-    let ids: string[];
-
-    if (affiliateIds && affiliateIds.length > 0) {
-      ids = affiliateIds;
-    } else {
-      const affiliates = await this.prisma.affiliate.findMany({
-        where: { tenantId, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      ids = affiliates.map((a) => a.id);
-    }
-
-    for (const affiliateId of ids) {
+    for (const affiliate of affiliates) {
       await this.commissionQueue.add('calculate-affiliate', {
         tenantId,
-        affiliateId,
-        period: resolvedCommissionPeriod,
-        activityPeriod,
-        commissionPeriod: resolvedCommissionPeriod,
-        ...(dateRange && {
-          activityStartDate: dateRange.activityStartDate,
-          activityEndDate: dateRange.activityEndDate,
-        }),
+        affiliateId: affiliate.id,
+        period,
+        applyCarryover,
       });
     }
 
-    return { queued: ids.length };
+    return { queued: affiliates.length };
   }
 
   /**
@@ -378,7 +473,7 @@ export class CommissionService {
         affiliateId,
         playerId,
         calculationDate: new Date(),
-        period: new Date().toISOString().slice(0, 10),
+        period: new Date().toISOString().slice(0, 7),
         commissionType: 'CPA',
         grossRevenue: 0,
         netRevenue: 0,
@@ -407,39 +502,16 @@ export class CommissionService {
     tenantId: string,
     affiliateId: string,
     playerId: string,
-    activity: { bets: number; wins: number; netRevenue: number; productType?: string },
+    activity: { bets: number; wins: number; netRevenue: number },
   ): Promise<void> {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format (daily buckets)
-
-    // Check for existing record to determine correct productType merge
-    const existing = await this.prisma.playerActivity.findUnique({
-      where: {
-        playerId_affiliateId_period: {
-          playerId,
-          affiliateId,
-          period,
-        },
-      },
-      select: { productType: true },
-    });
-
-    // Determine merged productType: if existing and incoming differ, use 'MIXED'
-    let mergedProductType: string | null = activity.productType || null;
-    if (existing) {
-      const existingType = existing.productType;
-      if (existingType && activity.productType && existingType !== activity.productType) {
-        mergedProductType = 'MIXED';
-      } else if (existingType && !activity.productType) {
-        mergedProductType = existingType;
-      }
-    }
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format (daily granularity)
 
     // Upsert activity accumulation with tenant context
-    const result = await this.prisma.playerActivity.upsert({
+    await this.prisma.playerActivity.upsert({
       where: {
         playerId_affiliateId_period: {
           playerId,
@@ -454,32 +526,16 @@ export class CommissionService {
         period,
         totalBets: activity.bets,
         totalWins: activity.wins,
-        netRevenue: activity.bets - activity.wins, // GGR = bets - wins
+        netRevenue: activity.netRevenue,
         betCount: activity.bets > 0 ? 1 : 0,
-        productType: activity.productType || null,
       },
       update: {
         totalBets: { increment: activity.bets },
         totalWins: { increment: activity.wins },
+        netRevenue: { increment: activity.netRevenue },
         betCount: activity.bets > 0 ? { increment: 1 } : undefined,
-        productType: mergedProductType,
       },
     });
-
-    // Recalculate netRevenue from authoritative bets/wins to prevent drift
-    const correctGGR = Number(result.totalBets) - Number(result.totalWins);
-    if (Math.abs(correctGGR - Number(result.netRevenue)) > 0.01) {
-      await this.prisma.playerActivity.update({
-        where: {
-          playerId_affiliateId_period: {
-            playerId,
-            affiliateId,
-            period,
-          },
-        },
-        data: { netRevenue: correctGGR },
-      });
-    }
   }
 
   /**
@@ -505,7 +561,18 @@ export class CommissionService {
 
     const dateRange = this.getPeriodDateRange(period);
 
-    const [byStatusData, byTypeData, totals, activityTotals] = await Promise.all([
+    // Negative carry forward is calculated on a weekly cycle (Sunday midnight)
+    // Get the start of the current week for activity filtering
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const weekStart = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
+    weekStart.setHours(0, 0, 0, 0);
+
+    // Activity periods: match both legacy YYYY-MM and new YYYY-MM-DD formats
+    const periodMonth = now.toISOString().slice(0, 7);
+    const periodMonthEnd = `${periodMonth}-31`; // safe upper bound for string comparison
+
+    const [byStatusData, byTypeData, totals, activityTotals, latestCarryover] = await Promise.all([
       this.prisma.commission.groupBy({
         by: ['status'],
         where: { tenantId, affiliateId, calculationDate: dateRange },
@@ -518,16 +585,30 @@ export class CommissionService {
       }),
       this.prisma.commission.aggregate({
         where: { tenantId, affiliateId, calculationDate: dateRange },
-        _sum: { commissionAmount: true, netRevenue: true, carryoverAmount: true },
+        _sum: { commissionAmount: true, netRevenue: true },
         _count: true,
       }),
+      // Filter activity totals by current month (covers both YYYY-MM and YYYY-MM-DD formats)
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, period: { gte: periodMonth, lte: periodMonthEnd } },
         _sum: { totalBets: true, netRevenue: true },
+      }),
+      // Negative carry forward: weekly cycle — get the latest carryover
+      // from the most recent weekly calculation (not sum of all records)
+      this.prisma.commission.findFirst({
+        where: {
+          tenantId,
+          affiliateId,
+          carryoverAmount: { not: 0 },
+          // Only consider carryovers calculated at or after last weekly boundary
+          calculationDate: { gte: weekStart },
+        },
+        orderBy: { calculationDate: 'desc' },
+        select: { carryoverAmount: true },
       }),
     ]);
 
-    const byStatus = { CALCULATED: 0, PAYABLE: 0, SETTLED: 0, HELD: 0, PROCESSING: 0, PAID: 0, PENDING: 0, APPROVED: 0 };
+    const byStatus = { PENDING: 0, APPROVED: 0, PROCESSING: 0, PAID: 0 };
     byStatusData.forEach((item) => {
       const status = item.status as keyof typeof byStatus;
       if (status in byStatus) {
@@ -551,6 +632,7 @@ export class CommissionService {
     });
 
     const total = parseFloat(totals._sum.commissionAmount?.toString() || '0');
+    const carryForward = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
 
     return {
       total,
@@ -558,7 +640,7 @@ export class CommissionService {
       currency: affiliate.defaultCurrency || 'BDT',
       byStatus,
       byType,
-      negativeCarryForward: parseFloat(totals._sum.carryoverAmount?.toString() || '0'),
+      negativeCarryForward: carryForward,
       earnings: total,
       turnover: parseFloat(activityTotals._sum.totalBets?.toString() || '0'),
       totalProfitLoss: parseFloat(activityTotals._sum.netRevenue?.toString() || '0'),
@@ -592,182 +674,5 @@ export class CommissionService {
     }
 
     return { gte: start, lte: now };
-  }
-
-  /**
-   * Settle a week's daily CALCULATED records into a single weekly PAYABLE record per affiliate.
-   * weekEndDate should be the Sunday that ends the settlement week.
-   * Negative carryover carries across weeks.
-   */
-  async settleWeek(tenantId: string, weekEndDate: Date): Promise<{ settled: number; totalAmount: number }> {
-    if (!tenantId) {
-      throw new BadRequestException('Tenant ID is required');
-    }
-
-    // Determine the Mon-Sun date range
-    const monday = startOfISOWeek(weekEndDate);
-    const sunday = endOfISOWeek(weekEndDate);
-
-    // Build the list of YYYY-MM-DD period strings for Mon-Sun
-    const periodDates: string[] = [];
-    const d = new Date(monday);
-    while (d <= sunday) {
-      periodDates.push(format(d, 'yyyy-MM-dd'));
-      d.setDate(d.getDate() + 1);
-    }
-
-    // ISO week string for settlement record
-    const isoWeek = getISOWeek(weekEndDate);
-    const isoYear = getISOWeekYear(weekEndDate);
-    const weekPeriod = `${isoYear}-W${String(isoWeek).padStart(2, '0')}`;
-
-    // Previous week for carryover lookup
-    const prevSunday = subWeeks(weekEndDate, 1);
-    const prevIsoWeek = getISOWeek(prevSunday);
-    const prevIsoYear = getISOWeekYear(prevSunday);
-    const prevWeekPeriod = `${prevIsoYear}-W${String(prevIsoWeek).padStart(2, '0')}`;
-
-    // Get all affiliates with CALCULATED records this week
-    const affiliateIds = await this.prisma.commission.findMany({
-      where: {
-        tenantId,
-        period: { in: periodDates },
-        status: 'CALCULATED' as any,
-      },
-      select: { affiliateId: true },
-      distinct: ['affiliateId'],
-    });
-
-    let settled = 0;
-    let totalAmount = 0;
-
-    for (const { affiliateId } of affiliateIds) {
-      try {
-        // Get affiliate's deal config for carryover setting
-        const affiliate = await this.prisma.affiliate.findFirst({
-          where: { id: affiliateId, tenantId },
-          include: { tier: true, deals: { where: { isActive: true }, take: 1 } },
-        });
-
-        const dealConfig = (affiliate?.tier?.dealConfig || affiliate?.deals?.[0]) as any;
-        const negativeCarryover = dealConfig?.negativeCarryover ?? false;
-        const commissionRate = dealConfig?.revSharePercentage || 0;
-        const minPayoutAmount = dealConfig?.minPayoutAmount || 0;
-        const currency = dealConfig?.currency || 'BDT';
-
-        // Aggregate daily records for this week
-        const dailyRecords = await this.prisma.commission.findMany({
-          where: {
-            tenantId,
-            affiliateId,
-            period: { in: periodDates },
-            status: 'CALCULATED' as any,
-          },
-        });
-
-        if (dailyRecords.length === 0) continue;
-
-        const weeklyGross = dailyRecords.reduce((sum, r) => sum + Number(r.grossRevenue), 0);
-        const weeklyNet = dailyRecords.reduce((sum, r) => sum + Number(r.netRevenue), 0);
-        const weeklyCommission = dailyRecords.reduce((sum, r) => sum + Number(r.commissionAmount), 0);
-
-        // Read previous week's carryover
-        let previousCarryover = 0;
-        if (negativeCarryover) {
-          const prevSettlement = await this.prisma.commission.findFirst({
-            where: {
-              tenantId,
-              affiliateId,
-              period: prevWeekPeriod,
-              status: { in: ['CALCULATED', 'PAYABLE', 'HELD'] as any[] },
-            },
-            orderBy: { calculationDate: 'desc' },
-          });
-          previousCarryover = Number(prevSettlement?.carryoverAmount || 0);
-        }
-
-        // Apply carryover to weekly commission
-        let settlementAmount = weeklyCommission;
-        let carryoverAmount = 0;
-
-        if (negativeCarryover) {
-          settlementAmount += previousCarryover;
-          if (settlementAmount < 0) {
-            carryoverAmount = settlementAmount;
-            settlementAmount = 0;
-          }
-        }
-
-        // Minimum payout check
-        let status: string = 'PAYABLE';
-        if (minPayoutAmount && settlementAmount > 0 && settlementAmount < minPayoutAmount) {
-          status = 'HELD';
-        }
-        if (settlementAmount === 0 && carryoverAmount < 0) {
-          status = 'CALCULATED'; // Negative week, not payable
-        }
-
-        // Aggregate product breakdown from daily records
-        const productBreakdown = dailyRecords.reduce((acc: any, r) => {
-          const pb = r.productBreakdown as any;
-          if (!pb) return acc;
-          acc.totalBets = (acc.totalBets || 0) + (pb.totalBets || 0);
-          acc.totalWins = (acc.totalWins || 0) + (pb.totalWins || 0);
-          acc.playerCount = (acc.playerCount || 0) + (pb.playerCount || 0);
-          return acc;
-        }, {});
-
-        // Idempotent: delete existing settlement for this week
-        await this.prisma.commission.deleteMany({
-          where: { tenantId, affiliateId, period: weekPeriod },
-        });
-
-        // Create weekly settlement record
-        await this.prisma.commission.create({
-          data: {
-            tenantId,
-            affiliateId,
-            playerId: dailyRecords[0].playerId,
-            calculationDate: new Date(),
-            period: weekPeriod,
-            commissionType: dailyRecords[0].commissionType,
-            grossRevenue: weeklyGross,
-            netRevenue: weeklyNet,
-            deductions: dailyRecords.reduce((sum, r) => sum + Number(r.deductions || 0), 0),
-            commissionRate,
-            commissionAmount: settlementAmount,
-            currency,
-            productBreakdown,
-            status: status as any,
-            carryoverAmount,
-            metadata: {
-              settlementType: 'WEEKLY',
-              weekPeriod,
-              dailyRecordCount: dailyRecords.length,
-              previousCarryover,
-              settledAt: new Date().toISOString(),
-            },
-          },
-        });
-
-        // Mark daily records as SETTLED
-        await this.prisma.commission.updateMany({
-          where: {
-            tenantId,
-            affiliateId,
-            period: { in: periodDates },
-            status: 'CALCULATED' as any,
-          },
-          data: { status: 'SETTLED' as any },
-        });
-
-        settled++;
-        totalAmount += settlementAmount;
-      } catch (error) {
-        this.logger.error(`Failed to settle week for affiliate ${affiliateId}`, error);
-      }
-    }
-
-    return { settled, totalAmount: Math.round(totalAmount * 100) / 100 };
   }
 }

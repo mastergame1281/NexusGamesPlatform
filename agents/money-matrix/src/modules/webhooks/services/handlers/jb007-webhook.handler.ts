@@ -9,8 +9,8 @@ import { JB007Provider } from '@modules/providers/integrations/jb007.provider';
  * Handles JB007 redirect callbacks (deposit only).
  *
  * Flow:
- * 1. Frontend captures redirect params from JB007 → POSTs to /webhooks/jb007
- * 2. This handler extracts our transactionId from meta_data or payload
+ * 1. Frontend captures redirect params from JB007 -> POSTs to /webhooks/jb007
+ * 2. This handler extracts our transactionId from metadata or payload
  * 3. Creates a tenant-specific JB007Provider via factory (needs API-KEY)
  * 4. Calls JB007 verify API server-to-server — NEVER trusts frontend status
  * 5. Only credits wallet if JB007 confirms COMPLETED + amount matches
@@ -31,7 +31,6 @@ export class JB007WebhookHandler {
       `Processing JB007 callback: transactionId=${payload.transactionId}, status=${payload.status}`,
     );
 
-    // Extract our internal transaction ID
     const transactionId = this.extractTransactionId(payload);
 
     if (!transactionId) {
@@ -39,7 +38,6 @@ export class JB007WebhookHandler {
       return { success: false, error: 'Could not extract transactionId' };
     }
 
-    // Look up our transaction
     let transaction;
     try {
       transaction = await this.helper.getTransaction(transactionId);
@@ -48,12 +46,10 @@ export class JB007WebhookHandler {
       return { success: false, error: `Transaction not found: ${transactionId}` };
     }
 
-    // Idempotency: skip if already processed
     if (this.helper.isAlreadyProcessed(transaction)) {
       return { success: true, action: 'already_processed', transactionId };
     }
 
-    // Must be in a processable state
     if (
       transaction.status !== TransactionStatus.PENDING &&
       transaction.status !== TransactionStatus.PROCESSING
@@ -64,14 +60,12 @@ export class JB007WebhookHandler {
       return { success: true, action: 'skipped_wrong_status', transactionId };
     }
 
-    // Get JB007 transaction ID from redirect params
     const jb007TransactionId = payload.transactionId || payload.transaction_id;
     if (!jb007TransactionId) {
       this.logger.error('JB007 callback missing transactionId (JB007 side)');
       return { success: false, error: 'Missing JB007 transactionId', transactionId };
     }
 
-    // Create tenant-specific JB007 provider for server-to-server verify
     let provider: JB007Provider;
     try {
       provider = await this.providerFactory.createProvider<JB007Provider>(
@@ -84,7 +78,6 @@ export class JB007WebhookHandler {
       return { success: false, error: `Provider config error: ${error.message}`, transactionId };
     }
 
-    // Server-to-server verify — this is the ONLY trusted source of truth
     const verifyResult = await provider.verifyPayment(jb007TransactionId);
 
     if (!verifyResult.success) {
@@ -100,17 +93,11 @@ export class JB007WebhookHandler {
       `JB007 verified: status=${verifiedStatus}, amount=${verifiedAmount}, expected=${expectedAmount}`,
     );
 
-    // Route based on VERIFIED status (never trust payload.status)
     switch (verifiedStatus) {
       case 'COMPLETED':
         return this.handleDepositSuccess(
-          webhookLog,
-          payload,
-          transaction,
-          transactionId,
-          jb007TransactionId,
-          verifiedAmount,
-          expectedAmount,
+          webhookLog, payload, transaction, transactionId,
+          jb007TransactionId, verifiedAmount, expectedAmount,
         );
 
       case 'ERROR':
@@ -126,31 +113,21 @@ export class JB007WebhookHandler {
     }
   }
 
-  /**
-   * Extract our internal transactionId from the callback payload.
-   * JB007 meta_data contains { transactionId: 'TXN_{uuid}' } set during creation,
-   * or frontend may pass txn={uuid} from the redirect URL query param.
-   */
   private extractTransactionId(payload: any): string | undefined {
-    // Try meta_data.transactionId (set during payment creation)
     let metaTxn: string | undefined;
-    if (typeof payload.meta_data === 'string') {
+    if (typeof payload.metadata === 'string') {
       try {
-        const parsed = JSON.parse(payload.meta_data);
+        const parsed = JSON.parse(payload.metadata);
         metaTxn = parsed.transactionId;
-      } catch {
-        // not JSON
-      }
-    } else if (payload.meta_data?.transactionId) {
-      metaTxn = payload.meta_data.transactionId;
+      } catch { /* not JSON */ }
+    } else if (payload.metadata?.transactionId) {
+      metaTxn = payload.metadata.transactionId;
     }
 
     if (metaTxn) {
-      // Strip TXN_ prefix if present
       return metaTxn.startsWith('TXN_') ? metaTxn.substring(4) : metaTxn;
     }
 
-    // Fallback: txn query param relayed by frontend
     if (payload.txn) {
       return payload.txn;
     }
@@ -159,16 +136,11 @@ export class JB007WebhookHandler {
   }
 
   private async handleDepositSuccess(
-    webhookLog: WebhookLog,
-    payload: any,
-    transaction: any,
-    transactionId: string,
-    jb007TransactionId: string,
-    verifiedAmount: number,
-    expectedAmount: number,
+    webhookLog: WebhookLog, payload: any, transaction: any,
+    transactionId: string, jb007TransactionId: string,
+    verifiedAmount: number, expectedAmount: number,
   ): Promise<WebhookProcessingResult> {
     try {
-      // Amount validation: verified amount must match our record
       if (Math.abs(verifiedAmount - expectedAmount) > 0.01) {
         this.logger.error(
           `JB007 amount mismatch: verified=${verifiedAmount}, expected=${expectedAmount}, txn=${transactionId}`,
@@ -179,18 +151,15 @@ export class JB007WebhookHandler {
 
         this.helper.emitFailedEvent(transaction, 'jb007', transaction.errorMessage, {
           requiresManualIntervention: true,
-          verifiedAmount,
-          expectedAmount,
+          verifiedAmount, expectedAmount,
         });
 
         await this.helper.updateWebhookLog(webhookLog, WebhookStatus.FAILED, transactionId, transaction.errorMessage);
         return { success: false, error: transaction.errorMessage, transactionId };
       }
 
-      // Store JB007's transaction ID
       transaction.externalTransactionId = jb007TransactionId;
 
-      // Credit wallet BEFORE marking transaction as SUCCESS
       if (transaction.type === 'deposit') {
         try {
           await this.helper.creditWalletAfterDeposit(transaction);
@@ -202,7 +171,6 @@ export class JB007WebhookHandler {
           transaction.errorCode = 'WALLET_CREDIT_FAILED';
           transaction.errorMessage = `Payment succeeded but wallet credit failed: ${creditError.message}`;
           await this.helper.saveTransaction(transaction);
-
           await this.helper.updateWebhookLog(webhookLog, WebhookStatus.FAILED, transactionId, creditError.message);
 
           this.helper.emitFailedEvent(transaction, 'jb007', transaction.errorMessage, {
@@ -213,11 +181,9 @@ export class JB007WebhookHandler {
           return { success: false, error: creditError.message, transactionId };
         }
 
-        // Auto-claim bonus if selected during deposit (fire-and-forget)
         await this.helper.claimBonusAfterDeposit(transaction);
       }
 
-      // Only mark as SUCCESS after wallet is credited
       transaction.status = TransactionStatus.SUCCESS;
       transaction.completedAt = new Date();
       await this.helper.saveTransaction(transaction);
@@ -239,19 +205,15 @@ export class JB007WebhookHandler {
   }
 
   private async handleDepositFailed(
-    webhookLog: WebhookLog,
-    transaction: any,
-    transactionId: string,
+    webhookLog: WebhookLog, transaction: any, transactionId: string,
   ): Promise<WebhookProcessingResult> {
     try {
       await this.helper.updateTransactionStatus(transactionId, TransactionStatus.FAILED);
-
       transaction.errorCode = 'JB007_FAILED';
       transaction.errorMessage = 'Payment failed (verified by JB007)';
       await this.helper.saveTransaction(transaction);
 
       this.helper.emitFailedEvent(transaction, 'jb007', transaction.errorMessage);
-
       await this.helper.updateWebhookLog(webhookLog, WebhookStatus.PROCESSED, transactionId);
 
       this.logger.log(`JB007 deposit failed: ${transactionId}`);

@@ -9,7 +9,6 @@ import { CircuitBreakerService } from '@common/resilience/circuit-breaker.servic
 import { Pay2LocalProvider } from '../integrations/pay2local.provider';
 import { APayProvider } from '../integrations/apay.provider';
 import { JB007Provider } from '../integrations/jb007.provider';
-import { NativePayProvider } from '../integrations/nativepay.provider';
 import {
   ProviderNotConfiguredException,
   ProviderNotActiveException,
@@ -99,8 +98,6 @@ export class PaymentProviderFactory {
         return this.createAPayProvider(credentials) as T;
       case 'jb007':
         return this.createJB007Provider(credentials) as T;
-      case 'nativepay':
-        return this.createNativePayProvider(credentials) as T;
       default:
         throw new Error(`Provider '${providerCode}' not supported by factory`);
     }
@@ -142,47 +139,6 @@ export class PaymentProviderFactory {
     );
   }
 
-  private createJB007Provider(credentials: Record<string, string>): JB007Provider {
-    const { apiKey, baseUrl, successUrl, cancelUrl } = credentials;
-
-    if (!apiKey || !successUrl || !cancelUrl) {
-      throw new InvalidCredentialsException(
-        'jb007',
-        'Missing required credentials: apiKey, successUrl, cancelUrl',
-      );
-    }
-
-    return new JB007Provider(
-      {
-        apiKey,
-        baseUrl: baseUrl || 'https://secure.jb007.cloud',
-        successUrl,
-        cancelUrl,
-      },
-      this.httpService,
-      this.circuitBreaker,
-    );
-  }
-
-  private createNativePayProvider(credentials: Record<string, string>): NativePayProvider {
-    const { apiKey, merchantId, baseUrl, returnUrl, webhookSecret } = credentials;
-    if (!apiKey || !merchantId || !returnUrl) {
-      throw new InvalidCredentialsException(
-        'nativepay',
-        'Missing required credentials: apiKey, merchantId, returnUrl',
-      );
-    }
-    return new NativePayProvider(
-      {
-        apiKey, merchantId,
-        baseUrl: baseUrl || process.env.NATIVEPAY_BASE_URL || 'https://api.nativepay.com',
-        returnUrl, webhookSecret,
-      },
-      this.httpService,
-      this.circuitBreaker,
-    );
-  }
-
   private createAPayProvider(credentials: Record<string, string>): APayProvider {
     const { apiKey, projectId, baseUrl, returnUrl, webhookSecret } = credentials;
 
@@ -200,6 +156,28 @@ export class PaymentProviderFactory {
         baseUrl: baseUrl || 'https://api.a-pay.one',
         returnUrl,
         webhookSecret,
+      },
+      this.httpService,
+      this.circuitBreaker,
+    );
+  }
+
+  private createJB007Provider(credentials: Record<string, string>): JB007Provider {
+    const { apiKey, baseUrl, successUrl, cancelUrl } = credentials;
+
+    if (!apiKey || !successUrl || !cancelUrl) {
+      throw new InvalidCredentialsException(
+        'jb007',
+        'Missing required credentials: apiKey, successUrl, cancelUrl',
+      );
+    }
+
+    return new JB007Provider(
+      {
+        apiKey,
+        baseUrl: baseUrl || 'https://secure.jb007.cloud',
+        successUrl,
+        cancelUrl,
       },
       this.httpService,
       this.circuitBreaker,

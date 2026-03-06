@@ -222,21 +222,6 @@ export class WebhooksController {
   }
 
   /**
-   * NativePay webhook endpoint
-   * NativePay sends HMAC-SHA256-signed webhooks with x-signature header.
-   */
-  @Post('nativepay')
-  @Public()
-  @HttpCode(HttpStatus.OK)
-  async handleNativePayWebhook(
-    @Body() payload: any,
-    @Headers() headers: Record<string, string>,
-    @Req() req: RawBodyRequest<Request>,
-  ) {
-    return this.handleWebhook('nativepay', payload, headers, req);
-  }
-
-  /**
    * Get signature from headers based on provider
    */
   private getSignature(
@@ -257,8 +242,6 @@ export class WebhooksController {
         // Return a dummy non-null value to pass the signature check gate.
         // Actual security is handled by server-to-server verify in the handler.
         return 'jb007-redirect-callback';
-      case 'nativepay':
-        return headers['x-signature'] || null;
       default:
         return (
           headers['x-signature'] ||
@@ -291,17 +274,10 @@ export class WebhooksController {
           ? `${eventPrefix}.failed`
           : `${eventPrefix}.callback`;
       case 'jb007':
-        const jb007Status = (payload.status || '').toUpperCase();
+        const jb007Status = (payload.status || '').toString().toUpperCase();
         return jb007Status === 'COMPLETED'
           ? 'deposit.success'
           : jb007Status === 'ERROR' || jb007Status === 'FAILED'
-          ? 'deposit.failed'
-          : 'deposit.callback';
-      case 'nativepay':
-        const nativepayStatus = (payload.status || '').toUpperCase();
-        return nativepayStatus === 'SUCCESS' || nativepayStatus === 'COMPLETED'
-          ? 'deposit.success'
-          : nativepayStatus === 'FAILED' || nativepayStatus === 'CANCELLED' || nativepayStatus === 'EXPIRED'
           ? 'deposit.failed'
           : 'deposit.callback';
       default:
@@ -328,8 +304,6 @@ export class WebhooksController {
         return payload.request_id || payload.merchant_payment_id || '';
       case 'jb007':
         return payload.transactionId || payload.transaction_id || '';
-      case 'nativepay':
-        return payload.order_id || payload.transaction_id || '';
       default:
         return payload.id || payload.event_id || '';
     }

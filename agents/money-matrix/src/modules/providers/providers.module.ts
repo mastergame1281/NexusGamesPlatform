@@ -15,7 +15,6 @@ import { CryptoProvider } from './integrations/crypto.provider';
 import { Pay2LocalProvider } from './integrations/pay2local.provider';
 import { APayProvider } from './integrations/apay.provider';
 import { JB007Provider } from './integrations/jb007.provider';
-import { NativePayProvider } from './integrations/nativepay.provider';
 import { ProvidersController, PaymentMethodsController } from './providers.controller';
 import { TenantProviderController } from './controllers/tenant-provider.controller';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
@@ -70,8 +69,6 @@ import { EncryptionService } from '@common/services/encryption.service';
       },
       inject: [HttpService, CircuitBreakerService],
     },
-    // JB007Provider requires config - use factory with placeholder config
-    // Actual tenant-specific instances are created via PaymentProviderFactory
     {
       provide: JB007Provider,
       useFactory: (httpService: HttpService, circuitBreaker: CircuitBreakerService) => {
@@ -85,25 +82,9 @@ import { EncryptionService } from '@common/services/encryption.service';
       },
       inject: [HttpService, CircuitBreakerService],
     },
-    // NativePayProvider requires config - use factory with placeholder config
-    // Actual tenant-specific instances are created via PaymentProviderFactory
-    {
-      provide: NativePayProvider,
-      useFactory: (httpService: HttpService, circuitBreaker: CircuitBreakerService) => {
-        const placeholderConfig = {
-          apiKey: '',
-          merchantId: '',
-          baseUrl: process.env.NATIVEPAY_BASE_URL || 'https://api.nativepay.com',
-          returnUrl: process.env.NATIVEPAY_RETURN_URL || '',
-          webhookSecret: process.env.NATIVEPAY_WEBHOOK_SECRET,
-        };
-        return new NativePayProvider(placeholderConfig, httpService, circuitBreaker);
-      },
-      inject: [HttpService, CircuitBreakerService],
-    },
     CircuitBreakerService,
     EncryptionService,
   ],
-  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider, APayProvider, JB007Provider, NativePayProvider],
+  exports: [ProviderService, PaymentMethodService, TenantProviderService, PaymentProviderFactory, Pay2LocalProvider, APayProvider, JB007Provider],
 })
 export class ProvidersModule {}

@@ -1,9 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
-import { startOfISOWeek, endOfISOWeek, getISOWeek, getISOWeekYear } from 'date-fns';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CommissionService } from './commission.service';
-import { DailyStatsService } from './daily-stats.service';
 
 @Injectable()
 export class CalculationScheduler {
@@ -12,11 +10,11 @@ export class CalculationScheduler {
   constructor(
     private commissionService: CommissionService,
     private prisma: PrismaService,
-    private dailyStatsService: DailyStatsService,
   ) {}
 
   /**
    * Get distinct tenant IDs from active affiliates
+   * This allows schedulers to process all tenants without a separate tenant table
    */
   private async getActiveTenantIds(): Promise<string[]> {
     const result = await this.prisma.affiliate.findMany({
@@ -24,98 +22,86 @@ export class CalculationScheduler {
       select: { tenantId: true },
       distinct: ['tenantId'],
     });
-    return result.map((r) => r.tenantId);
+    return result.map(r => r.tenantId);
   }
 
-  /**
-   * Format date as YYYY-MM-DD string.
-   */
-  private formatDate(date: Date): string {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  }
-
-  /**
-   * Daily: runs at midnight every day.
-   * Calculates commissions using this week's activity (Mon 00:00 → now).
-   * commissionPeriod = YYYY-Www (ISO week)
-   */
-  @Cron('0 0 * * *')
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async calculateDailyCommissions() {
     this.logger.log('Starting daily commission calculation for all tenants');
+
+    // Use YYYY-MM format to match how activities are stored via accumulateActivity()
     const today = new Date();
-    const weekStart = startOfISOWeek(today);
-    const weekEnd = endOfISOWeek(today);
-    const weekNum = getISOWeek(today);
-    const weekYear = getISOWeekYear(today);
-    const commissionPeriod = `${weekYear}-W${String(weekNum).padStart(2, '0')}`;
-    const activityStartDate = this.formatDate(weekStart);
-    const activityEndDate = this.formatDate(weekEnd);
+    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     try {
+      // Get all distinct tenant IDs from active affiliates
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(
-        `Processing daily calculations for ${tenantIds.length} tenants, ` +
-        `week: ${commissionPeriod}, activity range: ${activityStartDate} → ${activityEndDate}`,
-      );
+
+      this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${period}`);
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.queueBatchCalculation(
-            tenantId,
-            activityStartDate, // legacy activityPeriod field
-            undefined,
-            commissionPeriod,
-            { activityStartDate, activityEndDate },
-          );
-          this.logger.log(`Tenant ${tenantId}: Queued daily commission for ${result.queued} affiliates, week: ${commissionPeriod}`);
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
+          this.logger.log(`Tenant ${tenantId}: Queued commission calculation for ${result.queued} affiliates`);
         } catch (error) {
-          this.logger.error(`Failed to queue daily commissions for tenant ${tenantId}`, error);
+          this.logger.error(`Failed to queue commission calculations for tenant ${tenantId}`, error);
         }
       }
     } catch (error) {
-      this.logger.error('Failed daily commission calculation', error);
+      this.logger.error('Failed to queue commission calculations', error);
     }
   }
 
-  /**
-   * Weekly settlement: runs at 00:30 every Monday.
-   * Settles the previous week's (Mon-Sun) accumulated commissions.
-   */
-  @Cron('30 0 * * 1')
-  async settleWeeklyCommissions() {
-    this.logger.log('Starting weekly commission settlement for all tenants');
+  @Cron('0 0 * * 0') // Every Sunday at midnight
+  async calculateWeeklyCommissions() {
+    this.logger.log('Starting weekly commission calculation (with carryover settlement) for all tenants');
+
     const today = new Date();
-    const sundayEnd = new Date(today);
-    sundayEnd.setDate(sundayEnd.getDate() - 1);
+    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     try {
       const tenantIds = await this.getActiveTenantIds();
-      this.logger.log(`Processing weekly settlement for ${tenantIds.length} tenants`);
+
+      this.logger.log(`Processing weekly calculations for ${tenantIds.length} tenants, period: ${period}`);
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.settleWeek(tenantId, sundayEnd);
-          this.logger.log(`Tenant ${tenantId}: Settled ${result.settled} affiliates, total: ${result.totalAmount}`);
+          // Weekly run applies negative carry forward settlement
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period, true);
+          this.logger.log(`Tenant ${tenantId}: Queued weekly commission calculation for ${result.queued} affiliates (carryover: true)`);
         } catch (error) {
-          this.logger.error(`Failed weekly settlement for tenant ${tenantId}`, error);
+          this.logger.error(`Failed to queue weekly commission calculations for tenant ${tenantId}`, error);
         }
       }
     } catch (error) {
-      this.logger.error('Failed weekly commission settlement', error);
+      this.logger.error('Failed to queue weekly commission calculations', error);
     }
   }
 
-  /**
-   * Daily stats aggregation — runs at 00:30 UTC.
-   * Aggregates yesterday's data into affiliate_daily_stats for dashboard display.
-   * Runs at 00:30 (not 00:00) to avoid race with daily commission cron.
-   */
-  @Cron('30 0 * * *')
-  async aggregateDailyStats() {
-    this.logger.log('Starting daily stats aggregation cron');
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const result = await this.dailyStatsService.aggregateForDate(yesterday);
-    this.logger.log(`Daily stats cron complete: ${result.processed} affiliates, ${result.errors} errors`);
+  @Cron('0 0 1 * *') // First day of each month
+  async calculateMonthlyCommissions() {
+    this.logger.log('Starting monthly commission calculation for all tenants');
+
+    const lastMonth = new Date();
+    lastMonth.setMonth(lastMonth.getMonth() - 1);
+    const period = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
+
+    try {
+      // Get all distinct tenant IDs from active affiliates
+      const tenantIds = await this.getActiveTenantIds();
+
+      this.logger.log(`Processing monthly calculations for ${tenantIds.length} tenants`);
+
+      for (const tenantId of tenantIds) {
+        try {
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
+          this.logger.log(`Tenant ${tenantId}: Queued monthly commission calculation for ${result.queued} affiliates`);
+        } catch (error) {
+          this.logger.error(`Failed to queue monthly commission calculations for tenant ${tenantId}`, error);
+        }
+      }
+    } catch (error) {
+      this.logger.error('Failed to queue monthly commission calculations', error);
+    }
   }
 }

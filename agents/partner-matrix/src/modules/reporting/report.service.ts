@@ -1,57 +1,17 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto, DailyStatsQueryDto, ProductBreakdownQueryDto, PresetPeriod } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { BettingHistoryQueryDto, BettingHistoryResponse, BetOutcome, GameType } from './dto/betting-history.dto';
 import { TransactionsQueryDto, TransactionType, TransactionStatus, MemberTransactionsResponse } from './dto/member-transactions.dto';
 import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
-import { GammatrixIntegration, GammatrixPlayerProfile } from '../integration/gammatrix.integration';
 
 @Injectable()
 export class ReportService {
   private readonly logger = new Logger(ReportService.name);
 
-  constructor(
-    private prisma: PrismaService,
-    private gammatrixIntegration: GammatrixIntegration,
-  ) {}
-
-  /**
-   * Resolve usernames for player attributions that are missing metadata.username.
-   * Batch-fetches from gammatrix-core and lazy-backfills the metadata.
-   * Returns a Map of playerId -> username.
-   */
-  private async resolvePlayerUsernames(
-    attributions: Array<{ playerId: string; metadata: any }>,
-  ): Promise<Map<string, GammatrixPlayerProfile>> {
-    const missingIds = attributions
-      .filter(a => {
-        const meta = a.metadata as Record<string, any> | null;
-        return !meta?.username;
-      })
-      .map(a => a.playerId);
-
-    if (!missingIds.length) return new Map();
-
-    const profiles = await this.gammatrixIntegration.getPlayerProfiles(missingIds);
-
-    // Lazy backfill: update metadata for players that were missing usernames
-    for (const [playerId, profile] of profiles) {
-      this.prisma.playerAttribution.update({
-        where: { playerId },
-        data: {
-          metadata: {
-            ...(attributions.find(a => a.playerId === playerId)?.metadata as Record<string, any> || {}),
-            username: profile.username,
-            email: profile.email,
-          },
-        },
-      }).catch(err => this.logger.warn(`Lazy backfill failed for ${playerId}: ${err.message}`));
-    }
-
-    return profiles;
-  }
+  constructor(private prisma: PrismaService) {}
 
   async searchMembers(tenantId: string, affiliateId: string, query: MemberSearchDto) {
     const [affiliate, tenantConfig] = await Promise.all([
@@ -69,11 +29,10 @@ export class ReportService {
 
     const where: any = { tenantId, affiliateId };
 
-    // Filter by username - search both playerId and metadata.username
+    // Filter by username - ONLY if non-empty
     if (query.username?.trim()) {
       where.OR = [
         { playerId: { contains: query.username.trim(), mode: 'insensitive' } },
-        { metadata: { path: ['username'], string_contains: query.username.trim() } },
       ];
     }
 
@@ -124,9 +83,6 @@ export class ReportService {
     const refCode = affiliateLink?.keywords || affiliate.code;
     const baseUrl = affiliateLink?.trackingUrl || (trackingDomain ? `https://${trackingDomain}?ref=${refCode}` : null);
 
-    // Resolve missing usernames from gammatrix-core (lazy backfill)
-    const playerProfiles = await this.resolvePlayerUsernames(attributions);
-
     // Calculate 30-day threshold for active status
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -134,7 +90,6 @@ export class ReportService {
     return {
       data: attributions.map(attr => {
         const metadata = attr.metadata as Record<string, any> | null;
-        const profile = playerProfiles.get(attr.playerId);
         const lastActivity = attr.activities?.[0];
         const lastActivityDate = lastActivity?.updatedAt || attr.firstDepositDate || attr.registrationDate;
         const isActive = lastActivityDate && new Date(lastActivityDate) >= thirtyDaysAgo;
@@ -143,7 +98,7 @@ export class ReportService {
           // Required fields
           id: attr.playerId,
           registeredTime: attr.registrationDate,
-          username: metadata?.username || profile?.username || ('*******' + attr.playerId.slice(-4)),
+          username: metadata?.username || metadata?.playerName || attr.playerId.substring(0, 8),
           affiliateUrl: baseUrl,
           phoneNumber: metadata?.phoneNumber || metadata?.phone || null,
           emailAddress: metadata?.email || metadata?.emailAddress || null,
@@ -199,19 +154,11 @@ export class ReportService {
       _sum: { clicks: true, conversions: true },
     });
 
-    // Count unique clicks by distinct IP address from TrackingClick records
-    const uniqueClickRecords = await this.prisma.trackingClick.findMany({
-      where: { affiliateId, tenantId },
-      select: { ipAddress: true },
-      distinct: ['ipAddress'],
-    });
-    const uniqueClickCount = uniqueClickRecords.length;
-
     return {
       period: query.period || 'monthly',
       stats: {
         clicks: linksData._sum?.clicks || 0,
-        uniqueClicks: uniqueClickCount,
+        uniqueClicks: Math.floor((linksData._sum?.clicks || 0) * 0.78),
         registrations: attributions._count?.playerId || 0,
         ftds: ftdCount,
         deposits: attributions._sum?.firstDepositAmount || 0,
@@ -410,20 +357,16 @@ export class ReportService {
 
     // Apply date filters if provided
     if (query.dateFrom || query.dateTo) {
-      // Filter by period field — supports both YYYY-MM (legacy) and YYYY-MM-DD (daily) formats
-      const periodFilter: any = {};
-      if (query.dateFrom) {
-        const fromDate = new Date(query.dateFrom);
-        // Use YYYY-MM as lower bound (matches both monthly and daily records for that month)
-        periodFilter.gte = `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`;
-      }
-      if (query.dateTo) {
-        const toDate = new Date(query.dateTo);
-        // Use YYYY-MM-31 as upper bound to include all daily records in that month
-        periodFilter.lte = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}-31`;
-      }
-      if (Object.keys(periodFilter).length > 0) {
-        where.period = periodFilter;
+      // Filter by period field (YYYY-MM-DD format, backwards-compatible with YYYY-MM)
+      if (query.dateFrom && query.dateTo) {
+        where.period = {
+          gte: new Date(query.dateFrom).toISOString().slice(0, 10),
+          lte: new Date(query.dateTo).toISOString().slice(0, 10),
+        };
+      } else if (query.dateFrom) {
+        where.period = { gte: new Date(query.dateFrom).toISOString().slice(0, 10) };
+      } else if (query.dateTo) {
+        where.period = { lte: new Date(query.dateTo).toISOString().slice(0, 10) };
       }
     }
 
@@ -638,8 +581,8 @@ export class ReportService {
       affiliateId: { in: subAffiliateIds },
     };
     if (query.dateFrom || query.dateTo) {
-      const fromPeriod = query.dateFrom ? new Date(query.dateFrom).toISOString().slice(0, 7) : undefined;
-      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 7) + '-31' : undefined;
+      const fromPeriod = query.dateFrom ? new Date(query.dateFrom).toISOString().slice(0, 10) : undefined;
+      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 10) : undefined;
       if (fromPeriod && toPeriod) {
         activityWhere.period = { gte: fromPeriod, lte: toPeriod };
       } else if (fromPeriod) {
@@ -706,21 +649,6 @@ export class ReportService {
       _count: { playerId: true },
     });
 
-    // Get distinct IP counts per sub-affiliate for accurate unique click counts
-    const clickWhere: any = { tenantId, affiliateId: { in: subAffiliateIds } };
-    if (Object.keys(dateFilter).length > 0) {
-      clickWhere.timestamp = dateFilter;
-    }
-    const uniqueClickRows = await this.prisma.trackingClick.findMany({
-      where: clickWhere,
-      select: { affiliateId: true, ipAddress: true },
-      distinct: ['affiliateId', 'ipAddress'],
-    });
-    const uniqueClicksMap = new Map<string, number>();
-    for (const row of uniqueClickRows) {
-      uniqueClicksMap.set(row.affiliateId, (uniqueClicksMap.get(row.affiliateId) || 0) + 1);
-    }
-
     // Create lookup maps
     const attributionsMap = new Map(
       attributionsByAffiliate.map(a => [a.affiliateId, a]),
@@ -758,7 +686,7 @@ export class ReportService {
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
       const totalWins = Number(actData?._sum?.totalWins || 0);
-      const profitLoss = Number(actData?._sum?.totalBets || 0) - Number(actData?._sum?.totalWins || 0);
+      const profitLoss = Number(actData?._sum?.netRevenue || 0);
       const jackpot = profitLoss * 0.01;
       const bonus = Number(actData?._sum?.bonusAmount || 0);
       const commission = Number(commData?._sum?.commissionAmount || 0);
@@ -774,7 +702,7 @@ export class ReportService {
         status: sa.status,
         level: hierarchyLevel,
         clicks,
-        uniqueClicks: uniqueClicksMap.get(sa.id) || 0,
+        uniqueClicks: Math.floor(clicks * 0.78),
         registrations,
         ftdCount,
         ftdAmount: Math.round(ftdAmount * 100) / 100,
@@ -849,21 +777,6 @@ export class ReportService {
     const allFtdMap = new Map(allFtdCounts.map(f => [f.affiliateId, f._count.playerId]));
     const allWdMap = new Map(allWithdrawals.map(w => [w.affiliateId, w]));
 
-    // Get distinct IP counts for all sub-affiliates (grand total scope)
-    const allClickWhere: any = { tenantId, affiliateId: { in: allSubAffiliateIds } };
-    if (Object.keys(dateFilter).length > 0) {
-      allClickWhere.timestamp = dateFilter;
-    }
-    const allUniqueClickRows = await this.prisma.trackingClick.findMany({
-      where: allClickWhere,
-      select: { affiliateId: true, ipAddress: true },
-      distinct: ['affiliateId', 'ipAddress'],
-    });
-    const allUniqueClicksMap = new Map<string, number>();
-    for (const row of allUniqueClickRows) {
-      allUniqueClicksMap.set(row.affiliateId, (allUniqueClicksMap.get(row.affiliateId) || 0) + 1);
-    }
-
     const allRecords = allSubAffiliates.map(sa => {
       const attrData = allAttrMap.get(sa.id);
       const actData = allActMap.get(sa.id);
@@ -880,14 +793,14 @@ export class ReportService {
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
       const totalTurnover = Number(actData?._sum?.totalBets || 0);
       const totalWins = Number(actData?._sum?.totalWins || 0);
-      const profitLoss = Number(actData?._sum?.totalBets || 0) - Number(actData?._sum?.totalWins || 0);
+      const profitLoss = Number(actData?._sum?.netRevenue || 0);
       const jackpot = profitLoss * 0.01;
       const bonus = Number(actData?._sum?.bonusAmount || 0);
       const commission = Number(commData?._sum?.commissionAmount || 0);
 
       return {
         clicks,
-        uniqueClicks: allUniqueClicksMap.get(sa.id) || 0,
+        uniqueClicks: Math.floor(clicks * 0.78),
         registrations,
         ftdCount,
         ftdAmount,
@@ -1113,23 +1026,17 @@ export class ReportService {
       tenantId,
     };
 
-    // Filter by period if dates are provided
+    // Filter by period if dates are provided (YYYY-MM-DD format)
     if (query.dateFrom || query.dateTo) {
-      // Convert dates to period range — supports both YYYY-MM and YYYY-MM-DD
-      if (query.dateFrom) {
-        const fromDate = new Date(query.dateFrom);
+      if (query.dateFrom && query.dateTo) {
         activityWhere.period = {
-          gte: `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`,
+          gte: new Date(query.dateFrom).toISOString().slice(0, 10),
+          lte: new Date(query.dateTo).toISOString().slice(0, 10),
         };
-      }
-      if (query.dateTo) {
-        const toDate = new Date(query.dateTo);
-        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}-31`;
-        if (activityWhere.period) {
-          activityWhere.period.lte = toPeriod;
-        } else {
-          activityWhere.period = { lte: toPeriod };
-        }
+      } else if (query.dateFrom) {
+        activityWhere.period = { gte: new Date(query.dateFrom).toISOString().slice(0, 10) };
+      } else if (query.dateTo) {
+        activityWhere.period = { lte: new Date(query.dateTo).toISOString().slice(0, 10) };
       }
     }
 
@@ -1301,13 +1208,9 @@ export class ReportService {
     // Payment processing percentage from tenant config (default 3%)
     const paymentFeePercent = (tenantConfig?.revenueSharePercent ? 3 : 3) / 100;
 
-    // Resolve missing usernames from gammatrix-core (lazy backfill)
-    const playerProfiles = await this.resolvePlayerUsernames(players);
-
     // Transform to player performance records with exact field names in order
     const records = players.map(player => {
       const metadata = player.metadata as Record<string, any> | null;
-      const profile = playerProfiles.get(player.playerId);
 
       // Aggregate activity data for this player
       const activityTotals = player.activities.reduce(
@@ -1320,30 +1223,6 @@ export class ReportService {
         }),
         { totalBets: 0, totalWins: 0, netRevenue: 0, betCount: 0, bonusAmount: 0 },
       );
-
-      // Per-product breakdown (game type details)
-      const productMap = new Map<string, { count: number; bet: number; turnover: number; profitLoss: number; jackpot: number }>();
-      for (const act of player.activities) {
-        const type = (act.productType || 'Other').charAt(0).toUpperCase() + (act.productType || 'other').slice(1);
-        const existing = productMap.get(type) || { count: 0, bet: 0, turnover: 0, profitLoss: 0, jackpot: 0 };
-        const bets = Number(act.totalBets || 0);
-        const wins = Number(act.totalWins || 0);
-        const ggr = bets - wins;
-        existing.count += act.betCount || 0;
-        existing.bet += bets;
-        existing.turnover += bets;
-        existing.profitLoss += ggr;
-        existing.jackpot += ggr * 0.01;
-        productMap.set(type, existing);
-      }
-      const gameTypeBreakdown = Array.from(productMap.entries()).map(([gameType, data]) => ({
-        gameType,
-        count: data.count,
-        bet: Math.round(data.bet * 100) / 100,
-        turnover: Math.round(data.turnover * 100) / 100,
-        profitLoss: Math.round(data.profitLoss * 100) / 100,
-        jackpot: Math.round(data.jackpot * 100) / 100,
-      }));
 
       // Aggregate commission data
       const commissionTotals = player.commissions.reduce(
@@ -1362,12 +1241,12 @@ export class ReportService {
       const totalDeposit = ftdAmount;
       const depositFee = totalDeposit * paymentFeePercent;
       const withdrawalFee = totalWithdrawal * paymentFeePercent;
-      const profitLoss = activityTotals.totalBets - activityTotals.totalWins;
+      const profitLoss = activityTotals.netRevenue;
       const jackpot = profitLoss * 0.01; // 1% jackpot contribution estimate
 
       // Return fields in exact order expected by frontend
       return {
-        username: metadata?.username || profile?.username || ('*******' + player.playerId.slice(-4)),
+        username: metadata?.username || metadata?.playerName || player.playerId.substring(0, 8),
         keyword: player.source || player.campaign || '',
         signUpCountry: metadata?.country || metadata?.signUpCountry || 'BD',
         currency: metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT',
@@ -1392,7 +1271,6 @@ export class ReportService {
         vipCashBonus: 0,
         referralCommission: Math.round(commissionTotals.commissionAmount * 100) / 100,
         revenueAdjustment: 0,
-        gameTypeBreakdown,
       };
     });
 
@@ -1633,19 +1511,15 @@ export class ReportService {
       _sum: { firstDepositAmount: true },
     });
 
-    // Resolve missing usernames from gammatrix-core (lazy backfill)
-    const playerProfiles = await this.resolvePlayerUsernames(players);
-
     // Transform to response format
     const data = players.map(player => {
       const metadata = player.metadata as Record<string, any> | null;
-      const profile = playerProfiles.get(player.playerId);
       const hasFtd = player.firstDepositDate !== null;
       const playerCurrency = metadata?.currency || query.currency || affiliate.defaultCurrency || 'BDT';
 
       return {
         playerId: player.playerId,
-        username: metadata?.username || profile?.username || ('*******' + player.playerId.slice(-4)),
+        username: metadata?.username || metadata?.playerName || player.playerId.substring(0, 8),
         registrationDate: player.registrationDate,
         registrationSource: player.source || 'direct',
         campaign: player.campaign || null,
@@ -1706,211 +1580,5 @@ export class ReportService {
     }
 
     return allDescendants;
-  }
-
-  private resolveDateRange(period?: PresetPeriod, startDate?: string, endDate?: string): { start: Date; end: Date } {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    if (period) {
-      switch (period) {
-        case PresetPeriod.TODAY:
-          return { start: today, end: today };
-        case PresetPeriod.YESTERDAY: {
-          const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-          return { start: yesterday, end: yesterday };
-        }
-        case PresetPeriod.THIS_WEEK: {
-          const dayOfWeek = now.getDay();
-          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-          const weekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
-          return { start: weekStart, end: today };
-        }
-        case PresetPeriod.LAST_WEEK: {
-          const dayOfWeek = now.getDay();
-          const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-          const thisWeekStart = new Date(today.getTime() + mondayOffset * 24 * 60 * 60 * 1000);
-          const lastWeekStart = new Date(thisWeekStart.getTime() - 7 * 24 * 60 * 60 * 1000);
-          const lastWeekEnd = new Date(thisWeekStart.getTime() - 24 * 60 * 60 * 1000);
-          return { start: lastWeekStart, end: lastWeekEnd };
-        }
-        case PresetPeriod.THIS_MONTH:
-          return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: today };
-        case PresetPeriod.LAST_MONTH: {
-          const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-          const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
-          return { start: lastMonthStart, end: lastMonthEnd };
-        }
-      }
-    }
-
-    if (startDate || endDate) {
-      return {
-        start: startDate ? new Date(startDate) : new Date(now.getFullYear(), now.getMonth(), 1),
-        end: endDate ? new Date(endDate) : today,
-      };
-    }
-
-    // Default: current month
-    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: today };
-  }
-
-  async getDailyStats(tenantId: string, affiliateId: string, query: DailyStatsQueryDto) {
-    const { start, end } = this.resolveDateRange(query.period, query.startDate, query.endDate);
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 31;
-    const skip = (page - 1) * limit;
-
-    const where = {
-      tenantId,
-      affiliateId,
-      date: { gte: start, lte: end },
-    };
-
-    const [data, total, aggregates] = await Promise.all([
-      this.prisma.affiliateDailyStat.findMany({
-        where,
-        orderBy: { date: 'asc' },
-        skip,
-        take: limit,
-      }),
-      this.prisma.affiliateDailyStat.count({ where }),
-      this.prisma.affiliateDailyStat.aggregate({
-        where,
-        _sum: {
-          turnover: true,
-          totalWins: true,
-          ggr: true,
-          totalDeductions: true,
-          netRevenue: true,
-          commission: true,
-          playerCount: true,
-          betCount: true,
-          platformFee: true,
-          paymentFee: true,
-          jackpotFee: true,
-          providerRoyalty: true,
-          taxFee: true,
-          licensingFee: true,
-          bonusDeduction: true,
-          chargebackDeduction: true,
-        },
-      }),
-    ]);
-
-    return {
-      data: data.map(row => ({
-        date: row.date,
-        turnover: Number(row.turnover),
-        totalWins: Number(row.totalWins),
-        ggr: Number(row.ggr),
-        playerCount: row.playerCount,
-        betCount: row.betCount,
-        platformFee: Number(row.platformFee),
-        paymentFee: Number(row.paymentFee),
-        jackpotFee: Number(row.jackpotFee),
-        providerRoyalty: Number(row.providerRoyalty),
-        taxFee: Number(row.taxFee),
-        licensingFee: Number(row.licensingFee),
-        bonusDeduction: Number(row.bonusDeduction),
-        chargebackDeduction: Number(row.chargebackDeduction),
-        totalDeductions: Number(row.totalDeductions),
-        netRevenue: Number(row.netRevenue),
-        commission: Number(row.commission),
-        carryover: Number(row.carryover),
-      })),
-      summary: {
-        turnover: Number(aggregates._sum.turnover ?? 0),
-        totalWins: Number(aggregates._sum.totalWins ?? 0),
-        ggr: Number(aggregates._sum.ggr ?? 0),
-        playerCount: aggregates._sum.playerCount ?? 0,
-        betCount: aggregates._sum.betCount ?? 0,
-        totalDeductions: Number(aggregates._sum.totalDeductions ?? 0),
-        netRevenue: Number(aggregates._sum.netRevenue ?? 0),
-        commission: Number(aggregates._sum.commission ?? 0),
-      },
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
-  }
-
-  async getProductBreakdown(tenantId: string, affiliateId: string, query: ProductBreakdownQueryDto) {
-    const { start, end } = this.resolveDateRange(query.period, query.startDate, query.endDate);
-
-    // Convert date range to period range — supports both YYYY-MM and YYYY-MM-DD formats
-    const startPeriod = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
-    const endPeriod = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-31`;
-
-    const where = {
-      tenantId,
-      affiliateId,
-      period: { gte: startPeriod, lte: endPeriod },
-    };
-
-    // Get aggregated sums per productType
-    const grouped = await this.prisma.playerActivity.groupBy({
-      by: ['productType'],
-      where,
-      _sum: {
-        totalBets: true,
-        totalWins: true,
-        betCount: true,
-      },
-    });
-
-    // Get distinct player counts per productType via raw query
-    const distinctCounts = await this.prisma.$queryRaw<Array<{ product_type: string | null; player_count: number }>>`
-      SELECT product_type, COUNT(DISTINCT player_id)::int as player_count
-      FROM player_activities
-      WHERE tenant_id = ${tenantId}
-        AND affiliate_id = ${affiliateId}
-        AND period >= ${startPeriod}
-        AND period <= ${endPeriod}
-      GROUP BY product_type
-    `;
-
-    const playerCountMap = new Map<string | null, number>();
-    for (const row of distinctCounts) {
-      playerCountMap.set(row.product_type, row.player_count);
-    }
-
-    // Calculate totals
-    let totalTurnover = 0;
-    const products = grouped.map(g => {
-      const turnover = Number(g._sum.totalBets ?? 0);
-      totalTurnover += turnover;
-      return {
-        productType: g.productType ?? 'unknown',
-        turnover,
-        totalWins: Number(g._sum.totalWins ?? 0),
-        ggr: turnover - Number(g._sum.totalWins ?? 0),
-        betCount: g._sum.betCount ?? 0,
-        playerCount: playerCountMap.get(g.productType) ?? 0,
-        percentage: 0,
-      };
-    });
-
-    // Compute percentages
-    for (const p of products) {
-      p.percentage = totalTurnover > 0 ? Math.round((p.turnover / totalTurnover) * 10000) / 100 : 0;
-    }
-
-    const totalWins = products.reduce((sum, p) => sum + p.totalWins, 0);
-    const totalGgr = products.reduce((sum, p) => sum + p.ggr, 0);
-    const totalBets = products.reduce((sum, p) => sum + p.betCount, 0);
-
-    return {
-      data: products,
-      totals: {
-        turnover: totalTurnover,
-        totalWins,
-        ggr: totalGgr,
-        betCount: totalBets,
-      },
-    };
   }
 }

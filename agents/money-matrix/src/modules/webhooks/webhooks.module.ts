@@ -10,7 +10,6 @@ import { Pay2LocalWebhookHandler } from './services/handlers/pay2local-webhook.h
 import { CryptoWebhookHandler } from './services/handlers/crypto-webhook.handler';
 import { APayWebhookHandler } from './services/handlers/apay-webhook.handler';
 import { JB007WebhookHandler } from './services/handlers/jb007-webhook.handler';
-import { NativePayWebhookHandler } from './services/handlers/nativepay-webhook.handler';
 import { WebhookLog } from './entities/webhook-log.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { TenantPaymentProvider } from '../providers/entities/tenant-provider.entity';
@@ -34,7 +33,6 @@ import { WebhookIpGuard } from '@common/guards/webhook-ip.guard';
     CryptoWebhookHandler,
     APayWebhookHandler,
     JB007WebhookHandler,
-    NativePayWebhookHandler,
     WebhookVerifierService,
     WebhookProcessorService,
     WebhookIpGuard,

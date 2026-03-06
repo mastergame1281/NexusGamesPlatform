@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom, catchError, timeout } from 'rxjs';
 import { AxiosError } from 'axios';
+import * as https from 'https';
 import { Transaction } from '@modules/transactions/entities/transaction.entity';
 import { PaymentProvider } from '../entities/provider.entity';
 import { CircuitBreakerService } from '@common/resilience/circuit-breaker.service';
@@ -20,6 +21,9 @@ export interface JB007ProviderResponse {
   errorCode?: string;
   errorMessage?: string;
 }
+
+// JB007's SSL cert for secure.jb007.cloud doesn't include the subdomain
+const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
 @Injectable()
 export class JB007Provider {
@@ -40,16 +44,16 @@ export class JB007Provider {
     };
   }
 
-  /**
-   * Main entry point for the ProviderService
-   * Delegates to processDeposit or processWithdrawal based on transaction type
-   */
   async processPayment(
     transaction: Transaction,
     provider: PaymentProvider,
   ): Promise<JB007ProviderResponse> {
     if (transaction.type === 'withdrawal') {
-      return this.processWithdrawal(transaction, provider);
+      return {
+        success: false,
+        errorCode: 'NOT_SUPPORTED',
+        errorMessage: 'JB007 does not support withdrawals',
+      };
     }
     return this.processDeposit(transaction, provider);
   }
@@ -59,22 +63,15 @@ export class JB007Provider {
     provider: PaymentProvider,
   ): Promise<JB007ProviderResponse> {
     const merchantPaymentId = `TXN_${transaction.id}`;
-    const metadata = (transaction.metadata as Record<string, any>) || {};
 
-    const cusName = metadata.playerName || metadata.cusName || 'Player';
-    const cusEmail = metadata.playerEmail || metadata.cusEmail || 'player@nexus.com';
-
-    // Include our transactionId in success/cancel URLs for correlation on redirect back
     const successUrl = `${this.config.successUrl}?txn=${transaction.id}`;
     const cancelUrl = `${this.config.cancelUrl}?txn=${transaction.id}`;
 
     const requestBody: JB007CreatePaymentRequest = {
-      cus_name: cusName,
-      cus_email: cusEmail,
-      amount: parseFloat(transaction.amount),
+      amount: String(parseFloat(transaction.amount)),
       success_url: successUrl,
       cancel_url: cancelUrl,
-      meta_data: {
+      metadata: {
         transactionId: merchantPaymentId,
         tenantId: transaction.tenantId,
       },
@@ -93,7 +90,7 @@ export class JB007Provider {
               .post<JB007CreatePaymentResponse>(
                 `${this.config.baseUrl}/api/payment/create`,
                 requestBody,
-                { headers: this.getHeaders(), proxy: false },
+                { headers: this.getHeaders(), httpsAgent, proxy: false },
               )
               .pipe(
                 timeout(this.timeoutMs),
@@ -109,14 +106,13 @@ export class JB007Provider {
 
           const data = response.data;
 
-          if (data.status && data.payment_url) {
+          if (data.status === 1 && data.payment_url) {
             this.logger.log(
               `JB007 deposit initiated: redirect to ${data.payment_url}`,
             );
 
             return {
               success: true,
-              externalId: undefined, // JB007 doesn't return an ID at creation — we get it on verify
               redirectUrl: data.payment_url,
               metadata: {
                 provider: 'jb007',
@@ -137,26 +133,6 @@ export class JB007Provider {
     );
   }
 
-  /**
-   * JB007 does not support withdrawals
-   */
-  async processWithdrawal(
-    transaction: Transaction,
-    provider: PaymentProvider,
-  ): Promise<JB007ProviderResponse> {
-    return {
-      success: false,
-      errorCode: 'NOT_SUPPORTED',
-      errorMessage: 'JB007 does not support withdrawals',
-    };
-  }
-
-  /**
-   * Verify payment with JB007 server-to-server
-   * POST https://secure.jb007.cloud/api/payment/verify
-   * Headers: API-KEY
-   * Body: { transaction_id }
-   */
   async verifyPayment(
     jb007TransactionId: string,
   ): Promise<{
@@ -173,7 +149,7 @@ export class JB007Provider {
           .post<JB007VerifyResponse>(
             `${this.config.baseUrl}/api/payment/verify`,
             { transaction_id: jb007TransactionId },
-            { headers: this.getHeaders(), proxy: false },
+            { headers: this.getHeaders(), httpsAgent, proxy: false },
           )
           .pipe(
             timeout(this.timeoutMs),
@@ -207,9 +183,6 @@ export class JB007Provider {
     }
   }
 
-  /**
-   * Alias for verifyPayment — used by generic provider interface
-   */
   async checkPaymentStatus(
     jb007TransactionId: string,
   ): Promise<{

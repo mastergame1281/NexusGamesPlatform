@@ -526,106 +526,6 @@ export class WebhookVerifierService {
   }
 
   /**
-   * Verify NativePay webhook signature
-   * NativePay uses HMAC-SHA256 over the sorted JSON payload.
-   * Signature header: x-signature
-   *
-   * Credential lookup order:
-   * 1. Per-tenant: look up merchantId from payload against TenantPaymentProvider credentials
-   * 2. Fallback: NATIVEPAY_WEBHOOK_SECRET env var
-   */
-  async verifyNativePay(
-    payload: Record<string, any>,
-    signature: string | undefined,
-    headers?: Record<string, string>,
-  ): Promise<VerificationResult> {
-    if (!signature) {
-      return { valid: false, error: 'No signature provided' };
-    }
-
-    try {
-      // Attempt per-tenant credential lookup via merchantId in payload
-      const merchantId = payload.merchant_id || payload.merchantId;
-
-      if (merchantId) {
-        const tenantProvider = await this.tenantProviderRepo
-          .createQueryBuilder('tp')
-          .innerJoin('tp.provider', 'p')
-          .where('p.code = :code', { code: 'nativepay' })
-          .andWhere('tp.status = :status', { status: TenantProviderStatus.ACTIVE })
-          .andWhere("tp.credentials->>'merchantId' = :merchantId", { merchantId })
-          .getOne();
-
-        if (tenantProvider?.credentials?.webhookSecret) {
-          const result = this.verifyNativePayWithKey(
-            payload,
-            signature,
-            tenantProvider.credentials.webhookSecret,
-          );
-          return { ...result, tenantId: tenantProvider.tenantId };
-        }
-      }
-
-      // Fallback to global env config
-      const globalSecret = this.configService.get<string>('NATIVEPAY_WEBHOOK_SECRET');
-      if (!globalSecret) {
-        this.logger.error(
-          'No NativePay webhook secret found (neither tenant-specific nor global NATIVEPAY_WEBHOOK_SECRET)',
-        );
-        return { valid: false, error: 'NativePay webhook secret not configured' };
-      }
-
-      this.logger.debug('Using global NATIVEPAY_WEBHOOK_SECRET for verification');
-      return this.verifyNativePayWithKey(payload, signature, globalSecret);
-    } catch (error) {
-      this.logger.error(`NativePay signature verification failed: ${error.message}`);
-      return { valid: false, error: error.message };
-    }
-  }
-
-  /**
-   * Verify NativePay signature with a specific key.
-   * Signature is computed over the sorted JSON payload (HMAC-SHA256, hex-encoded).
-   */
-  private verifyNativePayWithKey(
-    payload: Record<string, any>,
-    signature: string,
-    secret: string,
-  ): VerificationResult {
-    try {
-      const sortedPayload = this.sortObjectKeys(payload);
-      const payloadString = JSON.stringify(sortedPayload);
-
-      const computedSignature = crypto
-        .createHmac('sha256', secret)
-        .update(payloadString)
-        .digest('hex')
-        .toLowerCase();
-
-      const signatureToVerify = signature.toLowerCase();
-
-      if (signatureToVerify.length !== computedSignature.length) {
-        return { valid: false, error: 'Signature length mismatch' };
-      }
-
-      const valid = crypto.timingSafeEqual(
-        Buffer.from(signatureToVerify),
-        Buffer.from(computedSignature),
-      );
-
-      if (!valid) {
-        this.logger.warn('NativePay signature verification failed');
-        return { valid: false, error: 'Signature verification failed' };
-      }
-
-      this.logger.debug('NativePay signature verified successfully');
-      return { valid: true };
-    } catch (error) {
-      return { valid: false, error: error.message };
-    }
-  }
-
-  /**
    * Sort object keys recursively for consistent signature computation
    */
   private sortObjectKeys(obj: any): any {
@@ -726,15 +626,9 @@ export class WebhookVerifierService {
         return this.verifyAPay(apayPayload, signature, headers);
 
       case 'jb007':
-        // JB007 uses redirect-based flow, not webhooks.
-        // Security: handler calls JB007 verify API server-to-server before crediting.
-        // No signature to verify here — just accept the callback.
+        // JB007 uses redirect-based flow — no webhook signature.
+        // Security is handled by server-to-server verify in the handler.
         return { valid: true };
-
-      case 'nativepay':
-        // NativePay uses HMAC-SHA256 with sorted JSON payload
-        const nativepayPayload = typeof payload === 'object' ? payload : JSON.parse(payload as string);
-        return this.verifyNativePay(nativepayPayload, signature, headers);
 
       default:
         this.logger.warn(`Unknown provider for webhook verification: ${providerCode}`);
