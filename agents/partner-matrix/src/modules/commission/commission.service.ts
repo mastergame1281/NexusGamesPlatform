@@ -560,7 +560,10 @@ export class CommissionService {
 
     const dateRange = this.getPeriodDateRange(period);
 
-    const [byStatusData, byTypeData, totals, activityTotals] = await Promise.all([
+    // Convert period to YYYY-MM format for activity filtering
+    const periodMonth = new Date().toISOString().slice(0, 7);
+
+    const [byStatusData, byTypeData, totals, activityTotals, latestCarryover] = await Promise.all([
       this.prisma.commission.groupBy({
         by: ['status'],
         where: { tenantId, affiliateId, calculationDate: dateRange },
@@ -573,12 +576,24 @@ export class CommissionService {
       }),
       this.prisma.commission.aggregate({
         where: { tenantId, affiliateId, calculationDate: dateRange },
-        _sum: { commissionAmount: true, netRevenue: true, carryoverAmount: true },
+        _sum: { commissionAmount: true, netRevenue: true },
         _count: true,
       }),
+      // Bug fix: filter activity totals by the same date range period
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, period: periodMonth },
         _sum: { totalBets: true, netRevenue: true },
+      }),
+      // Bug fix: get only the LATEST carryover (not sum of all)
+      // Each period's carryover already includes previous periods
+      this.prisma.commission.findFirst({
+        where: {
+          tenantId,
+          affiliateId,
+          carryoverAmount: { not: 0 },
+        },
+        orderBy: { calculationDate: 'desc' },
+        select: { carryoverAmount: true },
       }),
     ]);
 
@@ -606,6 +621,7 @@ export class CommissionService {
     });
 
     const total = parseFloat(totals._sum.commissionAmount?.toString() || '0');
+    const carryForward = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
 
     return {
       total,
@@ -613,7 +629,7 @@ export class CommissionService {
       currency: affiliate.defaultCurrency || 'BDT',
       byStatus,
       byType,
-      negativeCarryForward: parseFloat(totals._sum.carryoverAmount?.toString() || '0'),
+      negativeCarryForward: carryForward,
       earnings: total,
       turnover: parseFloat(activityTotals._sum.totalBets?.toString() || '0'),
       totalProfitLoss: parseFloat(activityTotals._sum.netRevenue?.toString() || '0'),
