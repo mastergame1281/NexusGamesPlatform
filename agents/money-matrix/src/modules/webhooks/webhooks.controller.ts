@@ -274,12 +274,14 @@ export class WebhooksController {
           ? `${eventPrefix}.failed`
           : `${eventPrefix}.callback`;
       case 'jb007':
+        const isJb007Withdrawal = payload.transactionId?.startsWith('WD_') || payload.transaction_id?.startsWith('WD_');
+        const jb007EventPrefix = isJb007Withdrawal ? 'withdrawal' : 'deposit';
         const jb007Status = (payload.status || '').toString().toUpperCase();
         return jb007Status === 'COMPLETED'
-          ? 'deposit.success'
+          ? `${jb007EventPrefix}.success`
           : jb007Status === 'ERROR' || jb007Status === 'FAILED'
-          ? 'deposit.failed'
-          : 'deposit.callback';
+          ? `${jb007EventPrefix}.failed`
+          : `${jb007EventPrefix}.callback`;
       default:
         return payload.type || payload.event_type || payload.event || 'unknown';
     }

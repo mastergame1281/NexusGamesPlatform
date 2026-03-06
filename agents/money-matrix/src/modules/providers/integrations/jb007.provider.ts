@@ -11,6 +11,8 @@ import {
   JB007CreatePaymentRequest,
   JB007CreatePaymentResponse,
   JB007VerifyResponse,
+  JB007WithdrawalRequest,
+  JB007WithdrawalResponse,
 } from '../dto/jb007.dto';
 
 export interface JB007ProviderResponse {
@@ -49,11 +51,7 @@ export class JB007Provider {
     provider: PaymentProvider,
   ): Promise<JB007ProviderResponse> {
     if (transaction.type === 'withdrawal') {
-      return {
-        success: false,
-        errorCode: 'NOT_SUPPORTED',
-        errorMessage: 'JB007 does not support withdrawals',
-      };
+      return this.processWithdrawal(transaction);
     }
     return this.processDeposit(transaction, provider);
   }
@@ -124,6 +122,101 @@ export class JB007Provider {
             };
           } else {
             return this.handleErrorResponse(data);
+          }
+        } catch (error) {
+          return this.handleException(error);
+        }
+      },
+      { failureThreshold: 5, timeout: 30000 },
+    );
+  }
+
+  async processWithdrawal(
+    transaction: Transaction,
+  ): Promise<JB007ProviderResponse> {
+    const userMobile = transaction.paymentDetails?.userMobile || transaction.paymentDetails?.phone || transaction.paymentDetails?.custPhone;
+    const walletName = transaction.paymentDetails?.walletName || transaction.paymentDetails?.bankType || 'bkash';
+
+    if (!userMobile) {
+      return {
+        success: false,
+        errorCode: 'MISSING_MOBILE',
+        errorMessage: 'User mobile number is required for JB007Cloud withdrawal',
+      };
+    }
+
+    const withdrawalId = `WD_${transaction.id}`;
+
+    const formData = new URLSearchParams({
+      amount: String(parseFloat(transaction.amount)),
+      transaction_id: withdrawalId,
+      user_id: transaction.userId,
+      user_mobile: userMobile,
+      wallet_name: walletName,
+      domain_name: this.config.successUrl,
+    });
+
+    this.logger.log(
+      `Processing JB007Cloud withdrawal: ${withdrawalId}, amount: ${transaction.amount}, wallet: ${walletName}`,
+    );
+
+    return this.circuitBreaker.execute(
+      this.circuitName,
+      async () => {
+        try {
+          const response = await firstValueFrom(
+            this.httpService
+              .post<JB007WithdrawalResponse>(
+                `${this.config.baseUrl}/api/withdrawal`,
+                formData.toString(),
+                {
+                  headers: {
+                    'API-KEY': this.config.apiKey,
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                  },
+                  httpsAgent,
+                  proxy: false,
+                },
+              )
+              .pipe(
+                timeout(this.timeoutMs),
+                catchError((error: AxiosError) => {
+                  this.logger.error(
+                    `JB007Cloud withdrawal API error: ${error.message}`,
+                    error.response?.data,
+                  );
+                  throw error;
+                }),
+              ),
+          );
+
+          const data = response.data;
+
+          if (data.callback_url) {
+            this.logger.log(
+              `JB007Cloud withdrawal initiated: ${withdrawalId}, callback: ${data.callback_url}`,
+            );
+
+            return {
+              success: true,
+              externalId: withdrawalId,
+              metadata: {
+                provider: 'jb007',
+                actionType: 'withdrawal_pending',
+                withdrawalId,
+                callbackUrl: data.callback_url,
+                walletName,
+                userMobile,
+                processingTime: Date.now(),
+              },
+            };
+          } else {
+            this.logger.error(`JB007Cloud withdrawal error: ${data.message}`);
+            return {
+              success: false,
+              errorCode: 'JB007_WITHDRAWAL_ERROR',
+              errorMessage: data.message || 'Withdrawal request failed',
+            };
           }
         } catch (error) {
           return this.handleException(error);

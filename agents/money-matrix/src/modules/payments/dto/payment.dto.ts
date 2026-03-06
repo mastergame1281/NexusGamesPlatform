@@ -74,6 +74,9 @@ export class InitiateWithdrawalDto {
     serviceType?: string; // p2p_agent, p2c_qr, p2c_api
     custPhone?: string; // Customer's wallet phone number
     phoneNumber?: string; // Alias for custPhone
+    // JB007Cloud (Bangladesh) details
+    walletName?: string; // bkash, nagad, rocket, upay
+    userMobile?: string; // Customer's wallet mobile number
   };
 
   @IsObject()
