@@ -508,7 +508,7 @@ export class CommissionService {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format (daily granularity)
 
     // Upsert activity accumulation with tenant context
     await this.prisma.playerActivity.upsert({
@@ -568,8 +568,9 @@ export class CommissionService {
     const weekStart = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
     weekStart.setHours(0, 0, 0, 0);
 
-    // Activity period uses YYYY-MM format
+    // Activity periods: match both legacy YYYY-MM and new YYYY-MM-DD formats
     const periodMonth = now.toISOString().slice(0, 7);
+    const periodMonthEnd = `${periodMonth}-31`; // safe upper bound for string comparison
 
     const [byStatusData, byTypeData, totals, activityTotals, latestCarryover] = await Promise.all([
       this.prisma.commission.groupBy({
@@ -587,9 +588,9 @@ export class CommissionService {
         _sum: { commissionAmount: true, netRevenue: true },
         _count: true,
       }),
-      // Filter activity totals by current period
+      // Filter activity totals by current month (covers both YYYY-MM and YYYY-MM-DD formats)
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId, period: periodMonth },
+        where: { tenantId, affiliateId, period: { gte: periodMonth, lte: periodMonthEnd } },
         _sum: { totalBets: true, netRevenue: true },
       }),
       // Negative carry forward: weekly cycle — get the latest carryover

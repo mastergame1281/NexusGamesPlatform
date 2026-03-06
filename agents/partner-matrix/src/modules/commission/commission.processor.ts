@@ -103,11 +103,12 @@ export class CommissionProcessor {
       }
 
       // Get player activities for this affiliate and period
+      // Matches both legacy YYYY-MM and new daily YYYY-MM-DD format rows
       const activities = await this.prisma.playerActivity.findMany({
         where: {
           tenantId,
           affiliateId,
-          period,
+          period: { gte: period, lte: `${period}-31` },
         },
       });
 

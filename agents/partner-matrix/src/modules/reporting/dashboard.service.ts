@@ -519,14 +519,14 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
-        // Player activity data for more accurate deposit/withdrawal tracking
+        // Player activity data — use YYYY-MM-DD range for daily granularity
         this.prisma.playerActivity.aggregate({
           where: {
             tenantId,
             affiliateId,
             period: {
-              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
-              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
+              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
+              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`,
             },
           },
           _sum: { totalBets: true, totalWins: true, netRevenue: true },
