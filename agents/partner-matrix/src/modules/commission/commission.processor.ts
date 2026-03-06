@@ -3,8 +3,6 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CommissionEngineService } from './commission-engine.service';
-
 interface CommissionJobData {
   tenantId: string;
   affiliateId: string;
@@ -55,7 +53,6 @@ export class CommissionProcessor {
 
   constructor(
     private prisma: PrismaService,
-    private commissionEngine: CommissionEngineService,
   ) {}
 
   @Process('calculate-affiliate')
@@ -183,7 +180,12 @@ export class CommissionProcessor {
       // Retrieve previous negative carryover (only on weekly settlement runs)
       let previousCarryover = 0;
       if (dealConfig.negativeCarryover && applyCarryover) {
-        previousCarryover = await this.commissionEngine.getCarryover(affiliateId, period, tenantId);
+        const latestCarryover = await this.prisma.commission.findFirst({
+          where: { tenantId, affiliateId, carryoverAmount: { not: 0 } },
+          orderBy: { calculationDate: 'desc' },
+          select: { carryoverAmount: true },
+        });
+        previousCarryover = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
         if (previousCarryover !== 0) {
           this.logger.debug(`Retrieved weekly carryover ${previousCarryover} for affiliate ${affiliateId}`);
         }
