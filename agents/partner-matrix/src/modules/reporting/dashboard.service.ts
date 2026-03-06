@@ -413,29 +413,14 @@ export class DashboardService {
       }
     }
 
-    // Calculate jackpot contribution if not tracked - estimate as 1% of turnover (industry standard)
-    if (totalJackpot === 0) {
-      const turnover = parseFloat(activityTotals._sum?.totalBets?.toString() || '0');
-      // Only estimate if there's actual activity
-      if (turnover > 0) {
-        totalJackpot = turnover * 0.01; // 1% jackpot contribution
-      }
-    }
-
     const totalProfitLoss = parseFloat(activityTotals._sum?.netRevenue?.toString() || '0');
     const totalDeduction = parseFloat(commissionTotals._sum?.deductions?.toString() || '0');
     const negativeCarryForward = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
 
-    // Net Profit = P&L - Jackpot - Deduction - Bonus - VIP - Adjustment - Referral - PaymentFee + CarryForward
-    const totalNetProfit = totalProfitLoss
-      - Math.round(totalJackpot * 100) / 100
-      - totalDeduction
-      - Math.round(totalBonus * 100) / 100
-      - Math.round(totalVipCashBonus * 100) / 100
-      - parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0')
-      - Math.round(totalReferralCommission * 100) / 100
-      - Math.round(totalPaymentFee * 100) / 100
-      + negativeCarryForward;
+    // Net Profit = P&L - Deductions + CarryForward
+    // commission.deductions already includes: platform fee, processing fee, bonus, chargeback
+    // Do NOT subtract bonus/paymentFee/jackpot again — they're already in totalDeduction
+    const totalNetProfit = totalProfitLoss - totalDeduction + negativeCarryForward;
 
     // Earnings = netProfit * commissionRate if positive, else 0
     const earnings = totalNetProfit > 0 ? Math.round(totalNetProfit * (commissionPercentage / 100) * 100) / 100 : 0;
