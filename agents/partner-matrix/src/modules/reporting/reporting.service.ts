@@ -35,9 +35,9 @@ export class ReportingService {
     const limit = Math.min(options?.limit || 20, 100);
     const skip = (page - 1) * limit;
 
-    // Get date range for period filtering (YYYY-MM format)
+    // Get date range for period filtering — supports both YYYY-MM and YYYY-MM-DD
     const startPeriod = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}`;
-    const endPeriod = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}`;
+    const endPeriod = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-31`;
 
     // Calculate 30-day threshold for active status
     const thirtyDaysAgo = new Date();

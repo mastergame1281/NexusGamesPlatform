@@ -1,0 +1,23 @@
+{
+  "family": "jamesbond-prod-db-query",
+  "taskRoleArn": "arn:aws:iam::085122411184:role/jamesbond-prod-ecs-task",
+  "executionRoleArn": "arn:aws:iam::085122411184:role/jamesbond-prod-ecs-task-execution",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "containerDefinitions": [{
+    "name": "psql",
+    "image": "postgres:16-alpine",
+    "essential": true,
+    "command": ["sh", "-c", "PGPASSWORD='ChangeMe123!' psql -h jamesbond-prod-db.cb4aumygw2e9.ap-south-1.rds.amazonaws.com -U postgres -d partner_db -c \"SELECT date, turnover, total_wins, ggr, player_count, bet_count FROM affiliate_daily_stats WHERE affiliate_id = '45913a28-71f7-423d-ae64-a9daa0b25e0c' ORDER BY date DESC LIMIT 15;\" -c \"SELECT period, product_type, total_bets, total_wins, net_revenue, bet_count FROM player_activities WHERE affiliate_id = '45913a28-71f7-423d-ae64-a9daa0b25e0c' ORDER BY period DESC, product_type;\""],
+    "logConfiguration": {
+      "logDriver": "awslogs",
+      "options": {
+        "awslogs-group": "/ecs/jamesbond-prod/partner-matrix",
+        "awslogs-region": "ap-south-1",
+        "awslogs-stream-prefix": "db-query"
+      }
+    }
+  }]
+}

@@ -11,6 +11,7 @@ import {
   WalletDebitedEvent,
   BetPlacedEvent,
   GameRoundCompletedEvent,
+  BonusClaimedEvent,
 } from './events';
 
 @Injectable()
@@ -29,10 +30,12 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     'gammatrix.player.registered',
     'gammatrix.wallet.credited',
     'gammatrix.wallet.debited',
-    'game.bet.placed',          // casino-engine (casino/slots)
-    'game.round.completed',     // casino-engine (casino/slots)
-    'gammatrix.bet.placed',     // gammatrix-core (sports/platform)
-    'gammatrix.round.settled',  // gammatrix-core (sports/platform)
+    'game.bet.placed',          // casino-engine: authoritative bet amounts
+    'gammatrix.round.settled',  // gammatrix-core: authoritative win amounts (totalWinAmount)
+    'bonus.bonus.claimed',      // bonus-engine: bonus amounts for deduction tracking
+    // NOTE: gammatrix.bet.placed and game.round.completed REMOVED to prevent double-counting.
+    // Both casino-engine and gammatrix-core fire events for the same bets/rounds.
+    // We use game.bet.placed for bets (accurate amounts) and gammatrix.round.settled for wins.
   ];
 
   constructor(
@@ -239,12 +242,13 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           await this.handleWalletDebited(event as WalletDebitedEvent);
           break;
         case 'game.bet.placed':
-        case 'gammatrix.bet.placed':
           await this.handleBetPlaced(event as BetPlacedEvent);
           break;
-        case 'game.round.completed':
         case 'gammatrix.round.settled':
           await this.handleGameRoundCompleted(event as GameRoundCompletedEvent);
+          break;
+        case 'bonus.bonus.claimed':
+          await this.handleBonusClaimed(event as BonusClaimedEvent);
           break;
         default:
           this.logger.debug(`No handler for topic: ${topic}`);
@@ -316,6 +320,11 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
           medium: event.metadata?.medium || null,
           campaign: event.metadata?.campaign || null,
           attributionChain: await this.buildAttributionChain(affiliateId),
+          metadata: {
+            username: event.username || null,
+            email: event.email || null,
+            ipAddress: event.registrationIp || null,
+          },
         },
       });
       this.logger.log(`Created player attribution for ${event.playerId} -> affiliate ${affiliateId} in tenant ${tenantId}`);
@@ -428,6 +437,32 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
 
         this.logger.log(`First deposit recorded for player ${event.playerId}: ${event.amount} ${event.currency}`);
       }
+
+      // Accumulate deposit amount for deposit bonus deduction tracking
+      const period = new Date().toISOString().slice(0, 10);
+      await this.prisma.playerActivity.upsert({
+        where: {
+          playerId_affiliateId_period: {
+            playerId: event.playerId,
+            affiliateId: attribution.affiliateId,
+            period,
+          },
+        },
+        create: {
+          tenantId: attribution.tenantId,
+          playerId: event.playerId,
+          affiliateId: attribution.affiliateId,
+          period,
+          totalBets: 0,
+          totalWins: 0,
+          netRevenue: 0,
+          betCount: 0,
+          depositAmount: event.amount,
+        },
+        update: {
+          depositAmount: { increment: event.amount },
+        },
+      });
     } else if (event.type === 'WIN') {
       // Skip WIN credits — wins are already tracked by handleGameRoundCompleted
       // via game.round.completed / gammatrix.round.settled events.
@@ -517,11 +552,14 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
     if (!attribution) return;
 
     // Normalize: casino-engine sends betAmount/winAmount, gammatrix-core sends totalBetAmount/totalWinAmount
-    const betAmount = event.betAmount || event.totalBetAmount || 0;
-    const winAmount = event.winAmount || event.totalWinAmount || 0;
+    // Use ?? (nullish coalescing) to preserve explicit 0 values instead of treating them as falsy
+    const betAmount = event.totalBetAmount ?? event.betAmount ?? 0;
+    const winAmount = event.totalWinAmount ?? event.winAmount ?? 0;
 
     // Calculate GGR (Gross Gaming Revenue)
-    const ggr = betAmount - winAmount;
+    // When gammatrix-core provides netResult (win - bet from player perspective), negate it for house GGR.
+    // Fall back to betAmount - winAmount for casino-engine events that don't have netResult.
+    const ggr = event.netResult !== undefined ? -event.netResult : betAmount - winAmount;
 
     // Update activity with actual GGR (with tenant context)
     await this.commissionService.accumulateActivity(
@@ -533,6 +571,48 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
         wins: winAmount,
         netRevenue: ggr,
       },
+    );
+  }
+
+  private async handleBonusClaimed(event: BonusClaimedEvent) {
+    const amount = event.amount || 0;
+    if (amount <= 0) return;
+
+    const attribution = await this.prisma.playerAttribution.findUnique({
+      where: { playerId: event.playerId },
+    });
+
+    if (!attribution) return;
+
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+    // Increment bonusAmount on the player's activity record for this period
+    await this.prisma.playerActivity.upsert({
+      where: {
+        playerId_affiliateId_period: {
+          playerId: event.playerId,
+          affiliateId: attribution.affiliateId,
+          period,
+        },
+      },
+      create: {
+        tenantId: attribution.tenantId,
+        playerId: event.playerId,
+        affiliateId: attribution.affiliateId,
+        period,
+        totalBets: 0,
+        totalWins: 0,
+        netRevenue: 0,
+        betCount: 0,
+        bonusAmount: amount,
+      },
+      update: {
+        bonusAmount: { increment: amount },
+      },
+    });
+
+    this.logger.log(
+      `Tracked bonus ${amount} for player ${event.playerId} (affiliate ${attribution.affiliateId}, period ${period})`,
     );
   }
 }

@@ -114,17 +114,12 @@ export class AnalyticsService {
     const periodStart = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}`;
     const periodEnd = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}`;
 
-    const revenueData = await this.prisma.playerActivity.aggregate({
-      where: {
-        affiliateId,
-        period: { gte: periodStart, lte: periodEnd },
-      },
-      _sum: {
-        netRevenue: true,
-      },
+    // Use totalBets - totalWins for authoritative GGR
+    const betsTotal = await this.prisma.playerActivity.aggregate({
+      where: { affiliateId, period: { gte: periodStart, lte: periodEnd } },
+      _sum: { totalBets: true, totalWins: true },
     });
-
-    const revenue = parseFloat(revenueData._sum.netRevenue?.toString() || '0');
+    const revenue = Number(betsTotal._sum?.totalBets || 0) - Number(betsTotal._sum?.totalWins || 0);
 
     // Calculate conversion rates
     const clickToReg = clicks > 0 ? (registrations / clicks) * 100 : 0;
@@ -288,21 +283,16 @@ export class AnalyticsService {
         where: {
           period: { gte: currentPeriod },
         },
-        _sum: {
-          netRevenue: true,
-        },
-        orderBy: {
-          _sum: {
-            netRevenue: 'desc',
-          },
-        },
-        take: limit,
+        _sum: { totalBets: true, totalWins: true },
       });
 
       affiliateMetrics = revenueData.map((item) => ({
         affiliateId: item.affiliateId,
-        value: parseFloat(item._sum.netRevenue?.toString() || '0'),
+        value: Number(item._sum?.totalBets || 0) - Number(item._sum?.totalWins || 0),
       }));
+      // Sort by value descending and take top N
+      affiliateMetrics.sort((a, b) => b.value - a.value);
+      affiliateMetrics = affiliateMetrics.slice(0, limit);
     } else if (metric === 'conversions') {
       // Get FTD count by affiliate
       const conversionData = await this.prisma.playerAttribution.groupBy({

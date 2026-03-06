@@ -13,7 +13,7 @@ import { v4 as uuidv4 } from 'uuid';
 /**
  * MFS Account record stored in affiliate metadata
  */
-interface MFSAccountRecord {
+export interface MFSAccountRecord {
   id: string;
   provider: string;
   accountNumber: string;

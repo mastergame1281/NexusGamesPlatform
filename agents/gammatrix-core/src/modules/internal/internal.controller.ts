@@ -70,6 +70,34 @@ export class InternalController {
   }
 
   /**
+   * Batch get players by IDs
+   * POST /api/v1/internal/players/batch
+   * NOTE: Static routes MUST come before parameterized routes
+   */
+  @Post('players/batch')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Batch get players by IDs',
+    description: 'Returns player profiles for a list of player IDs',
+  })
+  @ApiResponse({ status: 200, description: 'Player profiles returned' })
+  async getPlayersBatch(@Body() body: { playerIds: string[] }) {
+    const playerIds = body.playerIds?.slice(0, 100) || []; // Cap at 100
+    const players = await this.internalService.getPlayersBatch(playerIds);
+    return {
+      players: players.map(p => ({
+        id: p.id,
+        username: p.username,
+        email: p.email,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        currency: p.currency,
+        status: p.status,
+      })),
+    };
+  }
+
+  /**
    * Get player by ID
    * GET /api/v1/internal/players/:playerId
    */

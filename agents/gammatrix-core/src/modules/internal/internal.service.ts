@@ -158,6 +158,17 @@ export class InternalService {
   }
 
   /**
+   * Get multiple players by IDs (batch lookup for partner-matrix member search)
+   */
+  async getPlayersBatch(playerIds: string[]): Promise<Player[]> {
+    if (!playerIds.length) return [];
+    return this.playerRepo
+      .createQueryBuilder('player')
+      .where('player.id IN (:...ids)', { ids: playerIds })
+      .getMany();
+  }
+
+  /**
    * Get player domain data for token enrichment
    */
   async getPlayerClaims(playerId: string): Promise<Record<string, any> | null> {

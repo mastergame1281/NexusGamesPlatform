@@ -47,8 +47,23 @@ export interface GameRoundCompletedEvent {
   gameId: string;
   gameName: string;
   providerId: string;
-  betAmount: number;
-  winAmount: number;
+  betAmount?: number;
+  winAmount?: number;
   currency: string;
   timestamp: Date;
+  // Authoritative fields from gammatrix-core (preferred over casino-engine fields)
+  totalBetAmount?: number;
+  totalWinAmount?: number;
+  netResult?: number;   // net result from player perspective (win - bet); negate for GGR
+  validBetAmount?: number;
+}
+
+export interface BonusClaimedEvent {
+  eventType?: 'bonus.bonus.claimed';
+  tenantId?: string;
+  playerId: string;
+  bonusId: string;
+  playerBonusId: string;
+  amount: number;
+  timestamp?: Date;
 }

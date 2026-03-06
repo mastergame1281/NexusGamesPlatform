@@ -6,7 +6,7 @@ import { ReportingService } from './reporting.service';
 import { DashboardService } from './dashboard.service';
 import { ReportService } from './report.service';
 import { MemberSearchDto } from './dto/member-search.dto';
-import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto } from './dto/performance-report.dto';
+import { PerformanceQueryDto, ClicksReportQueryDto, CommissionQueryDto, ActivityQueryDto, PlayerPerformanceQueryDto, DailyStatsQueryDto, ProductBreakdownQueryDto } from './dto/performance-report.dto';
 import { DownlinePerformanceQueryDto } from './dto/downline-performance.dto';
 import { ExportMembersDto, ExportFormat } from './dto/export-members.dto';
 import { TransactionsQueryDto } from './dto/member-transactions.dto';
@@ -287,6 +287,30 @@ export class ReportingController {
     const tenantId = this.getTenantId(req);
     this.verifyAffiliateAccess(req, affiliateId);
     return this.reportService.getDashboardStats(tenantId, affiliateId);
+  }
+
+  @Get(':affiliateId/daily-stats')
+  @ApiOperation({ summary: 'Get daily stats breakdown' })
+  getDailyStats(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: DailyStatsQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getDailyStats(tenantId, affiliateId, query);
+  }
+
+  @Get(':affiliateId/product-breakdown')
+  @ApiOperation({ summary: 'Get product type breakdown (casino, sports, etc.)' })
+  getProductBreakdown(
+    @Req() req: AuthenticatedRequest,
+    @Param('affiliateId') affiliateId: string,
+    @Query() query: ProductBreakdownQueryDto,
+  ) {
+    const tenantId = this.getTenantId(req);
+    this.verifyAffiliateAccess(req, affiliateId);
+    return this.reportService.getProductBreakdown(tenantId, affiliateId, query);
   }
 
   @Get(':affiliateId/downline-performance')

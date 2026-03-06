@@ -1,6 +1,6 @@
 # pipelines/production-release.yml
 # Production release pipeline - triggers on semantic version tags
-# Example tag: auth-service-v1.0.0 -> builds auth-service:1.0.0 and updates ArgoCD
+# Example tag: auth-service-v1.0.0 -> builds auth-service:1.0.0 and updates ECS
 
 trigger:
   tags:
@@ -10,7 +10,7 @@ trigger:
       - 'ecs-*-v*.*.*'
 
 variables:
-  - group: aws-ecr-dev
+  - group: jamesbond-prod-ecr
   - group: nexusgames-prod-secrets
 
 pool:
@@ -173,8 +173,8 @@ stages:
               BUILDCONTEXT: $(buildContext)
               ECR_REPOSITORY: $(ECR_REPOSITORY)
               AWS_REGION: $(AWS_REGION)
-              AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
-              AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
             inputs:
               targetType: 'inline'
               workingDirectory: '$(Build.SourcesDirectory)'
@@ -209,9 +209,9 @@ stages:
                   exit 1
                 }
 
-                # Define image tags (ECR repos are under platform-dev/app/nexus/)
-                imageTagVersion="${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}"
-                imageTagLatest="${ECR_REPOSITORY}/nexus/${SERVICENAME}:latest"
+                # Define image tags (ECR repos are under jamesbond-prod/app/jamesbond/)
+                imageTagVersion="${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
+                imageTagLatest="${ECR_REPOSITORY}/${SERVICENAME}:latest"
 
                 echo ""
                 echo "Building image..."
@@ -253,9 +253,9 @@ stages:
                 echo "  - $imageTagLatest"
                 echo "=========================================="
 
-  # Stage 3: Update ArgoCD Source File (cross-repo)
-  - stage: UpdateArgoCD
-    displayName: 'Stage 3: Update ArgoCD'
+  # Stage 3: Update ECS Service
+  - stage: UpdateECS
+    displayName: 'Stage 3: Update ECS'
     dependsOn:
       - ParseTag
       - BuildAndPush
@@ -264,120 +264,129 @@ stages:
       serviceName: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.serviceName'] ]
       version: $[ stageDependencies.ParseTag.ParseAndValidate.outputs['parseTag.version'] ]
     jobs:
-      - job: UpdateArgoCDSource
-        displayName: 'Update ArgoCD Source File'
+      - job: UpdateECSService
+        displayName: 'Update ECS Task Definition & Deploy'
         steps:
           - task: Bash@3
-            displayName: 'Update ArgoCD Source in Infra Repo'
+            displayName: 'Deploy $(serviceName):$(version) to ECS'
             env:
               SERVICENAME: $(serviceName)
               VERSION: $(version)
               ECR_REPOSITORY: $(ECR_REPOSITORY)
-              GITHUB_TOKEN: $(GITHUB_TOKEN)
+              AWS_REGION: $(AWS_REGION)
+              AWS_ACCESS_KEY_ID: $(JAMESBOND_AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(JAMESBOND_AWS_SECRET_ACCESS_KEY)
+              ECS_CLUSTER: $(ECS_CLUSTER)
             inputs:
               targetType: 'inline'
               script: |
                 set -e
 
                 echo "=========================================="
-                echo "STAGE 3: Updating ArgoCD source file..."
+                echo "STAGE 3: Updating ECS service..."
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "ECR: $ECR_REPOSITORY"
+                echo "Cluster: $ECS_CLUSTER"
                 echo "=========================================="
 
-                # Clone the infrastructure repo
-                echo "Cloning NexusGames-Infrastructure repo..."
-                if [ -z "$GITHUB_TOKEN" ]; then
-                  echo "##vso[task.logissue type=error]GITHUB_TOKEN is empty - check nexusgames-prod-secrets variable group"
-                  exit 1
-                fi
-                git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/hasansg1980/NexusGames-Infrastructure.git" infra-repo || {
-                  echo "##vso[task.logissue type=error]Failed to clone infra repo - GITHUB_TOKEN may be expired or lack repo permissions"
-                  exit 1
-                }
+                ECS_SERVICE_PREFIX="${ECS_CLUSTER%-cluster}"
+                ECS_SERVICE_NAME="${ECS_SERVICE_PREFIX}-${SERVICENAME}"
+                NEW_IMAGE="${ECR_REPOSITORY}/${SERVICENAME}:${VERSION}"
 
-                cd infra-repo
-
-                # Checkout main branch
-                git checkout main
-
-                # Configure git
-                git config user.email "azure-pipelines@nexusgames.io"
-                git config user.name "Azure Pipelines"
-
-                # Define ArgoCD source file path (no infrastructure/ prefix)
-                argocdSourceFile="helm/nexusgames-service/.argocd-source-${SERVICENAME}-prod-linode.yaml"
-
-                echo ""
-                echo "ArgoCD source file: $argocdSourceFile"
-
-                # Create directory if it doesn't exist
-                mkdir -p "$(dirname "$argocdSourceFile")"
-
-                # Show current content if file exists
-                if [ -f "$argocdSourceFile" ]; then
-                  echo "Current content:"
-                  cat "$argocdSourceFile"
-                  echo ""
-                fi
-
-                # Write the ArgoCD source file
-                cat > "$argocdSourceFile" << EOF
-                helm:
-                  parameters:
-                  - name: image.name
-                    value: ${ECR_REPOSITORY}/nexus/${SERVICENAME}
-                    forcestring: true
-                  - name: image.tag
-                    value: ${VERSION}
-                    forcestring: true
-                  - name: ingress.enabled
-                    value: "false"
-                    forcestring: true
-                EOF
-
-                # Remove leading spaces from heredoc
-                sed -i 's/^                //' "$argocdSourceFile"
-
-                echo "Updated content:"
-                cat "$argocdSourceFile"
+                echo "ECS service: $ECS_SERVICE_NAME"
+                echo "New image: $NEW_IMAGE"
                 echo ""
 
-                # Stage the changes
-                git add "$argocdSourceFile"
+                # Get current task definition
+                echo "Fetching current task definition..."
+                TASK_DEF_ARN=$(aws ecs describe-services \
+                  --cluster "$ECS_CLUSTER" \
+                  --services "$ECS_SERVICE_NAME" \
+                  --region "$AWS_REGION" \
+                  --query 'services[0].taskDefinition' \
+                  --output text)
 
-                # Check if there are changes to commit
-                if git diff --cached --quiet; then
-                  echo "##vso[task.logissue type=warning]No changes to commit - version may already be set"
-                  exit 0
+                if [ -z "$TASK_DEF_ARN" ] || [ "$TASK_DEF_ARN" = "None" ]; then
+                  echo "##vso[task.logissue type=error]ECS service not found: $ECS_SERVICE_NAME"
+                  exit 1
                 fi
 
-                # Commit the changes
-                echo "Committing changes..."
-                git commit -m "release(${SERVICENAME}): update to version ${VERSION}
+                echo "Current task definition: $TASK_DEF_ARN"
 
-                - Updated ArgoCD source file for production deployment
-                - Image: ${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}
+                # Get task definition JSON and update the image
+                TASK_DEF_JSON=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --output json)
 
-                Triggered by tag: ${SERVICENAME}-v${VERSION}"
+                # Extract fields needed for register-task-definition using --query
+                FAMILY=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.family' \
+                  --output text)
+                TASK_ROLE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.taskRoleArn' \
+                  --output text)
+                EXEC_ROLE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.executionRoleArn' \
+                  --output text)
+                NET_MODE=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.networkMode' \
+                  --output text)
+                CPU=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.cpu' \
+                  --output text)
+                MEMORY=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.memory' \
+                  --output text)
+                CONTAINER_DEFS=$(aws ecs describe-task-definition \
+                  --task-definition "$TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.containerDefinitions' \
+                  --output json)
 
-                # Push to main branch of infra repo (retry with rebase for concurrent releases)
-                echo "Pushing to main branch..."
-                MAX_RETRIES=3
-                for i in $(seq 1 $MAX_RETRIES); do
-                  if git push origin main; then
-                    echo "Push succeeded."
-                    break
-                  fi
-                  if [ "$i" -eq "$MAX_RETRIES" ]; then
-                    echo "##vso[task.logissue type=error]Failed to push to infra repo after $MAX_RETRIES retries"
-                    exit 1
-                  fi
-                  echo "Push failed (attempt $i/$MAX_RETRIES), pulling with rebase..."
-                  git pull --rebase origin main
-                done
+                # Update the image in container definitions using sed
+                UPDATED_CONTAINER_DEFS=$(echo "$CONTAINER_DEFS" | \
+                  sed "s|\"image\": *\"[^\"]*\"|\"image\": \"$NEW_IMAGE\"|")
+
+                echo "Registering new task definition..."
+                NEW_TASK_DEF_ARN=$(aws ecs register-task-definition \
+                  --family "$FAMILY" \
+                  --task-role-arn "$TASK_ROLE" \
+                  --execution-role-arn "$EXEC_ROLE" \
+                  --network-mode "$NET_MODE" \
+                  --cpu "$CPU" \
+                  --memory "$MEMORY" \
+                  --requires-compatibilities FARGATE \
+                  --container-definitions "$UPDATED_CONTAINER_DEFS" \
+                  --region "$AWS_REGION" \
+                  --query 'taskDefinition.taskDefinitionArn' \
+                  --output text)
+
+                echo "New task definition: $NEW_TASK_DEF_ARN"
+
+                # Update ECS service to use the new task definition
+                echo ""
+                echo "Updating ECS service..."
+                aws ecs update-service \
+                  --cluster "$ECS_CLUSTER" \
+                  --service "$ECS_SERVICE_NAME" \
+                  --task-definition "$NEW_TASK_DEF_ARN" \
+                  --region "$AWS_REGION" \
+                  --query 'service.serviceName' \
+                  --output text
 
                 echo ""
                 echo "=========================================="
@@ -385,7 +394,8 @@ stages:
                 echo "=========================================="
                 echo "Service: $SERVICENAME"
                 echo "Version: $VERSION"
-                echo "Image: ${ECR_REPOSITORY}/nexus/${SERVICENAME}:${VERSION}"
+                echo "Image: $NEW_IMAGE"
+                echo "Task Definition: $NEW_TASK_DEF_ARN"
                 echo ""
-                echo "ArgoCD will automatically sync the new version."
+                echo "ECS will roll out the new version automatically."
                 echo "=========================================="

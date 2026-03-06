@@ -67,6 +67,10 @@ export class Player {
   @Column({ name: 'phone_verified', default: false })
   phoneVerified: boolean;
 
+  @Column({ type: 'varchar', length: 8, nullable: true, name: 'account_number' })
+  @Index()
+  accountNumber: string;
+
   @Column({ name: 'email_verified', default: false })
   emailVerified: boolean;
 

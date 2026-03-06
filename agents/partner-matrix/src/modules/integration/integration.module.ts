@@ -16,6 +16,6 @@ import { CommissionModule } from '../commission/commission.module';
     GammatrixIntegration,
     CasinoIntegration,
   ],
-  exports: [IntegrationService, WebhookService],
+  exports: [IntegrationService, WebhookService, GammatrixIntegration],
 })
 export class IntegrationModule {}
