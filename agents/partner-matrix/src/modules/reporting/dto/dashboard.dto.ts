@@ -23,6 +23,11 @@ export interface SummaryTotals {
   totalRevenueAdjustment: number;
   totalReferralCommission: number;
   totalPaymentFee: number;
+  // Computed fields for dashboard display
+  negativeCarryForward: number;
+  totalNetProfit: number;
+  commissionPercentage: number;
+  earnings: number;
 }
 
 export interface CommissionBreakdown {

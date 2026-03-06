@@ -54,7 +54,7 @@ export class CalculationScheduler {
 
   @Cron('0 0 * * 0') // Every Sunday at midnight
   async calculateWeeklyCommissions() {
-    this.logger.log('Starting weekly commission calculation for all tenants');
+    this.logger.log('Starting weekly commission calculation (with carryover settlement) for all tenants');
 
     const today = new Date();
     const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
@@ -66,8 +66,9 @@ export class CalculationScheduler {
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
-          this.logger.log(`Tenant ${tenantId}: Queued weekly commission calculation for ${result.queued} affiliates`);
+          // Weekly run applies negative carry forward settlement
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period, true);
+          this.logger.log(`Tenant ${tenantId}: Queued weekly commission calculation for ${result.queued} affiliates (carryover: true)`);
         } catch (error) {
           this.logger.error(`Failed to queue weekly commission calculations for tenant ${tenantId}`, error);
         }

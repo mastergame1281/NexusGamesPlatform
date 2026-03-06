@@ -386,7 +386,7 @@ export class CommissionService {
   /**
    * Queue batch calculation for tenant's affiliates
    */
-  async queueBatchCalculation(tenantId: string, period: string) {
+  async queueBatchCalculation(tenantId: string, period: string, applyCarryover = false) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
@@ -402,6 +402,7 @@ export class CommissionService {
         tenantId,
         affiliateId: affiliate.id,
         period,
+        applyCarryover,
       });
     }
 
@@ -507,7 +508,7 @@ export class CommissionService {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const period = new Date().toISOString().slice(0, 7); // YYYY-MM format
+    const period = new Date().toISOString().slice(0, 10); // YYYY-MM-DD format (daily granularity)
 
     // Upsert activity accumulation with tenant context
     await this.prisma.playerActivity.upsert({
@@ -560,7 +561,18 @@ export class CommissionService {
 
     const dateRange = this.getPeriodDateRange(period);
 
-    const [byStatusData, byTypeData, totals, activityTotals] = await Promise.all([
+    // Negative carry forward is calculated on a weekly cycle (Sunday midnight)
+    // Get the start of the current week for activity filtering
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const weekStart = new Date(now.getTime() - (dayOfWeek || 7) * 24 * 60 * 60 * 1000);
+    weekStart.setHours(0, 0, 0, 0);
+
+    // Activity periods: match both legacy YYYY-MM and new YYYY-MM-DD formats
+    const periodMonth = now.toISOString().slice(0, 7);
+    const periodMonthEnd = `${periodMonth}-31`; // safe upper bound for string comparison
+
+    const [byStatusData, byTypeData, totals, activityTotals, latestCarryover] = await Promise.all([
       this.prisma.commission.groupBy({
         by: ['status'],
         where: { tenantId, affiliateId, calculationDate: dateRange },
@@ -573,12 +585,26 @@ export class CommissionService {
       }),
       this.prisma.commission.aggregate({
         where: { tenantId, affiliateId, calculationDate: dateRange },
-        _sum: { commissionAmount: true, netRevenue: true, carryoverAmount: true },
+        _sum: { commissionAmount: true, netRevenue: true },
         _count: true,
       }),
+      // Filter activity totals by current month (covers both YYYY-MM and YYYY-MM-DD formats)
       this.prisma.playerActivity.aggregate({
-        where: { tenantId, affiliateId },
+        where: { tenantId, affiliateId, period: { gte: periodMonth, lte: periodMonthEnd } },
         _sum: { totalBets: true, netRevenue: true },
+      }),
+      // Negative carry forward: weekly cycle — get the latest carryover
+      // from the most recent weekly calculation (not sum of all records)
+      this.prisma.commission.findFirst({
+        where: {
+          tenantId,
+          affiliateId,
+          carryoverAmount: { not: 0 },
+          // Only consider carryovers calculated at or after last weekly boundary
+          calculationDate: { gte: weekStart },
+        },
+        orderBy: { calculationDate: 'desc' },
+        select: { carryoverAmount: true },
       }),
     ]);
 
@@ -606,6 +632,7 @@ export class CommissionService {
     });
 
     const total = parseFloat(totals._sum.commissionAmount?.toString() || '0');
+    const carryForward = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
 
     return {
       total,
@@ -613,7 +640,7 @@ export class CommissionService {
       currency: affiliate.defaultCurrency || 'BDT',
       byStatus,
       byType,
-      negativeCarryForward: parseFloat(totals._sum.carryoverAmount?.toString() || '0'),
+      negativeCarryForward: carryForward,
       earnings: total,
       turnover: parseFloat(activityTotals._sum.totalBets?.toString() || '0'),
       totalProfitLoss: parseFloat(activityTotals._sum.netRevenue?.toString() || '0'),

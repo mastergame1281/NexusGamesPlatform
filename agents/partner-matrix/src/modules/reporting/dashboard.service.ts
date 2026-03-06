@@ -294,14 +294,19 @@ export class DashboardService {
    * Get summary totals (all-time) for an affiliate
    */
   async getSummaryTotals(tenantId: string, affiliateId: string): Promise<SummaryTotals> {
-    // Get affiliate with tier config for payment fee percentage
+    // Get affiliate with tier config for commission rate and payment fee percentage
     const affiliate = await this.prisma.affiliate.findFirst({
       where: { id: affiliateId, tenantId },
-      include: { tier: true },
+      include: { tier: true, deals: { where: { isActive: true }, take: 1 } },
     });
 
     const dealConfig = affiliate?.tier?.dealConfig as Record<string, any> | null;
     const paymentProcessingPercentage = dealConfig?.deductions?.paymentProcessingPercentage || 3; // Default 3%
+
+    // Resolve commission percentage from tier or deal
+    const commissionPercentage = dealConfig?.revSharePercentage
+      || (affiliate?.deals?.[0]?.revSharePercentage ? Number(affiliate.deals[0].revSharePercentage) : 0)
+      || 0;
 
     const [
       activityTotals,
@@ -311,6 +316,7 @@ export class DashboardService {
       subAffiliateCommissions,
       paymentFees,
       depositTotals,
+      latestCarryover,
     ] = await Promise.all([
       // Player activity totals
       this.prisma.playerActivity.aggregate({
@@ -346,6 +352,12 @@ export class DashboardService {
       this.prisma.playerAttribution.aggregate({
         where: { tenantId, affiliateId },
         _sum: { firstDepositAmount: true },
+      }),
+      // Latest negative carry forward (weekly settlement)
+      this.prisma.commission.findFirst({
+        where: { tenantId, affiliateId, carryoverAmount: { not: 0 } },
+        orderBy: { calculationDate: 'desc' },
+        select: { carryoverAmount: true },
       }),
     ]);
 
@@ -410,17 +422,39 @@ export class DashboardService {
       }
     }
 
+    const totalProfitLoss = parseFloat(activityTotals._sum?.netRevenue?.toString() || '0');
+    const totalDeduction = parseFloat(commissionTotals._sum?.deductions?.toString() || '0');
+    const negativeCarryForward = parseFloat(latestCarryover?.carryoverAmount?.toString() || '0');
+
+    // Net Profit = P&L - Jackpot - Deduction - Bonus - VIP - Adjustment - Referral - PaymentFee + CarryForward
+    const totalNetProfit = totalProfitLoss
+      - Math.round(totalJackpot * 100) / 100
+      - totalDeduction
+      - Math.round(totalBonus * 100) / 100
+      - Math.round(totalVipCashBonus * 100) / 100
+      - parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0')
+      - Math.round(totalReferralCommission * 100) / 100
+      - Math.round(totalPaymentFee * 100) / 100
+      + negativeCarryForward;
+
+    // Earnings = netProfit * commissionRate if positive, else 0
+    const earnings = totalNetProfit > 0 ? Math.round(totalNetProfit * (commissionPercentage / 100) * 100) / 100 : 0;
+
     return {
-      totalProfitLoss: parseFloat(activityTotals._sum?.netRevenue?.toString() || '0'),
+      totalProfitLoss,
       totalJackpot: Math.round(totalJackpot * 100) / 100,
       totalBonusRecycle: 0,
-      totalDeduction: parseFloat(commissionTotals._sum?.deductions?.toString() || '0'),
+      totalDeduction,
       totalRevenueTurnover: parseFloat(activityTotals._sum?.totalBets?.toString() || '0'),
       totalBonus: Math.round(totalBonus * 100) / 100,
       totalVipCashBonus: Math.round(totalVipCashBonus * 100) / 100,
       totalRevenueAdjustment: parseFloat(adjustmentCommissions._sum?.commissionAmount?.toString() || '0'),
       totalReferralCommission: Math.round(totalReferralCommission * 100) / 100,
       totalPaymentFee: Math.round(totalPaymentFee * 100) / 100,
+      negativeCarryForward,
+      totalNetProfit: Math.round(totalNetProfit * 100) / 100,
+      commissionPercentage,
+      earnings,
     };
   }
 
@@ -470,9 +504,12 @@ export class DashboardService {
     const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const lastMonthEnd = new Date(thisMonthStart.getTime() - 1);
 
+    // End of yesterday (23:59:59.999) for accurate date-based queries
+    const yesterdayEnd = new Date(today.getTime() - 1);
+
     const periods = [
       { name: 'Today', start: today, end: now },
-      { name: 'Yesterday', start: yesterday, end: today },
+      { name: 'Yesterday', start: yesterday, end: yesterdayEnd },
       { name: 'This Week', start: thisWeekStart, end: now },
       { name: 'Last Week', start: lastWeekStart, end: lastWeekEnd },
       { name: 'This Month', start: thisMonthStart, end: now },
@@ -519,14 +556,17 @@ export class DashboardService {
           },
           _sum: { commissionAmount: true },
         }),
-        // Player activity data for more accurate deposit/withdrawal tracking
+        // Player activity data — daily granularity with backwards compatibility
+        // When start is 1st of month, use YYYY-MM to also catch legacy monthly rows
         this.prisma.playerActivity.aggregate({
           where: {
             tenantId,
             affiliateId,
             period: {
-              gte: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
-              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`,
+              gte: start.getDate() === 1
+                ? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`
+                : `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
+              lte: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`,
             },
           },
           _sum: { totalBets: true, totalWins: true, netRevenue: true },
@@ -580,11 +620,11 @@ export class DashboardService {
         firstDeposit: { count: ftdCount, amount: ftdAmount },
         deposits: { count: ftdCount, amount: ftdAmount },
         withdrawals: { count: withdrawalData._count, amount: parseFloat(withdrawalData._sum?.amount?.toString() || '0') },
-        netGaming: { count: 0, amount: activityNetRevenue || netRevenue },
+        netGaming: { count: activityData._count?.playerId || 0, amount: activityNetRevenue || netRevenue },
         commission: { count: revenueData._count, amount: commissionAmount },
         bonus: { count: 0, amount: bonusAmount },
         vipCashBonus: { count: 0, amount: vipCashBonusAmount },
-        turnover: { count: 0, amount: turnoverAmount },
+        turnover: { count: activityData._count?.playerId || 0, amount: turnoverAmount },
       };
     };
 

@@ -357,24 +357,16 @@ export class ReportService {
 
     // Apply date filters if provided
     if (query.dateFrom || query.dateTo) {
-      // Filter by period field (YYYY-MM format)
-      const conditions: string[] = [];
-      if (query.dateFrom) {
-        const fromDate = new Date(query.dateFrom);
-        const fromPeriod = `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`;
-        conditions.push(fromPeriod);
-      }
-      if (query.dateTo) {
-        const toDate = new Date(query.dateTo);
-        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}`;
-        // We need to use >= and <= for period comparison
-        if (conditions.length > 0) {
-          where.period = { gte: conditions[0], lte: toPeriod };
-        } else {
-          where.period = { lte: toPeriod };
-        }
-      } else if (conditions.length > 0) {
-        where.period = { gte: conditions[0] };
+      // Filter by period field (YYYY-MM-DD format, backwards-compatible with YYYY-MM)
+      if (query.dateFrom && query.dateTo) {
+        where.period = {
+          gte: new Date(query.dateFrom).toISOString().slice(0, 10),
+          lte: new Date(query.dateTo).toISOString().slice(0, 10),
+        };
+      } else if (query.dateFrom) {
+        where.period = { gte: new Date(query.dateFrom).toISOString().slice(0, 10) };
+      } else if (query.dateTo) {
+        where.period = { lte: new Date(query.dateTo).toISOString().slice(0, 10) };
       }
     }
 
@@ -589,8 +581,8 @@ export class ReportService {
       affiliateId: { in: subAffiliateIds },
     };
     if (query.dateFrom || query.dateTo) {
-      const fromPeriod = query.dateFrom ? new Date(query.dateFrom).toISOString().slice(0, 7) : undefined;
-      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 7) : undefined;
+      const fromPeriod = query.dateFrom ? new Date(query.dateFrom).toISOString().slice(0, 10) : undefined;
+      const toPeriod = query.dateTo ? new Date(query.dateTo).toISOString().slice(0, 10) : undefined;
       if (fromPeriod && toPeriod) {
         activityWhere.period = { gte: fromPeriod, lte: toPeriod };
       } else if (fromPeriod) {
@@ -1034,23 +1026,17 @@ export class ReportService {
       tenantId,
     };
 
-    // Filter by period if dates are provided
+    // Filter by period if dates are provided (YYYY-MM-DD format)
     if (query.dateFrom || query.dateTo) {
-      // Convert dates to period format (YYYY-MM)
-      if (query.dateFrom) {
-        const fromDate = new Date(query.dateFrom);
+      if (query.dateFrom && query.dateTo) {
         activityWhere.period = {
-          gte: `${fromDate.getFullYear()}-${String(fromDate.getMonth() + 1).padStart(2, '0')}`,
+          gte: new Date(query.dateFrom).toISOString().slice(0, 10),
+          lte: new Date(query.dateTo).toISOString().slice(0, 10),
         };
-      }
-      if (query.dateTo) {
-        const toDate = new Date(query.dateTo);
-        const toPeriod = `${toDate.getFullYear()}-${String(toDate.getMonth() + 1).padStart(2, '0')}`;
-        if (activityWhere.period) {
-          activityWhere.period.lte = toPeriod;
-        } else {
-          activityWhere.period = { lte: toPeriod };
-        }
+      } else if (query.dateFrom) {
+        activityWhere.period = { gte: new Date(query.dateFrom).toISOString().slice(0, 10) };
+      } else if (query.dateTo) {
+        activityWhere.period = { lte: new Date(query.dateTo).toISOString().slice(0, 10) };
       }
     }
 
