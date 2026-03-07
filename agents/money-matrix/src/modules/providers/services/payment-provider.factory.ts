@@ -172,10 +172,16 @@ export class PaymentProviderFactory {
       );
     }
 
+    // JB007Cloud API only lives on secure.jb007.cloud — override any misconfigured baseUrl
+    const jb007BaseUrl = 'https://secure.jb007.cloud';
+    if (baseUrl && baseUrl !== jb007BaseUrl) {
+      this.logger.warn(`JB007Cloud baseUrl override: stored="${baseUrl}" -> using="${jb007BaseUrl}"`);
+    }
+
     return new JB007Provider(
       {
         apiKey,
-        baseUrl: baseUrl || 'https://secure.jb007.cloud',
+        baseUrl: jb007BaseUrl,
         successUrl,
         cancelUrl,
       },
