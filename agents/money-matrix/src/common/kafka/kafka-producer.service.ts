@@ -160,8 +160,8 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
       this.logger.debug(`Emitted to ${topic}: ${key}`);
     } catch (error) {
       this.logger.error(`Failed to emit to ${topic}: ${error.message}`);
-      // In production, implement retry or dead letter queue
-      throw error;
+      // Non-blocking: Kafka events are for observability/downstream processing.
+      // Never let Kafka failures kill payment-critical flows.
     }
   }
 

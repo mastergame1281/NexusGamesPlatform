@@ -99,28 +99,36 @@ export class TransactionPostProcessor {
     fraudCheck: FraudCheckResult,
     blocked: boolean,
   ): Promise<void> {
-    await this.kafkaProducer.emitFraudAlert({
-      payload: createFraudAlertEventPayload(
-        transaction,
-        tenantId,
-        {
-          score: fraudCheck.score,
-          checks: fraudCheck.checks || {},
-          flags: [fraudCheck.reason || (blocked ? 'fraud_check_failed' : 'requires_review')],
-          requiresReview: fraudCheck.requiresReview,
-        },
-        blocked,
-      ),
-    });
+    try {
+      await this.kafkaProducer.emitFraudAlert({
+        payload: createFraudAlertEventPayload(
+          transaction,
+          tenantId,
+          {
+            score: fraudCheck.score,
+            checks: fraudCheck.checks || {},
+            flags: [fraudCheck.reason || (blocked ? 'fraud_check_failed' : 'requires_review')],
+            requiresReview: fraudCheck.requiresReview,
+          },
+          blocked,
+        ),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to emit fraud alert for ${transaction.id}: ${error.message}`);
+    }
   }
 
   /**
    * Emit failed transaction event for fraud
    */
   async emitFraudFailure(transaction: Transaction, tenantId: string): Promise<void> {
-    await this.kafkaProducer.emitTransactionFailedEvent({
-      payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
-    });
+    try {
+      await this.kafkaProducer.emitTransactionFailedEvent({
+        payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to emit fraud failure event for ${transaction.id}: ${error.message}`);
+    }
   }
 
   /**
@@ -131,9 +139,13 @@ export class TransactionPostProcessor {
     walletId: string,
     tenantId: string,
   ): Promise<void> {
-    await this.kafkaProducer.emitWithdrawalEvent({
-      payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'REJECTED'),
-    });
+    try {
+      await this.kafkaProducer.emitWithdrawalEvent({
+        payload: createWithdrawalEventPayload(transaction, walletId, tenantId, 'REJECTED'),
+      });
+    } catch (error) {
+      this.logger.error(`Failed to emit withdrawal rejection event for ${transaction.id}: ${error.message}`);
+    }
   }
 
   /**
@@ -267,9 +279,13 @@ export class TransactionPostProcessor {
       };
       await this.transactionRepo.save(transaction);
 
-      await this.kafkaProducer.emitTransactionFailedEvent({
-        payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
-      });
+      try {
+        await this.kafkaProducer.emitTransactionFailedEvent({
+          payload: createFailedTransactionEventPayload(transaction, tenantId, false, 0),
+        });
+      } catch (error) {
+        this.logger.error(`Failed to emit transaction failed event for ${transaction.id}: ${error.message}`);
+      }
     }
 
     // Emit withdrawal failed event
