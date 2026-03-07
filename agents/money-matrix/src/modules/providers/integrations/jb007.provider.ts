@@ -104,9 +104,13 @@ export class JB007Provider {
 
           const data = response.data;
 
-          if (data.status === 1 && data.payment_url) {
+          this.logger.log(
+            `JB007Cloud create response: status=${data.status} (${typeof data.status}), payment_url=${data.payment_url}, message=${data.message}, raw=${JSON.stringify(data)}`,
+          );
+
+          if (Number(data.status) === 1 && data.payment_url) {
             this.logger.log(
-              `JB007 deposit initiated: redirect to ${data.payment_url}`,
+              `JB007Cloud deposit initiated: redirect to ${data.payment_url}`,
             );
 
             return {
@@ -288,7 +292,7 @@ export class JB007Provider {
   }
 
   private handleErrorResponse(data: JB007CreatePaymentResponse): JB007ProviderResponse {
-    this.logger.error(`JB007 error: ${data.message}`);
+    this.logger.error(`JB007Cloud error: status=${data.status}, message=${data.message}, raw=${JSON.stringify(data)}`);
 
     return {
       success: false,
