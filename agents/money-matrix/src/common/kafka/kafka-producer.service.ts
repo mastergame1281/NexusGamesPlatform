@@ -36,14 +36,13 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
       connectionTimeout: 10000,
       retry: {
         initialRetryTime: 100,
-        retries: 5,
+        retries: 1,
       },
       logLevel: logLevel.WARN,
     });
 
     this.producer = kafka.producer({
       allowAutoTopicCreation: false,
-      idempotent: true,
     });
   }
 
