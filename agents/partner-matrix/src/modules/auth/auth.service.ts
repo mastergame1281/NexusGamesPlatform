@@ -398,6 +398,11 @@ export class AuthService {
       }
     }
 
+    // Look up default tier for this tenant (new affiliates always get default tier)
+    const defaultTier = await this.prisma.affiliateTier.findFirst({
+      where: { tenantId, isDefault: true, isActive: true },
+    });
+
     // Generate unique affiliate code within tenant
     const affiliateCode = await this.generateAffiliateCode(tenantId);
 
@@ -463,6 +468,7 @@ export class AuthService {
         // Status & settings
         status: AffiliateStatus.ACTIVE,
         tierLevel: 1,
+        ...(defaultTier && { tier: { connect: { id: defaultTier.id } } }),
         kycStatus: 'PENDING',
         passwordHash,
         apiKey,
