@@ -25,24 +25,44 @@ export class CalculationScheduler {
     return result.map(r => r.tenantId);
   }
 
+  /**
+   * Get affiliate IDs filtered by their tier's calculationPeriod.
+   * Affiliates without a tier or without a calculationPeriod are treated as MONTHLY (default).
+   */
+  private async getAffiliateIdsByPeriod(tenantId: string, calculationPeriod: string): Promise<string[]> {
+    const affiliates = await this.prisma.affiliate.findMany({
+      where: { tenantId, status: 'ACTIVE' },
+      select: { id: true, tier: { select: { dealConfig: true } } },
+    });
+
+    return affiliates
+      .filter((a) => {
+        const tierPeriod = (a.tier?.dealConfig as any)?.calculationPeriod || 'MONTHLY';
+        return tierPeriod.toUpperCase() === calculationPeriod.toUpperCase();
+      })
+      .map((a) => a.id);
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async calculateDailyCommissions() {
     this.logger.log('Starting daily commission calculation for all tenants');
 
-    // Use YYYY-MM format to match how activities are stored via accumulateActivity()
     const today = new Date();
     const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     try {
-      // Get all distinct tenant IDs from active affiliates
       const tenantIds = await this.getActiveTenantIds();
 
       this.logger.log(`Processing daily calculations for ${tenantIds.length} tenants, period: ${period}`);
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
-          this.logger.log(`Tenant ${tenantId}: Queued commission calculation for ${result.queued} affiliates`);
+          // Only queue for affiliates with DAILY calculation period
+          const affiliateIds = await this.getAffiliateIdsByPeriod(tenantId, 'DAILY');
+          if (affiliateIds.length === 0) continue;
+
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period, false, affiliateIds);
+          this.logger.log(`Tenant ${tenantId}: Queued daily commission calculation for ${result.queued} affiliates`);
         } catch (error) {
           this.logger.error(`Failed to queue commission calculations for tenant ${tenantId}`, error);
         }
@@ -57,7 +77,9 @@ export class CalculationScheduler {
     this.logger.log('Starting weekly commission calculation (with carryover settlement) for all tenants');
 
     const today = new Date();
-    const period = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    // Use ISO week format for weekly period
+    const weekNumber = this.getISOWeekNumber(today);
+    const period = `${today.getFullYear()}-W${String(weekNumber).padStart(2, '0')}`;
 
     try {
       const tenantIds = await this.getActiveTenantIds();
@@ -66,8 +88,11 @@ export class CalculationScheduler {
 
       for (const tenantId of tenantIds) {
         try {
-          // Weekly run applies negative carry forward settlement
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period, true);
+          // Only queue for affiliates with WEEKLY calculation period
+          const affiliateIds = await this.getAffiliateIdsByPeriod(tenantId, 'WEEKLY');
+          if (affiliateIds.length === 0) continue;
+
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period, true, affiliateIds);
           this.logger.log(`Tenant ${tenantId}: Queued weekly commission calculation for ${result.queued} affiliates (carryover: true)`);
         } catch (error) {
           this.logger.error(`Failed to queue weekly commission calculations for tenant ${tenantId}`, error);
@@ -87,14 +112,17 @@ export class CalculationScheduler {
     const period = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
 
     try {
-      // Get all distinct tenant IDs from active affiliates
       const tenantIds = await this.getActiveTenantIds();
 
       this.logger.log(`Processing monthly calculations for ${tenantIds.length} tenants`);
 
       for (const tenantId of tenantIds) {
         try {
-          const result = await this.commissionService.queueBatchCalculation(tenantId, period);
+          // Only queue for affiliates with MONTHLY calculation period
+          const affiliateIds = await this.getAffiliateIdsByPeriod(tenantId, 'MONTHLY');
+          if (affiliateIds.length === 0) continue;
+
+          const result = await this.commissionService.queueBatchCalculation(tenantId, period, false, affiliateIds);
           this.logger.log(`Tenant ${tenantId}: Queued monthly commission calculation for ${result.queued} affiliates`);
         } catch (error) {
           this.logger.error(`Failed to queue monthly commission calculations for tenant ${tenantId}`, error);
@@ -103,5 +131,13 @@ export class CalculationScheduler {
     } catch (error) {
       this.logger.error('Failed to queue monthly commission calculations', error);
     }
+  }
+
+  private getISOWeekNumber(date: Date): number {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
   }
 }

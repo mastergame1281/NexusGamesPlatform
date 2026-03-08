@@ -425,27 +425,33 @@ export class CommissionService {
   /**
    * Queue batch calculation for tenant's affiliates
    */
-  async queueBatchCalculation(tenantId: string, period: string, applyCarryover = false) {
+  async queueBatchCalculation(tenantId: string, period: string, applyCarryover = false, affiliateIds?: string[]) {
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    // Queue calculation for active affiliates in this tenant only
-    const affiliates = await this.prisma.affiliate.findMany({
-      where: { tenantId, status: 'ACTIVE' },
-      select: { id: true },
-    });
+    // Queue calculation for specified affiliates, or all active affiliates in this tenant
+    let ids: string[];
+    if (affiliateIds && affiliateIds.length > 0) {
+      ids = affiliateIds;
+    } else {
+      const affiliates = await this.prisma.affiliate.findMany({
+        where: { tenantId, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      ids = affiliates.map((a) => a.id);
+    }
 
-    for (const affiliate of affiliates) {
+    for (const affiliateId of ids) {
       await this.commissionQueue.add('calculate-affiliate', {
         tenantId,
-        affiliateId: affiliate.id,
+        affiliateId,
         period,
         applyCarryover,
       });
     }
 
-    return { queued: affiliates.length };
+    return { queued: ids.length };
   }
 
   /**
